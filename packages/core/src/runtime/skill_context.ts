@@ -34,20 +34,16 @@ import type { MoveEntityM, Mutation } from "../base/mutation";
 import {
   type DamageInfo,
   DamageEventArg,
-  type EventAndRequest,
   type EventAndRequestConstructorArgs,
   type EventAndRequestNames,
   type HealKind,
   type StateMutationAndExposedMutation,
   type SkillDescriptionReturn,
   type PlayCardTarget,
-  constructEventAndRequestArg,
   type UseSkillRequestOption,
   CustomEventEventArg,
   ZeroHealthEventArg,
   ReactionEventArg,
-  type CoreSkillResult,
-  HandCardInsertedEventArg,
   type SkillInfo,
   type SkillContextOptions,
   type SkillDescription,
@@ -96,13 +92,11 @@ import { diceIndex, flip, toSortedBy } from "@gi-tcg/utils";
 import { GiTcgDataError, GiTcgPreviewAbortedError } from "../error";
 import { DetailLogType } from "../log";
 import {
-  EventList,
   type DisposeOption,
   type InsertPileStrategy,
   type InternalHealOption,
   type InternalNotifyOption,
   type MutatorConfig,
-  type ReadonlyEventList,
   StateMutator,
 } from "../mutator";
 import { type Draft, type Immutable, produce } from "immer";
@@ -220,23 +214,6 @@ export type ContextMetaBase = {
   gtsSnippets: Record<string, unknown>;
 };
 
-type MutatorResultCanEmit =
-  ReadonlyEventList | { readonly events: ReadonlyEventList };
-
-type MutatorMethodCanEmitImpl<K extends keyof StateMutator> =
-  StateMutator[K] extends (...args: any[]) => MutatorResultCanEmit ? K : never;
-
-type MutatorMethodCanEmit = {
-  [K in keyof StateMutator]: MutatorMethodCanEmitImpl<K>;
-}[keyof StateMutator];
-
-type CallAndEmitResult<K extends MutatorMethodCanEmit> =
-  ReturnType<StateMutator[K]> extends { readonly events: ReadonlyEventList }
-    ? Omit<ReturnType<StateMutator[K]>, "events">
-    : ReturnType<StateMutator[K]> extends ReadonlyEventList
-      ? void
-      : never;
-
 type QueryState<Meta extends ContextMetaBase, Q extends IQuery> = RxEntityState<
   Meta,
   InferResult<Q>
@@ -265,9 +242,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
     ReturnType<typeof Proxy.revocable>
   >();
 
-  private readonly processedEvents: EventAndRequest[] = [];
-  private currentEvents = new EventList();
-  private causeDefeated = false;
   private mainDamage: DamageInfo | null = null;
   private readonly areaCache = new Map<number, EntityArea>();
 
@@ -401,185 +375,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   /**
-   * 对技能返回的事件列表预处理。
-   */
-  private preprocessEvent(): EventAndRequest[] {
-    if (this.skillInfo.finalizeMode === "simple") {
-      return [...this.currentEvents];
-    }
-    const emittedEvents: EventAndRequest[] = [];
-
-    const failedPlayers = new Set<0 | 1>();
-
-    const otherEvents: EventAndRequest[] = [];
-    const hciEvents: Extract<
-      EventAndRequest,
-      ["onHandCardInserted", unknown]
-    >[] = [];
-    const safeDamageEvents: EventAndRequest[] = [];
-    const criticalDamageEvents: EventAndRequest[] = [];
-    // 将 currentEvents 分类
-    // - 对于 damage，先判断：
-    //   - 若可能击倒但应用 modifyZeroHealth 后免于被击倒，则内联执行后
-    //     将事件继续添加到 currentEvents 中（通常仅有治疗事件）
-    //   - 若确实击倒切无法被免于被击倒，则归类为 criticalDamageEvents，
-    //     否则归类为 safeDamageEvents
-    // - 对于 HCI，删去目标已被舍弃的事件，其余归入 hciEvents
-    // - 其余类型归类为 otherEvents
-    for (const event of this.currentEvents) {
-      const [name, arg] = event;
-      if (name === "onDamageOrHeal" && arg.isDamage()) {
-        if (arg.damageInfo.causeDefeated) {
-          // Wrap original EventArg to ZeroHealthEventArg
-          const zeroHealthEventArg = new ZeroHealthEventArg(
-            arg.onTimeState,
-            arg.damageInfo,
-            arg.option,
-          );
-          const innerResult = this.mutator.handleInlineEvent(
-            this.skillInfo,
-            "modifyZeroHealth",
-            zeroHealthEventArg,
-          );
-          this.currentEvents.push(...innerResult.events);
-          this.causeDefeated ||= innerResult.causeDefeated;
-          if (!zeroHealthEventArg._immuneInfo) {
-            const defeatedCh = this.get(arg.target);
-            if (defeatedCh.variables.alive) {
-              this.mutator.log(
-                DetailLogType.Primitive,
-                `${stringifyState(
-                  defeatedCh,
-                )} is defeated (and no immune available)`,
-              );
-              this.mutate({
-                type: "modifyEntityVar",
-                oldValue: 0,
-                state: defeatedCh.latest(),
-                varName: "alive",
-                value: 0,
-                direction: "decrease",
-              });
-              const energyVarName =
-                defeatedCh.definition.specialEnergy?.variableName ?? "energy";
-              this.mutate({
-                type: "modifyEntityVar",
-                oldValue: 0,
-                state: defeatedCh.latest(),
-                varName: energyVarName,
-                value: 0,
-                direction: "decrease",
-              });
-              this.mutate({
-                type: "modifyEntityVar",
-                oldValue: 0,
-                state: defeatedCh.latest(),
-                varName: "aura",
-                value: Aura.None,
-                direction: null,
-              });
-              this.mutate({
-                type: "setPlayerFlag",
-                who: defeatedCh.who,
-                flagName: "hasDefeated",
-                value: true,
-              });
-              this.mutate({
-                type: "removeRoundSkillLog",
-                caller: defeatedCh.latest(),
-              });
-              const player = this.state.players[defeatedCh.who];
-              const aliveCharacters = player.characters.filter(
-                (ch) => ch.variables.alive,
-              );
-              if (aliveCharacters.length === 0) {
-                failedPlayers.add(defeatedCh.who);
-              }
-            }
-            criticalDamageEvents.push(event);
-            this.causeDefeated ||= true;
-          } else {
-            safeDamageEvents.push([
-              "onDamageOrHeal",
-              new DamageEventArg(
-                arg.onTimeState,
-                zeroHealthEventArg.damageInfo,
-                arg.option,
-              ),
-            ]);
-          }
-        } else {
-          safeDamageEvents.push(event);
-        }
-      } else if (name === "onHandCardInserted") {
-        let shouldEmitHci: boolean;
-        if (arg.overflowed) {
-          shouldEmitHci = true;
-        } else {
-          const area = this.get(arg.card).area;
-          shouldEmitHci = area.who === arg.who && area.type === "hands";
-        }
-        if (shouldEmitHci) {
-          hciEvents.push(event);
-        }
-      } else {
-        otherEvents.push(event);
-      }
-    }
-
-    if (this.rawState.config.hostRelatedExecution) {
-      const cards = [
-        ...this.rawState.players[this.rawState.config.hostWho].hands,
-        ...this.rawState.players[flip(this.rawState.config.hostWho)].hands,
-      ];
-      const indexOfHciEvent = (e: HandCardInsertedEventArg) => {
-        const index = cards.findIndex((c) => c.id === e.card.id);
-        if (index === -1) {
-          return Number.POSITIVE_INFINITY;
-        }
-        return index;
-      };
-      hciEvents.sort(([, a], [, b]) => indexOfHciEvent(a) - indexOfHciEvent(b));
-    }
-
-    emittedEvents.push(
-      ...otherEvents,
-      ...hciEvents,
-      ...safeDamageEvents,
-      ...criticalDamageEvents,
-    );
-
-    if (failedPlayers.size === 2) {
-      this.mutator.log(
-        DetailLogType.Other,
-        `Both player has no alive characters, set winner to null`,
-      );
-      this.mutate({
-        type: "changePhase",
-        hasChange: true,
-        newPhase: "gameEnd",
-      });
-    } else if (failedPlayers.size === 1) {
-      const who = [...failedPlayers.values()][0];
-      this.mutator.log(
-        DetailLogType.Other,
-        `player ${who} has no alive characters, set winner to ${flip(who)}`,
-      );
-      this.mutate({
-        type: "changePhase",
-        hasChange: true,
-        newPhase: "gameEnd",
-      });
-      this.mutate({
-        type: "setWinner",
-        winner: flip(who),
-      });
-    }
-
-    return emittedEvents;
-  }
-
-  /**
    * Terminate the skill execution with notification and Context finalization.
    * - Precondition: *Must* calls `this.eventBoundary` to collect event list.
    * @param error encapsulation caught error; null for success
@@ -592,16 +387,14 @@ export class SkillContext<Meta extends ContextMetaBase> {
     return [
       resultState,
       {
-        emittedEvents: this.processedEvents,
+        ...this.mutator.events.takeSkillResult(),
         innerNotify: this._savedNotify,
         error,
         mainDamage: this.mainDamage,
-        causeDefeated: this.causeDefeated,
       },
     ];
   }
   private finalize() {
-    Object.freeze(this.processedEvents);
     Object.freeze(this);
     for (const [, { revoke }] of this._reactiveProxies) {
       revoke();
@@ -899,40 +692,15 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
   // MUTATIONS
 
-  private get events() {
-    return this.currentEvents;
-  }
-
   eventBoundary() {
-    this.processedEvents.push(...this.preprocessEvent());
-    this.currentEvents = new EventList();
+    this.mutator.events.settleBoundary(this.skillInfo);
   }
 
   emitEvent<E extends EventAndRequestNames>(
     event: E,
     ...args: EventAndRequestConstructorArgs<E>
   ) {
-    const arg = constructEventAndRequestArg(event, ...args);
-    this.mutator.log(
-      DetailLogType.Other,
-      `Event ${event} (${arg.toString()}) emitted`,
-    );
-    this.events.push([event, arg] as EventAndRequest);
-  }
-
-  // 等效调用 this.mutator.<method>, 并将返回的 events 添加
-  callAndEmit<K extends MutatorMethodCanEmit>(
-    method: K,
-    ...args: Parameters<StateMutator[K]>
-  ): CallAndEmitResult<K> {
-    const fn: any = this.mutator[method].bind(this.mutator);
-    const result = fn(...args);
-    if ("events" in result && Array.isArray(result.events)) {
-      this.events.push(...result.events);
-    } else if (Array.isArray(result)) {
-      this.events.push(...result);
-    }
-    return result as any;
+    this.mutator.events.emit(event, ...args);
   }
 
   emitCustomEvent(event: CustomEvent<void>): void;
@@ -963,13 +731,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       event,
       arg,
     );
-    const { causeDefeated } = this.callAndEmit(
-      "handleInlineEvent",
-      this.skillInfo,
-      "onCustomEvent",
-      eventArg,
-    );
-    this.causeDefeated ||= causeDefeated;
+    this.mutator.events.emitInline(this.skillInfo, "onCustomEvent", eventArg);
   }
 
   abortPreview() {
@@ -1011,15 +773,10 @@ export class SkillContext<Meta extends ContextMetaBase> {
       );
     }
     const switchToTarget = targets[0];
-    this.callAndEmit(
-      "switchActive",
-      switchToTarget.who,
-      switchToTarget.latest(),
-      {
-        via: this.skillInfo,
-        fromReaction: this.fromReaction,
-      },
-    );
+    this.mutator.switchActive(switchToTarget.who, switchToTarget.latest(), {
+      via: this.skillInfo,
+      fromReaction: this.fromReaction,
+    });
   }
 
   gainEnergy(value: number, target: CharacterTargetArg) {
@@ -1051,16 +808,10 @@ export class SkillContext<Meta extends ContextMetaBase> {
   ) {
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
-      const { causeDefeated } = this.callAndEmit(
-        "heal",
-        value,
-        target.latest(),
-        {
-          via: this.skillInfo,
-          kind,
-        },
-      );
-      this.causeDefeated ||= causeDefeated;
+      this.mutator.heal(value, target.latest(), {
+        via: this.skillInfo,
+        kind,
+      });
     }
   }
 
@@ -1075,7 +826,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       `Immune character to ${newHealth} health`,
     );
     const target = this.get(this.eventArg.damageInfo.target).latest();
-    this.callAndEmit("heal", newHealth, target, {
+    this.mutator.heal(newHealth, target, {
       via: this.skillInfo,
       kind: "immuneDefeated",
     });
@@ -1107,7 +858,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       });
       if (heal) {
         // t.latest() here for grabbing the new maxHealth
-        this.callAndEmit("heal", value, t.latest(), {
+        this.mutator.heal(value, t.latest(), {
           via: this.skillInfo,
           kind: "increaseMaxHealth",
         });
@@ -1154,18 +905,13 @@ export class SkillContext<Meta extends ContextMetaBase> {
         causeDefeated: !!alive && health <= value,
         fromReaction: this.fromReaction,
       };
-      const { damageInfo: damageInfo2, causeDefeated } = this.callAndEmit(
-        "damage",
-        damageInfo,
-        {
-          via: this.skillInfo,
-          enabledLunarReactions: this.getEnabledLunarReactions(target.who),
-        },
-      );
+      const finalDamage = this.mutator.damage(damageInfo, {
+        via: this.skillInfo,
+        enabledLunarReactions: this.getEnabledLunarReactions(target.who),
+      });
       if (isSkillMainDamage) {
-        this.mainDamage = damageInfo2;
+        this.mainDamage = finalDamage;
       }
-      this.causeDefeated ||= causeDefeated;
     }
   }
 
@@ -1181,12 +927,11 @@ export class SkillContext<Meta extends ContextMetaBase> {
         DetailLogType.Primitive,
         `Apply [damage:${type}] to ${stringifyState(ch)}`,
       );
-      const { causeDefeated } = this.callAndEmit("apply", ch.latest(), type, {
+      this.mutator.apply(ch.latest(), type, {
         fromDamage: null,
         via: this.skillInfo,
         enabledLunarReactions: this.getEnabledLunarReactions(ch.who),
       });
-      this.causeDefeated ||= causeDefeated;
     }
   }
 
@@ -1268,8 +1013,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           );
       }
     }
-    const { newState } = this.callAndEmit(
-      "insertEntityOnStage",
+    const { newState } = this.mutator.insertEntityOnStage(
       { definition: def },
       area,
       this.skillInfo,
@@ -1286,8 +1030,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     area: EntityArea,
     reason: MoveEntityM["reason"] = "unspecified",
   ) {
-    const { newState } = this.callAndEmit(
-      "insertEntityOnStage",
+    const { newState } = this.mutator.insertEntityOnStage(
       this.get(state).latest(),
       area,
       this.skillInfo,
@@ -1425,12 +1168,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     if (typeof definition === "undefined") {
       throw new GiTcgDataError(`Unknown attachment definition id ${def}`);
     }
-    this.callAndEmit(
-      "createAttachment",
-      this.get(target).latest(),
-      definition,
-      opt,
-    );
+    this.mutator.createAttachment(this.get(target).latest(), definition, opt);
   }
 
   private attachCostChange(
@@ -1510,7 +1248,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       target ?? (this.self.latest() as PlainEntityState),
     );
     for (const t of targets) {
-      this.callAndEmit("dispose", t.latest(), { ...opt, via: this.skillInfo });
+      this.mutator.dispose(t.latest(), { ...opt, via: this.skillInfo });
     }
   }
 
@@ -1532,8 +1270,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     const state = this.get(target ?? this.self).latest();
     value = clampVariable(value, state.definition.varConfigs[prop]);
     const oldValue = state.variables[prop]!;
-    this.callAndEmit(
-      "setVariable",
+    this.mutator.setVariable(
       state,
       {
         varName: prop,
@@ -1792,7 +1529,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       );
       return;
     }
-    const { state } = this.callAndEmit("createHandCard", who, cardDef);
+    const state = this.mutator.createHandCard(who, cardDef);
     return this.get(state);
   }
 
@@ -1829,7 +1566,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           DetailLogType.Primitive,
           `Player ${area.who} draw card ${stringifyState(cardState)}`,
         );
-        this.callAndEmit("insertHandCard", {
+        this.mutator.insertHandCard({
           type: "moveEntity",
           from: { who: area.who, type: "pile", cardId: cardState.id },
           target: { who: area.who, type: "hands", cardId: cardState.id },
@@ -1861,7 +1598,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       withDefinition === null
     ) {
       // 如果没有限定，则从牌堆顶部摸牌
-      const { cards } = this.callAndEmit("drawCardsPlain", who, countOrCard);
+      const cards = this.mutator.drawCardsPlain(who, countOrCard);
       drawnCards.push(...cards);
     } else {
       const check = (card: PlainEntityState) =>
@@ -1881,7 +1618,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
         }
         const chosen = this.random(candidates);
         drawnCards.push(chosen);
-        this.callAndEmit("insertHandCard", {
+        this.mutator.insertHandCard({
           type: "moveEntity",
           from: { who, type: "pile", cardId: chosen.id },
           target: { who, type: "hands", cardId: chosen.id },
@@ -1923,7 +1660,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           value: { ...cardTemplate },
         }) as const,
     );
-    this.callAndEmit("insertPileCards", payloads, strategy, who);
+    this.mutator.insertPileCards(payloads, strategy, who);
   }
   undrawCards(
     cards: PlainEntityState[],
@@ -1947,7 +1684,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           reason: "undraw",
         }) as const,
     );
-    this.callAndEmit("insertPileCards", payloads, strategy, who);
+    this.mutator.insertPileCards(payloads, strategy, who);
   }
 
   // TODO use mutator method

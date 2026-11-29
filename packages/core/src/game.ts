@@ -101,7 +101,6 @@ import {
   type InternalNotifyOption,
   type InternalPauseOption,
   type MutatorConfig,
-  type ReadonlyEventList,
   StateMutator,
 } from "./mutator";
 import { type ActionInfoWithModification, ActionPreviewer } from "./preview";
@@ -596,20 +595,12 @@ export class Game {
   private async initHands(): Promise<PhaseType> {
     using l = this.mutator.subLog(DetailLogType.Phase, `In initHands phase:`);
     for (const who of [0, 1] as const) {
-      const { events } = this.mutator.drawCardsPlain(
-        who,
-        this.config.initialHandsCount,
-      );
-      await this.handleEvents(events);
+      this.mutator.drawCardsPlain(who, this.config.initialHandsCount);
+      await this.handlePendingEvents();
     }
     await this.mutator.notifyAndPause();
-    const events = (
-      await Promise.all([
-        this.mutator.switchHands(0),
-        this.mutator.switchHands(1),
-      ])
-    ).flat(1);
-    await this.handleEvents(events);
+    await this.mutator.switchHands(0, 1);
+    await this.handlePendingEvents();
     return "initActives";
   }
   private async initActives(): Promise<PhaseType> {
@@ -967,8 +958,8 @@ export class Game {
     );
     await this.handleEvent("onEndPhase", new EventArg(this.state));
     for (const who of [this.state.currentTurn, flip(this.state.currentTurn)]) {
-      const { events } = this.mutator.drawCardsPlain(who, 2);
-      await this.handleEvents(events);
+      this.mutator.drawCardsPlain(who, 2);
+      await this.handlePendingEvents();
     }
     await this.handleEvent("onRoundEnd", new EventArg(this.state));
     for (const who of [0, 1] as const) {
@@ -1272,8 +1263,8 @@ export class Game {
     to: CharacterState,
     fast: boolean | null,
   ) {
-    const events = this.mutator.switchActive(who, to, { fast });
-    await this.handleEvents(events);
+    this.mutator.switchActive(who, to, { fast });
+    await this.handlePendingEvents();
   }
 
   private async executeSkill(skillInfo: SkillInfo, arg: GeneralSkillArg) {
@@ -1284,8 +1275,8 @@ export class Game {
     await SkillExecutor.handleEvent(this.mutator, ...args);
     this.interruptIfGameEnded();
   }
-  private async handleEvents(events: ReadonlyEventList) {
-    await SkillExecutor.handleEvents(this.mutator, events);
+  private async handlePendingEvents() {
+    await SkillExecutor.handleEvents(this.mutator, this.mutator.events.drain());
     this.interruptIfGameEnded();
   }
   private interruptIfGameEnded() {

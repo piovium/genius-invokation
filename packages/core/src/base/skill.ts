@@ -70,7 +70,7 @@ import type { CustomEvent } from "./custom_event";
 import { getRaw, NoReactiveSymbol } from "../runtime/reactive";
 import type { PlainCharacterState } from "../runtime/reactive/utils";
 import type { MoveEntityM, RemoveEntityM } from "./mutation";
-import type { DamageOption, ReadonlyEventList } from "../mutator";
+import type { DamageOption } from "../mutator";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
 
@@ -90,7 +90,7 @@ export type StateMutationAndExposedMutation = {
 };
 
 export interface CoreSkillResult {
-  readonly emittedEvents: ReadonlyEventList;
+  readonly emittedEvents: readonly EventAndRequest[];
   readonly causeDefeated: boolean;
 }
 
@@ -171,7 +171,7 @@ export interface SkillInfo {
    */
   readonly environment: SkillEnvironment;
   /** 结算模式。
-   * - `simple`：简单结算，不执行事件重排、伤害合并、击倒与免于被击倒等结算
+   * - `simple`：简单结算，事件并入父技能，由父技能处理重排、击倒与免于被击倒
    * - `standard`：标准结算。
    */
   readonly finalizeMode: "simple" | "standard";
@@ -1620,14 +1620,15 @@ export type EventAndRequestArgOf<E extends EventAndRequestNames> = InstanceType<
   EventAndRequestMap[E]
 >;
 
+const EVENT_AND_REQUEST_MAP = { ...EVENT_MAP, ...REQUEST_MAP };
+
 export function constructEventAndRequestArg<E extends EventAndRequestNames>(
   event: E,
   ...args: EventAndRequestConstructorArgs<E>
 ): EventAndRequestArgOf<E> {
-  const Ctor = {
-    ...EVENT_MAP,
-    ...REQUEST_MAP,
-  }[event] as new (...args: any[]) => EventAndRequestArgOf<E>;
+  const Ctor = EVENT_AND_REQUEST_MAP[event] as new (
+    ...args: any[]
+  ) => EventAndRequestArgOf<E>;
   return new Ctor(...args);
 }
 

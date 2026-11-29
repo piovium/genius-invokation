@@ -64,7 +64,7 @@ import {
 } from "./utils";
 import { flip } from "@gi-tcg/utils";
 import { DetailLogType } from "./log";
-import { EventList, StateMutator, type ReadonlyEventList } from "./mutator";
+import { StateMutator } from "./mutator";
 import type { Mutation } from "./base/mutation";
 
 export type GeneralSkillArg = EventArg | InitiativeSkillEventArg;
@@ -297,7 +297,8 @@ export class SkillExecutor {
           info.from ? stringifyState(info.from) : "(null)"
         } to ${stringifyState(info.to)}`,
       );
-      await this.handleEvent(...this.mutator.switchActive(info.who, info.to));
+      this.mutator.switchActive(info.who, info.to);
+      await this.handleEvent(...this.mutator.events.drain());
     }
     for (const who of [0, 1] as const) {
       this.mutator.mutate({
@@ -361,7 +362,7 @@ export class SkillExecutor {
    * 处理事件 `events`。监听它们的技能将会被递归结算。
    * @param events
    */
-  async handleEvent(...events: ReadonlyEventList) {
+  async handleEvent(...events: readonly EventAndRequest[]) {
     for (const event of events) {
       if (this.ended()) {
         return;
@@ -379,8 +380,8 @@ export class SkillExecutor {
           DetailLogType.Event,
           `request player ${arg.who} to switch hands`,
         );
-        const events = await this.mutator.switchHands(arg.who);
-        await this.handleEvent(...events);
+        await this.mutator.switchHands(arg.who);
+        await this.handleEvent(...this.mutator.events.drain());
       } else if (name === "requestSelectOption") {
         const selectedIndex = await this.mutator.selectOption(
           arg.who,
@@ -403,12 +404,8 @@ export class SkillExecutor {
           DetailLogType.Event,
           `request player ${arg.who} to select card`,
         );
-        const events = await this.mutator.selectCard(
-          arg.who,
-          arg.via,
-          arg.info,
-        );
-        await this.handleEvent(...events);
+        await this.mutator.selectCard(arg.who, arg.via, arg.info);
+        await this.handleEvent(...this.mutator.events.drain());
         await this.handleEvent([
           "onSelectCard",
           new SelectCardEventArg(this.state, arg.who, arg.info),
@@ -587,12 +584,8 @@ export class SkillExecutor {
             ),
             target: "skipIfRequired",
           };
-          const events = await this.mutator.selectCard(
-            arg.who,
-            arg.via,
-            selectCardInfo,
-          );
-          await this.handleEvent(...events);
+          await this.mutator.selectCard(arg.who, arg.via, selectCardInfo);
+          await this.handleEvent(...this.mutator.events.drain());
           await this.handleEvent([
             "onSelectCard",
             new SelectCardEventArg(this.state, arg.who, selectCardInfo),
@@ -696,7 +689,10 @@ export class SkillExecutor {
   static async handleEvent(mutator: StateMutator, ...event: EventAndRequest) {
     return SkillExecutor.handleEvents(mutator, [event]);
   }
-  static async handleEvents(mutator: StateMutator, events: ReadonlyEventList) {
+  static async handleEvents(
+    mutator: StateMutator,
+    events: readonly EventAndRequest[],
+  ) {
     const executor = new SkillExecutor(mutator, { environment: "normal" });
     await executor.handleEvent(...events);
     return executor.state;

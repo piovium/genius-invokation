@@ -331,8 +331,8 @@ export class ActionPreviewer {
         break;
       }
       case "switchActive": {
-        const events = ctx.mutator.switchActive(this.who, newActionInfo.to);
-        for (const e of events) {
+        ctx.mutator.switchActive(this.who, newActionInfo.to);
+        for (const e of ctx.mutator.events.drain()) {
           await ctx.previewEvent(...e);
         }
         break;
