@@ -234,7 +234,6 @@ declare global {
  * - `notify` 方法会附加所有的修改信息。
  */
 export class StateMutator {
-  eventQueue: EventQueue | null = null;
   private _state: GameState;
   private _mutationsToBeNotified: Mutation[] = [];
   private _mutationsToBePause: Mutation[] = [];
@@ -389,7 +388,43 @@ export class StateMutator {
     return result;
   }
 
-  // --- BASIC MUTATIVE PRIMITIVES ---
+  withEventHandler(
+    handleEvents: (events: readonly EventAndRequest[]) => void | Promise<void>,
+  ) {
+    const wrap = <Args extends unknown[], Result>(
+      operation: (this: MutationBatch, ...args: Args) => Result,
+    ) =>
+      async (...args: Args) => {
+        const batch = new MutationBatch(this);
+        const result = await operation.apply(batch, args);
+        await handleEvents(batch.events.settleBoundary().emittedEvents);
+        return result;
+      };
+    const ops = MutationBatch.prototype;
+    return {
+      drawCards: wrap(ops.drawCards),
+      switchHands: wrap(ops.switchHands),
+      chooseActive: wrap(ops.chooseActive),
+      postChooseActive: wrap(ops.postChooseActive),
+      switchActive: wrap(ops.switchActive),
+      reroll: wrap(ops.reroll),
+      selectOption: wrap(ops.selectOption),
+      selectCard: wrap(ops.selectCard),
+    };
+  }
+}
+
+/** High-level operations sharing one event settlement boundary. */
+export class MutationBatch {
+  readonly events: EventQueue;
+
+  constructor(private readonly mutator: StateMutator) {
+    this.events = new EventQueue(mutator);
+  }
+
+  private get state() {
+    return this.mutator.state;
+  }
 
   dispose(
     target: AnyState,
@@ -401,7 +436,7 @@ export class StateMutator {
         `Character caller cannot be disposed. You may forget an argument when calling \`dispose\``,
       );
     }
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Dispose ${stringifyState(target)} for ${reason}`,
     );
@@ -427,7 +462,7 @@ export class StateMutator {
       );
       target = getEntityById(this.state, target.id);
     }
-    this.eventQueue?.emit(
+    this.events.emit(
       "onDispose",
       this.state,
       target as EntityState,
@@ -435,7 +470,7 @@ export class StateMutator {
       getEntityArea(this.state, target.id),
       via,
     );
-    this.mutate({
+    this.mutator.mutate({
       type: "removeEntity",
       from: getEntityArea(this.state, target.id),
       oldState: target,
@@ -444,7 +479,7 @@ export class StateMutator {
   }
 
   setVariable(target: AnyState, info: VariableValueChangeInfo, via: SkillInfo) {
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Set ${stringifyState(target)}'s variable ${info.varName} to ${
         info.newValue
@@ -458,7 +493,7 @@ export class StateMutator {
         state,
         info,
       );
-      this.eventQueue?.handleInlineEvent(
+      this.events.handleInlineEvent(
         via,
         "modifyChangeVariable",
         modifyEventArg,
@@ -468,7 +503,7 @@ export class StateMutator {
         return;
       }
     }
-    this.mutate({
+    this.mutator.mutate({
       type: "modifyEntityVar",
       oldValue: 0,
       state,
@@ -477,13 +512,13 @@ export class StateMutator {
       direction: info.direction,
     });
     state = getEntityById(this.state, target.id);
-    this.eventQueue?.emit("onChangeVariable", this.state, state, info);
+    this.events.emit("onChangeVariable", this.state, state, info);
   }
 
   private recordReaction(info: ReactionInfo) {
     const reactionEvent = new ReactionEventArg(this.state, info);
-    this.mutate({ type: "pushPhaseReactionLog", reactionEvent });
-    this.eventQueue?.emit("onReaction", reactionEvent);
+    this.mutator.mutate({ type: "pushPhaseReactionLog", reactionEvent });
+    this.events.emit("onReaction", reactionEvent);
   }
 
   apply(target: CharacterState, type: NontrivialDamageType, opt: ApplyOption) {
@@ -497,7 +532,7 @@ export class StateMutator {
       enabledLunarReactions: opt.enabledLunarReactions,
     });
     const applyAura = () => {
-      this.mutate({
+      this.mutator.mutate({
         type: "modifyEntityVar",
         oldValue: 0,
         state: target,
@@ -506,7 +541,7 @@ export class StateMutator {
         direction: null,
       });
       if (!opt.fromDamage) {
-        this.notify({
+        this.mutator.notify({
           mutations: [
             {
               $case: "applyAura",
@@ -522,7 +557,7 @@ export class StateMutator {
       }
     };
     if (reaction !== null) {
-      this.log(
+      this.mutator.log(
         DetailLogType.Other,
         `Apply reaction ${reaction} to ${stringifyState(target)}`,
       );
@@ -540,7 +575,7 @@ export class StateMutator {
         this.state,
         reactionInfo,
       );
-      this.eventQueue?.handleInlineEvent(
+      this.events.handleInlineEvent(
         opt.via,
         "modifyReaction",
         modifyReactionEvent,
@@ -553,7 +588,7 @@ export class StateMutator {
         !modifyReactionEvent._cancelCoreEffects &&
         (reactionDescription = getReactionDescription(reaction))
       ) {
-        this.eventQueue?.executeInlineSkill(
+        this.events.executeInlineSkill(
           opt.via,
           opt.via.caller,
           reactionDescription,
@@ -569,11 +604,11 @@ export class StateMutator {
     const damageType = DamageType.Heal;
     if (!targetState.variables.alive) {
       if (opt.kind === "revive") {
-        this.log(
+        this.mutator.log(
           DetailLogType.Other,
           `Before healing ${stringifyState(targetState)}, revive him.`,
         );
-        this.mutate({
+        this.mutator.mutate({
           type: "modifyEntityVar",
           oldValue: 0,
           state: targetState,
@@ -581,7 +616,7 @@ export class StateMutator {
           value: 1,
           direction: "increase",
         });
-        this.eventQueue?.emit("onRevive", this.state, targetState);
+        this.events.emit("onRevive", this.state, targetState);
       } else {
         // Cannot apply non-revive heal on a dead character
         return;
@@ -594,7 +629,7 @@ export class StateMutator {
         `Cannot apply heal kind '${opt.kind}' on character with health ${targetState.variables.health}.`,
       );
     }
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Heal ${value} to ${stringifyState(targetState)}`,
     );
@@ -602,7 +637,7 @@ export class StateMutator {
       targetState.variables.maxHealth - targetState.variables.health;
     const finalValue = Math.min(value, targetInjury);
 
-    const healId = this.stepId();
+    const healId = this.mutator.stepId();
     let healInfo: HealInfo = {
       id: healId,
       type: damageType,
@@ -616,7 +651,7 @@ export class StateMutator {
     };
     const modifier = new GenericModifyHealEventArg(this.state, healInfo);
     for (const eventName of ["modifyHeal0", "modifyHeal1"] as const) {
-      this.eventQueue?.handleInlineEvent(opt.via, eventName, modifier);
+      this.events.handleInlineEvent(opt.via, eventName, modifier);
     }
     if (modifier.cancelled) {
       return;
@@ -626,7 +661,7 @@ export class StateMutator {
       opt.kind === "immuneDefeated"
         ? healInfo.value
         : targetState.variables.health + healInfo.value;
-    this.mutate({
+    this.mutator.mutate({
       type: "modifyEntityVar",
       oldValue: 0,
       state: targetState,
@@ -634,7 +669,7 @@ export class StateMutator {
       value: newHealth,
       direction: "increase",
     });
-    this.notify({
+    this.mutator.notify({
       mutations: [
         {
           $case: "damage",
@@ -655,12 +690,12 @@ export class StateMutator {
         },
       ],
     });
-    this.eventQueue?.emit("onDamageOrHeal", this.state, healInfo, "HEAL");
+    this.events.emit("onDamageOrHeal", this.state, healInfo, "HEAL");
   }
 
   damage(damageInfo: DamageInfo, opt: DamageOption) {
     const target = damageInfo.target;
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Deal ${damageInfo.value} [damage:${
         damageInfo.type
@@ -690,17 +725,17 @@ export class StateMutator {
             });
           }
         } else {
-          this.eventQueue?.handleInlineEvent(opt.via, eventName, modifier);
+          this.events.handleInlineEvent(opt.via, eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;
     }
-    this.log(
+    this.mutator.log(
       DetailLogType.Other,
       `Damage info: ${damageInfo.log || "(no modification)"}`,
     );
     const finalHealth = Math.max(0, target.variables.health - damageInfo.value);
-    this.mutate({
+    this.mutator.mutate({
       type: "modifyEntityVar",
       oldValue: 0,
       state: target,
@@ -713,7 +748,7 @@ export class StateMutator {
         ...damageInfo,
         enabledLunarReactions: opt.enabledLunarReactions,
       });
-      this.notify({
+      this.mutator.notify({
         mutations: [
           {
             $case: "damage",
@@ -736,11 +771,11 @@ export class StateMutator {
       });
     }
     const damageEvent = new DamageEventArg(this.state, damageInfo, opt);
-    this.mutate({
+    this.mutator.mutate({
       type: "pushPhaseDamageLog",
       damageEvent,
     });
-    this.eventQueue?.emit("onDamageOrHeal", damageEvent);
+    this.events.emit("onDamageOrHeal", damageEvent);
     if (
       damageInfo.type !== DamageType.Physical &&
       damageInfo.type !== DamageType.Piercing
@@ -757,7 +792,7 @@ export class StateMutator {
     const who = payload.target.who;
     const reason =
       payload.type === "createEntity" ? ("create" as const) : payload.reason;
-    this.mutate(payload);
+    this.mutator.mutate(payload);
     if (opt.forImmediatePlay) {
       return;
     }
@@ -769,7 +804,7 @@ export class StateMutator {
     if (
       this.state.players[who].hands.length > this.state.config.maxHandsCount
     ) {
-      this.mutate({
+      this.mutator.mutate({
         type: "removeEntity",
         from: payload.target,
         oldState: state,
@@ -777,7 +812,7 @@ export class StateMutator {
       });
       overflowed = true;
     }
-    this.eventQueue?.emit(
+    this.events.emit(
       "onHandCardInserted",
       this.state,
       who,
@@ -820,7 +855,7 @@ export class StateMutator {
         `Cannot create entity of type '${definition.type}' in hand.`,
       );
     }
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Create hand card [card:${definition.id}]`,
     );
@@ -865,7 +900,7 @@ export class StateMutator {
     switch (strategy) {
       case "top":
         for (const mut of payloads) {
-          this.mutate({
+          this.mutator.mutate({
             ...mut,
             target,
             targetIndex: 0,
@@ -875,7 +910,7 @@ export class StateMutator {
       case "bottom":
         for (const mut of payloads) {
           const targetIndex = player.pile.length;
-          this.mutate({
+          this.mutator.mutate({
             ...mut,
             target,
             targetIndex,
@@ -884,9 +919,9 @@ export class StateMutator {
         break;
       case "random":
         for (let i = 0; i < count; i++) {
-          const randomValue = this.stepRandom();
+          const randomValue = this.mutator.stepRandom();
           const index = randomValue % (player.pile.length + 1);
-          this.mutate({
+          this.mutator.mutate({
             ...payloads[i],
             target,
             targetIndex: index,
@@ -901,7 +936,7 @@ export class StateMutator {
           if (i < rest) {
             j++;
           }
-          this.mutate({
+          this.mutator.mutate({
             ...payloads[i],
             target,
             targetIndex: i + j,
@@ -916,9 +951,9 @@ export class StateMutator {
           }
           range = Math.min(range, player.pile.length);
           for (let i = 0; i < count; i++) {
-            const randomValue = this.stepRandom();
+            const randomValue = this.mutator.stepRandom();
             const index = randomValue % range;
-            this.mutate({
+            this.mutator.mutate({
               ...payloads[i],
               target,
               targetIndex: index,
@@ -931,7 +966,7 @@ export class StateMutator {
           }
           index = Math.min(index, player.pile.length);
           for (let i = 0; i < count; i++) {
-            this.mutate({
+            this.mutator.mutate({
               ...payloads[i],
               target,
               targetIndex: index,
@@ -959,7 +994,7 @@ export class StateMutator {
     }
     const { definition } = stateOrDef;
 
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Insert entity [${definition.type}:${
         definition.id
@@ -978,7 +1013,7 @@ export class StateMutator {
       definition.type === "status" &&
       definition.tags.includes("disableSkill")
     ) {
-      this.log(
+      this.mutator.log(
         DetailLogType.Other,
         "Because of immuneControl, entities with disableSkill cannot be created",
       );
@@ -1020,7 +1055,7 @@ export class StateMutator {
             `Override existing state by moving entity is only allowed for reason=equip.`,
           );
         }
-        this.mutate({
+        this.mutator.mutate({
           type: "removeEntity",
           from: moveFrom,
           oldState: stateOrDef as EntityState,
@@ -1028,14 +1063,14 @@ export class StateMutator {
         });
       }
 
-      this.log(
+      this.mutator.log(
         DetailLogType.Other,
         `Found existing entity ${stringifyState(
           oldState,
         )} at same area. Rewriting variables`,
       );
       for (const [varName, value] of Object.entries(newVariables)) {
-        this.mutate({
+        this.mutator.mutate({
           type: "modifyEntityVar",
           oldValue: 0,
           state: oldState,
@@ -1062,14 +1097,14 @@ export class StateMutator {
       if (moveFrom) {
         const state = stateOrDef as EntityState;
         for (const attachment of state.attachments) {
-          this.mutate({
+          this.mutator.mutate({
             type: "removeEntity",
             from: moveFrom,
             oldState: attachment,
             reason: "parentMoved",
           });
         }
-        this.mutate({
+        this.mutator.mutate({
           type: "moveEntity",
           from: moveFrom,
           target: area,
@@ -1085,7 +1120,7 @@ export class StateMutator {
           variables: newVariables,
           attachments: [],
         };
-        this.mutate({
+        this.mutator.mutate({
           type: "createEntity",
           target: area,
           value: stateTemplate,
@@ -1095,7 +1130,7 @@ export class StateMutator {
     }
     const newState = getEntityById(this.state, newStateId) as EntityState;
     if (!moveFrom) {
-      this.eventQueue?.emit("onEnter", this.state, {
+      this.events.emit("onEnter", this.state, {
         overridden: oldState,
         newState,
       });
@@ -1107,7 +1142,7 @@ export class StateMutator {
     definition: AttachmentDefinition,
     opt: CreateEntityOptions,
   ) {
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Create attachment [attachment:${definition.id}] on ${stringifyState(
         host,
@@ -1128,14 +1163,14 @@ export class StateMutator {
     });
     let newStateId: number;
     if (oldState) {
-      this.log(
+      this.mutator.log(
         DetailLogType.Other,
         `Found existing attachment ${stringifyState(
           oldState,
         )} on same host. Rewriting variables`,
       );
       for (const [varName, value] of Object.entries(newVariables)) {
-        this.mutate({
+        this.mutator.mutate({
           type: "modifyEntityVar",
           oldValue: 0,
           state: oldState,
@@ -1152,7 +1187,7 @@ export class StateMutator {
         definition,
         variables: newVariables,
       };
-      this.mutate({
+      this.mutator.mutate({
         type: "createAttachment",
         target,
         value: stateTemplate,
@@ -1160,7 +1195,7 @@ export class StateMutator {
       newStateId = stateTemplate.id;
     }
     const newState = getEntityById(this.state, newStateId) as AttachmentState;
-    this.eventQueue?.emit("onEnter", this.state, {
+    this.events.emit("onEnter", this.state, {
       overridden: oldState,
       newState,
     });
@@ -1191,7 +1226,7 @@ export class StateMutator {
         st.definition.tags.includes("immuneControl"),
       ))
     ) {
-      this.log(
+      this.mutator.log(
         DetailLogType.Other,
         `Switch active from ${
           from ? stringifyState(from) : "(null)"
@@ -1201,13 +1236,13 @@ export class StateMutator {
       );
       return;
     }
-    using l = this.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Switch active from ${
         from ? stringifyState(from) : "(null)"
       } to ${stringifyState(target)}`,
     );
-    this.mutate({
+    this.mutator.mutate({
       type: "switchActive",
       who,
       value: target,
@@ -1223,14 +1258,14 @@ export class StateMutator {
       fast: opt.fast ?? null,
     };
     this.postSwitchActive(switchInfo);
-    this.eventQueue?.emit("onSwitchActive", this.state, switchInfo);
+    this.events.emit("onSwitchActive", this.state, switchInfo);
   }
 
   private postSwitchActive(switchInfo: SwitchActiveInfo) {
     // 处理切人时额外的操作：
     // - 通知前端
     // - 设置下落攻击 flag
-    this.notify({
+    this.mutator.notify({
       mutations: [
         {
           $case: "switchActive",
@@ -1251,7 +1286,7 @@ export class StateMutator {
         },
       ],
     });
-    this.mutate({
+    this.mutator.mutate({
       type: "setPlungingStatus",
       who: switchInfo.who,
       value: PlungingStatus.ELIGIBLE,
@@ -1261,7 +1296,7 @@ export class StateMutator {
   // --- ASYNC OPERATIONS ---
 
   async reroll(who: 0 | 1, times: number) {
-    const howToReroll = this.config.howToReroll;
+    const howToReroll = this.mutator.config.howToReroll;
     if (!howToReroll) {
       throw new GiTcgIoNotProvideError();
     }
@@ -1281,16 +1316,16 @@ export class StateMutator {
         }
         oldDice.splice(index, 1);
       }
-      this.mutate({
+      this.mutator.mutate({
         type: "resetDice",
         who,
         value: sortDice(this.state.players[who], [
           ...oldDice,
-          ...this.randomDice(diceToReroll.length),
+          ...this.mutator.randomDice(diceToReroll.length),
         ]),
         reason: "roll",
       });
-      this.notify();
+      this.mutator.notify();
     }
   }
 
@@ -1301,16 +1336,16 @@ export class StateMutator {
     );
     for (const batch of batches) {
       for (const arg of batch) {
-        this.eventQueue?.emit("onHandCardInserted", arg);
+        this.events.emit("onHandCardInserted", arg);
       }
     }
   }
 
   private async switchPlayerHands(who: 0 | 1) {
-    if (!this.config.howToSwitchHands) {
+    if (!this.mutator.config.howToSwitchHands) {
       throw new GiTcgIoNotProvideError();
     }
-    const removedHands = await this.config.howToSwitchHands(who);
+    const removedHands = await this.mutator.config.howToSwitchHands(who);
     const player = () => this.state.players[who];
     // swapIn: 从手牌到牌堆
     // swapOut: 从牌堆到手牌
@@ -1325,9 +1360,9 @@ export class StateMutator {
     const swapInCardIds = swapInCards.map((c) => c.definition.id);
 
     for (const card of swapInCards) {
-      const randomValue = this.stepRandom();
+      const randomValue = this.mutator.stepRandom();
       const index = randomValue % (player().pile.length + 1);
-      this.mutate({
+      this.mutator.mutate({
         type: "moveEntity",
         from: { who, type: "hands", cardId: card.id },
         target: { who, type: "pile", cardId: card.id },
@@ -1353,7 +1388,7 @@ export class StateMutator {
       } else {
         candidate = player().pile[topIndex];
       }
-      this.mutate({
+      this.mutator.mutate({
         type: "moveEntity",
         from: { who, type: "pile", cardId: candidate.id },
         target: { who, type: "hands", cardId: candidate.id },
@@ -1370,7 +1405,7 @@ export class StateMutator {
         ),
       );
     }
-    this.notify();
+    this.mutator.notify();
     return insertions;
   }
 
@@ -1379,17 +1414,17 @@ export class StateMutator {
     prompt: string,
     options: readonly Readonly<SelectOption>[],
   ) {
-    if (!this.config.howToSelectOption) {
+    if (!this.mutator.config.howToSelectOption) {
       throw new GiTcgIoNotProvideError();
     }
-    return this.config.howToSelectOption(who, prompt, options);
+    return this.mutator.config.howToSelectOption(who, prompt, options);
   }
 
   async selectCard(who: 0 | 1, via: SkillInfo, info: SelectCardInfo) {
-    if (!this.config.howToSelectCard) {
+    if (!this.mutator.config.howToSelectCard) {
       throw new GiTcgIoNotProvideError();
     }
-    const selected = await this.config.howToSelectCard(
+    const selected = await this.mutator.config.howToSelectCard(
       who,
       info.cards.map((def) => def.id),
     );
@@ -1427,7 +1462,7 @@ export class StateMutator {
         const state = this.createHandCard(who, cardDefinition, {
           forImmediatePlay: true,
         });
-        this.eventQueue?.emit("requestPlayCard", via, who, state, {
+        this.events.emit("requestPlayCard", via, who, state, {
           target: info.target,
           viaSelect: true,
         });
@@ -1441,7 +1476,7 @@ export class StateMutator {
   }
 
   async chooseActive(who: 0 | 1): Promise<CharacterState> {
-    if (!this.config.howToChooseActive) {
+    if (!this.mutator.config.howToChooseActive) {
       throw new GiTcgIoNotProvideError();
     }
     const player = this.state.players[who];
@@ -1453,7 +1488,7 @@ export class StateMutator {
         `No available candidate active character for player ${who}.`,
       );
     }
-    const activeChId = await this.config.howToChooseActive(
+    const activeChId = await this.mutator.config.howToChooseActive(
       who,
       candidates.map((c) => c.id),
     );
@@ -1471,7 +1506,7 @@ export class StateMutator {
       if (!state) {
         continue;
       }
-      this.notify({
+      this.mutator.notify({
         mutations: [
           {
             $case: "chooseActiveDone",
@@ -1483,28 +1518,4 @@ export class StateMutator {
       });
     }
   }
-}
-
-export type MutatorWithTemporaryEventQueue = <T>(
-  op: (mutator: StateMutator) => T | Promise<T>,
-) => Promise<T>;
-
-export function wrapMutatorWithTemporaryEventQueue(
-  mutator: StateMutator,
-  handler: (events: readonly EventAndRequest[]) => void | Promise<void>,
-): MutatorWithTemporaryEventQueue {
-  const result = async <T>(op: (mutator: StateMutator) => T | Promise<T>) => {
-    const oldQueue = mutator.eventQueue;
-    const queue = new EventQueue(mutator);
-    mutator.eventQueue = queue;
-    try {
-      const ret = await op(mutator);
-      const { emittedEvents } = queue.settleBoundary();
-      await handler(emittedEvents);
-      return ret;
-    } finally {
-      mutator.eventQueue = oldQueue;
-    }
-  };
-  return result;
 }
