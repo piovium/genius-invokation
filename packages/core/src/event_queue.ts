@@ -150,7 +150,15 @@ export class EventQueue {
     this.defeated ||= result.causeDefeated;
   }
 
-  settleBoundary(): CoreSkillResult {
+  settleBoundary(mode: "simple" | "standard" = "simple"): CoreSkillResult {
+    if (mode === "simple") {
+      const emittedEvents = this.pending;
+      this.pending = [];
+      return {
+        emittedEvents,
+        causeDefeated: this.defeated,
+      };
+    }
     const failedPlayers = new Set<0 | 1>();
     const otherEvents: EventAndRequest[] = [];
     const hciEvents: Extract<

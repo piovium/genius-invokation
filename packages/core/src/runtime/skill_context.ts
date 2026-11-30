@@ -697,13 +697,9 @@ export class SkillContext<Meta extends ContextMetaBase> {
   // MUTATIONS
 
   eventBoundary() {
-    if (this.skillInfo.finalizeMode === "simple") {
-      throw new GiTcgDataError(
-        `It should not. Calling eventBoundary inside a simple skill execution is an no-op.`,
-      );
-    }
-    const { emittedEvents, causeDefeated } =
-      this.mutator.events.settleBoundary();
+    const { emittedEvents, causeDefeated } = this.mutator.events.settleBoundary(
+      this.skillInfo.finalizeMode,
+    );
     this.emittedEvents.push(...emittedEvents);
     this.causeDefeated ||= causeDefeated;
   }
@@ -743,7 +739,11 @@ export class SkillContext<Meta extends ContextMetaBase> {
       event,
       arg,
     );
-    this.mutator.events.handleInlineEvent(this.skillInfo, "onCustomEvent", eventArg);
+    this.mutator.events.handleInlineEvent(
+      this.skillInfo,
+      "onCustomEvent",
+      eventArg,
+    );
   }
 
   abortPreview() {

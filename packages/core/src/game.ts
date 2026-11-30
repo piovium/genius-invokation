@@ -1275,8 +1275,9 @@ export class Game {
     await SkillExecutor.handleEvent(this.mutator, ...args);
     this.interruptIfGameEnded();
   }
-  private async SLOP_REMOVE_ME() {
-    await SkillExecutor.handleEvents(this.mutator, this.mutator.events.drain());
+  private async handlePendingEvents() {
+    const { emittedEvents } = await this.mutator.events.settleBoundary();
+    await SkillExecutor.handleEvents(this.mutator, emittedEvents);
     this.interruptIfGameEnded();
   }
   private interruptIfGameEnded() {

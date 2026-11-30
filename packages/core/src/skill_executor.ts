@@ -298,7 +298,8 @@ export class SkillExecutor {
         } to ${stringifyState(info.to)}`,
       );
       this.mutator.switchActive(info.who, info.to);
-      await this.handleEvent(...this.mutator.events.drain());
+      const { emittedEvents } = this.mutator.events.settleBoundary();
+      await this.handleEvent(...emittedEvents);
     }
     for (const who of [0, 1] as const) {
       this.mutator.mutate({
@@ -381,7 +382,8 @@ export class SkillExecutor {
           `request player ${arg.who} to switch hands`,
         );
         await this.mutator.switchHands(arg.who);
-        await this.handleEvent(...this.mutator.events.drain());
+      const { emittedEvents } = this.mutator.events.settleBoundary();
+      await this.handleEvent(...emittedEvents);
       } else if (name === "requestSelectOption") {
         const selectedIndex = await this.mutator.selectOption(
           arg.who,
@@ -405,7 +407,8 @@ export class SkillExecutor {
           `request player ${arg.who} to select card`,
         );
         await this.mutator.selectCard(arg.who, arg.via, arg.info);
-        await this.handleEvent(...this.mutator.events.drain());
+        const { emittedEvents } = this.mutator.events.settleBoundary();
+        await this.handleEvent(...emittedEvents);
         await this.handleEvent([
           "onSelectCard",
           new SelectCardEventArg(this.state, arg.who, arg.info),
@@ -585,7 +588,8 @@ export class SkillExecutor {
             target: "skipIfRequired",
           };
           await this.mutator.selectCard(arg.who, arg.via, selectCardInfo);
-          await this.handleEvent(...this.mutator.events.drain());
+          const { emittedEvents } = this.mutator.events.settleBoundary();
+          await this.handleEvent(...emittedEvents);
           await this.handleEvent([
             "onSelectCard",
             new SelectCardEventArg(this.state, arg.who, selectCardInfo),
