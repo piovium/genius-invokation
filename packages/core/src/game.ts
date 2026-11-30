@@ -101,7 +101,9 @@ import {
   type InternalNotifyOption,
   type InternalPauseOption,
   type MutatorConfig,
+  type MutatorWithTemporaryEventQueue,
   StateMutator,
+  wrapMutatorWithTemporaryEventQueue,
 } from "./mutator";
 import { type ActionInfoWithModification, ActionPreviewer } from "./preview";
 import { Player } from "./player";
@@ -251,6 +253,7 @@ export class Game {
   private finishResolvers: PromiseWithResolvers<0 | 1 | null> | null = null;
 
   private readonly mutator: StateMutator;
+  private readonly mutatorEventControl: MutatorWithTemporaryEventQueue;
   private readonly mutatorConfig: MutatorConfig;
   readonly players: readonly [Player, Player];
 
@@ -275,6 +278,13 @@ export class Game {
         this.rpcSelectOption(who, prompt, options),
     };
     this.mutator = new StateMutator(initialState, this.mutatorConfig);
+    this.mutatorEventControl = wrapMutatorWithTemporaryEventQueue(
+      this.mutator,
+      async (events) => {
+        await SkillExecutor.handleEvents(this.mutator, events);
+        this.interruptIfGameEnded();
+      },
+    );
     this.players = [new Player(), new Player()];
     // this.initPlayerCards(0);
     // this.initPlayerCards(1);
@@ -595,12 +605,12 @@ export class Game {
   private async initHands(): Promise<PhaseType> {
     using l = this.mutator.subLog(DetailLogType.Phase, `In initHands phase:`);
     for (const who of [0, 1] as const) {
-      this.mutator.drawCards(who, this.config.initialHandsCount);
-      await this.handlePendingEvents();
+      await this.mutatorEventControl((mut) =>
+        mut.drawCards(who, this.config.initialHandsCount),
+      );
     }
     await this.mutator.notifyAndPause();
-    await this.mutator.switchHands(0, 1);
-    await this.handlePendingEvents();
+    await this.mutatorEventControl(async (mut) => mut.switchHands(0, 1));
     return "initActives";
   }
   private async initActives(): Promise<PhaseType> {
@@ -958,8 +968,7 @@ export class Game {
     );
     await this.handleEvent("onEndPhase", new EventArg(this.state));
     for (const who of [this.state.currentTurn, flip(this.state.currentTurn)]) {
-      this.mutator.drawCards(who, 2);
-      await this.handlePendingEvents();
+      await this.mutatorEventControl((mut) => mut.drawCards(who, 2));
     }
     await this.handleEvent("onRoundEnd", new EventArg(this.state));
     for (const who of [0, 1] as const) {
@@ -1263,8 +1272,9 @@ export class Game {
     to: CharacterState,
     fast: boolean | null,
   ) {
-    this.mutator.switchActive(who, to, { fast });
-    await this.handlePendingEvents();
+    await this.mutatorEventControl((mut) =>
+      mut.switchActive(who, to, { fast }),
+    );
   }
 
   private async executeSkill(skillInfo: SkillInfo, arg: GeneralSkillArg) {
@@ -1273,11 +1283,6 @@ export class Game {
   }
   private async handleEvent(...args: EventAndRequest) {
     await SkillExecutor.handleEvent(this.mutator, ...args);
-    this.interruptIfGameEnded();
-  }
-  private async handlePendingEvents() {
-    const { emittedEvents } = await this.mutator.events.settleBoundary();
-    await SkillExecutor.handleEvents(this.mutator, emittedEvents);
     this.interruptIfGameEnded();
   }
   private interruptIfGameEnded() {

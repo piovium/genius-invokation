@@ -130,6 +130,7 @@ import {
   type QueryFn,
 } from "../query";
 import type { NotFunctionPrototype } from "../query/utils";
+import { EventQueue } from "../event_queue";
 
 type GeneralQueryTargetArg = IQuery | QueryFn;
 type CharacterTargetArg =
@@ -231,6 +232,7 @@ interface PlainSkillInfo {
  */
 export class SkillContext<Meta extends ContextMetaBase> {
   private readonly mutator: StateMutator;
+  private readonly eventQueue: EventQueue;
   public readonly rawEventArg: Meta["eventArgType"];
   public readonly eventArg: ApplyReactive<
     Meta,
@@ -321,6 +323,9 @@ export class SkillContext<Meta extends ContextMetaBase> {
       onResetState: () => this.areaCache.clear(),
     };
     this.mutator = new StateMutator(state, mutatorConfig);
+    this.eventQueue = new EventQueue(this.mutator);
+    this.mutator.eventQueue = this.eventQueue;
+
     this.rawEventArg = eventArg;
     this.eventArg = applyReactive(this, this.rawEventArg);
     this.self = applyReactive(this, this.skillInfo.caller) as typeof this.self;
@@ -697,7 +702,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
   // MUTATIONS
 
   eventBoundary() {
-    const { emittedEvents, causeDefeated } = this.mutator.events.settleBoundary(
+    const { emittedEvents, causeDefeated } = this.eventQueue.settleBoundary(
       this.skillInfo.finalizeMode,
     );
     this.emittedEvents.push(...emittedEvents);
@@ -708,7 +713,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     event: E,
     ...args: EventAndRequestConstructorArgs<E>
   ) {
-    this.mutator.events.emit(event, ...args);
+    this.eventQueue.emit(event, ...args);
   }
 
   emitCustomEvent(event: CustomEvent<void>): void;
@@ -739,7 +744,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       event,
       arg,
     );
-    this.mutator.events.handleInlineEvent(
+    this.eventQueue.handleInlineEvent(
       this.skillInfo,
       "onCustomEvent",
       eventArg,

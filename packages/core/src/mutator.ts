@@ -83,6 +83,7 @@ import {
   type SkillInfo,
   type StateMutationAndExposedMutation,
   type SwitchActiveInfo,
+  type EventAndRequest,
 } from "./base/skill";
 import {
   type EntityArea,
@@ -233,7 +234,7 @@ declare global {
  * - `notify` 方法会附加所有的修改信息。
  */
 export class StateMutator {
-  readonly events = new EventQueue(this);
+  eventQueue: EventQueue | null = null;
   private _state: GameState;
   private _mutationsToBeNotified: Mutation[] = [];
   private _mutationsToBePause: Mutation[] = [];
@@ -426,7 +427,7 @@ export class StateMutator {
       );
       target = getEntityById(this.state, target.id);
     }
-    this.events.emit(
+    this.eventQueue?.emit(
       "onDispose",
       this.state,
       target as EntityState,
@@ -457,7 +458,11 @@ export class StateMutator {
         state,
         info,
       );
-      this.events.handleInlineEvent(via, "modifyChangeVariable", modifyEventArg);
+      this.eventQueue?.handleInlineEvent(
+        via,
+        "modifyChangeVariable",
+        modifyEventArg,
+      );
       info = modifyEventArg.info;
       if (info.cancelled) {
         return;
@@ -472,13 +477,13 @@ export class StateMutator {
       direction: info.direction,
     });
     state = getEntityById(this.state, target.id);
-    this.events.emit("onChangeVariable", this.state, state, info);
+    this.eventQueue?.emit("onChangeVariable", this.state, state, info);
   }
 
   private recordReaction(info: ReactionInfo) {
     const reactionEvent = new ReactionEventArg(this.state, info);
     this.mutate({ type: "pushPhaseReactionLog", reactionEvent });
-    this.events.emit("onReaction", reactionEvent);
+    this.eventQueue?.emit("onReaction", reactionEvent);
   }
 
   apply(target: CharacterState, type: NontrivialDamageType, opt: ApplyOption) {
@@ -535,7 +540,11 @@ export class StateMutator {
         this.state,
         reactionInfo,
       );
-      this.events.handleInlineEvent(opt.via, "modifyReaction", modifyReactionEvent);
+      this.eventQueue?.handleInlineEvent(
+        opt.via,
+        "modifyReaction",
+        modifyReactionEvent,
+      );
       if (!modifyReactionEvent._cancelApplyAura) {
         applyAura();
       }
@@ -544,7 +553,7 @@ export class StateMutator {
         !modifyReactionEvent._cancelCoreEffects &&
         (reactionDescription = getReactionDescription(reaction))
       ) {
-        this.events.executeInlineSkill(
+        this.eventQueue?.executeInlineSkill(
           opt.via,
           opt.via.caller,
           reactionDescription,
@@ -572,7 +581,7 @@ export class StateMutator {
           value: 1,
           direction: "increase",
         });
-        this.events.emit("onRevive", this.state, targetState);
+        this.eventQueue?.emit("onRevive", this.state, targetState);
       } else {
         // Cannot apply non-revive heal on a dead character
         return;
@@ -607,7 +616,7 @@ export class StateMutator {
     };
     const modifier = new GenericModifyHealEventArg(this.state, healInfo);
     for (const eventName of ["modifyHeal0", "modifyHeal1"] as const) {
-      this.events.handleInlineEvent(opt.via, eventName, modifier);
+      this.eventQueue?.handleInlineEvent(opt.via, eventName, modifier);
     }
     if (modifier.cancelled) {
       return;
@@ -646,12 +655,7 @@ export class StateMutator {
         },
       ],
     });
-    this.events.emit(
-      "onDamageOrHeal",
-      this.state,
-       healInfo,
-       "HEAL"
-    );
+    this.eventQueue?.emit("onDamageOrHeal", this.state, healInfo, "HEAL");
   }
 
   damage(damageInfo: DamageInfo, opt: DamageOption) {
@@ -686,7 +690,7 @@ export class StateMutator {
             });
           }
         } else {
-          this.events.handleInlineEvent(opt.via, eventName, modifier);
+          this.eventQueue?.handleInlineEvent(opt.via, eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;
@@ -736,7 +740,7 @@ export class StateMutator {
       type: "pushPhaseDamageLog",
       damageEvent,
     });
-    this.events.emit("onDamageOrHeal", damageEvent);
+    this.eventQueue?.emit("onDamageOrHeal", damageEvent);
     if (
       damageInfo.type !== DamageType.Physical &&
       damageInfo.type !== DamageType.Piercing
@@ -773,7 +777,7 @@ export class StateMutator {
       });
       overflowed = true;
     }
-    this.events.emit(
+    this.eventQueue?.emit(
       "onHandCardInserted",
       this.state,
       who,
@@ -1091,7 +1095,7 @@ export class StateMutator {
     }
     const newState = getEntityById(this.state, newStateId) as EntityState;
     if (!moveFrom) {
-      this.events.emit("onEnter", this.state, {
+      this.eventQueue?.emit("onEnter", this.state, {
         overridden: oldState,
         newState,
       });
@@ -1156,7 +1160,7 @@ export class StateMutator {
       newStateId = stateTemplate.id;
     }
     const newState = getEntityById(this.state, newStateId) as AttachmentState;
-    this.events.emit("onEnter", this.state, {
+    this.eventQueue?.emit("onEnter", this.state, {
       overridden: oldState,
       newState,
     });
@@ -1219,7 +1223,7 @@ export class StateMutator {
       fast: opt.fast ?? null,
     };
     this.postSwitchActive(switchInfo);
-    this.events.emit("onSwitchActive", this.state, switchInfo);
+    this.eventQueue?.emit("onSwitchActive", this.state, switchInfo);
   }
 
   private postSwitchActive(switchInfo: SwitchActiveInfo) {
@@ -1297,7 +1301,7 @@ export class StateMutator {
     );
     for (const batch of batches) {
       for (const arg of batch) {
-        this.events.emit("onHandCardInserted", arg);
+        this.eventQueue?.emit("onHandCardInserted", arg);
       }
     }
   }
@@ -1423,7 +1427,7 @@ export class StateMutator {
         const state = this.createHandCard(who, cardDefinition, {
           forImmediatePlay: true,
         });
-        this.events.emit("requestPlayCard", via, who, state, {
+        this.eventQueue?.emit("requestPlayCard", via, who, state, {
           target: info.target,
           viaSelect: true,
         });
@@ -1479,4 +1483,28 @@ export class StateMutator {
       });
     }
   }
+}
+
+export type MutatorWithTemporaryEventQueue = <T>(
+  op: (mutator: StateMutator) => T | Promise<T>,
+) => Promise<T>;
+
+export function wrapMutatorWithTemporaryEventQueue(
+  mutator: StateMutator,
+  handler: (events: readonly EventAndRequest[]) => void | Promise<void>,
+): MutatorWithTemporaryEventQueue {
+  const result = async <T>(op: (mutator: StateMutator) => T | Promise<T>) => {
+    const oldQueue = mutator.eventQueue;
+    const queue = new EventQueue(mutator);
+    mutator.eventQueue = queue;
+    try {
+      const ret = await op(mutator);
+      const { emittedEvents } = queue.settleBoundary();
+      await handler(emittedEvents);
+      return ret;
+    } finally {
+      mutator.eventQueue = oldQueue;
+    }
+  };
+  return result;
 }

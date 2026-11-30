@@ -64,8 +64,13 @@ import {
 } from "./utils";
 import { flip } from "@gi-tcg/utils";
 import { DetailLogType } from "./log";
-import { StateMutator } from "./mutator";
+import {
+  StateMutator,
+  wrapMutatorWithTemporaryEventQueue,
+  type MutatorWithTemporaryEventQueue,
+} from "./mutator";
 import type { Mutation } from "./base/mutation";
+import { EventQueue } from "./event_queue";
 
 export type GeneralSkillArg = EventArg | InitiativeSkillEventArg;
 
@@ -74,10 +79,18 @@ interface SkillExecutorConfig {
 }
 
 export class SkillExecutor {
+  private readonly mutatorEventControl: MutatorWithTemporaryEventQueue;
   constructor(
     private mutator: StateMutator,
     private readonly config: SkillExecutorConfig,
-  ) {}
+  ) {
+    this.mutatorEventControl = wrapMutatorWithTemporaryEventQueue(
+      mutator,
+      async (emittedEvents) => {
+        await this.handleEvent(...emittedEvents);
+      },
+    );
+  }
 
   get state() {
     return this.mutator.state;
@@ -297,9 +310,9 @@ export class SkillExecutor {
           info.from ? stringifyState(info.from) : "(null)"
         } to ${stringifyState(info.to)}`,
       );
-      this.mutator.switchActive(info.who, info.to);
-      const { emittedEvents } = this.mutator.events.settleBoundary();
-      await this.handleEvent(...emittedEvents);
+      await this.mutatorEventControl((mut) =>
+        mut.switchActive(info.who, info.to),
+      );
     }
     for (const who of [0, 1] as const) {
       this.mutator.mutate({
@@ -381,9 +394,7 @@ export class SkillExecutor {
           DetailLogType.Event,
           `request player ${arg.who} to switch hands`,
         );
-        await this.mutator.switchHands(arg.who);
-      const { emittedEvents } = this.mutator.events.settleBoundary();
-      await this.handleEvent(...emittedEvents);
+        await this.mutatorEventControl((mut) => mut.switchHands(arg.who));
       } else if (name === "requestSelectOption") {
         const selectedIndex = await this.mutator.selectOption(
           arg.who,
@@ -406,9 +417,9 @@ export class SkillExecutor {
           DetailLogType.Event,
           `request player ${arg.who} to select card`,
         );
-        await this.mutator.selectCard(arg.who, arg.via, arg.info);
-        const { emittedEvents } = this.mutator.events.settleBoundary();
-        await this.handleEvent(...emittedEvents);
+        await this.mutatorEventControl((mut) =>
+          mut.selectCard(arg.who, arg.via, arg.info),
+        );
         await this.handleEvent([
           "onSelectCard",
           new SelectCardEventArg(this.state, arg.who, arg.info),
@@ -587,9 +598,9 @@ export class SkillExecutor {
             ),
             target: "skipIfRequired",
           };
-          await this.mutator.selectCard(arg.who, arg.via, selectCardInfo);
-          const { emittedEvents } = this.mutator.events.settleBoundary();
-          await this.handleEvent(...emittedEvents);
+          await this.mutatorEventControl((mut) =>
+            mut.selectCard(arg.who, arg.via, selectCardInfo),
+          );
           await this.handleEvent([
             "onSelectCard",
             new SelectCardEventArg(this.state, arg.who, selectCardInfo),
