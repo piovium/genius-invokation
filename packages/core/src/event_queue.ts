@@ -1,3 +1,18 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
 import { Aura } from "@gi-tcg/typings";
 import { flip } from "@gi-tcg/utils";
 import {
@@ -13,6 +28,8 @@ import {
   type InlineEventNames,
   type SkillInfo,
   type TriggeredSkillDefinition,
+  type EventNames,
+  EventArg,
 } from "./base/skill";
 import {
   stringifyState,
@@ -38,8 +55,17 @@ export class EventQueue {
   emit<E extends EventAndRequestNames>(
     name: E,
     ...args: EventAndRequestConstructorArgs<E>
-  ) {
-    const arg = constructEventAndRequestArg(name, ...args);
+  ): void;
+  /** @deprecated why we need this? */
+  emit<E extends EventNames>(name: E, arg: EventArgOf<E>): void;
+  emit(name: EventAndRequestNames, ...args: unknown[]) {
+    const arg =
+      args[0] instanceof EventArg
+        ? args[0]
+        : constructEventAndRequestArg(
+            name,
+            ...(args as EventAndRequestConstructorArgs<typeof name>),
+          );
     this.mutator.logger?.log(
       DetailLogType.Other,
       `Event ${name} (${arg.toString()}) emitted`,
@@ -47,7 +73,7 @@ export class EventQueue {
     this.enqueue(...([name, arg] as EventAndRequest));
   }
 
-  enqueue(...event: EventAndRequest) {
+  private enqueue(...event: EventAndRequest) {
     const [name, arg] = event;
     if (name === "onDamageOrHeal" && arg.isDamage()) {
       const previous = this.damageByTarget.get(arg.target.id);
