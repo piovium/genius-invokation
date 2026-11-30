@@ -47,7 +47,6 @@ export class EventQueue {
     number,
     ["onDamageOrHeal", DamageEventArg]
   >();
-  private settled: EventAndRequest[] = [];
   private defeated = false;
 
   constructor(private readonly mutator: StateMutator) {}
@@ -101,15 +100,7 @@ export class EventQueue {
     }
   }
 
-  /** Detach the current batch before dispatching any of its events. */
-  drain(): readonly EventAndRequest[] {
-    const events = this.pending;
-    this.pending = [];
-    this.damageByTarget.clear();
-    return events;
-  }
-
-  emitInline<E extends InlineEventNames>(
+  handleInlineEvent<E extends InlineEventNames>(
     via: SkillInfo,
     name: E,
     arg: EventArgOf<E>,
@@ -119,11 +110,11 @@ export class EventQueue {
       `Handling inline event ${name} (${arg.toString()}):`,
     );
     for (const { caller, skill } of allSkills(this.mutator.state, name)) {
-      this.runInlineSkill(via, caller, skill, arg);
+      this.executeInlineSkill(via, caller, skill, arg);
     }
   }
 
-  runInlineSkill<E extends InlineEventNames>(
+  executeInlineSkill<E extends InlineEventNames>(
     via: SkillInfo,
     caller: AnyState,
     definition: TriggeredSkillDefinition<E>,
@@ -159,22 +150,7 @@ export class EventQueue {
     this.defeated ||= result.causeDefeated;
   }
 
-  /** Return only completed boundaries, including when a later batch failed. */
-  takeSkillResult(): CoreSkillResult {
-    const result = {
-      emittedEvents: Object.freeze(this.settled),
-      causeDefeated: this.defeated,
-    };
-    this.settled = [];
-    this.defeated = false;
-    return result;
-  }
-
-  settleBoundary(skill: SkillInfo) {
-    if (skill.finalizeMode === "simple") {
-      this.settled.push(...this.drain());
-      return;
-    }
+  settleBoundary(): CoreSkillResult {
     const failedPlayers = new Set<0 | 1>();
     const otherEvents: EventAndRequest[] = [];
     const hciEvents: Extract<
@@ -196,7 +172,7 @@ export class EventQueue {
           arg.damageInfo,
           arg.option,
         );
-        this.emitInline(skill, "modifyZeroHealth", zeroHealth);
+        this.handleInlineEvent(arg.via, "modifyZeroHealth", zeroHealth);
         if (zeroHealth._immuneInfo) {
           safeDamageEvents.push([
             "onDamageOrHeal",
@@ -258,14 +234,19 @@ export class EventQueue {
         this.mutator.mutate({ type: "setWinner", winner });
       }
     }
+    this.pending = [];
+    // MARK: not correct, should be fixed later
+    this.damageByTarget.clear();
 
-    this.drain();
-    this.settled.push(
-      ...otherEvents,
-      ...hciEvents,
-      ...safeDamageEvents,
-      ...criticalDamageEvents,
-    );
+    return {
+      emittedEvents: [
+        ...otherEvents,
+        ...hciEvents,
+        ...safeDamageEvents,
+        ...criticalDamageEvents,
+      ],
+      causeDefeated: this.defeated,
+    };
   }
 
   private defeatCharacter(id: number, failedPlayers: Set<0 | 1>) {

@@ -595,7 +595,7 @@ export class Game {
   private async initHands(): Promise<PhaseType> {
     using l = this.mutator.subLog(DetailLogType.Phase, `In initHands phase:`);
     for (const who of [0, 1] as const) {
-      this.mutator.drawCardsPlain(who, this.config.initialHandsCount);
+      this.mutator.drawCards(who, this.config.initialHandsCount);
       await this.handlePendingEvents();
     }
     await this.mutator.notifyAndPause();
@@ -958,7 +958,7 @@ export class Game {
     );
     await this.handleEvent("onEndPhase", new EventArg(this.state));
     for (const who of [this.state.currentTurn, flip(this.state.currentTurn)]) {
-      this.mutator.drawCardsPlain(who, 2);
+      this.mutator.drawCards(who, 2);
       await this.handlePendingEvents();
     }
     await this.handleEvent("onRoundEnd", new EventArg(this.state));
@@ -1275,7 +1275,7 @@ export class Game {
     await SkillExecutor.handleEvent(this.mutator, ...args);
     this.interruptIfGameEnded();
   }
-  private async handlePendingEvents() {
+  private async SLOP_REMOVE_ME() {
     await SkillExecutor.handleEvents(this.mutator, this.mutator.events.drain());
     this.interruptIfGameEnded();
   }

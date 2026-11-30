@@ -49,6 +49,7 @@ import {
   type SkillDescription,
   DisposeEventArg,
   type SkillDefinition,
+  type EventAndRequest,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -242,6 +243,8 @@ export class SkillContext<Meta extends ContextMetaBase> {
     ReturnType<typeof Proxy.revocable>
   >();
 
+  private readonly emittedEvents: EventAndRequest[] = [];
+  private causeDefeated = false;
   private mainDamage: DamageInfo | null = null;
   private readonly areaCache = new Map<number, EntityArea>();
 
@@ -387,7 +390,8 @@ export class SkillContext<Meta extends ContextMetaBase> {
     return [
       resultState,
       {
-        ...this.mutator.events.takeSkillResult(),
+        emittedEvents: Object.freeze(this.emittedEvents),
+        causeDefeated: this.causeDefeated,
         innerNotify: this._savedNotify,
         error,
         mainDamage: this.mainDamage,
@@ -693,7 +697,15 @@ export class SkillContext<Meta extends ContextMetaBase> {
   // MUTATIONS
 
   eventBoundary() {
-    this.mutator.events.settleBoundary(this.skillInfo);
+    if (this.skillInfo.finalizeMode === "simple") {
+      throw new GiTcgDataError(
+        `It should not. Calling eventBoundary inside a simple skill execution is an no-op.`,
+      );
+    }
+    const { emittedEvents, causeDefeated } =
+      this.mutator.events.settleBoundary();
+    this.emittedEvents.push(...emittedEvents);
+    this.causeDefeated ||= causeDefeated;
   }
 
   emitEvent<E extends EventAndRequestNames>(
@@ -731,7 +743,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       event,
       arg,
     );
-    this.mutator.events.emitInline(this.skillInfo, "onCustomEvent", eventArg);
+    this.mutator.events.handleInlineEvent(this.skillInfo, "onCustomEvent", eventArg);
   }
 
   abortPreview() {
@@ -1598,7 +1610,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       withDefinition === null
     ) {
       // 如果没有限定，则从牌堆顶部摸牌
-      const cards = this.mutator.drawCardsPlain(who, countOrCard);
+      const cards = this.mutator.drawCards(who, countOrCard);
       drawnCards.push(...cards);
     } else {
       const check = (card: PlainEntityState) =>

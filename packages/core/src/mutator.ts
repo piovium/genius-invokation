@@ -457,7 +457,7 @@ export class StateMutator {
         state,
         info,
       );
-      this.events.emitInline(via, "modifyChangeVariable", modifyEventArg);
+      this.events.handleInlineEvent(via, "modifyChangeVariable", modifyEventArg);
       info = modifyEventArg.info;
       if (info.cancelled) {
         return;
@@ -535,7 +535,7 @@ export class StateMutator {
         this.state,
         reactionInfo,
       );
-      this.events.emitInline(opt.via, "modifyReaction", modifyReactionEvent);
+      this.events.handleInlineEvent(opt.via, "modifyReaction", modifyReactionEvent);
       if (!modifyReactionEvent._cancelApplyAura) {
         applyAura();
       }
@@ -544,7 +544,7 @@ export class StateMutator {
         !modifyReactionEvent._cancelCoreEffects &&
         (reactionDescription = getReactionDescription(reaction))
       ) {
-        this.events.runInlineSkill(
+        this.events.executeInlineSkill(
           opt.via,
           opt.via.caller,
           reactionDescription,
@@ -607,7 +607,7 @@ export class StateMutator {
     };
     const modifier = new GenericModifyHealEventArg(this.state, healInfo);
     for (const eventName of ["modifyHeal0", "modifyHeal1"] as const) {
-      this.events.emitInline(opt.via, eventName, modifier);
+      this.events.handleInlineEvent(opt.via, eventName, modifier);
     }
     if (modifier.cancelled) {
       return;
@@ -686,7 +686,7 @@ export class StateMutator {
             });
           }
         } else {
-          this.events.emitInline(opt.via, eventName, modifier);
+          this.events.handleInlineEvent(opt.via, eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;
@@ -783,7 +783,7 @@ export class StateMutator {
     );
   }
 
-  drawCardsPlain(who: 0 | 1, count: number) {
+  drawCards(who: 0 | 1, count: number) {
     const cards: EntityState[] = [];
     for (let i = 0; i < count; i++) {
       const card = this.state.players[who].pile[0];
