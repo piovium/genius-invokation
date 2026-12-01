@@ -40,7 +40,7 @@ import { DetailLogType } from "./log";
 import type { StateMutator } from "./mutator";
 import { allSkills, getEntityArea, getEntityById } from "./utils";
 
-/** Each mutator collects its own batch. Inline skills contribute to their caller's batch. */
+/** Inline skills contribute their events to the running batch. */
 export class EventQueue {
   private pending: EventAndRequest[] = [];
   private readonly damageByTarget = new Map<

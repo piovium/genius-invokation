@@ -39,7 +39,8 @@ test("option selection stops previews without interaction IO", async () => {
     onNotify: () => {},
     onPause: async () => {},
   });
+  const prims = mutator.withImmediatePrimitives(() => {});
   await expect(
-    mutator.selectOption(0, "Choose", [{ key: "one", text: "One" }]),
+    prims.selectOption(0, "Choose", [{ key: "one", text: "One" }]),
   ).rejects.toBeInstanceOf(GiTcgIoNotProvideError);
 });

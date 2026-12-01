@@ -64,13 +64,8 @@ import {
 } from "./utils";
 import { flip } from "@gi-tcg/utils";
 import { DetailLogType } from "./log";
-import {
-  StateMutator,
-  wrapMutatorWithTemporaryEventQueue,
-  type MutatorWithTemporaryEventQueue,
-} from "./mutator";
+import type { IImmediatePrimitiveExecutor, StateMutator } from "./mutator";
 import type { Mutation } from "./base/mutation";
-import { EventQueue } from "./event_queue";
 
 export type GeneralSkillArg = EventArg | InitiativeSkillEventArg;
 
@@ -79,16 +74,13 @@ interface SkillExecutorConfig {
 }
 
 export class SkillExecutor {
-  private readonly mutatorEventControl: MutatorWithTemporaryEventQueue;
+  private readonly prims: IImmediatePrimitiveExecutor;
   constructor(
-    private mutator: StateMutator,
+    private readonly mutator: StateMutator,
     private readonly config: SkillExecutorConfig,
   ) {
-    this.mutatorEventControl = wrapMutatorWithTemporaryEventQueue(
-      mutator,
-      async (emittedEvents) => {
-        await this.handleEvent(...emittedEvents);
-      },
+    this.prims = mutator.withImmediatePrimitives((events) =>
+      this.handleEvent(...events),
     );
   }
 
@@ -283,7 +275,7 @@ export class SkillExecutor {
         flagName: "defeatedSwitching",
         value: true,
       });
-      const to = await this.mutator.chooseActive(who);
+      const to = await this.prims.chooseActive(who);
       const switchInfo = {
         type: "switchActive",
         who,
@@ -295,7 +287,7 @@ export class SkillExecutor {
       return switchInfo;
     });
     const switchInfos = await Promise.all(switchPromises);
-    this.mutator.postChooseActive(
+    await this.prims.postChooseActive(
       ...switchInfos.map((info) => info?.to ?? null),
     );
     const currentTurn = this.state.currentTurn;
@@ -310,9 +302,7 @@ export class SkillExecutor {
           info.from ? stringifyState(info.from) : "(null)"
         } to ${stringifyState(info.to)}`,
       );
-      await this.mutatorEventControl((mut) =>
-        mut.switchActive(info.who, info.to),
-      );
+      await this.prims.switchActive(info.who, info.to);
     }
     for (const who of [0, 1] as const) {
       this.mutator.mutate({
@@ -388,15 +378,15 @@ export class SkillExecutor {
           DetailLogType.Event,
           `request player ${arg.who} to reroll`,
         );
-        await this.mutator.reroll(arg.who, arg.times);
+        await this.prims.reroll(arg.who, arg.times);
       } else if (name === "requestSwitchHands") {
         using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to switch hands`,
         );
-        await this.mutatorEventControl((mut) => mut.switchHands(arg.who));
+        await this.prims.switchHands(arg.who);
       } else if (name === "requestSelectOption") {
-        const selectedIndex = await this.mutator.selectOption(
+        const selectedIndex = await this.prims.selectOption(
           arg.who,
           arg.prompt,
           arg.options,
@@ -417,9 +407,7 @@ export class SkillExecutor {
           DetailLogType.Event,
           `request player ${arg.who} to select card`,
         );
-        await this.mutatorEventControl((mut) =>
-          mut.selectCard(arg.who, arg.via, arg.info),
-        );
+        await this.prims.selectCard(arg.who, arg.via, arg.info);
         await this.handleEvent([
           "onSelectCard",
           new SelectCardEventArg(this.state, arg.who, arg.info),
@@ -598,9 +586,7 @@ export class SkillExecutor {
             ),
             target: "skipIfRequired",
           };
-          await this.mutatorEventControl((mut) =>
-            mut.selectCard(arg.who, arg.via, selectCardInfo),
-          );
+          await this.prims.selectCard(arg.who, arg.via, selectCardInfo);
           await this.handleEvent([
             "onSelectCard",
             new SelectCardEventArg(this.state, arg.who, selectCardInfo),
