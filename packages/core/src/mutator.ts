@@ -388,34 +388,40 @@ export class StateMutator {
     return result;
   }
 
-  withEventHandler(
+  withImmediatePrimitives(
     handleEvents: (events: readonly EventAndRequest[]) => void | Promise<void>,
-  ) {
-    const wrap = <Args extends unknown[], Result>(
-      operation: (this: MutationBatch, ...args: Args) => Result,
-    ) =>
+  ): IImmediatePrimitiveExecutor {
+    const wrap =
+      <Args extends unknown[], Result>(
+        operation: (this: PrimitiveExecutor, ...args: Args) => Result,
+      ) =>
       async (...args: Args) => {
-        const batch = new MutationBatch(this);
+        const batch = new PrimitiveExecutor(this);
         const result = await operation.apply(batch, args);
         await handleEvents(batch.events.settleBoundary().emittedEvents);
         return result;
       };
-    const ops = MutationBatch.prototype;
-    return {
-      drawCards: wrap(ops.drawCards),
-      switchHands: wrap(ops.switchHands),
-      chooseActive: wrap(ops.chooseActive),
-      postChooseActive: wrap(ops.postChooseActive),
-      switchActive: wrap(ops.switchActive),
-      reroll: wrap(ops.reroll),
-      selectOption: wrap(ops.selectOption),
-      selectCard: wrap(ops.selectCard),
-    };
+    const wrappedOps: any = Object.create(null);
+    for (const [key, { value }] of Object.entries(
+      Object.getOwnPropertyDescriptors(PrimitiveExecutor.prototype),
+    )) {
+      if (key !== "constructor" && typeof value === "function") {
+        wrappedOps[key] = wrap(value as any);
+      }
+    }
+    return wrappedOps;
+  }
+
+  withSessionPrimitives(): ISessionPrimitiveExecutor {
+    return new PrimitiveExecutor(this);
   }
 }
 
-/** High-level operations sharing one event settlement boundary. */
-export class MutationBatch {
+/**
+ * Apply primitive operations (e.g. switchActive etc.)
+ * based on an EventQueue and an underlying StateMutator.
+ */
+class PrimitiveExecutor {
   readonly events: EventQueue;
 
   constructor(private readonly mutator: StateMutator) {
@@ -1137,6 +1143,7 @@ export class MutationBatch {
     }
     return { oldState, newState };
   }
+
   createAttachment(
     host: EntityState,
     definition: AttachmentDefinition,
@@ -1519,3 +1526,39 @@ export class MutationBatch {
     }
   }
 }
+
+type Fn = (...args: any[]) => any;
+
+type PrimitiveNames = {
+  [K in keyof PrimitiveExecutor]: PrimitiveExecutor[K] extends Fn ? K : never;
+}[keyof PrimitiveExecutor];
+
+export interface IPrimitiveExecutor extends Pick<
+  PrimitiveExecutor,
+  PrimitiveNames
+> {}
+
+export interface ISessionPrimitiveExecutor extends Pick<
+  PrimitiveExecutor,
+  PrimitiveNames | "events"
+> {}
+
+type WrapPromise<T> = T extends Promise<any> ? T : Promise<T>;
+
+type PromisifyFn<F extends Fn> = F extends {
+  (...args: infer A1): infer R1;
+  (...args: infer A2): infer R2;
+  (...args: infer A3): infer R3;
+  (...args: infer A4): infer R4;
+  (...args: infer A5): infer R5;
+}
+  ? ((...args: A1) => WrapPromise<R1>) &
+      ((...args: A2) => WrapPromise<R2>) &
+      ((...args: A3) => WrapPromise<R3>) &
+      ((...args: A4) => WrapPromise<R4>) &
+      ((...args: A5) => WrapPromise<R5>)
+  : never;
+
+export type IImmediatePrimitiveExecutor = {
+  [K in keyof IPrimitiveExecutor]: PromisifyFn<IPrimitiveExecutor[K]>;
+};
