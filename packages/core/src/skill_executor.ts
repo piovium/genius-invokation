@@ -56,11 +56,9 @@ import {
   getEntityById,
   initiativeSkillsOfPlayer,
   isCharacterInitiativeSkill,
-  isChargedPlunging,
   isSkillDisabled,
   getPlayCardTargetCandidates,
   playSkillOfCard,
-  shiftLeft,
 } from "./utils";
 import { flip } from "@gi-tcg/utils";
 import { DetailLogType } from "./log";
@@ -257,14 +255,13 @@ export class SkillExecutor {
     const savedSwitchingFlags = this.state.players.map(
       (p) => p.defeatedSwitching,
     );
-    const switchPromises = this.state.players.map(async (player, who) => {
-      const [activeCh] = shiftLeft(
-        player.characters,
-        getActiveCharacterIndex(player),
-      );
-      if (activeCh.variables.alive) {
-        return null;
-      }
+    const activeCharacters = this.state.players.map(
+      (player) => player.characters[getActiveCharacterIndex(player)],
+    );
+    const defeatedPlayers = ([0, 1] as const).filter(
+      (who) => !activeCharacters[who].variables.alive,
+    );
+    for (const who of defeatedPlayers) {
       this.mutator.log(
         DetailLogType.Other,
         `Active character of player ${who} is defeated. Waiting user choice`,
@@ -275,34 +272,19 @@ export class SkillExecutor {
         flagName: "defeatedSwitching",
         value: true,
       });
-      const to = await this.prims.chooseActive(who);
-      const switchInfo = {
-        type: "switchActive",
-        who,
-        from: activeCh,
-        to,
-        fromReaction: false,
-        fast: null,
-      };
-      return switchInfo;
-    });
-    const switchInfos = await Promise.all(switchPromises);
-    await this.prims.postChooseActive(
-      ...switchInfos.map((info) => info?.to ?? null),
-    );
+    }
+    const choices = await this.prims.chooseActive(...defeatedPlayers);
     const currentTurn = this.state.currentTurn;
     for (const who of [currentTurn, flip(currentTurn)]) {
-      const info = switchInfos[who];
-      if (!info) {
+      const to = choices[defeatedPlayers.indexOf(who)];
+      if (!to) {
         continue;
       }
       using l = this.mutator.subLog(
         DetailLogType.Primitive,
-        `Player ${info.who} switch active from ${
-          info.from ? stringifyState(info.from) : "(null)"
-        } to ${stringifyState(info.to)}`,
+        `Player ${who} switch active from ${stringifyState(activeCharacters[who])} to ${stringifyState(to)}`,
       );
-      await this.prims.switchActive(info.who, info.to);
+      await this.prims.switchActive(who, to);
     }
     for (const who of [0, 1] as const) {
       this.mutator.mutate({

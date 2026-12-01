@@ -609,11 +609,7 @@ export class Game {
   }
   private async initActives(): Promise<PhaseType> {
     using l = this.mutator.subLog(DetailLogType.Phase, `In initActive phase:`);
-    const [a0, a1] = await Promise.all([
-      this.prims.chooseActive(0),
-      this.prims.chooseActive(1),
-    ]);
-    await this.prims.postChooseActive(a0, a1);
+    const [a0, a1] = await this.prims.chooseActive(0, 1);
     await this.switchActive(0, a0, null);
     await this.switchActive(1, a1, null);
     await this.handleEvent("onBattleBegin", new EventArg(this.state));

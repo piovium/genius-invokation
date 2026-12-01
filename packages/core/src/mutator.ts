@@ -1339,7 +1339,7 @@ class PrimitiveExecutor {
   async switchHands(...players: (0 | 1)[]) {
     // Both mulligans run concurrently. Dispatch insertions in player order.
     const batches = await Promise.all(
-      players.map((who) => this.switchPlayerHands(who)),
+      players.map((who) => this.switchHandsByPlayer(who)),
     );
     for (const batch of batches) {
       for (const arg of batch) {
@@ -1348,7 +1348,7 @@ class PrimitiveExecutor {
     }
   }
 
-  private async switchPlayerHands(who: 0 | 1) {
+  private async switchHandsByPlayer(who: 0 | 1) {
     if (!this.mutator.config.howToSwitchHands) {
       throw new GiTcgIoNotProvideError();
     }
@@ -1482,7 +1482,26 @@ class PrimitiveExecutor {
     }
   }
 
-  async chooseActive(who: 0 | 1): Promise<CharacterState> {
+  async chooseActive(...players: (0 | 1)[]) {
+    const choices = await Promise.all(
+      players.map((who) => this.chooseActiveByPlayer(who)),
+    );
+    for (const [index, character] of choices.entries()) {
+      this.mutator.notify({
+        mutations: [
+          {
+            $case: "chooseActiveDone",
+            who: players[index],
+            characterId: character.id,
+            characterDefinitionId: character.definition.id,
+          },
+        ],
+      });
+    }
+    return choices;
+  }
+
+  private async chooseActiveByPlayer(who: 0 | 1) {
     if (!this.mutator.config.howToChooseActive) {
       throw new GiTcgIoNotProvideError();
     }
@@ -1500,30 +1519,6 @@ class PrimitiveExecutor {
       candidates.map((c) => c.id),
     );
     return getEntityById(this.state, activeChId) as CharacterState;
-  }
-
-  /** notify 'chooseActiveDone' */
-  postChooseActive(
-    p0chosen: CharacterState | null,
-    p1chosen: CharacterState | null,
-  ) {
-    const states = [p0chosen, p1chosen] as const;
-    for (const who of [0, 1] as const) {
-      const state = states[who];
-      if (!state) {
-        continue;
-      }
-      this.mutator.notify({
-        mutations: [
-          {
-            $case: "chooseActiveDone",
-            who,
-            characterId: state.id,
-            characterDefinitionId: state.definition.id,
-          },
-        ],
-      });
-    }
   }
 }
 
