@@ -1338,13 +1338,11 @@ class PrimitiveExecutor {
 
   async switchHands(...players: (0 | 1)[]) {
     // Both mulligans run concurrently. Dispatch insertions in player order.
-    const batches = await Promise.all(
-      players.map((who) => this.switchHandsByPlayer(who)),
-    );
-    for (const batch of batches) {
-      for (const arg of batch) {
-        this.events.emit("onHandCardInserted", arg);
-      }
+    const insertions = (
+      await Promise.all(players.map((who) => this.switchHandsByPlayer(who)))
+    ).flat();
+    for (const insertion of insertions) {
+      this.events.emit("onHandCardInserted", ...insertion);
     }
   }
 
@@ -1379,7 +1377,8 @@ class PrimitiveExecutor {
       });
     }
     // 如果牌堆顶的手牌是刚刚换入的同名牌，那么暂时不选它
-    const insertions: HandCardInsertedEventArg[] = [];
+    type Insertion = ConstructorParameters<typeof HandCardInsertedEventArg>;
+    const insertions: Insertion[] = [];
     let topIndex = 0;
     for (let i = 0; i < count; i++) {
       let candidate: EntityState;
@@ -1402,15 +1401,7 @@ class PrimitiveExecutor {
         value: candidate,
         reason: "switch",
       });
-      insertions.push(
-        new HandCardInsertedEventArg(
-          this.state,
-          who,
-          candidate,
-          "switch",
-          false,
-        ),
-      );
+      insertions.push([this.state, who, candidate, "switch", false]);
     }
     this.mutator.notify();
     return insertions;
