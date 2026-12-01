@@ -43,7 +43,7 @@ import {
 import { exposeMutation } from "./io";
 import { DetailLogger } from "./log";
 import { getAsyncContextValue } from "./async_context";
-import { StateMutator } from "./mutator";
+import { StateMutator, type IImmediatePrimitiveExecutor } from "./mutator";
 
 export type ActionInfoWithModification = ActionInfo & {
   eventArg: InstanceType<typeof GenericModifyActionEventArg>;
@@ -53,7 +53,8 @@ class PreviewContext implements Disposable {
   private readonly logger = new DetailLogger();
   private readonly _lastCtxPreviewLogger: DetailLogger | undefined;
 
-  public readonly mutator: StateMutator;
+  private readonly mutator: StateMutator;
+  public readonly prims: IImmediatePrimitiveExecutor;
   private stateMutations: Mutation[] = [];
   private exposedMutations: ExposedMutation[] = [];
   public stopped = false;
@@ -68,6 +69,11 @@ class PreviewContext implements Disposable {
       },
       onPause: async () => {},
       logger: this.logger,
+    });
+    this.prims = this.mutator.withImmediatePrimitives(async (events) => {
+      for (const event of events) {
+        await this.previewEvent(...event);
+      }
     });
     const ctx = getAsyncContextValue();
     if (ctx) {
@@ -331,10 +337,7 @@ export class ActionPreviewer {
         break;
       }
       case "switchActive": {
-        const events = ctx.mutator.switchActive(this.who, newActionInfo.to);
-        for (const e of events) {
-          await ctx.previewEvent(...e);
-        }
+        await ctx.prims.switchActive(this.who, newActionInfo.to);
         break;
       }
       case "elementalTuning": {

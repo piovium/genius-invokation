@@ -50,7 +50,7 @@ import {
 } from "./base/character";
 import {
   defineSkillInfo,
-  EventArg,
+  type PlayerEventArg,
   type EventNames,
   type InitiativeSkillEventArg,
   type InitiativeSkillDefinition,
@@ -360,9 +360,9 @@ export function getAllCharacters(state: GameState): CharacterState[] {
   }
 }
 
-export interface CallerAndTriggeredSkill {
+export interface CallerAndTriggeredSkill<E extends EventNames = EventNames> {
   caller: AnyState;
-  skill: TriggeredSkillDefinition;
+  skill: TriggeredSkillDefinition<E>;
 }
 
 export interface CallerAndInitiativeSkill {
@@ -420,11 +420,14 @@ export function initiativeSkillsOfPlayer(
  * @param triggerOn
  * @returns
  */
-export function allSkills(
+export function allSkills<E extends EventNames>(
   state: GameState,
-  triggerOn: EventNames,
-): CallerAndTriggeredSkill[] {
-  const result: CallerAndTriggeredSkill[] = [];
+  triggerOn: E,
+): CallerAndTriggeredSkill<E>[] {
+  const matches = (
+    skill: SkillDefinition,
+  ): skill is TriggeredSkillDefinition<E> => skill.triggerOn === triggerOn;
+  const result: CallerAndTriggeredSkill<E>[] = [];
   const activeChId = state.players[state.currentTurn].activeCharacterId;
   if (activeChId) {
     const caller = getEntityById(
@@ -433,7 +436,7 @@ export function allSkills(
     ) as CharacterState;
     for (const ext of state.extensions) {
       for (const skill of ext.definition.skills) {
-        if (skill.triggerOn === triggerOn) {
+        if (matches(skill)) {
           result.push({ caller, skill });
         }
       }
@@ -443,7 +446,7 @@ export function allSkills(
     triggerOn === "onBattleBegin" ? getAllCharacters : getAllEntities;
   for (const entity of collectFn(state)) {
     for (const skill of entity.definition.skills) {
-      if (skill.triggerOn === triggerOn) {
+      if (matches(skill)) {
         result.push({ caller: entity, skill });
       }
     }
@@ -587,7 +590,7 @@ export interface CheckPreparingResult {
 
 export function findReplaceAction(
   state: GameState,
-  eventArg: EventArg,
+  eventArg: PlayerEventArg,
 ): SkillInfo | null {
   const skills = allSkills(state, "replaceAction");
   for (const { caller, skill } of skills) {

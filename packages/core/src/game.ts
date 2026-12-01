@@ -98,10 +98,10 @@ import {
 import { DetailLogType, DetailLogger } from "./log";
 import { type GeneralSkillArg, SkillExecutor } from "./skill_executor";
 import {
+  type IImmediatePrimitiveExecutor,
   type InternalNotifyOption,
   type InternalPauseOption,
   type MutatorConfig,
-  type ReadonlyEventList,
   StateMutator,
 } from "./mutator";
 import { type ActionInfoWithModification, ActionPreviewer } from "./preview";
@@ -252,6 +252,7 @@ export class Game {
   private finishResolvers: PromiseWithResolvers<0 | 1 | null> | null = null;
 
   private readonly mutator: StateMutator;
+  private readonly prims: IImmediatePrimitiveExecutor;
   private readonly mutatorConfig: MutatorConfig;
   readonly players: readonly [Player, Player];
 
@@ -276,6 +277,10 @@ export class Game {
         this.rpcSelectOption(who, prompt, options),
     };
     this.mutator = new StateMutator(initialState, this.mutatorConfig);
+    this.prims = this.mutator.withImmediatePrimitives(async (events) => {
+      await SkillExecutor.handleEvents(this.mutator, events);
+      this.interruptIfGameEnded();
+    });
     this.players = [new Player(), new Player()];
     // this.initPlayerCards(0);
     // this.initPlayerCards(1);
@@ -596,29 +601,15 @@ export class Game {
   private async initHands(): Promise<PhaseType> {
     using l = this.mutator.subLog(DetailLogType.Phase, `In initHands phase:`);
     for (const who of [0, 1] as const) {
-      const { events } = this.mutator.drawCardsPlain(
-        who,
-        this.config.initialHandsCount,
-      );
-      await this.handleEvents(events);
+      await this.prims.drawCards(who, this.config.initialHandsCount);
     }
     await this.mutator.notifyAndPause();
-    const events = (
-      await Promise.all([
-        this.mutator.switchHands(0),
-        this.mutator.switchHands(1),
-      ])
-    ).flat(1);
-    await this.handleEvents(events);
+    await this.prims.switchHands(0, 1);
     return "initActives";
   }
   private async initActives(): Promise<PhaseType> {
     using l = this.mutator.subLog(DetailLogType.Phase, `In initActive phase:`);
-    const [a0, a1] = await Promise.all([
-      this.mutator.chooseActive(0),
-      this.mutator.chooseActive(1),
-    ]);
-    this.mutator.postChooseActive(a0, a1);
+    const [a0, a1] = await this.prims.chooseActive(0, 1);
     await this.switchActive(0, a0, null);
     await this.switchActive(1, a1, null);
     await this.handleEvent("onBattleBegin", new EventArg(this.state));
@@ -665,7 +656,7 @@ export class Game {
           reason: "roll",
         });
         this.notifyOne(who);
-        await this.mutator.reroll(who, count);
+        await this.prims.reroll(who, count);
       }),
     );
     return "action";
@@ -967,8 +958,7 @@ export class Game {
     );
     await this.handleEvent("onEndPhase", new EventArg(this.state));
     for (const who of [this.state.currentTurn, flip(this.state.currentTurn)]) {
-      const { events } = this.mutator.drawCardsPlain(who, 2);
-      await this.handleEvents(events);
+      await this.prims.drawCards(who, 2);
     }
     await this.handleEvent("onRoundEnd", new EventArg(this.state));
     for (const who of [0, 1] as const) {
@@ -1272,8 +1262,7 @@ export class Game {
     to: CharacterState,
     fast: boolean | null,
   ) {
-    const events = this.mutator.switchActive(who, to, { fast });
-    await this.handleEvents(events);
+    await this.prims.switchActive(who, to, { fast });
   }
 
   private async executeSkill(skillInfo: SkillInfo, arg: GeneralSkillArg) {
@@ -1282,10 +1271,6 @@ export class Game {
   }
   private async handleEvent(...args: EventAndRequest) {
     await SkillExecutor.handleEvent(this.mutator, ...args);
-    this.interruptIfGameEnded();
-  }
-  private async handleEvents(events: ReadonlyEventList) {
-    await SkillExecutor.handleEvents(this.mutator, events);
     this.interruptIfGameEnded();
   }
   private interruptIfGameEnded() {
