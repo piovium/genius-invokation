@@ -832,7 +832,7 @@ define card {
     };
     on damaged {
       when :(
-        !:e.target.isMine() && :self.master.isActive() && :e.getReaction()
+        !:e.target.isMine() && :self.master.isActive() && :e.reactions.length > 0
       );
       listenTo all;
       usage perRound, 1;
@@ -868,7 +868,7 @@ define card {
     };
     on damaged {
       when :(
-        !:e.target.isMine() && :self.master.isActive() && :e.getReaction()
+        !:e.target.isMine() && :self.master.isActive() && :e.reactions.length > 0
       );
       listenTo all;
       usage perRound, 2;
@@ -1068,8 +1068,8 @@ define card {
       when :(
         :variables.crystal < 2 &&
           !:e.target.isMine() &&
-          (:e.type === DamageType.Dendro ||
-            :e.isReactionRelatedTo(DamageType.Dendro))
+          (:e.types.includes(DamageType.Dendro) ||
+            :e.hasReactionRelatedTo(DamageType.Dendro))
       );
       listenTo all;
       :variables.crystal += 1;
@@ -1164,8 +1164,8 @@ define card {
       when :(
         :variables.crystal < 5 &&
           !:e.target.isMine() &&
-          (:e.type === DamageType.Dendro ||
-            :e.isReactionRelatedTo(DamageType.Dendro))
+          (:e.types.includes(DamageType.Dendro) ||
+            :e.hasReactionRelatedTo(DamageType.Dendro))
       );
       listenTo all;
       :variables.crystal += 1;

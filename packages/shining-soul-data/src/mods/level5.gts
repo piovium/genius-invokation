@@ -18,7 +18,6 @@ import {
   $,
   DamageType,
   DiceType,
-  Reaction,
   customEvent,
   type CardHandle,
   type CharacterHandle,
@@ -580,17 +579,7 @@ define skill {
   description "【被动】<color=#FFFFFFFF>敌方角色受到结晶反应伤害后：</color>生成1张<color=#FFFFFFFF>$[C116081]</color>，加入手牌。";
   skillType passive {
     on damaged {
-      when :(
-        (
-          [
-            Reaction.CrystallizeCryo,
-            Reaction.CrystallizeElectro,
-            Reaction.CrystallizeHydro,
-            Reaction.CrystallizePyro,
-            Reaction.LunarCrystallizeHydro,
-          ] as Reaction[]
-        ).includes(:e.getReaction()!) && !:e.target.isMine()
-      );
+      when :( :e.hasReactionRelatedTo(DamageType.Geo) && !:e.target.isMine() );
       listenTo all;
       :createHandCard(CrystalShrapnel);
     };

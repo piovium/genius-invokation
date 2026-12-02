@@ -89,7 +89,7 @@ define extension {
       if (
         e.isDamage() &&
         e.target.definition.id === Ganyu &&
-        e.damageInfo.causeDefeated
+        e.causeDefeated
       ) {
         st.used[e.targetWho] = false;
       }

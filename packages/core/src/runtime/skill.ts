@@ -508,7 +508,7 @@ export const detailedEventDictionary = {
       e.isDamage() &&
       checkRelative(e.onTimeState, e.source.id, r) &&
       e.source.definition.type === "character" &&
-      e.damageInfo.fromReaction === null
+      e.damagedRecord.damages.every((damage) => damage.fromReaction === null)
     );
   }),
   damaged: defineDescriptor("onDamageOrHeal", (e, r) => {
@@ -546,7 +546,7 @@ export const detailedEventDictionary = {
   defeated: defineDescriptor("onDamageOrHeal", (e, r) => {
     return (
       e.isDamage() &&
-      e.damageInfo.causeDefeated &&
+      e.causeDefeated &&
       checkRelative(e.onTimeState, e.target.id, r)
     );
   }),

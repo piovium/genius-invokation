@@ -589,7 +589,7 @@ define combatStatus {
     :e.increaseDamage(1);
   };
   on dealDamage {
-    when :( :e.getReaction() );
+    when :( :e.reactions.length > 0 );
     :heal(1, $.macros.myMostInjured);
   };
 };

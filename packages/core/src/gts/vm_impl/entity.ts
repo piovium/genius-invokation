@@ -987,12 +987,7 @@ export class EntityViewModel extends defineViewModel(
           onDmgSkill.id = model.getSubId();
           onDmgSkill.userFilters.push(function (c) {
             const e = c.eventArg as DamageEventArg;
-            return [
-              DamageType.Cryo,
-              DamageType.Hydro,
-              DamageType.Pyro,
-              DamageType.Electro,
-            ].some((type) => type === e.type);
+            return typeof e.firstSwirlableType() !== "undefined";
           });
           onDmgSkill.setUsage(1, {
             name: "chpeDamagedUsage",
@@ -1001,7 +996,7 @@ export class EntityViewModel extends defineViewModel(
           });
           onDmgSkill.action = function (c) {
             const e = c.eventArg as DamageEventArg;
-            c.setVariable("hintIcon", e.type);
+            c.setVariable("hintIcon", e.firstSwirlableType()!);
           };
           model.skillList.push(onDmgSkill.buildSkillDefinition());
           break;

@@ -69,7 +69,6 @@ import {
   BeforeVariableEventArg,
   type VariableValueChangeInfo,
   type DamageInfo,
-  DamageEventArg,
   HealEventArg,
   GenericModifyDamageEventArg,
   GenericModifyHealEventArg,
@@ -121,11 +120,6 @@ export interface MutatorConfig {
    * 详细日志输出器。
    */
   readonly logger?: IDetailLogger;
-
-  /** Callback after mutation. */
-  readonly onMutation?: (mutation: Mutation) => void;
-  /** Callback after reset state */
-  readonly onResetState?: (newState: GameState) => void;
 
   /**
    * `notify` 时调用的接口。
@@ -235,6 +229,7 @@ declare global {
  */
 export class StateMutator {
   private _state: GameState;
+  private readonly areaCache = new Map<number, EntityArea>();
   private _mutationsToBeNotified: Mutation[] = [];
   private _mutationsToBePause: Mutation[] = [];
 
@@ -273,7 +268,7 @@ export class StateMutator {
       this._state = newState;
       this._mutationsToBeNotified = [...withMutations.stateMutations];
       this._mutationsToBePause.push(...withMutations.stateMutations);
-      this.config.onResetState?.(newState);
+      this.areaCache.clear();
     }
     this.notify({
       ...notifyOpt,
@@ -288,6 +283,25 @@ export class StateMutator {
     return this.config.logger?.subLog(type, value);
   }
 
+  public getEntityArea(id: number): EntityArea {
+    let area = this.areaCache.get(id);
+    if (!area) {
+      area = getEntityArea(this.state, id);
+      this.areaCache.set(id, area);
+    }
+    return area;
+  }
+
+  private invalidateAreaCache(state: AnyState) {
+    this.areaCache.delete(state.id);
+    for (const entity of "entities" in state ? state.entities : []) {
+      this.invalidateAreaCache(entity);
+    }
+    for (const attachment of "attachments" in state ? state.attachments : []) {
+      this.invalidateAreaCache(attachment);
+    }
+  }
+
   mutate(mutation: Mutation) {
     this._state = applyMutation(this.state, mutation);
     const str = stringifyMutation(mutation);
@@ -296,7 +310,11 @@ export class StateMutator {
     }
     this._mutationsToBeNotified.push(mutation);
     this._mutationsToBePause.push(mutation);
-    this.config.onMutation?.(mutation);
+    if (mutation.type === "moveEntity") {
+      this.invalidateAreaCache(mutation.value);
+    } else if (mutation.type === "removeEntity") {
+      this.invalidateAreaCache(mutation.oldState);
+    }
   }
 
   private createNotifyInternalOption(opt: NotifyOption): InternalNotifyOption {
@@ -398,7 +416,7 @@ export class StateMutator {
       async (...args: Args) => {
         const batch = new PrimitiveExecutor(this);
         const result = await operation.apply(batch, args);
-        await handleEvents(batch.events.settleBoundary().emittedEvents);
+        await handleEvents(batch.events.finish("simple").emittedEvents);
         return result;
       };
     const wrappedOps: any = Object.create(null);
@@ -424,8 +442,8 @@ export class StateMutator {
 class PrimitiveExecutor {
   readonly events: EventQueue;
 
-  constructor(private readonly mutator: StateMutator) {
-    this.events = new EventQueue(mutator);
+  constructor(readonly mutator: StateMutator) {
+    this.events = new EventQueue(this);
   }
 
   private get state() {
@@ -749,11 +767,11 @@ class PrimitiveExecutor {
       value: finalHealth,
       direction: "decrease",
     });
+    const { newAura, reaction } = getReaction({
+      ...damageInfo,
+      enabledLunarReactions: opt.enabledLunarReactions,
+    });
     if (target.variables.alive) {
-      const { newAura, reaction } = getReaction({
-        ...damageInfo,
-        enabledLunarReactions: opt.enabledLunarReactions,
-      });
       this.mutator.notify({
         mutations: [
           {
@@ -766,7 +784,7 @@ class PrimitiveExecutor {
             targetDefinitionId: target.definition.id,
             isSkillMainDamage: damageInfo.isSkillMainDamage,
             reactionType: reaction ?? PbReactionType.UNSPECIFIED,
-            causeDefeated: damageInfo.causeDefeated,
+            causeDefeated: finalHealth === 0,
             oldAura: damageInfo.targetAura,
             newAura, // FIX ME: wrong for modifyReaction calls :e.cancelApplyAura()
             oldHealth: target.variables.health,
@@ -776,12 +794,7 @@ class PrimitiveExecutor {
         ],
       });
     }
-    const damageEvent = new DamageEventArg(this.state, damageInfo, opt);
-    this.mutator.mutate({
-      type: "pushPhaseDamageLog",
-      damageEvent,
-    });
-    this.events.emit("onDamageOrHeal", damageEvent);
+    this.events.recordDamage(damageInfo, reaction, opt);
     if (
       damageInfo.type !== DamageType.Physical &&
       damageInfo.type !== DamageType.Piercing
@@ -1526,7 +1539,7 @@ export interface IPrimitiveExecutor extends Pick<
 
 export interface ISessionPrimitiveExecutor extends Pick<
   PrimitiveExecutor,
-  PrimitiveNames | "events"
+  PrimitiveNames | "events" | "mutator"
 > {}
 
 type WrapPromise<T> = T extends Promise<any> ? T : Promise<T>;

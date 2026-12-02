@@ -40,7 +40,7 @@ import {
   type SwirlableElement,
   getReaction,
   isReactionRelatedTo,
-  isReactionSwirl,
+  getSwirledElement,
 } from "../base/reaction";
 import { GiTcgCoreInternalError, GiTcgDataError } from "../error";
 import type {
@@ -70,7 +70,7 @@ import type { CustomEvent } from "./custom_event";
 import { getRaw, NoReactiveSymbol } from "../runtime/reactive";
 import type { PlainCharacterState } from "../runtime/reactive/utils";
 import type { MoveEntityM, RemoveEntityM } from "./mutation";
-import type { DamageOption } from "../mutator";
+import type { DamageOption, ISessionPrimitiveExecutor } from "../mutator";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
 
@@ -102,11 +102,14 @@ export interface SkillResult extends CoreSkillResult {
 
 export type SkillDescriptionReturn = readonly [GameState, SkillResult];
 
-export type SkillDescription<Arg> = (
-  state: GameState,
-  skillInfo: SkillInfo,
-  arg: Arg,
-) => SkillDescriptionReturn;
+export interface SkillDescription<Arg> {
+  (state: GameState, skillInfo: SkillInfo, arg: Arg): SkillDescriptionReturn;
+  runInline?(
+    session: ISessionPrimitiveExecutor,
+    skillInfo: SkillInfo,
+    arg: Arg,
+  ): void;
+}
 
 export type CommonSkillType = "normal" | "elemental" | "burst" | "technique";
 export type SkillType = CommonSkillType | "playCard";
@@ -243,9 +246,16 @@ export interface DamageInfo {
   readonly target: CharacterState;
   readonly targetAura: Aura;
   readonly isSkillMainDamage: boolean;
-  readonly causeDefeated: boolean;
   readonly fromReaction: Reaction | null;
   readonly log?: string;
+}
+
+export interface DamagedRecord {
+  readonly damages: readonly DamageInfo[];
+  readonly types: readonly DamageInfo["type"][];
+  readonly reactions: readonly Reaction[];
+  readonly value: number;
+  readonly causeDefeated: boolean;
 }
 
 export type HealKind =
@@ -766,15 +776,15 @@ export class CharacterEventArg extends EventArg {
 export class DamageOrHealEventArg extends CharacterEventArg {
   constructor(
     state: GameState,
-    ...[info, option]: [DamageInfo, DamageOption] | [HealInfo, "HEAL"]
+    ...[info, payload]: [CharacterState, DamagedRecord] | [HealInfo, "HEAL"]
   ) {
     // The event map constructs the base directly. Subclasses only initialize the target.
     if (new.target === DamageOrHealEventArg) {
-      return option === "HEAL"
+      return payload === "HEAL"
         ? new HealEventArg(state, info)
-        : new DamageEventArg(state, info, option);
+        : new DamageEventArg(state, info, payload);
     }
-    super(state, info.target);
+    super(state, payload === "HEAL" ? info.target : info);
   }
   isDamage(): this is DamageEventArg {
     return this instanceof DamageEventArg;
@@ -788,55 +798,75 @@ export class DamageEventArg extends DamageOrHealEventArg {
   public readonly sourceWho: 0 | 1;
   constructor(
     state: GameState,
-    public readonly damageInfo: DamageInfo,
-    public readonly option: DamageOption,
+    target: CharacterState,
+    public readonly damagedRecord: DamagedRecord,
   ) {
-    super(state, damageInfo, option);
-    this.sourceWho = getEntityArea(state, damageInfo.source.id).who;
+    super(state, target, damagedRecord);
+    this.sourceWho = getEntityArea(state, this.source.id).who;
   }
   get targetWho() {
     return this.who;
   }
-  get enabledLunarReactions() {
-    return this.option.enabledLunarReactions;
-  }
   override toString() {
-    return stringifyDamageInfo(this.damageInfo).split("\n")[0];
+    return this.damagedRecord.damages.map(stringifyDamageInfo).join(", ");
   }
   get source() {
-    return this.damageInfo.source;
+    return this.damagedRecord.damages[0].source;
   }
   get target() {
-    return this.damageInfo.target;
+    return this.character;
   }
-  get type() {
-    return this.damageInfo.type;
+  get types() {
+    return this.damagedRecord.types;
+  }
+  hasElementalType() {
+    return this.types.some(
+      (type) => type !== DamageType.Physical && type !== DamageType.Piercing,
+    );
+  }
+  firstSwirlableType() {
+    return this.types.find(
+      (type) =>
+        type === DamageType.Cryo ||
+        type === DamageType.Hydro ||
+        type === DamageType.Pyro ||
+        type === DamageType.Electro,
+    );
   }
   get value() {
-    return this.damageInfo.value;
+    return this.damagedRecord.value;
+  }
+  get causeDefeated() {
+    return this.damagedRecord.causeDefeated;
   }
   get via() {
-    return this.damageInfo.via;
+    return this.damagedRecord.damages[0].via;
   }
-  getReaction(): Reaction | null {
-    const { targetAura, type } = this.damageInfo;
-    return getReaction({
-      type,
-      targetAura,
-      enabledLunarReactions: this.enabledLunarReactions,
-    }).reaction;
+  get reactions() {
+    return this.damagedRecord.reactions;
   }
-  isReactionRelatedTo(target: DamageType): boolean {
-    return isReactionRelatedTo(this.damageInfo, target);
+  hasReaction(reaction: Reaction) {
+    return this.reactions.includes(reaction);
+  }
+  hasReactionRelatedTo(type: DamageType) {
+    return this.reactions.some((reaction) =>
+      REACTION_RELATIVES[reaction].includes(type),
+    );
   }
   isSwirl(): SwirlableElement | null {
-    return isReactionSwirl(this.damageInfo);
+    return (
+      this.reactions
+        .map(getSwirledElement)
+        .find((element) => element !== null) ?? null
+    );
   }
   viaSkillType(skillType: CommonSkillType): boolean {
     return this.via.definition.skillType === skillType;
   }
   get log() {
-    return this.damageInfo.log ?? "";
+    return this.damagedRecord.damages
+      .map((damage) => damage.log ?? "")
+      .join("");
   }
 }
 
@@ -1000,7 +1030,7 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
     return isReactionRelatedTo(this.damageInfo, target);
   }
   isSwirl(): SwirlableElement | null {
-    return isReactionSwirl(this.damageInfo);
+    return getSwirledElement(this.getReaction());
   }
   viaSkillType(skillType: CommonSkillType): boolean {
     return this.via.definition.skillType === skillType;
@@ -1010,7 +1040,6 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
   }
 
   get damageInfo(): DamageInfo {
-    const targetHealth = this._damageInfo.target.variables.health;
     const type = this._newDamageType ?? this._damageInfo.type;
     let value = this._damageInfo.value;
     value = value + this._increased; // 加
@@ -1021,7 +1050,6 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
       ...this._damageInfo,
       type,
       value,
-      causeDefeated: value >= targetHealth,
       log: this._log,
     };
   }
@@ -1280,14 +1308,6 @@ export class ZeroHealthEventArg extends ModifyDamage1EventArg {
       skill: this._currentSkillInfo!,
     };
     return 0;
-  }
-
-  override get damageInfo(): DamageInfo {
-    const damageInfo = super.damageInfo;
-    return {
-      ...damageInfo,
-      causeDefeated: damageInfo.causeDefeated && this._immuneInfo === null,
-    };
   }
 }
 
@@ -1644,6 +1664,7 @@ export type SkillActionFilter<Arg> = (
   state: GameState,
   skillInfo: SkillInfo,
   arg: Arg,
+  session?: ISessionPrimitiveExecutor,
 ) => boolean;
 
 export interface TriggeredSkillDefinition<

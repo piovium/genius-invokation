@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Aura } from "@gi-tcg/typings";
+import { Aura, type Reaction } from "@gi-tcg/typings";
 import { flip } from "@gi-tcg/utils";
 import {
   constructEventAndRequestArg,
@@ -21,6 +21,8 @@ import {
   type EventAndRequestNames,
   type EventAndRequestConstructorArgs,
   DamageEventArg,
+  type DamagedRecord,
+  type DamageInfo,
   ZeroHealthEventArg,
   type EventAndRequest,
   type EventArgOf,
@@ -34,22 +36,74 @@ import {
 import {
   stringifyState,
   type AnyState,
+  type GameState,
   type CharacterState,
 } from "./base/state";
 import { DetailLogType } from "./log";
-import type { StateMutator } from "./mutator";
+import type { DamageOption, ISessionPrimitiveExecutor } from "./mutator";
 import { allSkills, getEntityArea, getEntityById } from "./utils";
+
+class MutableDamagedRecord implements DamagedRecord {
+  readonly damages: DamageInfo[] = [];
+  readonly types: DamageInfo["type"][] = [];
+  readonly reactions: Reaction[] = [];
+  value = 0;
+  causeDefeated = false;
+}
 
 /** Inline skills contribute their events to the running batch. */
 export class EventQueue {
-  private pending: EventAndRequest[] = [];
-  private readonly damageByTarget = new Map<
-    number,
-    ["onDamageOrHeal", DamageEventArg]
+  private readonly pending: EventAndRequest[] = [];
+  private readonly damageByTarget = new Map<number, MutableDamagedRecord>();
+  // Each boundary keeps its own target order and hit-time state, but shares the skill's records.
+  private readonly boundaryDamage = new Map<
+    MutableDamagedRecord,
+    {
+      state: GameState;
+      target: CharacterState;
+      zeroHealth: ZeroHealthEventArg | null;
+    }
   >();
+  private readonly emittedEvents: EventAndRequest[] = [];
   private defeated = false;
 
-  constructor(private readonly mutator: StateMutator) {}
+  constructor(private readonly session: ISessionPrimitiveExecutor) {}
+
+  private get mutator() {
+    return this.session.mutator;
+  }
+
+  recordDamage(
+    damage: DamageInfo,
+    reaction: Reaction | null,
+    option: DamageOption,
+  ) {
+    const { target } = damage;
+    let record = this.damageByTarget.get(target.id);
+    if (!record) {
+      record = new MutableDamagedRecord();
+      this.damageByTarget.set(target.id, record);
+    }
+    record.damages.push(damage);
+    record.types.push(damage.type);
+    record.value += damage.value;
+    if (reaction !== null) {
+      record.reactions.push(reaction);
+    }
+
+    let entry = this.boundaryDamage.get(record);
+    if (!entry) {
+      entry = { state: this.mutator.state, target, zeroHealth: null };
+      this.boundaryDamage.set(record, entry);
+    }
+    if (target.variables.alive && damage.value >= target.variables.health) {
+      entry.zeroHealth ??= new ZeroHealthEventArg(
+        this.mutator.state,
+        damage,
+        option,
+      );
+    }
+  }
 
   emit<E extends EventAndRequestNames>(
     name: E,
@@ -69,35 +123,7 @@ export class EventQueue {
       DetailLogType.Other,
       `Event ${name} (${arg.toString()}) emitted`,
     );
-    this.enqueue(...([name, arg] as EventAndRequest));
-  }
-
-  private enqueue(...event: EventAndRequest) {
-    const [name, arg] = event;
-    if (name === "onDamageOrHeal" && arg.isDamage()) {
-      const previous = this.damageByTarget.get(arg.target.id);
-      if (previous) {
-        const first = previous[1];
-        previous[1] = new DamageEventArg(
-          first.onTimeState,
-          {
-            ...first.damageInfo,
-            value: first.damageInfo.value + arg.damageInfo.value,
-            causeDefeated:
-              first.damageInfo.causeDefeated || arg.damageInfo.causeDefeated,
-            fromReaction:
-              first.damageInfo.fromReaction || arg.damageInfo.fromReaction,
-          },
-          first.option,
-        );
-      } else {
-        const entry: ["onDamageOrHeal", DamageEventArg] = [name, arg];
-        this.damageByTarget.set(arg.target.id, entry);
-        this.pending.push(entry);
-      }
-    } else {
-      this.pending.push(event);
-    }
+    this.pending.push([name, arg] as EventAndRequest);
   }
 
   handleInlineEvent<E extends InlineEventNames>(
@@ -131,34 +157,29 @@ export class EventQueue {
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;
-    if (!filter(mutator.state, info, arg)) {
+    if (!filter(mutator.state, info, arg, this.session)) {
       return;
     }
     using l = mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${definition.id}]`,
     );
+    if (action.runInline) {
+      action.runInline(this.session, info, arg);
+      return;
+    }
+    // Low-level skill definitions can return state and events directly.
     mutator.notify();
     const [state, result] = action(mutator.state, info, arg);
     mutator.resetState(state, result.innerNotify);
     if (result.error) {
       throw result.error;
     }
-    for (const event of result.emittedEvents) {
-      this.enqueue(...event);
-    }
+    this.pending.push(...result.emittedEvents);
     this.defeated ||= result.causeDefeated;
   }
 
-  settleBoundary(mode: "simple" | "standard" = "simple"): CoreSkillResult {
-    if (mode === "simple") {
-      const emittedEvents = this.pending;
-      this.pending = [];
-      return {
-        emittedEvents,
-        causeDefeated: this.defeated,
-      };
-    }
+  settleBoundary(mode: SkillInfo["finalizeMode"] = "standard") {
     const failedPlayers = new Set<0 | 1>();
     const otherEvents: EventAndRequest[] = [];
     const hciEvents: Extract<
@@ -167,35 +188,24 @@ export class EventQueue {
     >[] = [];
     const safeDamageEvents: EventAndRequest[] = [];
     const criticalDamageEvents: EventAndRequest[] = [];
-    // modifyZeroHealth can append events while this batch is being processed.
-    for (const event of this.pending) {
-      const [name, arg] = event;
-      if (name === "onDamageOrHeal" && arg.isDamage()) {
-        if (!arg.damageInfo.causeDefeated) {
-          safeDamageEvents.push(event);
-          continue;
-        }
-        const zeroHealth = new ZeroHealthEventArg(
-          arg.onTimeState,
-          arg.damageInfo,
-          arg.option,
-        );
-        this.handleInlineEvent(arg.via, "modifyZeroHealth", zeroHealth);
-        if (zeroHealth._immuneInfo) {
-          safeDamageEvents.push([
-            "onDamageOrHeal",
-            new DamageEventArg(
-              arg.onTimeState,
-              zeroHealth.damageInfo,
-              arg.option,
-            ),
-          ]);
-        } else {
-          this.defeatCharacter(arg.target.id, failedPlayers);
-          criticalDamageEvents.push(event);
+    // Immunity skills may contribute more damage and ordinary events to this boundary.
+    for (const [record, { state, target, zeroHealth }] of this.boundaryDamage) {
+      if (zeroHealth && mode === "standard") {
+        this.handleInlineEvent(zeroHealth.via, "modifyZeroHealth", zeroHealth);
+        if (!zeroHealth._immuneInfo) {
+          this.defeatCharacter(target.id, failedPlayers);
+          record.causeDefeated = true;
           this.defeated = true;
         }
-      } else if (name === "onHandCardInserted") {
+      }
+      const group = record.causeDefeated
+        ? criticalDamageEvents
+        : safeDamageEvents;
+      group.push(["onDamageOrHeal", new DamageEventArg(state, target, record)]);
+    }
+    for (const event of this.pending) {
+      const [name, arg] = event;
+      if (name === "onHandCardInserted" && mode === "standard") {
         if (!arg.overflowed) {
           const area = getEntityArea(this.mutator.state, arg.card.id);
           if (area.who !== arg.who || area.type !== "hands") {
@@ -242,19 +252,34 @@ export class EventQueue {
         this.mutator.mutate({ type: "setWinner", winner });
       }
     }
-    this.pending = [];
-    // MARK: not correct, should be fixed later
-    this.damageByTarget.clear();
+    this.emittedEvents.push(
+      ...otherEvents,
+      ...hciEvents,
+      ...safeDamageEvents,
+      ...criticalDamageEvents,
+    );
+    this.pending.length = 0;
+    this.boundaryDamage.clear();
+  }
 
-    return {
-      emittedEvents: [
-        ...otherEvents,
-        ...hciEvents,
-        ...safeDamageEvents,
-        ...criticalDamageEvents,
-      ],
-      causeDefeated: this.defeated,
-    };
+  *damageEvents() {
+    for (const [name, arg] of this.emittedEvents) {
+      if (name === "onDamageOrHeal" && arg.isDamage()) {
+        yield arg;
+      }
+    }
+    for (const [record, { state, target }] of this.boundaryDamage) {
+      yield new DamageEventArg(state, target, record);
+    }
+  }
+
+  finish(mode: SkillInfo["finalizeMode"] = "standard"): CoreSkillResult {
+    this.settleBoundary(mode);
+    // Phase queries can see live damage, but publish it to immutable state only when complete.
+    for (const damageEvent of this.damageEvents()) {
+      this.mutator.mutate({ type: "pushPhaseDamageLog", damageEvent });
+    }
+    return { emittedEvents: this.emittedEvents, causeDefeated: this.defeated };
   }
 
   private defeatCharacter(id: number, failedPlayers: Set<0 | 1>) {

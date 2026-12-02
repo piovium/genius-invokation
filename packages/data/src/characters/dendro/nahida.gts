@@ -34,7 +34,7 @@ define status {
   id 117031 as SeedOfSkandha;
   usage 2;
   on damaged {
-    when :( :e.getReaction() !== null );
+    when :( :e.reactions.length > 0 );
     if (
       // 由于蕴种印在对方场上，故查找我方信息时使用 opp
       :query($.opp.equipped.def(TheSeedOfStoredKnowledge)) && // 装备有心识蕴藏之种
@@ -59,7 +59,7 @@ define status {
   on selfDispose {
     when :(
       :isSelfDisposeCausedByDefeatedHeuristically(
-        (e) => e.getReaction() !== null,
+        (e) => e.reactions.length > 0,
       )
     );
     :emitCustomEvent(TriggerOtherSeed);

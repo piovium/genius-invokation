@@ -43,8 +43,8 @@ define card {
   talent Citlali, none {
     on damaged {
       when :(
-        (:e.getReaction() === Reaction.Frozen ||
-          :e.getReaction() === Reaction.Melt) &&
+        (:e.hasReaction(Reaction.Frozen) ||
+          :e.hasReaction(Reaction.Melt)) &&
           !:e.target.isMine()
       );
       listenTo all;

@@ -202,7 +202,7 @@ define summon {
     }
   };
   on damaged {
-    when :( :e.getReaction() );
+    when :( :e.reactions.length > 0 );
     :consumeUsage();
   };
   // 天赋效果
