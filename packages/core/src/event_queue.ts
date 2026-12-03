@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Aura, type Reaction } from "@gi-tcg/typings";
+import { Aura, DamageType, type Reaction } from "@gi-tcg/typings";
 import { flip } from "@gi-tcg/utils";
 import {
   constructEventAndRequestArg,
@@ -32,6 +32,7 @@ import {
   type TriggeredSkillDefinition,
   type EventNames,
   EventArg,
+  type BakedDamageInfo,
 } from "./base/skill";
 import {
   stringifyState,
@@ -40,14 +41,18 @@ import {
   type CharacterState,
 } from "./base/state";
 import { DetailLogType } from "./log";
-import type { DamageOption, ISessionPrimitiveExecutor } from "./mutator";
-import { allSkills, getEntityArea, getEntityById } from "./utils";
+import type { ISessionPrimitiveExecutor } from "./mutator";
+import {
+  allSkills,
+  getEntityArea,
+  getEntityById,
+  isCharacterInitiativeSkill,
+} from "./utils";
+import { getReaction } from "./base/reaction";
 
 class MutableDamagedRecord implements DamagedRecord {
-  readonly damages: DamageInfo[] = [];
-  readonly types: DamageInfo["type"][] = [];
-  readonly reactions: Reaction[] = [];
-  value = 0;
+  readonly damages: BakedDamageInfo[] = [];
+  totalValue = 0;
   causeDefeated = false;
 }
 
@@ -55,17 +60,9 @@ class MutableDamagedRecord implements DamagedRecord {
 export class EventQueue {
   private readonly pending: EventAndRequest[] = [];
   private readonly damageByTarget = new Map<number, MutableDamagedRecord>();
-  // Each boundary keeps its own target order and hit-time state, but shares the skill's records.
-  private readonly boundaryDamage = new Map<
-    MutableDamagedRecord,
-    {
-      state: GameState;
-      target: CharacterState;
-      zeroHealth: ZeroHealthEventArg | null;
-    }
-  >();
   private readonly emittedEvents: EventAndRequest[] = [];
   private defeated = false;
+  private haveMainDamage = false;
 
   constructor(private readonly session: ISessionPrimitiveExecutor) {}
 
@@ -73,36 +70,37 @@ export class EventQueue {
     return this.session.mutator;
   }
 
-  recordDamage(
-    damage: DamageInfo,
-    reaction: Reaction | null,
-    option: DamageOption,
-  ) {
+  recordDamage(damage: DamageInfo, log: string = "") {
     const { target } = damage;
+    const newHealth = Math.max(0, target.variables.health - damage.value);
+    const { newAura, reaction } = getReaction(damage);
+    let isSkillMainDamage = false;
+    if (
+      !this.haveMainDamage &&
+      isCharacterInitiativeSkill(damage.via) &&
+      !damage.fromReaction &&
+      damage.type !== DamageType.Piercing
+    ) {
+      isSkillMainDamage = true;
+      this.haveMainDamage = true;
+    }
+    const baked: BakedDamageInfo = {
+      ...damage,
+      reaction,
+      newHealth,
+      newAura,
+      isSkillMainDamage,
+      log,
+    };
     let record = this.damageByTarget.get(target.id);
     if (!record) {
       record = new MutableDamagedRecord();
       this.damageByTarget.set(target.id, record);
     }
-    record.damages.push(damage);
-    record.types.push(damage.type);
-    record.value += damage.value;
-    if (reaction !== null) {
-      record.reactions.push(reaction);
-    }
-
-    let entry = this.boundaryDamage.get(record);
-    if (!entry) {
-      entry = { state: this.mutator.state, target, zeroHealth: null };
-      this.boundaryDamage.set(record, entry);
-    }
-    if (target.variables.alive && damage.value >= target.variables.health) {
-      entry.zeroHealth ??= new ZeroHealthEventArg(
-        this.mutator.state,
-        damage,
-        option,
-      );
-    }
+    record.damages.push(baked);
+    record.totalValue += damage.value;
+    // TODO: zeroHealth???
+    return baked;
   }
 
   emit<E extends EventAndRequestNames>(
@@ -157,7 +155,7 @@ export class EventQueue {
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;
-    if (!filter(mutator.state, info, arg, this.session)) {
+    if (!filter(mutator.state, info, arg)) {
       return;
     }
     using l = mutator.subLog(
@@ -259,18 +257,6 @@ export class EventQueue {
       ...criticalDamageEvents,
     );
     this.pending.length = 0;
-    this.boundaryDamage.clear();
-  }
-
-  *damageEvents() {
-    for (const [name, arg] of this.emittedEvents) {
-      if (name === "onDamageOrHeal" && arg.isDamage()) {
-        yield arg;
-      }
-    }
-    for (const [record, { state, target }] of this.boundaryDamage) {
-      yield new DamageEventArg(state, target, record);
-    }
   }
 
   finish(mode: SkillInfo["finalizeMode"] = "standard"): CoreSkillResult {

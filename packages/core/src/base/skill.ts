@@ -24,6 +24,7 @@ import {
   ActionValidity,
   Aura,
   type SelectOption,
+  type LunarReaction,
 } from "@gi-tcg/typings";
 import {
   type AnyState,
@@ -63,14 +64,13 @@ import {
   isCharacterInitiativeSkill,
   mixins,
   normalizeCost,
-  isChargedPlunging,
 } from "../utils";
 import type { IDetailLogger } from "../log";
 import type { CustomEvent } from "./custom_event";
 import { getRaw, NoReactiveSymbol } from "../runtime/reactive";
 import type { PlainCharacterState } from "../runtime/reactive/utils";
 import type { MoveEntityM, RemoveEntityM } from "./mutation";
-import type { DamageOption, ISessionPrimitiveExecutor } from "../mutator";
+import type { ISessionPrimitiveExecutor } from "../mutator";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
 
@@ -245,16 +245,21 @@ export interface DamageInfo {
   readonly via: SkillInfo;
   readonly target: CharacterState;
   readonly targetAura: Aura;
-  readonly isSkillMainDamage: boolean;
   readonly fromReaction: Reaction | null;
-  readonly log?: string;
+  readonly enabledLunarReactions: readonly LunarReaction[];
+}
+
+export interface BakedDamageInfo extends DamageInfo {
+  readonly reaction: Reaction | null;
+  readonly newHealth: number;
+  readonly newAura: Aura;
+  readonly isSkillMainDamage: boolean;
+  readonly log: string;
 }
 
 export interface DamagedRecord {
-  readonly damages: readonly DamageInfo[];
-  readonly types: readonly DamageInfo["type"][];
-  readonly reactions: readonly Reaction[];
-  readonly value: number;
+  readonly damages: readonly BakedDamageInfo[];
+  readonly totalValue: number;
   readonly causeDefeated: boolean;
 }
 
@@ -795,55 +800,41 @@ export class DamageOrHealEventArg extends CharacterEventArg {
 }
 
 export class DamageEventArg extends DamageOrHealEventArg {
-  public readonly sourceWho: 0 | 1;
   constructor(
     state: GameState,
     target: CharacterState,
     public readonly damagedRecord: DamagedRecord,
   ) {
     super(state, target, damagedRecord);
-    this.sourceWho = getEntityArea(state, this.source.id).who;
   }
   get targetWho() {
     return this.who;
   }
-  override toString() {
-    return this.damagedRecord.damages.map(stringifyDamageInfo).join(", ");
+  get damages() {
+    return this.damagedRecord.damages;
   }
-  get source() {
-    return this.damagedRecord.damages[0].source;
+  override toString() {
+    return this.damages.map(stringifyDamageInfo).join(", ");
   }
   get target() {
     return this.character;
   }
   get types() {
-    return this.damagedRecord.types;
+    return this.damages.map((dmg) => dmg.type);
   }
   hasElementalType() {
     return this.types.some(
       (type) => type !== DamageType.Physical && type !== DamageType.Piercing,
     );
   }
-  firstSwirlableType() {
-    return this.types.find(
-      (type) =>
-        type === DamageType.Cryo ||
-        type === DamageType.Hydro ||
-        type === DamageType.Pyro ||
-        type === DamageType.Electro,
-    );
-  }
-  get value() {
-    return this.damagedRecord.value;
+  get totalValue() {
+    return this.damagedRecord.totalValue;
   }
   get causeDefeated() {
     return this.damagedRecord.causeDefeated;
   }
-  get via() {
-    return this.damagedRecord.damages[0].via;
-  }
-  get reactions() {
-    return this.damagedRecord.reactions;
+  get reactions(): Reaction[] {
+    return this.damages.map((dmg) => dmg.reaction).filter((r) => !!r);
   }
   hasReaction(reaction: Reaction) {
     return this.reactions.includes(reaction);
@@ -852,16 +843,6 @@ export class DamageEventArg extends DamageOrHealEventArg {
     return this.reactions.some((reaction) =>
       REACTION_RELATIVES[reaction].includes(type),
     );
-  }
-  isSwirl(): SwirlableElement | null {
-    return (
-      this.reactions
-        .map(getSwirledElement)
-        .find((element) => element !== null) ?? null
-    );
-  }
-  viaSkillType(skillType: CommonSkillType): boolean {
-    return this.via.definition.skillType === skillType;
   }
   get log() {
     return this.damagedRecord.damages
@@ -989,7 +970,6 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
   constructor(
     state: GameState,
     private readonly _damageInfo: DamageInfo,
-    public readonly option: DamageOption,
   ) {
     super(state, _damageInfo.target);
     this.sourceWho = getEntityArea(state, _damageInfo.source.id).who;
@@ -998,7 +978,7 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
     return this.who;
   }
   get enabledLunarReactions() {
-    return this.option.enabledLunarReactions;
+    return this.damageInfo.enabledLunarReactions;
   }
   override toString() {
     return stringifyDamageInfo(this.damageInfo).split("\n")[0];
@@ -1036,7 +1016,7 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
     return this.via.definition.skillType === skillType;
   }
   get log() {
-    return this.damageInfo.log ?? "";
+    return this._log;
   }
 
   get damageInfo(): DamageInfo {
@@ -1050,7 +1030,6 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
       ...this._damageInfo,
       type,
       value,
-      log: this._log,
     };
   }
 }
@@ -1072,16 +1051,13 @@ export class ModifyDamage0EventArg extends ModifyDamageEventArgBase {
 
 export class ModifyDamageByReactionEventArg extends ModifyDamageEventArgBase {
   increaseDamageByReaction(): Reaction | null {
-    const damageInfo = super.damageInfo;
     const reaction = this.getReaction();
     switch (reaction) {
       case Reaction.Melt:
       case Reaction.Vaporize:
       case Reaction.Overloaded:
         this._increased += 2;
-        this._log += `${
-          damageInfo.log ?? ""
-        }Reaction (${reaction}) increase damage by 2\n`;
+        this._log += `Reaction (${reaction}) increase damage by 2\n`;
         break;
       case Reaction.Superconduct:
       case Reaction.ElectroCharged:
@@ -1096,7 +1072,7 @@ export class ModifyDamageByReactionEventArg extends ModifyDamageEventArgBase {
       case Reaction.LunarBloom:
       case Reaction.LunarCrystallizeHydro:
         this._increased += 1;
-        this._log += `${damageInfo.log}\nReaction (${reaction}) increase damage by 1`;
+        this._log += `Reaction (${reaction}) increase damage by 1`;
         break;
       default:
         // do nothing
@@ -1664,7 +1640,6 @@ export type SkillActionFilter<Arg> = (
   state: GameState,
   skillInfo: SkillInfo,
   arg: Arg,
-  session?: ISessionPrimitiveExecutor,
 ) => boolean;
 
 export interface TriggeredSkillDefinition<

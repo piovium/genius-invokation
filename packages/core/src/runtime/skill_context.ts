@@ -49,6 +49,7 @@ import {
   DisposeEventArg,
   type SkillDefinition,
   type CoreSkillResult,
+  type BakedDamageInfo,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -243,8 +244,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
     ReturnType<typeof Proxy.revocable>
   >();
 
-  private mainDamage: DamageInfo | null = null;
-
   /**
    * 获取正在执行逻辑的实体的 `Character` 或 `Entity`。
    * @returns
@@ -308,7 +307,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
     ) => {
       using context = new SkillContext<Meta>(session, info, arg, options);
       action(context);
-      return context.mainDamage;
     };
     const run: SkillDescription<Meta["eventArgType"]> = (state, info, arg) => {
       const innerNotify: StateMutationAndExposedMutation = {
@@ -317,10 +315,9 @@ export class SkillContext<Meta extends ContextMetaBase> {
       };
       const session = SkillContext.createSession(state, info, innerNotify);
       let error: unknown = null;
-      let mainDamage: DamageInfo | null = null;
       let result: CoreSkillResult = { emittedEvents: [], causeDefeated: false };
       try {
-        mainDamage = runInline(session, info, arg);
+        runInline(session, info, arg);
         result = session.events.finish(info.finalizeMode);
       } catch (e) {
         error = e;
@@ -328,7 +325,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       session.mutator.notify();
       return [
         session.mutator.state,
-        { ...result, mainDamage, error, innerNotify },
+        { ...result, error, innerNotify },
       ];
     };
     run.runInline = runInline;
@@ -341,7 +338,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
     state: GameState,
     skillInfo: SkillInfo,
     eventArg: Meta["eventArgType"],
-    session?: ISessionPrimitiveExecutor,
   ) => Ret {
     return function (state, info, arg, session) {
       using context = new SkillContext<Meta>(
@@ -531,15 +527,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
             ...this.getRawPlayer("my").phaseDamageLog,
             ...this.getRawPlayer("opp").phaseDamageLog,
           ];
-    return (
-      damages.some((d) => d instanceof DamageEventArg && filter(d)) ||
-      this.prims.events
-        .damageEvents()
-        .some(
-          (d) =>
-            (scope === "all" || d.sourceWho === this.self.who) && filter(d),
-        )
-    );
+    return damages.some((d) => d instanceof DamageEventArg && filter(d));
   }
   hasPhaseReaction(
     scope: "my" | "all",
@@ -860,15 +848,15 @@ export class SkillContext<Meta extends ContextMetaBase> {
     }
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
-      let isSkillMainDamage = false;
-      if (
-        isCharacterInitiativeSkill(this.skillInfo, true) &&
-        !this.fromReaction &&
-        !this.mainDamage &&
-        type !== DamageType.Piercing
-      ) {
-        isSkillMainDamage = true;
-      }
+      // let isSkillMainDamage = false;
+      // if (
+      //   isCharacterInitiativeSkill(this.skillInfo, true) &&
+      //   !this.fromReaction &&
+      //   !this.mainDamage &&
+      //   type !== DamageType.Piercing
+      // ) {
+      //   isSkillMainDamage = true;
+      // }
       const { aura } = target.variables;
       const damageInfo: DamageInfo = {
         source: this.skillInfo.caller,
@@ -877,16 +865,10 @@ export class SkillContext<Meta extends ContextMetaBase> {
         type,
         value,
         via: this.skillInfo,
-        isSkillMainDamage,
         fromReaction: this.fromReaction,
-      };
-      const finalDamage = this.prims.damage(damageInfo, {
-        via: this.skillInfo,
         enabledLunarReactions: this.getEnabledLunarReactions(target.who),
-      });
-      if (isSkillMainDamage) {
-        this.mainDamage = finalDamage;
-      }
+      };
+      const finalDamage = this.prims.damage(damageInfo);
     }
   }
 

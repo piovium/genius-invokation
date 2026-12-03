@@ -158,11 +158,9 @@ export interface SwitchActiveOption {
   readonly fromReaction?: Reaction | null;
 }
 
-export interface DamageOption {
+export interface ApplyOption {
   readonly via: SkillInfo;
   readonly enabledLunarReactions: readonly LunarReaction[];
-}
-export interface ApplyOption extends DamageOption {
   readonly fromDamage: DamageInfo | null;
 }
 
@@ -717,7 +715,7 @@ class PrimitiveExecutor {
     this.events.emit("onDamageOrHeal", this.state, healInfo, "HEAL");
   }
 
-  damage(damageInfo: DamageInfo, opt: DamageOption) {
+  damage(damageInfo: DamageInfo) {
     const target = damageInfo.target;
     using l = this.mutator.subLog(
       DetailLogType.Primitive,
@@ -725,12 +723,9 @@ class PrimitiveExecutor {
         damageInfo.type
       }] damage to ${stringifyState(target)}`,
     );
+    let damageLog = "";
     if (damageInfo.type !== DamageType.Piercing) {
-      const modifier = new GenericModifyDamageEventArg(
-        this.state,
-        damageInfo,
-        opt,
-      );
+      const modifier = new GenericModifyDamageEventArg(this.state, damageInfo);
       for (const eventName of [
         "modifyDamage0",
         "$REACTION",
@@ -744,64 +739,60 @@ class PrimitiveExecutor {
             this.recordReaction({
               type: reaction,
               target,
-              via: opt.via,
+              via: damageInfo.via,
               fromDamage: modifier.damageInfo,
             });
           }
         } else {
-          this.events.handleInlineEvent(opt.via, eventName, modifier);
+          this.events.handleInlineEvent(damageInfo.via, eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;
+      damageLog = modifier.log;
     }
     this.mutator.log(
       DetailLogType.Other,
-      `Damage info: ${damageInfo.log || "(no modification)"}`,
+      `Damage info: ${damageLog || "(no modification)"}`,
     );
-    const finalHealth = Math.max(0, target.variables.health - damageInfo.value);
+    const baked = this.events.recordDamage(damageInfo, damageLog);
     this.mutator.mutate({
       type: "modifyEntityVar",
       oldValue: 0,
       state: target,
       varName: "health",
-      value: finalHealth,
+      value: baked.newHealth,
       direction: "decrease",
     });
-    const { newAura, reaction } = getReaction({
-      ...damageInfo,
-      enabledLunarReactions: opt.enabledLunarReactions,
+    this.mutator.notify({
+      mutations: [
+        {
+          $case: "damage",
+          damageType: damageInfo.type,
+          sourceId: damageInfo.source.id,
+          sourceDefinitionId: damageInfo.source.definition.id,
+          value: damageInfo.value,
+          targetId: target.id,
+          targetDefinitionId: target.definition.id,
+          isSkillMainDamage: baked.isSkillMainDamage,
+          reactionType: baked.reaction ?? PbReactionType.UNSPECIFIED,
+          // TODO check if we used this
+          causeDefeated: baked.newHealth === 0,
+          oldAura: damageInfo.targetAura,
+          newAura: baked.newAura,
+          oldHealth: target.variables.health,
+          newHealth: baked.newHealth,
+          healKind: PbHealKind.NOT_A_HEAL,
+        },
+      ],
     });
-    if (target.variables.alive) {
-      this.mutator.notify({
-        mutations: [
-          {
-            $case: "damage",
-            damageType: damageInfo.type,
-            sourceId: damageInfo.source.id,
-            sourceDefinitionId: damageInfo.source.definition.id,
-            value: damageInfo.value,
-            targetId: target.id,
-            targetDefinitionId: target.definition.id,
-            isSkillMainDamage: damageInfo.isSkillMainDamage,
-            reactionType: reaction ?? PbReactionType.UNSPECIFIED,
-            causeDefeated: finalHealth === 0,
-            oldAura: damageInfo.targetAura,
-            newAura, // FIX ME: wrong for modifyReaction calls :e.cancelApplyAura()
-            oldHealth: target.variables.health,
-            newHealth: finalHealth,
-            healKind: PbHealKind.NOT_A_HEAL,
-          },
-        ],
-      });
-    }
-    this.events.recordDamage(damageInfo, reaction, opt);
     if (
       damageInfo.type !== DamageType.Physical &&
       damageInfo.type !== DamageType.Piercing
     ) {
       this.apply(target, damageInfo.type, {
         fromDamage: damageInfo,
-        ...opt,
+        via: damageInfo.via,
+        enabledLunarReactions: damageInfo.enabledLunarReactions,
       });
     }
     return damageInfo;
