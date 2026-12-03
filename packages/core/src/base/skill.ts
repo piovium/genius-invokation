@@ -1271,7 +1271,7 @@ export interface ImmuneInfo {
   skill: SkillInfo;
 }
 
-export class ZeroHealthEventArg extends ModifyDamage1EventArg {
+export class ZeroHealthEventArg extends CharacterEventArg {
   _immuneInfo: null | ImmuneInfo = null;
   _log = "";
 

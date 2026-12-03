@@ -99,7 +99,7 @@ export class EventQueue {
     }
     record.damages.push(baked);
     record.totalValue += damage.value;
-    // TODO: zeroHealth???
+    record.causeDefeated ||= newHealth === 0;
     return baked;
   }
 
@@ -177,7 +177,7 @@ export class EventQueue {
     this.defeated ||= result.causeDefeated;
   }
 
-  settleBoundary(mode: SkillInfo["finalizeMode"] = "standard") {
+  settleBoundary() {
     const failedPlayers = new Set<0 | 1>();
     const otherEvents: EventAndRequest[] = [];
     const hciEvents: Extract<
@@ -187,10 +187,23 @@ export class EventQueue {
     const safeDamageEvents: EventAndRequest[] = [];
     const criticalDamageEvents: EventAndRequest[] = [];
     // Immunity skills may contribute more damage and ordinary events to this boundary.
-    for (const [record, { state, target, zeroHealth }] of this.boundaryDamage) {
-      if (zeroHealth && mode === "standard") {
-        this.handleInlineEvent(zeroHealth.via, "modifyZeroHealth", zeroHealth);
-        if (!zeroHealth._immuneInfo) {
+    for (const [targetId, record] of this.damageByTarget) {
+      const target = getEntityById(
+        this.mutator.state,
+        targetId,
+      ) as CharacterState;
+      if (record.causeDefeated) {
+        // TODO what ???
+        const zeroHealthEvent = new ZeroHealthEventArg(
+          this.mutator.state,
+          target,
+        );
+        this.handleInlineEvent(
+          /* TODO */ null!,
+          "modifyZeroHealth",
+          zeroHealthEvent,
+        );
+        if (!zeroHealthEvent._immuneInfo) {
           this.defeatCharacter(target.id, failedPlayers);
           record.causeDefeated = true;
           this.defeated = true;
@@ -199,11 +212,14 @@ export class EventQueue {
       const group = record.causeDefeated
         ? criticalDamageEvents
         : safeDamageEvents;
-      group.push(["onDamageOrHeal", new DamageEventArg(state, target, record)]);
+      group.push([
+        "onDamageOrHeal",
+        new DamageEventArg(this.mutator.state, target, record),
+      ]);
     }
     for (const event of this.pending) {
       const [name, arg] = event;
-      if (name === "onHandCardInserted" && mode === "standard") {
+      if (name === "onHandCardInserted") {
         if (!arg.overflowed) {
           const area = getEntityArea(this.mutator.state, arg.card.id);
           if (area.who !== arg.who || area.type !== "hands") {
