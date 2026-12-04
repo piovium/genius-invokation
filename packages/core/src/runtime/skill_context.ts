@@ -692,7 +692,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
       arg,
     );
     this.prims.events.handleInlineEvent(
-      this.skillInfo,
       "onCustomEvent",
       eventArg,
     );
@@ -789,7 +788,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       DetailLogType.Primitive,
       `Immune character to ${newHealth} health`,
     );
-    const target = this.get(this.eventArg.target).latest();
+    const target = this.get(this.eventArg.character).latest();
     this.prims.heal(newHealth, target, {
       via: this.skillInfo,
       kind: "immuneDefeated",

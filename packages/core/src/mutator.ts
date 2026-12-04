@@ -412,9 +412,10 @@ export class StateMutator {
         operation: (this: PrimitiveExecutor, ...args: Args) => Result,
       ) =>
       async (...args: Args) => {
-        const batch = new PrimitiveExecutor(this);
-        const result = await operation.apply(batch, args);
-        await handleEvents(batch.events.finish("simple").emittedEvents);
+        const prims = new PrimitiveExecutor(this);
+        const result = await operation.apply(prims, args);
+        const { emittedEvents } = prims.events.settleBoundary();
+        await handleEvents(emittedEvents);
         return result;
       };
     const wrappedOps: any = Object.create(null);
@@ -441,7 +442,7 @@ class PrimitiveExecutor {
   readonly events: EventQueue;
 
   constructor(readonly mutator: StateMutator) {
-    this.events = new EventQueue(this);
+    this.events = new EventQueue(mutator);
   }
 
   private get state() {
@@ -515,11 +516,7 @@ class PrimitiveExecutor {
         state,
         info,
       );
-      this.events.handleInlineEvent(
-        via,
-        "modifyChangeVariable",
-        modifyEventArg,
-      );
+      this.events.handleInlineEvent("modifyChangeVariable", modifyEventArg);
       info = modifyEventArg.info;
       if (info.cancelled) {
         return;
@@ -597,11 +594,7 @@ class PrimitiveExecutor {
         this.state,
         reactionInfo,
       );
-      this.events.handleInlineEvent(
-        opt.via,
-        "modifyReaction",
-        modifyReactionEvent,
-      );
+      this.events.handleInlineEvent("modifyReaction", modifyReactionEvent);
       if (!modifyReactionEvent._cancelApplyAura) {
         applyAura();
       }
@@ -611,7 +604,6 @@ class PrimitiveExecutor {
         (reactionDescription = getReactionDescription(reaction))
       ) {
         this.events.executeInlineSkill(
-          opt.via,
           opt.via.caller,
           reactionDescription,
           modifyReactionEvent,
@@ -673,7 +665,7 @@ class PrimitiveExecutor {
     };
     const modifier = new GenericModifyHealEventArg(this.state, healInfo);
     for (const eventName of ["modifyHeal0", "modifyHeal1"] as const) {
-      this.events.handleInlineEvent(opt.via, eventName, modifier);
+      this.events.handleInlineEvent(eventName, modifier);
     }
     if (modifier.cancelled) {
       return;
@@ -744,7 +736,7 @@ class PrimitiveExecutor {
             });
           }
         } else {
-          this.events.handleInlineEvent(damageInfo.via, eventName, modifier);
+          this.events.handleInlineEvent(eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;

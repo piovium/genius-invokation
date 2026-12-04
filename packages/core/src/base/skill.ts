@@ -173,11 +173,6 @@ export interface SkillInfo {
    * - `preview`：渲染预览数据
    */
   readonly environment: SkillEnvironment;
-  /** 结算模式。
-   * - `simple`：简单结算，事件并入父技能，由父技能处理重排、击倒与免于被击倒
-   * - `standard`：标准结算。
-   */
-  readonly finalizeMode: "simple" | "standard";
   /** @internal */
   readonly logger?: IDetailLogger;
 }
@@ -257,11 +252,12 @@ export interface BakedDamageInfo extends DamageInfo {
   readonly log: string;
 }
 
-export interface DamagedRecord {
-  readonly damages: readonly BakedDamageInfo[];
-  readonly totalValue: number;
-  readonly causeDefeated: boolean;
+export interface DamagedRecordDraft {
+  readonly damages: BakedDamageInfo[];
+  totalValue: number;
+  causeDefeated: boolean;
 }
+export interface DamagedRecord extends Immutable<DamagedRecordDraft> {}
 
 export type HealKind =
   | "common" // 常规治疗
