@@ -34,6 +34,7 @@ import {
   EventArg,
   type BakedDamageInfo,
   type DamagedRecordDraft,
+  type SkillInfoWithExecution,
 } from "./base/skill";
 import {
   stringifyState,
@@ -135,11 +136,11 @@ export class EventQueue {
     arg: EventArgOf<E>,
   ) {
     const mutator = this.mutator;
-    const info: SkillInfo = {
+    const info: SkillInfoWithExecution = {
       caller,
       definition,
       requestBy: null,
-      environment: via.environment,
+      execution: 0,
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;

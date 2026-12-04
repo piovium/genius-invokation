@@ -49,6 +49,7 @@ import {
   type SkillDefinition,
   type CoreSkillResult,
   type BakedDamageInfo,
+  type SkillInfoWithExecution,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -273,7 +274,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
 
   private constructor(
     private readonly prims: ISessionPrimitiveExecutor,
-    public readonly skillInfo: SkillInfo,
+    public readonly skillInfo: SkillInfoWithExecution,
     eventArg: Meta["eventArgType"],
     public readonly options: Immutable<SkillContextOptions>,
   ) {
@@ -304,7 +305,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       info: SkillInfo,
       arg: Meta["eventArgType"],
     ) => {
-      using context = new SkillContext<Meta>(session, info, arg, options);
+      using context = new SkillContext<Meta>(info, arg, options);
       action(context);
     };
     const run: SkillDescription<Meta["eventArgType"]> = (state, info, arg) => {
@@ -346,24 +347,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
     };
   }
 
-  private static createSession(
-    state: GameState,
-    info: SkillInfo,
-    innerNotify?: StateMutationAndExposedMutation,
-  ) {
-    return new StateMutator(state, {
-      logger: info.logger,
-      onNotify: ({ stateMutations, exposedMutations }) => {
-        innerNotify?.stateMutations.push(...stateMutations);
-        innerNotify?.exposedMutations.push(...exposedMutations);
-      },
-      onPause: () =>
-        Promise.reject(
-          new GiTcgDataError("Async operation is not permitted in skill"),
-        ),
-    }).withSessionPrimitives();
-  }
-
   [Symbol.dispose]() {
     Object.freeze(this);
     for (const [, { revoke }] of this._reactiveProxies) {
@@ -376,7 +359,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   get isPreview(): boolean {
-    return this.skillInfo.environment === "preview";
+    return this.skillInfo.execution.environment === "preview";
   }
 
   get state(): ApplyReactive<Meta, GameState> {
