@@ -273,7 +273,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   private constructor(
-    private readonly prims: ISessionPrimitiveExecutor,
     public readonly skillInfo: SkillInfoWithExecution,
     eventArg: Meta["eventArgType"],
     public readonly options: Immutable<SkillContextOptions>,

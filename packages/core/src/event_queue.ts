@@ -151,10 +151,6 @@ export class EventQueue {
       DetailLogType.Skill,
       `Using skill [skill:${definition.id}]`,
     );
-    if (action.runInline) {
-      action.runInline(this.session, info, arg);
-      return;
-    }
     // Low-level skill definitions can return state and events directly.
     mutator.notify();
     const [state, result] = action(mutator.state, info, arg);
