@@ -64,6 +64,7 @@ import {
   isCharacterInitiativeSkill,
   mixins,
   normalizeCost,
+  type Writable,
 } from "../utils";
 import type { IDetailLogger } from "../log";
 import type { CustomEvent } from "./custom_event";
@@ -102,14 +103,11 @@ export interface SkillResult extends CoreSkillResult {
 
 export type SkillDescriptionReturn = readonly [GameState, SkillResult];
 
-export interface SkillDescription<Arg> {
-  (state: GameState, skillInfo: SkillInfo, arg: Arg): SkillDescriptionReturn;
-  runInline?(
-    session: ISessionPrimitiveExecutor,
-    skillInfo: SkillInfo,
-    arg: Arg,
-  ): void;
-}
+export type SkillDescription<Arg> = (
+  state: GameState,
+  skillInfo: SkillInfo,
+  arg: Arg,
+) => SkillDescriptionReturn;
 
 export type CommonSkillType = "normal" | "elemental" | "burst" | "technique";
 export type SkillType = CommonSkillType | "playCard";
@@ -202,7 +200,6 @@ export function defineSkillInfo(init: InitSkillInfo): SkillInfo {
     requestBy: null,
     prepared: false,
     environment: "normal",
-    finalizeMode: "standard",
     ...init,
   };
 }
@@ -252,12 +249,14 @@ export interface BakedDamageInfo extends DamageInfo {
   readonly log: string;
 }
 
-export interface DamagedRecordDraft {
-  readonly damages: BakedDamageInfo[];
-  totalValue: number;
-  causeDefeated: boolean;
+export interface DamagedRecord {
+  readonly damages: readonly BakedDamageInfo[];
+  readonly totalValue: number;
+  readonly causeDefeated: boolean;
 }
-export interface DamagedRecord extends Immutable<DamagedRecordDraft> {}
+export interface DamagedRecordDraft extends Writable<DamagedRecord> {
+  readonly damages: BakedDamageInfo[];
+}
 
 export type HealKind =
   | "common" // 常规治疗

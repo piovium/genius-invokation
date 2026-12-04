@@ -339,7 +339,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     skillInfo: SkillInfo,
     eventArg: Meta["eventArgType"],
   ) => Ret {
-    return function (state, info, arg, session) {
+    return function (state, info, arg) {
       using context = new SkillContext<Meta>(
         session ?? SkillContext.createSession(state, info),
         info,
