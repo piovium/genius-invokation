@@ -71,9 +71,9 @@ import type { CustomEvent } from "./custom_event";
 import { getRaw, NoReactiveSymbol } from "../runtime/reactive";
 import type { PlainCharacterState } from "../runtime/reactive/utils";
 import type { MoveEntityM, RemoveEntityM } from "./mutation";
-import type { ISessionPrimitiveExecutor } from "../mutator";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
+import type { EventQueue } from "../event_queue";
 
 export interface SkillDefinitionBase<Arg> {
   readonly type: "skill";
@@ -105,7 +105,7 @@ export type SkillDescriptionReturn = readonly [GameState, SkillResult];
 
 export type SkillDescription<Arg> = (
   state: GameState,
-  skillInfo: SkillInfo,
+  skillInfo: SkillInfoWithExecution,
   arg: Arg,
 ) => SkillDescriptionReturn;
 
@@ -114,7 +114,7 @@ export type SkillType = CommonSkillType | "playCard";
 
 export type InitiativeSkillFilter = (
   state: GameState,
-  skillInfo: SkillInfo,
+  skillInfo: SkillInfoWithExecution,
   arg: InitiativeSkillEventArg,
 ) => boolean;
 
@@ -124,7 +124,7 @@ export interface InitiativeSkillEventArg {
 
 export type InitiativeSkillTargetGetter = (
   state: GameState,
-  skillInfo: SkillInfo,
+  skillInfo: SkillInfoWithExecution,
 ) => InitiativeSkillEventArg[];
 
 export interface InitiativeSkillConfig {
@@ -163,8 +163,11 @@ export interface SkillInfo {
    */
   readonly requestBy: SkillInfo | null;
 }
+export interface SkillInfoWithExecution extends SkillInfo {
+  readonly execution: SkillExecutionInfo;
+}
 export interface SkillExecutionInfo {
-  readonly executor: ISessionPrimitiveExecutor;
+  readonly events: EventQueue;
   /**
    * 结算环境：可能为
    * - `normal`：常规结算

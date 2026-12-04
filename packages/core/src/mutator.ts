@@ -83,6 +83,8 @@ import {
   type StateMutationAndExposedMutation,
   type SwitchActiveInfo,
   type EventAndRequest,
+  type SkillExecutionInfo,
+  type SkillEnvironment,
 } from "./base/skill";
 import {
   type EntityArea,
@@ -119,7 +121,7 @@ export interface MutatorConfig {
   /**
    * 详细日志输出器。
    */
-  readonly logger?: IDetailLogger;
+  readonly logger: IDetailLogger;
 
   /**
    * `notify` 时调用的接口。
@@ -429,8 +431,8 @@ export class StateMutator {
     return wrappedOps;
   }
 
-  withSessionPrimitives(): ISessionPrimitiveExecutor {
-    return new PrimitiveExecutor(this);
+  withSessionPrimitives(env: SkillEnvironment): ISessionPrimitiveExecutor {
+    return new PrimitiveExecutor(this, env);
   }
 }
 
@@ -438,11 +440,15 @@ export class StateMutator {
  * Apply primitive operations (e.g. switchActive etc.)
  * based on an EventQueue and an underlying StateMutator.
  */
-class PrimitiveExecutor {
+class PrimitiveExecutor implements SkillExecutionInfo {
   readonly events: EventQueue;
 
-  constructor(readonly mutator: StateMutator) {
+  constructor(readonly mutator: StateMutator, readonly environment: SkillEnvironment) {
     this.events = new EventQueue(mutator);
+  }
+
+  public get logger() {
+    return this.mutator.logger;
   }
 
   private get state() {

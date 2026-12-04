@@ -322,10 +322,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
         error = e;
       }
       session.mutator.notify();
-      return [
-        session.mutator.state,
-        { ...result, error, innerNotify },
-      ];
+      return [session.mutator.state, { ...result, error, innerNotify }];
     };
     run.runInline = runInline;
     return run;
@@ -690,10 +687,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       event,
       arg,
     );
-    this.prims.events.handleInlineEvent(
-      "onCustomEvent",
-      eventArg,
-    );
+    this.prims.events.handleInlineEvent("onCustomEvent", eventArg);
   }
 
   abortPreview() {
@@ -1887,7 +1881,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       state,
     );
   }
-  useSkill(skill: SkillHandle | "normal", option: UseSkillRequestOption = {}) {
+  useSkill(skill: SkillHandle | "normal") {
     let skillId: number;
     if (skill === "normal") {
       const normalSkill = this.query($.my.active)?.definition.skills.find(
@@ -1902,13 +1896,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     } else {
       skillId = skill;
     }
-    this.emitEvent(
-      "requestUseSkill",
-      this.skillInfo,
-      this.self.who,
-      skillId,
-      option,
-    );
+    this.emitEvent("requestUseSkill", this.skillInfo, this.self.who, skillId);
   }
   playCard(
     card: PlainEntityState,
