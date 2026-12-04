@@ -139,7 +139,6 @@ export class EventQueue {
       caller,
       definition,
       requestBy: null,
-      prepared: false,
       environment: via.environment,
     };
     arg._currentSkillInfo = info;

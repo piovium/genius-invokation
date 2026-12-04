@@ -755,7 +755,7 @@ export class EntityViewModel extends defineViewModel(
             options.nextStatusCreateOpt,
           );
         }
-        c.useSkill(skill, { asPrepared: true });
+        c.useSkill(skill);
       };
       const switchActiveSkillModel = new TriggeredSkillModel(
         model,

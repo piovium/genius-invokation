@@ -87,6 +87,7 @@ import {
   UseSkillEventArg,
   type InitiativeSkillEventArg,
   type InitiativeSkillInfo,
+  type PlayCardSkillInfo,
 } from "./base/skill";
 import {
   GiTcgCoreConflictError,
@@ -1063,7 +1064,7 @@ export class Game {
       } = applyAttachmentModifications(this.state, card);
       const skillDef = playSkillOfCard(card.definition);
       if (skillDef) {
-        const skillInfo: SkillInfo = ({
+        const skillInfo: PlayCardSkillInfo = ({
           caller: card,
           definition: skillDef,
           requestBy: null,

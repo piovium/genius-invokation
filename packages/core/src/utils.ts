@@ -49,7 +49,6 @@ import {
   type WeaponTag,
 } from "./base/character";
 import {
-  defineSkillInfo,
   type PlayerEventArg,
   type EventNames,
   type InitiativeSkillEventArg,

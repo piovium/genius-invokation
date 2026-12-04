@@ -1522,17 +1522,11 @@ class RerollRequestArg extends RequestArg {
   }
 }
 
-export interface UseSkillRequestOption {
-  // 该技能是否将作为“准备技能”打出
-  asPrepared?: boolean;
-}
-
 class UseSkillRequestArg extends RequestArg {
   constructor(
     requestBy: SkillInfo,
     public readonly who: 0 | 1,
     public readonly requestingSkillId: number,
-    public readonly requestOption: UseSkillRequestOption,
   ) {
     super(requestBy);
   }

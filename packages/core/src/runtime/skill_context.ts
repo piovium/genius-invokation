@@ -39,7 +39,6 @@ import {
   type HealKind,
   type StateMutationAndExposedMutation,
   type PlayCardTarget,
-  type UseSkillRequestOption,
   CustomEventEventArg,
   ZeroHealthEventArg,
   ReactionEventArg,
