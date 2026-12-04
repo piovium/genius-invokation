@@ -86,7 +86,7 @@ import {
   type SkillInfo,
   UseSkillEventArg,
   type InitiativeSkillEventArg,
-  defineSkillInfo,
+  type InitiativeSkillInfo,
 } from "./base/skill";
 import {
   GiTcgCoreConflictError,
@@ -996,10 +996,11 @@ export class Game {
     // Skills
     const skillDisabled = isSkillDisabled(activeCh);
     for (const { caller, skill } of initiativeSkillsOfPlayer(player)) {
-      const skillInfo = defineSkillInfo({
+      const skillInfo: InitiativeSkillInfo = {
         caller,
         definition: skill,
-      });
+        requestBy: null,
+      };
       const actionInfoBase = {
         type: "useSkill" as const,
         who,
@@ -1062,9 +1063,10 @@ export class Game {
       } = applyAttachmentModifications(this.state, card);
       const skillDef = playSkillOfCard(card.definition);
       if (skillDef) {
-        const skillInfo = defineSkillInfo({
+        const skillInfo: SkillInfo = ({
           caller: card,
           definition: skillDef,
+          requestBy: null,
         });
         const actionInfoBase = {
           type: "playCard" as const,

@@ -16,7 +16,6 @@
 import {
   type ActionInfo,
   type CoreSkillResult,
-  defineSkillInfo,
   DisposeEventArg,
   EntityEventArg,
   type Event,
@@ -34,6 +33,7 @@ import {
   type SkillInfo,
   type TriggeredSkillDefinition,
   UseSkillEventArg,
+  type InitiativeSkillInfo,
 } from "./base/skill";
 import {
   type AnyState,
@@ -433,12 +433,11 @@ export class SkillExecutor {
           continue;
         }
         const { caller, skill } = skillAndCaller;
-        const skillInfo = defineSkillInfo({
+        const skillInfo: InitiativeSkillInfo = {
           caller,
           definition: skill,
           requestBy: arg.via,
-          prepared: arg.requestOption.asPrepared ?? false,
-        });
+        };
         const callerArea = getEntityArea(this.state, caller.id);
         await this.handleEvent([
           "onBeforeUseSkill",
@@ -477,11 +476,11 @@ export class SkillExecutor {
           );
           continue;
         }
-        const skillInfo = defineSkillInfo({
+        const skillInfo: PlayCardSkillInfo = {
           caller: arg.card,
           definition: skillDef,
           requestBy: arg.via,
-        });
+        };
         const targets = this.resolvePlayCardTargets(
           arg.who,
           arg.card,
@@ -583,11 +582,11 @@ export class SkillExecutor {
           if (skill.triggerOn !== "onEndPhase") {
             continue;
           }
-          const skillInfo = defineSkillInfo({
+          const skillInfo: SkillInfo = {
             caller: arg.requestedEntity,
             definition: skill,
             requestBy: arg.via,
-          });
+          };
           const eventArg = new EventArg(this.state);
           if (!(0, skill.filter)(this.state, skillInfo, eventArg)) {
             continue;
@@ -601,10 +600,11 @@ export class SkillExecutor {
         );
         const callerAndSkills = this.broadcastEvent(event);
         for (const { caller, skill } of callerAndSkills) {
-          const skillInfo = defineSkillInfo({
+          const skillInfo: SkillInfo = {
             caller,
             definition: skill,
-          });
+            requestBy: null,
+          };
           arg._currentSkillInfo = skillInfo;
           if (!(0, skill.filter)(this.state, skillInfo, arg)) {
             continue;

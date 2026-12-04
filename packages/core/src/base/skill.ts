@@ -162,8 +162,9 @@ export interface SkillInfo {
    * 则此字段指定上述技能的 `SkillInfo`
    */
   readonly requestBy: SkillInfo | null;
-  /** 准备技能 */
-  readonly prepared: boolean;
+}
+export interface SkillExecutionInfo {
+  readonly executor: ISessionPrimitiveExecutor;
   /**
    * 结算环境：可能为
    * - `normal`：常规结算
@@ -172,36 +173,14 @@ export interface SkillInfo {
    */
   readonly environment: SkillEnvironment;
   /** @internal */
-  readonly logger?: IDetailLogger;
+  readonly logger: IDetailLogger;
 }
+
 export interface InitiativeSkillInfo extends SkillInfo {
   readonly definition: InitiativeSkillDefinition;
 }
 export interface PlayCardSkillInfo extends InitiativeSkillInfo {
   readonly caller: EntityState;
-}
-
-type RequiredWith<T, K extends keyof T> = T & Required<Pick<T, K>>;
-
-type InitSkillInfo = RequiredWith<
-  Partial<Omit<SkillInfo, "environment" | "mutatorConfig">>, // these properties will be added by SkillExecutor
-  "caller" | "definition" // This is required for every skill info
->;
-
-export function defineSkillInfo(
-  init: InitSkillInfo & { caller: EntityState },
-): PlayCardSkillInfo;
-export function defineSkillInfo(
-  init: InitSkillInfo & { definition: InitiativeSkillDefinition },
-): InitiativeSkillInfo;
-export function defineSkillInfo(init: InitSkillInfo): SkillInfo;
-export function defineSkillInfo(init: InitSkillInfo): SkillInfo {
-  return {
-    requestBy: null,
-    prepared: false,
-    environment: "normal",
-    ...init,
-  };
 }
 
 export type LooseSkillOperation<Ret = void> = (c: SkillContext<any>) => Ret;
