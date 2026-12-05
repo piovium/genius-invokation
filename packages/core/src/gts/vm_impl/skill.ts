@@ -62,8 +62,10 @@ import {
 } from "../../base/version";
 import { costSize, diceCostSize, normalizeCost } from "../../utils";
 import {
+  INLINE_EVENT_NAMES,
   SkillContextOptions,
   type CommonSkillType,
+  type EventNames,
   type InitiativeSkillConfig,
   type InitiativeSkillDefinition,
   type LooseSkillOperation,
@@ -279,6 +281,9 @@ export class TriggeredSkillModel extends SkillModel {
           ? "customEvent"
           : (this.detailedEventName as DetailedEventNames)
       ];
+    if ((INLINE_EVENT_NAMES as readonly EventNames[]).includes(triggerOn)) {
+      this.contextOptions.inline = true;
+    }
     const listenTo = this.listenTo;
     this.filters.push(function (c) {
       const { area, id } = c.self;

@@ -49,7 +49,7 @@ import {
   type SkillDefinition,
   type CoreSkillResult,
   type BakedDamageInfo,
-  type SkillInfoWithExecution,
+  type SkillInfoWithExecutor,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -229,9 +229,6 @@ interface PlainSkillInfo {
  * 使用 `SkillContext.encapsulate` 创建的技能描述函数会在执行时创建一个 `SkillContext` 实例供使用。
  */
 export class SkillContext<Meta extends ContextMetaBase> {
-  private get mutator() {
-    return this.prims.mutator;
-  }
   public readonly rawEventArg: Meta["eventArgType"];
   public readonly eventArg: ApplyReactive<
     Meta,
@@ -272,8 +269,15 @@ export class SkillContext<Meta extends ContextMetaBase> {
     return this.eventArg;
   }
 
+  public get prims() {
+    return this.skillInfo.executor;
+  }
+  public get mutator() {
+    return this.prims.mutator;
+  }
+
   private constructor(
-    public readonly skillInfo: SkillInfoWithExecution,
+    public readonly skillInfo: SkillInfoWithExecutor,
     eventArg: Meta["eventArgType"],
     public readonly options: Immutable<SkillContextOptions>,
   ) {
@@ -299,32 +303,21 @@ export class SkillContext<Meta extends ContextMetaBase> {
     options: Immutable<SkillContextOptions>,
     action: (context: SkillContext<Meta>) => void,
   ): SkillDescription<Meta["eventArgType"]> {
-    const runInline = (
-      session: ISessionPrimitiveExecutor,
-      info: SkillInfo,
-      arg: Meta["eventArgType"],
-    ) => {
+    return (state, info, arg) => {
       using context = new SkillContext<Meta>(info, arg, options);
-      action(context);
-    };
-    const run: SkillDescription<Meta["eventArgType"]> = (state, info, arg) => {
-      const innerNotify: StateMutationAndExposedMutation = {
-        stateMutations: [],
-        exposedMutations: [],
-      };
-      const session = SkillContext.createSession(state, info, innerNotify);
       let error: unknown = null;
-      let result: CoreSkillResult = { emittedEvents: [], causeDefeated: false };
       try {
-        runInline(session, info, arg);
-        result = session.events.finish(info.finalizeMode);
+        action(context);
       } catch (e) {
         error = e;
+        return [state, { error }];
       }
-      session.mutator.notify();
-      return [session.mutator.state, { ...result, error, innerNotify }];
+      const result = info.executor.events.settleBoundary();
+      return [context.mutator.state, {
+        ...result,
+        // TODO ??
+      }];
     };
-    run.runInline = runInline;
     return run;
   }
   static encapsulateForRet<Ret, Meta extends ContextMetaBase>(
@@ -358,7 +351,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   get isPreview(): boolean {
-    return this.skillInfo.execution.environment === "preview";
+    return this.skillInfo.executor.environment === "preview";
   }
 
   get state(): ApplyReactive<Meta, GameState> {

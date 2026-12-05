@@ -74,6 +74,7 @@ import type { MoveEntityM, RemoveEntityM } from "./mutation";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
 import type { EventQueue } from "../event_queue";
+import type { ISessionPrimitiveExecutor } from "../mutator";
 
 export interface SkillDefinitionBase<Arg> {
   readonly type: "skill";
@@ -105,7 +106,7 @@ export type SkillDescriptionReturn = readonly [GameState, SkillResult];
 
 export type SkillDescription<Arg> = (
   state: GameState,
-  skillInfo: SkillInfoWithExecution,
+  skillInfo: SkillInfoWithExecutor,
   arg: Arg,
 ) => SkillDescriptionReturn;
 
@@ -114,7 +115,7 @@ export type SkillType = CommonSkillType | "playCard";
 
 export type InitiativeSkillFilter = (
   state: GameState,
-  skillInfo: SkillInfoWithExecution,
+  skillInfo: SkillInfoWithExecutor,
   arg: InitiativeSkillEventArg,
 ) => boolean;
 
@@ -124,7 +125,7 @@ export interface InitiativeSkillEventArg {
 
 export type InitiativeSkillTargetGetter = (
   state: GameState,
-  skillInfo: SkillInfoWithExecution,
+  skillInfo: SkillInfoWithExecutor,
 ) => InitiativeSkillEventArg[];
 
 export interface InitiativeSkillConfig {
@@ -151,6 +152,12 @@ export interface InitiativeSkillDefinition extends SkillDefinitionBase<Initiativ
   readonly initiativeSkillConfig: InitiativeSkillConfig;
 }
 
+/**
+ * 结算环境：可能为
+ * - `normal`：常规结算
+ * - `precalculate`：预计算（骰子消耗和快速行动与否）
+ * - `preview`：渲染预览数据
+ */
 export type SkillEnvironment = "normal" | "precalculate" | "preview";
 
 /** 使用 `defineSkillInfo` 创建 */
@@ -163,20 +170,8 @@ export interface SkillInfo {
    */
   readonly requestBy: SkillInfo | null;
 }
-export interface SkillInfoWithExecution extends SkillInfo {
-  readonly execution: SkillExecutionInfo;
-}
-export interface SkillExecutionInfo {
-  readonly events: EventQueue;
-  /**
-   * 结算环境：可能为
-   * - `normal`：常规结算
-   * - `precalculate`：预计算（骰子消耗和快速行动与否）
-   * - `preview`：渲染预览数据
-   */
-  readonly environment: SkillEnvironment;
-  /** @internal */
-  readonly logger: IDetailLogger;
+export interface SkillInfoWithExecutor extends SkillInfo {
+  readonly executor: ISessionPrimitiveExecutor;
 }
 
 export interface InitiativeSkillInfo extends SkillInfo {
@@ -191,6 +186,9 @@ export type LooseSkillOperation<Ret = void> = (c: SkillContext<any>) => Ret;
 export class SkillContextOptions {
   [immerable] = true;
   #phantomData = 0;
+
+  inline = false;
+
   /**
    * 当访问 setExtensionState 时操作的扩展点 id。
    * 在传入 SkillContext 时，由 GTS 运行时指定好。
@@ -202,14 +200,27 @@ export class SkillContextOptions {
    */
   gtsSnippets: Map<string, LooseSkillOperation> = new Map();
 
-  static fromExtId(extId: number | null): SkillContextOptions {
-    const result = new SkillContextOptions();
-    result.associatedExtensionId = extId;
-    return result;
+  #setExtId(extId: number | null): this {
+    this.associatedExtensionId = extId;
+    return this;
   }
-  static plain: Immutable<SkillContextOptions> = freeze(
+  #setInline() {
+    this.inline = true;
+    return this;
+  }
+
+  static readonly plain: Immutable<SkillContextOptions> = freeze(
     new SkillContextOptions(),
   );
+  static fromExtId(extId: number | null): SkillContextOptions {
+    return freeze(new SkillContextOptions().#setExtId(extId));
+  }
+  static readonly inline = {
+    plain: freeze(new SkillContextOptions().#setInline()),
+    fromExtId(extId: number | null) {
+      return freeze(new SkillContextOptions().#setExtId(extId).#setInline());
+    },
+  } as const;
 }
 
 export interface DamageInfo {
@@ -792,6 +803,9 @@ export class DamageEventArg extends DamageOrHealEventArg {
   }
   override toString() {
     return this.damages.map(stringifyDamageInfo).join(", ");
+  }
+  get firstSource(): AnyState {
+    return this.damages[0].source;
   }
   get target() {
     return this.character;
@@ -1442,17 +1456,20 @@ export const EVENT_MAP = {
 export type EventMap = typeof EVENT_MAP;
 export type EventNames = keyof EventMap;
 
-export type InlineEventNames =
-  | "onCustomEvent"
-  | "modifyDamage0"
-  | "modifyDamage1"
-  | "modifyDamage2"
-  | "modifyDamage3"
-  | "modifyHeal0"
-  | "modifyHeal1"
-  | "modifyChangeVariable"
-  | "modifyReaction"
-  | "modifyZeroHealth";
+export const INLINE_EVENT_NAMES = [
+  "onCustomEvent",
+  "modifyDamage0",
+  "modifyDamage1",
+  "modifyDamage2",
+  "modifyDamage3",
+  "modifyHeal0",
+  "modifyHeal1",
+  "modifyChangeVariable",
+  "modifyReaction",
+  "modifyZeroHealth",
+] as const;
+
+export type InlineEventNames = (typeof INLINE_EVENT_NAMES)[number];
 
 export type EventArgOf<E extends EventNames> = InstanceType<EventMap[E]>;
 

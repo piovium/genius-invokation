@@ -83,7 +83,6 @@ import {
   type StateMutationAndExposedMutation,
   type SwitchActiveInfo,
   type EventAndRequest,
-  type SkillExecutionInfo,
   type SkillEnvironment,
 } from "./base/skill";
 import {
@@ -414,7 +413,7 @@ export class StateMutator {
         operation: (this: PrimitiveExecutor, ...args: Args) => Result,
       ) =>
       async (...args: Args) => {
-        const prims = new PrimitiveExecutor(this);
+        const prims = new PrimitiveExecutor(this, "normal");
         const result = await operation.apply(prims, args);
         const { emittedEvents } = prims.events.settleBoundary();
         await handleEvents(emittedEvents);
@@ -440,15 +439,11 @@ export class StateMutator {
  * Apply primitive operations (e.g. switchActive etc.)
  * based on an EventQueue and an underlying StateMutator.
  */
-class PrimitiveExecutor implements SkillExecutionInfo {
+class PrimitiveExecutor {
   readonly events: EventQueue;
 
   constructor(readonly mutator: StateMutator, readonly environment: SkillEnvironment) {
-    this.events = new EventQueue(mutator);
-  }
-
-  public get logger() {
-    return this.mutator.logger;
+    this.events = new EventQueue(this);
   }
 
   private get state() {
@@ -1528,7 +1523,7 @@ export interface IPrimitiveExecutor extends Pick<
 
 export interface ISessionPrimitiveExecutor extends Pick<
   PrimitiveExecutor,
-  PrimitiveNames | "events" | "mutator"
+  PrimitiveNames | "events" | "mutator" | "environment"
 > {}
 
 type WrapPromise<T> = T extends Promise<any> ? T : Promise<T>;

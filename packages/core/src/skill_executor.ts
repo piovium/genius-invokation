@@ -121,7 +121,7 @@ export class SkillExecutor {
       this.state,
       {
         ...skillInfo,
-        execution: this.mutator.withSessionPrimitives(this.config.environment),
+        executor: this.mutator.withSessionPrimitives(this.config.environment),
       },
       arg as any,
     );
