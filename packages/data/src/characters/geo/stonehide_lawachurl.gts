@@ -54,7 +54,7 @@ define status {
     :e.decreaseDamage(1);
   };
   on damaged {
-    when :( :e.type === DamageType.Geo);
+    when :( :e.types.includes(DamageType.Geo) );
     :consumeUsage(1);
   }
 };

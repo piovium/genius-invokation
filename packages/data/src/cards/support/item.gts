@@ -31,11 +31,7 @@ define card {
     variable progress, 0;
     on useSkill {
       when :(
-        :hasPhaseDamage(
-          "all",
-          (e) =>
-            e.type !== DamageType.Piercing && e.type !== DamageType.Physical,
-        )
+        :hasPhaseDamage("all", (e) => e.hasElementalType())
       );
       listenTo all;
       :variables.progress += 1;

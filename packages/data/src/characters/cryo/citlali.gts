@@ -153,7 +153,7 @@ define skill {
     };
     on dealDamage {
       when :(
-        :e.getReaction() &&
+        :e.reactions.length > 0 &&
           :variables.gainNightsoulUsagePerRound! > 0 &&
           :self.hasStatus(NightsoulsBlessing)
       );
@@ -226,8 +226,8 @@ define card {
     on dealDamage {
       when :(
         !:e.target.isMine() &&
-          (:e.getReaction() === Reaction.Frozen ||
-            :e.getReaction() === Reaction.Melt)
+          (:e.hasReaction(Reaction.Frozen) ||
+            :e.hasReaction(Reaction.Melt))
       );
       listenTo samePlayer;
       usage perRound, 1;

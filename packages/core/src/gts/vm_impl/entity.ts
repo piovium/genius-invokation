@@ -96,6 +96,7 @@ import type {
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 import { DEFAULT_VARIABLE_UPPER_BOUND } from "../../base/mutation";
 import type { AttachmentStateCb } from "./attachment";
+import { getSwirledElement } from "../../base/reaction";
 
 export interface EntityStateCb<Meta extends EntityVMMeta> extends EntityState<
   Extract<Meta["type"], EntityType>
@@ -754,7 +755,7 @@ export class EntityViewModel extends defineViewModel(
             options.nextStatusCreateOpt,
           );
         }
-        c.useSkill(skill, { asPrepared: true });
+        c.useSkill(skill);
       };
       const switchActiveSkillModel = new TriggeredSkillModel(
         model,
@@ -965,9 +966,10 @@ export class EntityViewModel extends defineViewModel(
           dealDmgSkill.id = model.getSubId();
           dealDmgSkill.userFilters.push(function (c) {
             const e = c.eventArg as DamageEventArg;
-            return (
-              ["character", "summon"].includes(e.source.definition.type) &&
-              e.isSwirl()
+            return e.damages.find(
+              (dmg) =>
+                getSwirledElement(dmg.reaction) &&
+                ["character", "summon"].includes(dmg.source.definition.type),
             );
           });
           dealDmgSkill.setUsage(1, {
@@ -977,7 +979,12 @@ export class EntityViewModel extends defineViewModel(
           });
           dealDmgSkill.action = function (c) {
             const e = c.eventArg as DamageEventArg;
-            c.setVariable("hintIcon", e.isSwirl()!);
+            const swirledDmg = e.damages.find(
+              (dmg) =>
+                getSwirledElement(dmg.reaction) &&
+                ["character", "summon"].includes(dmg.source.definition.type),
+            )!;
+            c.variables.hintIcon = getSwirledElement(swirledDmg.reaction)!;
           };
           model.skillList.push(dealDmgSkill.buildSkillDefinition());
           break;
@@ -987,12 +994,16 @@ export class EntityViewModel extends defineViewModel(
           onDmgSkill.id = model.getSubId();
           onDmgSkill.userFilters.push(function (c) {
             const e = c.eventArg as DamageEventArg;
-            return [
-              DamageType.Cryo,
-              DamageType.Hydro,
-              DamageType.Pyro,
-              DamageType.Electro,
-            ].some((type) => type === e.type);
+            return !!e.types.find((t) =>
+              (
+                [
+                  DamageType.Cryo,
+                  DamageType.Hydro,
+                  DamageType.Pyro,
+                  DamageType.Electro,
+                ] as DamageType[]
+              ).includes(t),
+            );
           });
           onDmgSkill.setUsage(1, {
             name: "chpeDamagedUsage",
@@ -1001,7 +1012,16 @@ export class EntityViewModel extends defineViewModel(
           });
           onDmgSkill.action = function (c) {
             const e = c.eventArg as DamageEventArg;
-            c.setVariable("hintIcon", e.type);
+            c.variables.hintIcon = e.types.find((t) =>
+              (
+                [
+                  DamageType.Cryo,
+                  DamageType.Hydro,
+                  DamageType.Pyro,
+                  DamageType.Electro,
+                ] as DamageType[]
+              ).includes(t),
+            );
           };
           model.skillList.push(onDmgSkill.buildSkillDefinition());
           break;

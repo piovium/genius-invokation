@@ -24,6 +24,7 @@ import {
   ActionValidity,
   Aura,
   type SelectOption,
+  type LunarReaction,
 } from "@gi-tcg/typings";
 import {
   type AnyState,
@@ -40,7 +41,7 @@ import {
   type SwirlableElement,
   getReaction,
   isReactionRelatedTo,
-  isReactionSwirl,
+  getSwirledElement,
 } from "../base/reaction";
 import { GiTcgCoreInternalError, GiTcgDataError } from "../error";
 import type {
@@ -63,16 +64,17 @@ import {
   isCharacterInitiativeSkill,
   mixins,
   normalizeCost,
-  isChargedPlunging,
+  type Writable,
 } from "../utils";
 import type { IDetailLogger } from "../log";
 import type { CustomEvent } from "./custom_event";
 import { getRaw, NoReactiveSymbol } from "../runtime/reactive";
 import type { PlainCharacterState } from "../runtime/reactive/utils";
 import type { MoveEntityM, RemoveEntityM } from "./mutation";
-import type { DamageOption } from "../mutator";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
+import type { EventQueue } from "../event_queue";
+import type { ISessionPrimitiveExecutor } from "../mutator";
 
 export interface SkillDefinitionBase<Arg> {
   readonly type: "skill";
@@ -104,7 +106,7 @@ export type SkillDescriptionReturn = readonly [GameState, SkillResult];
 
 export type SkillDescription<Arg> = (
   state: GameState,
-  skillInfo: SkillInfo,
+  skillInfo: SkillInfoWithExecutor,
   arg: Arg,
 ) => SkillDescriptionReturn;
 
@@ -113,7 +115,7 @@ export type SkillType = CommonSkillType | "playCard";
 
 export type InitiativeSkillFilter = (
   state: GameState,
-  skillInfo: SkillInfo,
+  skillInfo: SkillInfoWithExecutor,
   arg: InitiativeSkillEventArg,
 ) => boolean;
 
@@ -123,7 +125,7 @@ export interface InitiativeSkillEventArg {
 
 export type InitiativeSkillTargetGetter = (
   state: GameState,
-  skillInfo: SkillInfo,
+  skillInfo: SkillInfoWithExecutor,
 ) => InitiativeSkillEventArg[];
 
 export interface InitiativeSkillConfig {
@@ -150,6 +152,12 @@ export interface InitiativeSkillDefinition extends SkillDefinitionBase<Initiativ
   readonly initiativeSkillConfig: InitiativeSkillConfig;
 }
 
+/**
+ * 结算环境：可能为
+ * - `normal`：常规结算
+ * - `precalculate`：预计算（骰子消耗和快速行动与否）
+ * - `preview`：渲染预览数据
+ */
 export type SkillEnvironment = "normal" | "precalculate" | "preview";
 
 /** 使用 `defineSkillInfo` 创建 */
@@ -161,23 +169,11 @@ export interface SkillInfo {
    * 则此字段指定上述技能的 `SkillInfo`
    */
   readonly requestBy: SkillInfo | null;
-  /** 准备技能 */
-  readonly prepared: boolean;
-  /**
-   * 结算环境：可能为
-   * - `normal`：常规结算
-   * - `precalculate`：预计算（骰子消耗和快速行动与否）
-   * - `preview`：渲染预览数据
-   */
-  readonly environment: SkillEnvironment;
-  /** 结算模式。
-   * - `simple`：简单结算，事件并入父技能，由父技能处理重排、击倒与免于被击倒
-   * - `standard`：标准结算。
-   */
-  readonly finalizeMode: "simple" | "standard";
-  /** @internal */
-  readonly logger?: IDetailLogger;
 }
+export interface SkillInfoWithExecutor extends SkillInfo {
+  readonly executor: ISessionPrimitiveExecutor;
+}
+
 export interface InitiativeSkillInfo extends SkillInfo {
   readonly definition: InitiativeSkillDefinition;
 }
@@ -185,35 +181,14 @@ export interface PlayCardSkillInfo extends InitiativeSkillInfo {
   readonly caller: EntityState;
 }
 
-type RequiredWith<T, K extends keyof T> = T & Required<Pick<T, K>>;
-
-type InitSkillInfo = RequiredWith<
-  Partial<Omit<SkillInfo, "environment" | "mutatorConfig">>, // these properties will be added by SkillExecutor
-  "caller" | "definition" // This is required for every skill info
->;
-
-export function defineSkillInfo(
-  init: InitSkillInfo & { caller: EntityState },
-): PlayCardSkillInfo;
-export function defineSkillInfo(
-  init: InitSkillInfo & { definition: InitiativeSkillDefinition },
-): InitiativeSkillInfo;
-export function defineSkillInfo(init: InitSkillInfo): SkillInfo;
-export function defineSkillInfo(init: InitSkillInfo): SkillInfo {
-  return {
-    requestBy: null,
-    prepared: false,
-    environment: "normal",
-    finalizeMode: "standard",
-    ...init,
-  };
-}
-
 export type LooseSkillOperation<Ret = void> = (c: SkillContext<any>) => Ret;
 
 export class SkillContextOptions {
   [immerable] = true;
   #phantomData = 0;
+
+  inline = false;
+
   /**
    * 当访问 setExtensionState 时操作的扩展点 id。
    * 在传入 SkillContext 时，由 GTS 运行时指定好。
@@ -225,14 +200,27 @@ export class SkillContextOptions {
    */
   gtsSnippets: Map<string, LooseSkillOperation> = new Map();
 
-  static fromExtId(extId: number | null): SkillContextOptions {
-    const result = new SkillContextOptions();
-    result.associatedExtensionId = extId;
-    return result;
+  #setExtId(extId: number | null): this {
+    this.associatedExtensionId = extId;
+    return this;
   }
-  static plain: Immutable<SkillContextOptions> = freeze(
+  #setInline() {
+    this.inline = true;
+    return this;
+  }
+
+  static readonly plain: Immutable<SkillContextOptions> = freeze(
     new SkillContextOptions(),
   );
+  static fromExtId(extId: number | null): SkillContextOptions {
+    return freeze(new SkillContextOptions().#setExtId(extId));
+  }
+  static readonly inline = {
+    plain: freeze(new SkillContextOptions().#setInline()),
+    fromExtId(extId: number | null) {
+      return freeze(new SkillContextOptions().#setExtId(extId).#setInline());
+    },
+  } as const;
 }
 
 export interface DamageInfo {
@@ -242,10 +230,25 @@ export interface DamageInfo {
   readonly via: SkillInfo;
   readonly target: CharacterState;
   readonly targetAura: Aura;
-  readonly isSkillMainDamage: boolean;
-  readonly causeDefeated: boolean;
   readonly fromReaction: Reaction | null;
-  readonly log?: string;
+  readonly enabledLunarReactions: readonly LunarReaction[];
+}
+
+export interface BakedDamageInfo extends DamageInfo {
+  readonly reaction: Reaction | null;
+  readonly newHealth: number;
+  readonly newAura: Aura;
+  readonly isSkillMainDamage: boolean;
+  readonly log: string;
+}
+
+export interface DamagedRecord {
+  readonly damages: readonly BakedDamageInfo[];
+  readonly totalValue: number;
+  readonly causeDefeated: boolean;
+}
+export interface DamagedRecordDraft extends Writable<DamagedRecord> {
+  readonly damages: BakedDamageInfo[];
 }
 
 export type HealKind =
@@ -766,15 +769,15 @@ export class CharacterEventArg extends EventArg {
 export class DamageOrHealEventArg extends CharacterEventArg {
   constructor(
     state: GameState,
-    ...[info, option]: [DamageInfo, DamageOption] | [HealInfo, "HEAL"]
+    ...[info, payload]: [CharacterState, DamagedRecord] | [HealInfo, "HEAL"]
   ) {
     // The event map constructs the base directly. Subclasses only initialize the target.
     if (new.target === DamageOrHealEventArg) {
-      return option === "HEAL"
+      return payload === "HEAL"
         ? new HealEventArg(state, info)
-        : new DamageEventArg(state, info, option);
+        : new DamageEventArg(state, info, payload);
     }
-    super(state, info.target);
+    super(state, payload === "HEAL" ? info.target : info);
   }
   isDamage(): this is DamageEventArg {
     return this instanceof DamageEventArg;
@@ -785,58 +788,57 @@ export class DamageOrHealEventArg extends CharacterEventArg {
 }
 
 export class DamageEventArg extends DamageOrHealEventArg {
-  public readonly sourceWho: 0 | 1;
   constructor(
     state: GameState,
-    public readonly damageInfo: DamageInfo,
-    public readonly option: DamageOption,
+    target: CharacterState,
+    public readonly damagedRecord: DamagedRecord,
   ) {
-    super(state, damageInfo, option);
-    this.sourceWho = getEntityArea(state, damageInfo.source.id).who;
+    super(state, target, damagedRecord);
   }
   get targetWho() {
     return this.who;
   }
-  get enabledLunarReactions() {
-    return this.option.enabledLunarReactions;
+  get damages() {
+    return this.damagedRecord.damages;
   }
   override toString() {
-    return stringifyDamageInfo(this.damageInfo).split("\n")[0];
+    return this.damages.map(stringifyDamageInfo).join(", ");
   }
-  get source() {
-    return this.damageInfo.source;
+  get firstSource(): AnyState {
+    return this.damages[0].source;
   }
   get target() {
-    return this.damageInfo.target;
+    return this.character;
   }
-  get type() {
-    return this.damageInfo.type;
+  get types() {
+    return this.damages.map((dmg) => dmg.type);
   }
-  get value() {
-    return this.damageInfo.value;
+  hasElementalType() {
+    return this.types.some(
+      (type) => type !== DamageType.Physical && type !== DamageType.Piercing,
+    );
   }
-  get via() {
-    return this.damageInfo.via;
+  get totalValue() {
+    return this.damagedRecord.totalValue;
   }
-  getReaction(): Reaction | null {
-    const { targetAura, type } = this.damageInfo;
-    return getReaction({
-      type,
-      targetAura,
-      enabledLunarReactions: this.enabledLunarReactions,
-    }).reaction;
+  get causeDefeated() {
+    return this.damagedRecord.causeDefeated;
   }
-  isReactionRelatedTo(target: DamageType): boolean {
-    return isReactionRelatedTo(this.damageInfo, target);
+  get reactions(): Reaction[] {
+    return this.damages.map((dmg) => dmg.reaction).filter((r) => !!r);
   }
-  isSwirl(): SwirlableElement | null {
-    return isReactionSwirl(this.damageInfo);
+  hasReaction(reaction: Reaction) {
+    return this.reactions.includes(reaction);
   }
-  viaSkillType(skillType: CommonSkillType): boolean {
-    return this.via.definition.skillType === skillType;
+  hasReactionRelatedTo(type: DamageType) {
+    return this.reactions.some((reaction) =>
+      REACTION_RELATIVES[reaction].includes(type),
+    );
   }
   get log() {
-    return this.damageInfo.log ?? "";
+    return this.damagedRecord.damages
+      .map((damage) => damage.log ?? "")
+      .join("");
   }
 }
 
@@ -959,7 +961,6 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
   constructor(
     state: GameState,
     private readonly _damageInfo: DamageInfo,
-    public readonly option: DamageOption,
   ) {
     super(state, _damageInfo.target);
     this.sourceWho = getEntityArea(state, _damageInfo.source.id).who;
@@ -968,7 +969,7 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
     return this.who;
   }
   get enabledLunarReactions() {
-    return this.option.enabledLunarReactions;
+    return this.damageInfo.enabledLunarReactions;
   }
   override toString() {
     return stringifyDamageInfo(this.damageInfo).split("\n")[0];
@@ -1000,17 +1001,16 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
     return isReactionRelatedTo(this.damageInfo, target);
   }
   isSwirl(): SwirlableElement | null {
-    return isReactionSwirl(this.damageInfo);
+    return getSwirledElement(this.getReaction());
   }
   viaSkillType(skillType: CommonSkillType): boolean {
     return this.via.definition.skillType === skillType;
   }
   get log() {
-    return this.damageInfo.log ?? "";
+    return this._log;
   }
 
   get damageInfo(): DamageInfo {
-    const targetHealth = this._damageInfo.target.variables.health;
     const type = this._newDamageType ?? this._damageInfo.type;
     let value = this._damageInfo.value;
     value = value + this._increased; // 加
@@ -1021,8 +1021,6 @@ export class ModifyDamageEventArgBase extends CharacterEventArg {
       ...this._damageInfo,
       type,
       value,
-      causeDefeated: value >= targetHealth,
-      log: this._log,
     };
   }
 }
@@ -1044,16 +1042,13 @@ export class ModifyDamage0EventArg extends ModifyDamageEventArgBase {
 
 export class ModifyDamageByReactionEventArg extends ModifyDamageEventArgBase {
   increaseDamageByReaction(): Reaction | null {
-    const damageInfo = super.damageInfo;
     const reaction = this.getReaction();
     switch (reaction) {
       case Reaction.Melt:
       case Reaction.Vaporize:
       case Reaction.Overloaded:
         this._increased += 2;
-        this._log += `${
-          damageInfo.log ?? ""
-        }Reaction (${reaction}) increase damage by 2\n`;
+        this._log += `Reaction (${reaction}) increase damage by 2\n`;
         break;
       case Reaction.Superconduct:
       case Reaction.ElectroCharged:
@@ -1068,7 +1063,7 @@ export class ModifyDamageByReactionEventArg extends ModifyDamageEventArgBase {
       case Reaction.LunarBloom:
       case Reaction.LunarCrystallizeHydro:
         this._increased += 1;
-        this._log += `${damageInfo.log}\nReaction (${reaction}) increase damage by 1`;
+        this._log += `Reaction (${reaction}) increase damage by 1`;
         break;
       default:
         // do nothing
@@ -1267,7 +1262,7 @@ export interface ImmuneInfo {
   skill: SkillInfo;
 }
 
-export class ZeroHealthEventArg extends ModifyDamage1EventArg {
+export class ZeroHealthEventArg extends CharacterEventArg {
   _immuneInfo: null | ImmuneInfo = null;
   _log = "";
 
@@ -1280,14 +1275,6 @@ export class ZeroHealthEventArg extends ModifyDamage1EventArg {
       skill: this._currentSkillInfo!,
     };
     return 0;
-  }
-
-  override get damageInfo(): DamageInfo {
-    const damageInfo = super.damageInfo;
-    return {
-      ...damageInfo,
-      causeDefeated: damageInfo.causeDefeated && this._immuneInfo === null,
-    };
   }
 }
 
@@ -1469,17 +1456,20 @@ export const EVENT_MAP = {
 export type EventMap = typeof EVENT_MAP;
 export type EventNames = keyof EventMap;
 
-export type InlineEventNames =
-  | "onCustomEvent"
-  | "modifyDamage0"
-  | "modifyDamage1"
-  | "modifyDamage2"
-  | "modifyDamage3"
-  | "modifyHeal0"
-  | "modifyHeal1"
-  | "modifyChangeVariable"
-  | "modifyReaction"
-  | "modifyZeroHealth";
+export const INLINE_EVENT_NAMES = [
+  "onCustomEvent",
+  "modifyDamage0",
+  "modifyDamage1",
+  "modifyDamage2",
+  "modifyDamage3",
+  "modifyHeal0",
+  "modifyHeal1",
+  "modifyChangeVariable",
+  "modifyReaction",
+  "modifyZeroHealth",
+] as const;
+
+export type InlineEventNames = (typeof INLINE_EVENT_NAMES)[number];
 
 export type EventArgOf<E extends EventNames> = InstanceType<EventMap[E]>;
 
@@ -1552,17 +1542,11 @@ class RerollRequestArg extends RequestArg {
   }
 }
 
-export interface UseSkillRequestOption {
-  // 该技能是否将作为“准备技能”打出
-  asPrepared?: boolean;
-}
-
 class UseSkillRequestArg extends RequestArg {
   constructor(
     requestBy: SkillInfo,
     public readonly who: 0 | 1,
     public readonly requestingSkillId: number,
-    public readonly requestOption: UseSkillRequestOption,
   ) {
     super(requestBy);
   }

@@ -38,9 +38,7 @@ import {
   type EventAndRequestNames,
   type HealKind,
   type StateMutationAndExposedMutation,
-  type SkillDescriptionReturn,
   type PlayCardTarget,
-  type UseSkillRequestOption,
   CustomEventEventArg,
   ZeroHealthEventArg,
   ReactionEventArg,
@@ -49,7 +47,9 @@ import {
   type SkillDescription,
   DisposeEventArg,
   type SkillDefinition,
-  type EventAndRequest,
+  type CoreSkillResult,
+  type BakedDamageInfo,
+  type SkillInfoWithExecutor,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -96,8 +96,6 @@ import {
   type DisposeOption,
   type InsertPileStrategy,
   type InternalHealOption,
-  type InternalNotifyOption,
-  type MutatorConfig,
   StateMutator,
   type ISessionPrimitiveExecutor,
 } from "../mutator";
@@ -231,8 +229,6 @@ interface PlainSkillInfo {
  * 使用 `SkillContext.encapsulate` 创建的技能描述函数会在执行时创建一个 `SkillContext` 实例供使用。
  */
 export class SkillContext<Meta extends ContextMetaBase> {
-  private readonly mutator: StateMutator;
-  private readonly prims: ISessionPrimitiveExecutor;
   public readonly rawEventArg: Meta["eventArgType"];
   public readonly eventArg: ApplyReactive<
     Meta,
@@ -244,11 +240,6 @@ export class SkillContext<Meta extends ContextMetaBase> {
     object,
     ReturnType<typeof Proxy.revocable>
   >();
-
-  private readonly emittedEvents: EventAndRequest[] = [];
-  private causeDefeated = false;
-  private mainDamage: DamageInfo | null = null;
-  private readonly areaCache = new Map<number, EntityArea>();
 
   /**
    * 获取正在执行逻辑的实体的 `Character` 或 `Entity`。
@@ -270,30 +261,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
 
   /** @internal */
   public _getEntityArea(id: number): EntityArea {
-    let area = this.areaCache.get(id);
-    if (!area) {
-      area = getEntityArea(this.rawState, id);
-      this.areaCache.set(id, area);
-    }
-    return area;
-  }
-
-  private invalidateAreaCache(state: PlainAnyState) {
-    this.areaCache.delete(state.id);
-    for (const entity of "entities" in state ? state.entities : []) {
-      this.invalidateAreaCache(entity);
-    }
-    for (const attachment of "attachments" in state ? state.attachments : []) {
-      this.invalidateAreaCache(attachment);
-    }
-  }
-
-  private afterMutation(mutation: Mutation) {
-    if (mutation.type === "moveEntity") {
-      this.invalidateAreaCache(mutation.value);
-    } else if (mutation.type === "removeEntity") {
-      this.invalidateAreaCache(mutation.oldState);
-    }
+    return this.mutator.getEntityArea(id);
   }
 
   // GTS support
@@ -301,30 +269,18 @@ export class SkillContext<Meta extends ContextMetaBase> {
     return this.eventArg;
   }
 
-  /**
-   *
-   * @param state 触发此技能之前的游戏状态
-   * @param skillInfo
-   */
-  constructor(
-    state: GameState,
-    public readonly skillInfo: SkillInfo,
+  public get prims() {
+    return this.skillInfo.executor;
+  }
+  public get mutator() {
+    return this.prims.mutator;
+  }
+
+  private constructor(
+    public readonly skillInfo: SkillInfoWithExecutor,
     eventArg: Meta["eventArgType"],
     public readonly options: Immutable<SkillContextOptions>,
   ) {
-    const mutatorConfig: MutatorConfig = {
-      logger: skillInfo.logger,
-      onNotify: (opt) => this.onNotify(opt),
-      onPause: () =>
-        Promise.reject(
-          new GiTcgDataError(`Async operation is not permitted in skill`),
-        ),
-      onMutation: (mutation) => this.afterMutation(mutation),
-      onResetState: () => this.areaCache.clear(),
-    };
-    this.mutator = new StateMutator(state, mutatorConfig);
-    this.prims = this.mutator.withSessionPrimitives();
-
     this.rawEventArg = eventArg;
     this.eventArg = applyReactive(this, this.rawEventArg);
     this.self = applyReactive(this, this.skillInfo.caller) as typeof this.self;
@@ -345,79 +301,49 @@ export class SkillContext<Meta extends ContextMetaBase> {
 
   static encapsulate<Meta extends ContextMetaBase>(
     options: Immutable<SkillContextOptions>,
-    action: (
-      context: SkillContext<Meta>,
-      rawArgs: Parameters<SkillDescription<Meta["eventArgType"]>>,
-    ) => void,
+    action: (context: SkillContext<Meta>) => void,
   ): SkillDescription<Meta["eventArgType"]> {
-    return function (...rawArgs) {
-      const context = new SkillContext(...rawArgs, options);
-      let error = null;
+    return (state, info, arg) => {
+      using context = new SkillContext<Meta>(info, arg, options);
+      let error: unknown = null;
       try {
-        action(context, rawArgs);
-        context.eventBoundary();
+        action(context);
       } catch (e) {
         error = e;
+        return [state, { error }];
       }
-      return context.terminate(error);
+      const result = info.executor.events.settleBoundary();
+      return [context.mutator.state, {
+        ...result,
+        // TODO ??
+      }];
     };
+    return run;
   }
   static encapsulateForRet<Ret, Meta extends ContextMetaBase>(
     options: Immutable<SkillContextOptions>,
-    action: (
-      context: SkillContext<Meta>,
-      rawArgs: Parameters<SkillDescription<Meta["eventArgType"]>>,
-    ) => Ret,
+    action: (context: SkillContext<Meta>) => Ret,
   ): (
     state: GameState,
     skillInfo: SkillInfo,
     eventArg: Meta["eventArgType"],
   ) => Ret {
-    return function (...rawArgs) {
-      const context = new SkillContext(...rawArgs, options);
-      const ret = action(context, rawArgs);
-      context.finalize();
-      return ret;
+    return function (state, info, arg) {
+      using context = new SkillContext<Meta>(
+        session ?? SkillContext.createSession(state, info),
+        info,
+        arg,
+        options,
+      );
+      return action(context);
     };
   }
 
-  /**
-   * Terminate the skill execution with notification and Context finalization.
-   * - Precondition: *Must* calls `this.eventBoundary` to collect event list.
-   * @param error encapsulation caught error; null for success
-   * @throws {never}
-   */
-  private terminate(error: unknown): SkillDescriptionReturn {
-    this.mutator.notify();
-    this.finalize();
-    const resultState = this.rawState;
-    return [
-      resultState,
-      {
-        emittedEvents: Object.freeze(this.emittedEvents),
-        causeDefeated: this.causeDefeated,
-        innerNotify: this._savedNotify,
-        error,
-        mainDamage: this.mainDamage,
-      },
-    ];
-  }
-  private finalize() {
+  [Symbol.dispose]() {
     Object.freeze(this);
     for (const [, { revoke }] of this._reactiveProxies) {
       revoke();
     }
-  }
-
-  private readonly _savedNotify: StateMutationAndExposedMutation = {
-    stateMutations: [],
-    exposedMutations: [],
-  };
-
-  // 将技能中引发的通知保存下来，最后调用 terminate 时返回
-  private onNotify(opt: InternalNotifyOption): void {
-    this._savedNotify.stateMutations.push(...opt.stateMutations);
-    this._savedNotify.exposedMutations.push(...opt.exposedMutations);
   }
 
   mutate(mut: Mutation) {
@@ -425,7 +351,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   get isPreview(): boolean {
-    return this.skillInfo.environment === "preview";
+    return this.skillInfo.executor.environment === "preview";
   }
 
   get state(): ApplyReactive<Meta, GameState> {
@@ -692,20 +618,13 @@ export class SkillContext<Meta extends ContextMetaBase> {
     }
     return this.hasPhaseDamage(
       "all",
-      (e2) =>
-        e2.damageInfo.causeDefeated &&
-        e2.damageInfo.target.id === fromChId &&
-        extraDmgCond(e2),
+      (e2) => e2.causeDefeated && e2.target.id === fromChId && extraDmgCond(e2),
     );
   }
   // MUTATIONS
 
   eventBoundary() {
-    const { emittedEvents, causeDefeated } = this.prims.events.settleBoundary(
-      this.skillInfo.finalizeMode,
-    );
-    this.emittedEvents.push(...emittedEvents);
-    this.causeDefeated ||= causeDefeated;
+    this.prims.events.settleBoundary();
   }
 
   emitEvent<E extends EventAndRequestNames>(
@@ -743,11 +662,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       event,
       arg,
     );
-    this.prims.events.handleInlineEvent(
-      this.skillInfo,
-      "onCustomEvent",
-      eventArg,
-    );
+    this.prims.events.handleInlineEvent("onCustomEvent", eventArg);
   }
 
   abortPreview() {
@@ -841,7 +756,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       DetailLogType.Primitive,
       `Immune character to ${newHealth} health`,
     );
-    const target = this.get(this.eventArg.damageInfo.target).latest();
+    const target = this.get(this.eventArg.character).latest();
     this.prims.heal(newHealth, target, {
       via: this.skillInfo,
       kind: "immuneDefeated",
@@ -900,34 +815,27 @@ export class SkillContext<Meta extends ContextMetaBase> {
     }
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
-      let isSkillMainDamage = false;
-      if (
-        isCharacterInitiativeSkill(this.skillInfo, true) &&
-        !this.fromReaction &&
-        !this.mainDamage &&
-        type !== DamageType.Piercing
-      ) {
-        isSkillMainDamage = true;
-      }
-      const { aura, alive, health } = target.variables;
-      let damageInfo: DamageInfo = {
+      // let isSkillMainDamage = false;
+      // if (
+      //   isCharacterInitiativeSkill(this.skillInfo, true) &&
+      //   !this.fromReaction &&
+      //   !this.mainDamage &&
+      //   type !== DamageType.Piercing
+      // ) {
+      //   isSkillMainDamage = true;
+      // }
+      const { aura } = target.variables;
+      const damageInfo: DamageInfo = {
         source: this.skillInfo.caller,
         target: target.latest(),
         targetAura: aura,
         type,
         value,
         via: this.skillInfo,
-        isSkillMainDamage,
-        causeDefeated: !!alive && health <= value,
         fromReaction: this.fromReaction,
-      };
-      const finalDamage = this.prims.damage(damageInfo, {
-        via: this.skillInfo,
         enabledLunarReactions: this.getEnabledLunarReactions(target.who),
-      });
-      if (isSkillMainDamage) {
-        this.mainDamage = finalDamage;
-      }
+      };
+      const finalDamage = this.prims.damage(damageInfo);
     }
   }
 
@@ -1948,7 +1856,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       state,
     );
   }
-  useSkill(skill: SkillHandle | "normal", option: UseSkillRequestOption = {}) {
+  useSkill(skill: SkillHandle | "normal") {
     let skillId: number;
     if (skill === "normal") {
       const normalSkill = this.query($.my.active)?.definition.skills.find(
@@ -1963,13 +1871,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     } else {
       skillId = skill;
     }
-    this.emitEvent(
-      "requestUseSkill",
-      this.skillInfo,
-      this.self.who,
-      skillId,
-      option,
-    );
+    this.emitEvent("requestUseSkill", this.skillInfo, this.self.who, skillId);
   }
   playCard(
     card: PlainEntityState,
@@ -2109,7 +2011,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 }
 
-type InternalProp = never;
+type InternalProp = typeof Symbol.dispose;
 
 type SkillContextMutativeProps =
   | "mutate"

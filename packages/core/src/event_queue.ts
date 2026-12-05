@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Aura } from "@gi-tcg/typings";
+import { Aura, DamageType, type Reaction } from "@gi-tcg/typings";
 import { flip } from "@gi-tcg/utils";
 import {
   constructEventAndRequestArg,
@@ -21,6 +21,8 @@ import {
   type EventAndRequestNames,
   type EventAndRequestConstructorArgs,
   DamageEventArg,
+  type DamagedRecord,
+  type DamageInfo,
   ZeroHealthEventArg,
   type EventAndRequest,
   type EventArgOf,
@@ -30,26 +32,76 @@ import {
   type TriggeredSkillDefinition,
   type EventNames,
   EventArg,
+  type BakedDamageInfo,
+  type DamagedRecordDraft,
+  type SkillInfoWithExecutor,
 } from "./base/skill";
 import {
   stringifyState,
   type AnyState,
+  type GameState,
   type CharacterState,
 } from "./base/state";
 import { DetailLogType } from "./log";
-import type { StateMutator } from "./mutator";
-import { allSkills, getEntityArea, getEntityById } from "./utils";
+import type { ISessionPrimitiveExecutor, StateMutator } from "./mutator";
+import {
+  allSkills,
+  getEntityArea,
+  getEntityById,
+  isCharacterInitiativeSkill,
+} from "./utils";
+import { getReaction } from "./base/reaction";
+
 
 /** Inline skills contribute their events to the running batch. */
 export class EventQueue {
-  private pending: EventAndRequest[] = [];
-  private readonly damageByTarget = new Map<
-    number,
-    ["onDamageOrHeal", DamageEventArg]
-  >();
-  private defeated = false;
+  readonly #events: EventAndRequest[] = [];
+  readonly #damageByTarget = new Map<number, DamagedRecordDraft>();
+  #defeated = false;
+  #haveMainDamage = false;
+  readonly #mutator: StateMutator;
 
-  constructor(private readonly mutator: StateMutator) {}
+  constructor(private readonly primitiveExecutor: ISessionPrimitiveExecutor) {
+    this.#mutator = primitiveExecutor.mutator;
+  }
+
+  recordDamage(damage: DamageInfo, log: string = "") {
+    const { target } = damage;
+    const oldHealth = target.variables.health;
+    const newHealth = Math.max(0, oldHealth - damage.value);
+    const { newAura, reaction } = getReaction(damage);
+    let isSkillMainDamage = false;
+    if (
+      !this.#haveMainDamage &&
+      isCharacterInitiativeSkill(damage.via) &&
+      !damage.fromReaction &&
+      damage.type !== DamageType.Piercing
+    ) {
+      isSkillMainDamage = true;
+      this.#haveMainDamage = true;
+    }
+    const baked: BakedDamageInfo = {
+      ...damage,
+      reaction,
+      newHealth,
+      newAura,
+      isSkillMainDamage,
+      log,
+    };
+    let record = this.#damageByTarget.get(target.id);
+    if (!record) {
+      record = {
+        damages: [],
+        totalValue: 0,
+        causeDefeated: false,
+      };
+      this.#damageByTarget.set(target.id, record);
+    }
+    record.damages.push(baked);
+    record.totalValue += damage.value;
+    record.causeDefeated ||= oldHealth > 0 && newHealth === 0;
+    return baked;
+  }
 
   emit<E extends EventAndRequestNames>(
     name: E,
@@ -65,100 +117,53 @@ export class EventQueue {
             name,
             ...(args as EventAndRequestConstructorArgs<typeof name>),
           );
-    this.mutator.logger?.log(
+    this.#mutator.logger?.log(
       DetailLogType.Other,
       `Event ${name} (${arg.toString()}) emitted`,
     );
-    this.enqueue(...([name, arg] as EventAndRequest));
+    this.#events.push([name, arg] as EventAndRequest);
   }
 
-  private enqueue(...event: EventAndRequest) {
-    const [name, arg] = event;
-    if (name === "onDamageOrHeal" && arg.isDamage()) {
-      const previous = this.damageByTarget.get(arg.target.id);
-      if (previous) {
-        const first = previous[1];
-        previous[1] = new DamageEventArg(
-          first.onTimeState,
-          {
-            ...first.damageInfo,
-            value: first.damageInfo.value + arg.damageInfo.value,
-            causeDefeated:
-              first.damageInfo.causeDefeated || arg.damageInfo.causeDefeated,
-            fromReaction:
-              first.damageInfo.fromReaction || arg.damageInfo.fromReaction,
-          },
-          first.option,
-        );
-      } else {
-        const entry: ["onDamageOrHeal", DamageEventArg] = [name, arg];
-        this.damageByTarget.set(arg.target.id, entry);
-        this.pending.push(entry);
-      }
-    } else {
-      this.pending.push(event);
-    }
-  }
-
-  handleInlineEvent<E extends InlineEventNames>(
-    via: SkillInfo,
-    name: E,
-    arg: EventArgOf<E>,
-  ) {
-    using l = this.mutator.subLog(
+  handleInlineEvent<E extends InlineEventNames>(name: E, arg: EventArgOf<E>) {
+    using l = this.#mutator.subLog(
       DetailLogType.Event,
       `Handling inline event ${name} (${arg.toString()}):`,
     );
-    for (const { caller, skill } of allSkills(this.mutator.state, name)) {
-      this.executeInlineSkill(via, caller, skill, arg);
+    for (const { caller, skill } of allSkills(this.#mutator.state, name)) {
+      this.executeInlineSkill(caller, skill, arg);
     }
   }
 
   executeInlineSkill<E extends InlineEventNames>(
-    via: SkillInfo,
     caller: AnyState,
     definition: TriggeredSkillDefinition<E>,
     arg: EventArgOf<E>,
   ) {
-    const mutator = this.mutator;
-    const info: SkillInfo = {
+    const info: SkillInfoWithExecutor = {
       caller,
       definition,
       requestBy: null,
-      prepared: false,
-      environment: via.environment,
-      finalizeMode: "simple",
+      executor: this.primitiveExecutor,
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;
-    if (!filter(mutator.state, info, arg)) {
+    if (!filter(this.#mutator.state, info, arg)) {
       return;
     }
-    using l = mutator.subLog(
+    using l = this.#mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${definition.id}]`,
     );
-    mutator.notify();
-    const [state, result] = action(mutator.state, info, arg);
-    mutator.resetState(state, result.innerNotify);
+    // Low-level skill definitions can return state and events directly.
+    this.#mutator.notify();
+    const [state, result] = action(this.#mutator.state, info, arg);
+    this.#mutator.resetState(state, result.innerNotify);
     if (result.error) {
       throw result.error;
     }
-    for (const event of result.emittedEvents) {
-      this.enqueue(...event);
-    }
-    this.defeated ||= result.causeDefeated;
   }
 
-  settleBoundary(mode: "simple" | "standard" = "simple"): CoreSkillResult {
-    if (mode === "simple") {
-      const emittedEvents = this.pending;
-      this.pending = [];
-      return {
-        emittedEvents,
-        causeDefeated: this.defeated,
-      };
-    }
+  settleBoundary(): CoreSkillResult {
     const failedPlayers = new Set<0 | 1>();
     const otherEvents: EventAndRequest[] = [];
     const hciEvents: Extract<
@@ -167,37 +172,39 @@ export class EventQueue {
     >[] = [];
     const safeDamageEvents: EventAndRequest[] = [];
     const criticalDamageEvents: EventAndRequest[] = [];
-    // modifyZeroHealth can append events while this batch is being processed.
-    for (const event of this.pending) {
-      const [name, arg] = event;
-      if (name === "onDamageOrHeal" && arg.isDamage()) {
-        if (!arg.damageInfo.causeDefeated) {
-          safeDamageEvents.push(event);
-          continue;
-        }
-        const zeroHealth = new ZeroHealthEventArg(
-          arg.onTimeState,
-          arg.damageInfo,
-          arg.option,
+    // Immunity skills may contribute more damage and ordinary events to this boundary.
+    for (const [targetId, record] of this.#damageByTarget) {
+      const target = getEntityById(
+        this.#mutator.state,
+        targetId,
+      ) as CharacterState;
+      if (record.causeDefeated) {
+        const zeroHealthEvent = new ZeroHealthEventArg(
+          this.#mutator.state,
+          target,
         );
-        this.handleInlineEvent(arg.via, "modifyZeroHealth", zeroHealth);
-        if (zeroHealth._immuneInfo) {
-          safeDamageEvents.push([
-            "onDamageOrHeal",
-            new DamageEventArg(
-              arg.onTimeState,
-              zeroHealth.damageInfo,
-              arg.option,
-            ),
-          ]);
-        } else {
-          this.defeatCharacter(arg.target.id, failedPlayers);
-          criticalDamageEvents.push(event);
-          this.defeated = true;
+        this.handleInlineEvent("modifyZeroHealth", zeroHealthEvent);
+        if (!zeroHealthEvent._immuneInfo) {
+          this.defeatCharacter(target.id, failedPlayers);
+          record.causeDefeated = true;
+          this.#defeated = true;
         }
-      } else if (name === "onHandCardInserted") {
+      }
+      const group = record.causeDefeated
+        ? criticalDamageEvents
+        : safeDamageEvents;
+      const dmgEvent = new DamageEventArg(this.#mutator.state, target, record);
+      group.push(["onDamageOrHeal", dmgEvent]);
+      this.#mutator.mutate({
+        type: "pushPhaseDamageLog",
+        damageEvent: dmgEvent,
+      });
+    }
+    for (const event of this.#events) {
+      const [name, arg] = event;
+      if (name === "onHandCardInserted") {
         if (!arg.overflowed) {
-          const area = getEntityArea(this.mutator.state, arg.card.id);
+          const area = getEntityArea(this.#mutator.state, arg.card.id);
           if (area.who !== arg.who || area.type !== "hands") {
             continue;
           }
@@ -208,7 +215,7 @@ export class EventQueue {
       }
     }
 
-    const { players, config } = this.mutator.state;
+    const { players, config } = this.#mutator.state;
     if (config.hostRelatedExecution) {
       const cards = [
         ...players[config.hostWho].hands,
@@ -227,25 +234,24 @@ export class EventQueue {
     if (failedPlayers.size > 0) {
       const [who] = failedPlayers;
       const winner = failedPlayers.size === 1 ? flip(who) : null;
-      this.mutator.log(
+      this.#mutator.log(
         DetailLogType.Other,
         winner === null
           ? "Both players have no living characters"
           : `Player ${who} has no living characters, player ${winner} wins`,
       );
-      this.mutator.mutate({
+      this.#mutator.mutate({
         type: "changePhase",
         hasChange: true,
         newPhase: "gameEnd",
       });
       if (winner !== null) {
-        this.mutator.mutate({ type: "setWinner", winner });
+        this.#mutator.mutate({ type: "setWinner", winner });
       }
     }
-    this.pending = [];
-    // MARK: not correct, should be fixed later
-    this.damageByTarget.clear();
-
+    const causeDefeated = this.#defeated;
+    this.#events.length = 0;
+    this.#defeated = false;
     return {
       emittedEvents: [
         ...otherEvents,
@@ -253,17 +259,16 @@ export class EventQueue {
         ...safeDamageEvents,
         ...criticalDamageEvents,
       ],
-      causeDefeated: this.defeated,
+      causeDefeated,
     };
   }
 
   private defeatCharacter(id: number, failedPlayers: Set<0 | 1>) {
-    const mutator = this.mutator;
-    const character = getEntityById(mutator.state, id) as CharacterState;
+    const character = getEntityById(this.#mutator.state, id) as CharacterState;
     if (!character.variables.alive) {
       return;
     }
-    mutator.log(
+    this.#mutator.log(
       DetailLogType.Primitive,
       `${stringifyState(character)} is defeated (and no immune available)`,
     );
@@ -272,7 +277,7 @@ export class EventQueue {
       character.definition.specialEnergy?.variableName ?? "energy",
       "aura",
     ]) {
-      mutator.mutate({
+      this.#mutator.mutate({
         type: "modifyEntityVar",
         oldValue: 0,
         state: character,
@@ -281,19 +286,19 @@ export class EventQueue {
         direction: varName === "aura" ? null : "decrease",
       });
     }
-    const { who } = getEntityArea(mutator.state, id);
-    mutator.mutate({
+    const { who } = getEntityArea(this.#mutator.state, id);
+    this.#mutator.mutate({
       type: "setPlayerFlag",
       who,
       flagName: "hasDefeated",
       value: true,
     });
-    mutator.mutate({
+    this.#mutator.mutate({
       type: "removeRoundSkillLog",
-      caller: getEntityById(mutator.state, id) as CharacterState,
+      caller: getEntityById(this.#mutator.state, id) as CharacterState,
     });
     if (
-      !mutator.state.players[who].characters.some((ch) => ch.variables.alive)
+      !this.#mutator.state.players[who].characters.some((ch) => ch.variables.alive)
     ) {
       failedPlayers.add(who);
     }

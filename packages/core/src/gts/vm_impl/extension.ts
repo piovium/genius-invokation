@@ -131,9 +131,9 @@ export const ExtensionViewModel = defineViewModel(
       const extId = model.id;
       const action = SkillContext.encapsulate<any>(
         SkillContextOptions.fromExtId(extId),
-        (context, [, , eventArg]) => {
+        (context) => {
           context.setExtensionState((st) =>
-            operation(st, eventArg, context.rawState),
+            operation(st, context.rawEventArg, context.rawState),
           );
         },
       );

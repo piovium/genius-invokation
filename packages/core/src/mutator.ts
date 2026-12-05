@@ -69,7 +69,6 @@ import {
   BeforeVariableEventArg,
   type VariableValueChangeInfo,
   type DamageInfo,
-  DamageEventArg,
   HealEventArg,
   GenericModifyDamageEventArg,
   GenericModifyHealEventArg,
@@ -84,6 +83,7 @@ import {
   type StateMutationAndExposedMutation,
   type SwitchActiveInfo,
   type EventAndRequest,
+  type SkillEnvironment,
 } from "./base/skill";
 import {
   type EntityArea,
@@ -120,12 +120,7 @@ export interface MutatorConfig {
   /**
    * 详细日志输出器。
    */
-  readonly logger?: IDetailLogger;
-
-  /** Callback after mutation. */
-  readonly onMutation?: (mutation: Mutation) => void;
-  /** Callback after reset state */
-  readonly onResetState?: (newState: GameState) => void;
+  readonly logger: IDetailLogger;
 
   /**
    * `notify` 时调用的接口。
@@ -164,11 +159,9 @@ export interface SwitchActiveOption {
   readonly fromReaction?: Reaction | null;
 }
 
-export interface DamageOption {
+export interface ApplyOption {
   readonly via: SkillInfo;
   readonly enabledLunarReactions: readonly LunarReaction[];
-}
-export interface ApplyOption extends DamageOption {
   readonly fromDamage: DamageInfo | null;
 }
 
@@ -235,6 +228,7 @@ declare global {
  */
 export class StateMutator {
   private _state: GameState;
+  private readonly areaCache = new Map<number, EntityArea>();
   private _mutationsToBeNotified: Mutation[] = [];
   private _mutationsToBePause: Mutation[] = [];
 
@@ -273,7 +267,7 @@ export class StateMutator {
       this._state = newState;
       this._mutationsToBeNotified = [...withMutations.stateMutations];
       this._mutationsToBePause.push(...withMutations.stateMutations);
-      this.config.onResetState?.(newState);
+      this.areaCache.clear();
     }
     this.notify({
       ...notifyOpt,
@@ -288,6 +282,25 @@ export class StateMutator {
     return this.config.logger?.subLog(type, value);
   }
 
+  public getEntityArea(id: number): EntityArea {
+    let area = this.areaCache.get(id);
+    if (!area) {
+      area = getEntityArea(this.state, id);
+      this.areaCache.set(id, area);
+    }
+    return area;
+  }
+
+  private invalidateAreaCache(state: AnyState) {
+    this.areaCache.delete(state.id);
+    for (const entity of "entities" in state ? state.entities : []) {
+      this.invalidateAreaCache(entity);
+    }
+    for (const attachment of "attachments" in state ? state.attachments : []) {
+      this.invalidateAreaCache(attachment);
+    }
+  }
+
   mutate(mutation: Mutation) {
     this._state = applyMutation(this.state, mutation);
     const str = stringifyMutation(mutation);
@@ -296,7 +309,11 @@ export class StateMutator {
     }
     this._mutationsToBeNotified.push(mutation);
     this._mutationsToBePause.push(mutation);
-    this.config.onMutation?.(mutation);
+    if (mutation.type === "moveEntity") {
+      this.invalidateAreaCache(mutation.value);
+    } else if (mutation.type === "removeEntity") {
+      this.invalidateAreaCache(mutation.oldState);
+    }
   }
 
   private createNotifyInternalOption(opt: NotifyOption): InternalNotifyOption {
@@ -396,9 +413,10 @@ export class StateMutator {
         operation: (this: PrimitiveExecutor, ...args: Args) => Result,
       ) =>
       async (...args: Args) => {
-        const batch = new PrimitiveExecutor(this);
-        const result = await operation.apply(batch, args);
-        await handleEvents(batch.events.settleBoundary().emittedEvents);
+        const prims = new PrimitiveExecutor(this, "normal");
+        const result = await operation.apply(prims, args);
+        const { emittedEvents } = prims.events.settleBoundary();
+        await handleEvents(emittedEvents);
         return result;
       };
     const wrappedOps: any = Object.create(null);
@@ -412,8 +430,8 @@ export class StateMutator {
     return wrappedOps;
   }
 
-  withSessionPrimitives(): ISessionPrimitiveExecutor {
-    return new PrimitiveExecutor(this);
+  withSessionPrimitives(env: SkillEnvironment): ISessionPrimitiveExecutor {
+    return new PrimitiveExecutor(this, env);
   }
 }
 
@@ -424,8 +442,8 @@ export class StateMutator {
 class PrimitiveExecutor {
   readonly events: EventQueue;
 
-  constructor(private readonly mutator: StateMutator) {
-    this.events = new EventQueue(mutator);
+  constructor(readonly mutator: StateMutator, readonly environment: SkillEnvironment) {
+    this.events = new EventQueue(this);
   }
 
   private get state() {
@@ -499,11 +517,7 @@ class PrimitiveExecutor {
         state,
         info,
       );
-      this.events.handleInlineEvent(
-        via,
-        "modifyChangeVariable",
-        modifyEventArg,
-      );
+      this.events.handleInlineEvent("modifyChangeVariable", modifyEventArg);
       info = modifyEventArg.info;
       if (info.cancelled) {
         return;
@@ -581,11 +595,7 @@ class PrimitiveExecutor {
         this.state,
         reactionInfo,
       );
-      this.events.handleInlineEvent(
-        opt.via,
-        "modifyReaction",
-        modifyReactionEvent,
-      );
+      this.events.handleInlineEvent("modifyReaction", modifyReactionEvent);
       if (!modifyReactionEvent._cancelApplyAura) {
         applyAura();
       }
@@ -595,7 +605,6 @@ class PrimitiveExecutor {
         (reactionDescription = getReactionDescription(reaction))
       ) {
         this.events.executeInlineSkill(
-          opt.via,
           opt.via.caller,
           reactionDescription,
           modifyReactionEvent,
@@ -657,7 +666,7 @@ class PrimitiveExecutor {
     };
     const modifier = new GenericModifyHealEventArg(this.state, healInfo);
     for (const eventName of ["modifyHeal0", "modifyHeal1"] as const) {
-      this.events.handleInlineEvent(opt.via, eventName, modifier);
+      this.events.handleInlineEvent(eventName, modifier);
     }
     if (modifier.cancelled) {
       return;
@@ -699,7 +708,7 @@ class PrimitiveExecutor {
     this.events.emit("onDamageOrHeal", this.state, healInfo, "HEAL");
   }
 
-  damage(damageInfo: DamageInfo, opt: DamageOption) {
+  damage(damageInfo: DamageInfo) {
     const target = damageInfo.target;
     using l = this.mutator.subLog(
       DetailLogType.Primitive,
@@ -707,12 +716,9 @@ class PrimitiveExecutor {
         damageInfo.type
       }] damage to ${stringifyState(target)}`,
     );
+    let damageLog = "";
     if (damageInfo.type !== DamageType.Piercing) {
-      const modifier = new GenericModifyDamageEventArg(
-        this.state,
-        damageInfo,
-        opt,
-      );
+      const modifier = new GenericModifyDamageEventArg(this.state, damageInfo);
       for (const eventName of [
         "modifyDamage0",
         "$REACTION",
@@ -726,69 +732,60 @@ class PrimitiveExecutor {
             this.recordReaction({
               type: reaction,
               target,
-              via: opt.via,
+              via: damageInfo.via,
               fromDamage: modifier.damageInfo,
             });
           }
         } else {
-          this.events.handleInlineEvent(opt.via, eventName, modifier);
+          this.events.handleInlineEvent(eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;
+      damageLog = modifier.log;
     }
     this.mutator.log(
       DetailLogType.Other,
-      `Damage info: ${damageInfo.log || "(no modification)"}`,
+      `Damage info: ${damageLog || "(no modification)"}`,
     );
-    const finalHealth = Math.max(0, target.variables.health - damageInfo.value);
+    const baked = this.events.recordDamage(damageInfo, damageLog);
     this.mutator.mutate({
       type: "modifyEntityVar",
       oldValue: 0,
       state: target,
       varName: "health",
-      value: finalHealth,
+      value: baked.newHealth,
       direction: "decrease",
     });
-    if (target.variables.alive) {
-      const { newAura, reaction } = getReaction({
-        ...damageInfo,
-        enabledLunarReactions: opt.enabledLunarReactions,
-      });
-      this.mutator.notify({
-        mutations: [
-          {
-            $case: "damage",
-            damageType: damageInfo.type,
-            sourceId: damageInfo.source.id,
-            sourceDefinitionId: damageInfo.source.definition.id,
-            value: damageInfo.value,
-            targetId: target.id,
-            targetDefinitionId: target.definition.id,
-            isSkillMainDamage: damageInfo.isSkillMainDamage,
-            reactionType: reaction ?? PbReactionType.UNSPECIFIED,
-            causeDefeated: damageInfo.causeDefeated,
-            oldAura: damageInfo.targetAura,
-            newAura, // FIX ME: wrong for modifyReaction calls :e.cancelApplyAura()
-            oldHealth: target.variables.health,
-            newHealth: finalHealth,
-            healKind: PbHealKind.NOT_A_HEAL,
-          },
-        ],
-      });
-    }
-    const damageEvent = new DamageEventArg(this.state, damageInfo, opt);
-    this.mutator.mutate({
-      type: "pushPhaseDamageLog",
-      damageEvent,
+    this.mutator.notify({
+      mutations: [
+        {
+          $case: "damage",
+          damageType: damageInfo.type,
+          sourceId: damageInfo.source.id,
+          sourceDefinitionId: damageInfo.source.definition.id,
+          value: damageInfo.value,
+          targetId: target.id,
+          targetDefinitionId: target.definition.id,
+          isSkillMainDamage: baked.isSkillMainDamage,
+          reactionType: baked.reaction ?? PbReactionType.UNSPECIFIED,
+          // TODO check if we used this
+          causeDefeated: baked.newHealth === 0,
+          oldAura: damageInfo.targetAura,
+          newAura: baked.newAura,
+          oldHealth: target.variables.health,
+          newHealth: baked.newHealth,
+          healKind: PbHealKind.NOT_A_HEAL,
+        },
+      ],
     });
-    this.events.emit("onDamageOrHeal", damageEvent);
     if (
       damageInfo.type !== DamageType.Physical &&
       damageInfo.type !== DamageType.Piercing
     ) {
       this.apply(target, damageInfo.type, {
         fromDamage: damageInfo,
-        ...opt,
+        via: damageInfo.via,
+        enabledLunarReactions: damageInfo.enabledLunarReactions,
       });
     }
     return damageInfo;
@@ -1526,7 +1523,7 @@ export interface IPrimitiveExecutor extends Pick<
 
 export interface ISessionPrimitiveExecutor extends Pick<
   PrimitiveExecutor,
-  PrimitiveNames | "events"
+  PrimitiveNames | "events" | "mutator" | "environment"
 > {}
 
 type WrapPromise<T> = T extends Promise<any> ? T : Promise<T>;

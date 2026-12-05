@@ -388,7 +388,7 @@ export const detailedEventDictionary = {
   }),
   beforeDefeated: defineDescriptor("modifyZeroHealth", (e, r) => {
     return (
-      checkRelative(e.onTimeState, e.target.id, r) && e._immuneInfo === null
+      checkRelative(e.onTimeState, e.character.id, r) && e._immuneInfo === null
     );
   }),
 
@@ -501,14 +501,14 @@ export const detailedEventDictionary = {
     return r.callerId === e.entity.id && e.isDiscard();
   }),
   dealDamage: defineDescriptor("onDamageOrHeal", (e, r) => {
-    return e.isDamage() && checkRelative(e.onTimeState, e.source.id, r);
+    return e.isDamage() && checkRelative(e.onTimeState, e.firstSource.id, r);
   }),
   skillDamage: defineDescriptor("onDamageOrHeal", (e, r) => {
     return (
       e.isDamage() &&
-      checkRelative(e.onTimeState, e.source.id, r) &&
-      e.source.definition.type === "character" &&
-      e.damageInfo.fromReaction === null
+      checkRelative(e.onTimeState, e.firstSource.id, r) &&
+      e.firstSource.definition.type === "character" &&
+      e.damagedRecord.damages.every((damage) => damage.fromReaction === null)
     );
   }),
   damaged: defineDescriptor("onDamageOrHeal", (e, r) => {
@@ -546,7 +546,7 @@ export const detailedEventDictionary = {
   defeated: defineDescriptor("onDamageOrHeal", (e, r) => {
     return (
       e.isDamage() &&
-      e.damageInfo.causeDefeated &&
+      e.causeDefeated &&
       checkRelative(e.onTimeState, e.target.id, r)
     );
   }),
@@ -664,7 +664,7 @@ function generateTargetList(
   }
   const [first, ...rest] = getTarget;
   const states = SkillContext.encapsulateForRet(
-    SkillContextOptions.fromExtId(associatedExtensionId),
+    SkillContextOptions.inline.fromExtId(associatedExtensionId),
     first,
   )(state, skillInfo, {
     targets: known,

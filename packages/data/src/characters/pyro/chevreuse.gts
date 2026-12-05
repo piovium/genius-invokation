@@ -43,7 +43,7 @@ define status {
   id 113135 as VerticalForceCoordination;
   since "v4.8.0";
   on damaged {
-    when :( :e.getReaction() === Reaction.Overloaded && !:e.target.isMine() );
+    when :( :e.hasReaction(Reaction.Overloaded) && !:e.target.isMine() );
     listenTo all;
     usage perRound, 1;
     :createHandCard(OverchargedBall);
@@ -144,7 +144,7 @@ define skill {
   id 13134 as VerticalForceCoordinationPassive;
   skillType passive {
     on damaged {
-      when :( :e.getReaction() === Reaction.Overloaded && !:e.target.isMine() );
+      when :( :e.hasReaction(Reaction.Overloaded) && !:e.target.isMine() );
       listenTo all;
       usage perRound, 1 {
         name "usagePerRound1";
@@ -229,7 +229,7 @@ define card {
   talent Chevreuse, none {
     since "v4.8.0";
     on damaged {
-      when :( :e.getReaction() === Reaction.Overloaded && !:e.target.isMine() );
+      when :( :e.hasReaction(Reaction.Overloaded) && !:e.target.isMine() );
       listenTo all;
       :combatStatus(VanguardsCoordinatedTacticsInEffect);
     };

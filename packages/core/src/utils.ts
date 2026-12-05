@@ -49,7 +49,6 @@ import {
   type WeaponTag,
 } from "./base/character";
 import {
-  defineSkillInfo,
   type PlayerEventArg,
   type EventNames,
   type InitiativeSkillEventArg,
@@ -598,10 +597,11 @@ export function findReplaceAction(
     if (area.type !== "characters") {
       continue;
     }
-    const skillInfo = defineSkillInfo({
+    const skillInfo: SkillInfo = {
       caller,
       definition: skill,
-    });
+      requestBy: null,
+    };
     if (skill.filter(state, skillInfo, eventArg)) {
       return skillInfo;
     }

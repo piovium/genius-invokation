@@ -59,7 +59,7 @@ define status {
   on damaged {
     let targetDef: CharacterHandle | null = null;
     let diceType: DiceType | null = null;
-    switch (:e.type) {
+    switch (:e.firstSwirlableType()) {
       case DamageType.Cryo:
         targetDef = AzhdahaCryo;
         diceType = DiceType.Cryo;
