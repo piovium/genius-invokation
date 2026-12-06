@@ -25,6 +25,7 @@ import { type CustomEvent } from "../../data";
 import {
   ListenTo,
   buildTargetGetter,
+  customEventDescriptor,
   detailedEventDictionary,
   type DetailedEventNames,
   type InitiativeSkillTargetKind,
@@ -62,16 +63,13 @@ import {
 } from "../../base/version";
 import { costSize, diceCostSize, normalizeCost } from "../../utils";
 import {
-  INLINE_EVENT_NAMES,
   SkillContextOptions,
   type CommonSkillType,
-  type EventNames,
   type InitiativeSkillConfig,
   type InitiativeSkillDefinition,
   type LooseSkillOperation,
   type SkillActionFilter,
   type SkillDefinition,
-  type SkillDescription,
   type SkillType,
 } from "../../base/skill";
 import type { DiceRequirement, DiceType } from "@gi-tcg/typings";
@@ -111,17 +109,17 @@ abstract class SkillModel {
 
   abstract get contextOptions(): SkillContextOptions;
 
-  protected buildAction(): SkillDescription<any> {
+  protected buildOperation(): LooseSkillOperation {
     const operations = [
       ...this.preOperations,
       this.action,
       ...this.postOperations,
     ] as LooseSkillOperation[];
-    return SkillContext.encapsulate(this.contextOptions, (context) => {
+    return (context) => {
       for (const action of operations) {
         action(context);
       }
-    });
+    };
   }
   protected buildFilter(): SkillActionFilter<any> {
     const filters = [
@@ -275,15 +273,9 @@ export class TriggeredSkillModel extends SkillModel {
       });
     }
     // 4. 基于 listenTo 的 filter
-    const [triggerOn, filterDescriptor] =
-      detailedEventDictionary[
-        isCustomEvent(this.detailedEventName)
-          ? "customEvent"
-          : (this.detailedEventName as DetailedEventNames)
-      ];
-    if ((INLINE_EVENT_NAMES as readonly EventNames[]).includes(triggerOn)) {
-      this.contextOptions.inline = true;
-    }
+    const [triggerOn, filterDescriptor] = isCustomEvent(this.detailedEventName)
+      ? customEventDescriptor(this.detailedEventName)
+      : detailedEventDictionary[this.detailedEventName];
     const listenTo = this.listenTo;
     this.filters.push(function (c) {
       const { area, id } = c.self;
@@ -297,17 +289,8 @@ export class TriggeredSkillModel extends SkillModel {
         c.rawState,
       );
     });
-    // 5. 自定义事件：确保事件名一致
-    if (isCustomEvent(this.detailedEventName)) {
-      const customEvent = this.detailedEventName;
-      this.filters.push(function (c) {
-        return c.eventArg.customEvent === customEvent;
-      });
-    }
-
     // 【构造技能定义并向父级实体添加】
     const filter = this.buildFilter();
-    const action = this.buildAction();
     return {
       type: "skill",
       id: this.id,
@@ -316,7 +299,11 @@ export class TriggeredSkillModel extends SkillModel {
       triggerOn,
       initiativeSkillConfig: null,
       filter,
-      action,
+      action: SkillContext.encapsulateTriggered(
+        triggerOn,
+        this.contextOptions,
+        this.buildOperation(),
+      ),
       usagePerRoundVariableName: this.usagePerRoundOpt?.name ?? null,
     };
   }
@@ -505,7 +492,10 @@ export class InitiativeSkillModel extends SkillModel {
       skillType: this.skillType,
       initiativeSkillConfig: this.buildInitiativeSkillConfig(),
       triggerOn: "initiative",
-      action: this.buildAction(),
+      action: SkillContext.encapsulate(
+        this.contextOptions,
+        this.buildOperation(),
+      ),
       filter: this.buildFilter(),
       usagePerRoundVariableName: null,
       ...override,

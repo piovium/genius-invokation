@@ -114,8 +114,13 @@ define combatStatus {
   };
 };
 
-export const BondOfLifeOnEndPhase = customEvent("common/bondOfLife/endPhase");
-export const BondOfLifeOnDamaged = customEvent<DetailedEventArgOf<"damaged">>("common/bondOfLife/damaged");
+export const BondOfLifeOnEndPhase = customEvent("common/bondOfLife/endPhase", {
+  inline: true,
+});
+export const BondOfLifeOnDamaged = customEvent<DetailedEventArgOf<"damaged">>(
+  "common/bondOfLife/damaged",
+  { inline: true },
+);
 
 /**
  * @id 122

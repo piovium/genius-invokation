@@ -91,7 +91,7 @@ define skill {
   skillType passive {
     variable damageValue, 0;
     on skillDamage {
-      :variables.damageValue! += :e.value;
+      :variables.damageValue! += :e.totalValue;
     };
     on useSkill {
       const usage = Math.min(:variables.damageValue! - 2, 5);

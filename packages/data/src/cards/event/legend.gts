@@ -342,7 +342,7 @@ define card {
     variable spirit, 0;
     on dealDamage {
       if (!:e.target.isMine()) {
-        :variables.spirit += :e.value;
+        :variables.spirit += :e.totalValue;
       }
     };
     on actionPhase {

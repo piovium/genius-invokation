@@ -29,7 +29,7 @@ import {
   SelectCardEventArg,
   SelectOptionEventArg,
   type SelectCardInfo,
-  type SkillEnvironment,
+  type SkillExecutionConfig,
   type SkillInfo,
   type TriggeredSkillDefinition,
   UseSkillEventArg,
@@ -64,21 +64,21 @@ import { flip } from "@gi-tcg/utils";
 import { DetailLogType } from "./log";
 import type { IImmediatePrimitiveExecutor, StateMutator } from "./mutator";
 import type { Mutation } from "./base/mutation";
+import { GiTcgCoreInternalError } from "./error";
 
 export type GeneralSkillArg = EventArg | InitiativeSkillEventArg;
 
-interface SkillExecutorConfig {
-  readonly environment: SkillEnvironment;
-}
-
 export class SkillExecutor {
   private readonly prims: IImmediatePrimitiveExecutor;
+  private readonly config: SkillExecutionConfig;
   constructor(
     private readonly mutator: StateMutator,
-    private readonly config: SkillExecutorConfig,
+    config: SkillExecutionConfig,
   ) {
-    this.prims = mutator.withImmediatePrimitives((events) =>
-      this.handleEvent(...events),
+    this.config = { ...config, logger: mutator.logger };
+    this.prims = mutator.withImmediatePrimitives(
+      (events) => this.handleEvent(...events),
+      config.environment,
     );
   }
 
@@ -116,15 +116,16 @@ export class SkillExecutor {
 
     const oldState = this.state;
     this.mutator.notify();
-    const [newState, { innerNotify, emittedEvents, error, causeDefeated }] = (0,
-    skillDef.action)(
+    const outcome = (0, skillDef.action)(
       this.state,
-      {
-        ...skillInfo,
-        executor: this.mutator.withSessionPrimitives(this.config.environment),
-      },
+      { ...skillInfo, ...this.config },
       arg as any,
     );
+    if (!outcome) {
+      throw new GiTcgCoreInternalError("Expected a standalone skill result");
+    }
+    const [newState, { innerNotify, emittedEvents, error, causeDefeated }] =
+      outcome;
 
     const prependMutations: ExposedMutation[] = [];
     if (
@@ -587,7 +588,13 @@ export class SkillExecutor {
             requestBy: arg.via,
           };
           const eventArg = new EventArg(this.state);
-          if (!(0, skill.filter)(this.state, skillInfo, eventArg)) {
+          if (
+            !(0, skill.filter)(
+              this.state,
+              { ...skillInfo, ...this.config },
+              eventArg,
+            )
+          ) {
             continue;
           }
           await this.finalizeSkill(skillInfo, eventArg);
@@ -605,7 +612,13 @@ export class SkillExecutor {
             requestBy: null,
           };
           arg._currentSkillInfo = skillInfo;
-          if (!(0, skill.filter)(this.state, skillInfo, arg)) {
+          if (
+            !(0, skill.filter)(
+              this.state,
+              { ...skillInfo, ...this.config },
+              arg,
+            )
+          ) {
             continue;
           }
           await this.finalizeSkill(skillInfo, arg);
@@ -635,17 +648,18 @@ export class SkillExecutor {
     target: PlayCardTarget,
   ): InitiativeSkillEventArg | null {
     const skill = skillInfo.definition;
+    const callInfo = { ...skillInfo, ...this.config };
     if (Array.isArray(target)) {
       const arg = { targets: [...target] };
-      return (0, skill.filter)(this.state, skillInfo, arg) ? arg : null;
+      return (0, skill.filter)(this.state, callInfo, arg) ? arg : null;
     }
 
     const candidates = getPlayCardTargetCandidates(
       this.state,
       who,
       card,
-      skillInfo,
-    ).filter((arg) => (0, skill.filter)(this.state, skillInfo, arg));
+      callInfo,
+    ).filter((arg) => (0, skill.filter)(this.state, callInfo, arg));
     if (target === "skipIfRequired") {
       return candidates.find((arg) => arg.targets.length === 0) ?? null;
     }

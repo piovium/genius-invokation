@@ -157,7 +157,7 @@ define card {
       :useSkill(UpaShato);
     };
     on defeated {
-      when :( :e.source.id === :self.master.id );
+      when :( :e.firstSource.id === :self.master.id );
       listenTo all;
       :characterStatus(Stonehide, :self.master);
       :characterStatus(StoneForce, :self.master);

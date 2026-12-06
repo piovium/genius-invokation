@@ -32,7 +32,6 @@ import {
 } from "../base/entity";
 import type { MoveEntityM, Mutation } from "../base/mutation";
 import {
-  type DamageInfo,
   DamageEventArg,
   type EventAndRequestConstructorArgs,
   type EventAndRequestNames,
@@ -43,13 +42,16 @@ import {
   ZeroHealthEventArg,
   ReactionEventArg,
   type SkillInfo,
-  type SkillContextOptions,
+  SkillContextOptions,
   type SkillDescription,
   DisposeEventArg,
   type SkillDefinition,
   type CoreSkillResult,
-  type BakedDamageInfo,
-  type SkillInfoWithExecutor,
+  type SkillCallInfo,
+  type SkillDescriptionReturn,
+  type SkillExecutionConfig,
+  type EventNames,
+  INLINE_EVENT_NAMES,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -66,7 +68,6 @@ import {
   getEntityArea,
   getEntityById,
   diceCostSizeOfCard,
-  isCharacterInitiativeSkill,
   sortDice,
   type PlainCharacterState,
   type PlainEntityState,
@@ -100,7 +101,11 @@ import {
   type ISessionPrimitiveExecutor,
 } from "../mutator";
 import { type Draft, type Immutable, produce } from "immer";
-import type { CustomEvent } from "../base/custom_event";
+import type {
+  CustomEvent,
+  InlineCustomEvent,
+  StandaloneCustomEvent,
+} from "../base/custom_event";
 import {
   applyReactive,
   getRaw,
@@ -269,18 +274,19 @@ export class SkillContext<Meta extends ContextMetaBase> {
     return this.eventArg;
   }
 
-  public get prims() {
-    return this.skillInfo.executor;
-  }
-  public get mutator() {
+  private get mutator() {
     return this.prims.mutator;
   }
 
+  public readonly skillInfo: SkillInfo;
+
   private constructor(
-    public readonly skillInfo: SkillInfoWithExecutor,
+    private readonly prims: ISessionPrimitiveExecutor,
+    { caller, definition, requestBy }: SkillInfo,
     eventArg: Meta["eventArgType"],
-    public readonly options: Immutable<SkillContextOptions>,
+    public readonly options: Immutable<SkillContextOptions<boolean>>,
   ) {
+    this.skillInfo = { caller, definition, requestBy };
     this.rawEventArg = eventArg;
     this.eventArg = applyReactive(this, this.rawEventArg);
     this.self = applyReactive(this, this.skillInfo.caller) as typeof this.self;
@@ -302,41 +308,104 @@ export class SkillContext<Meta extends ContextMetaBase> {
   static encapsulate<Meta extends ContextMetaBase>(
     options: Immutable<SkillContextOptions>,
     action: (context: SkillContext<Meta>) => void,
-  ): SkillDescription<Meta["eventArgType"]> {
+  ): SkillDescription<Meta["eventArgType"]>;
+  static encapsulate<Meta extends ContextMetaBase>(
+    options: Immutable<SkillContextOptions<true>>,
+    action: (context: SkillContext<Meta>) => void,
+  ): SkillDescription<Meta["eventArgType"], void>;
+  static encapsulate<Meta extends ContextMetaBase>(
+    options: Immutable<SkillContextOptions<boolean>>,
+    action: (context: SkillContext<Meta>) => void,
+  ): SkillDescription<Meta["eventArgType"], SkillDescriptionReturn | void> {
+    if (options.inline) {
+      return (_state, info, arg) => {
+        if (!info.executor) {
+          throw new GiTcgDataError("Inline skill requires its parent executor");
+        }
+        using context = new SkillContext<Meta>(
+          info.executor,
+          info,
+          arg,
+          options,
+        );
+        action(context);
+      };
+    }
     return (state, info, arg) => {
-      using context = new SkillContext<Meta>(info, arg, options);
+      const innerNotify: StateMutationAndExposedMutation = {
+        stateMutations: [],
+        exposedMutations: [],
+      };
+      const executor = SkillContext.createExecutor(state, info, innerNotify);
+      let result: CoreSkillResult = { emittedEvents: [], causeDefeated: false };
       let error: unknown = null;
       try {
+        using context = new SkillContext<Meta>(executor, info, arg, options);
         action(context);
+        result = executor.events.finish();
       } catch (e) {
         error = e;
-        return [state, { error }];
       }
-      const result = info.executor.events.settleBoundary();
-      return [context.mutator.state, {
-        ...result,
-        // TODO ??
-      }];
+      executor.mutator.notify();
+      return [
+        executor.mutator.state,
+        {
+          ...result,
+          innerNotify,
+          error,
+          mainDamage: executor.events.mainDamage,
+        },
+      ];
     };
-    return run;
   }
+
+  static encapsulateTriggered<Meta extends ContextMetaBase>(
+    event: EventNames,
+    contextOptions: Immutable<SkillContextOptions>,
+    operation: (context: SkillContext<Meta>) => void,
+  ) {
+    return INLINE_EVENT_NAMES.some((name) => name === event)
+      ? SkillContext.encapsulate(
+          SkillContextOptions.inline.from(contextOptions),
+          operation,
+        )
+      : SkillContext.encapsulate(contextOptions, operation);
+  }
+
   static encapsulateForRet<Ret, Meta extends ContextMetaBase>(
-    options: Immutable<SkillContextOptions>,
+    options: Immutable<SkillContextOptions<boolean>>,
     action: (context: SkillContext<Meta>) => Ret,
-  ): (
-    state: GameState,
-    skillInfo: SkillInfo,
-    eventArg: Meta["eventArgType"],
-  ) => Ret {
-    return function (state, info, arg) {
+  ) {
+    return (
+      state: GameState,
+      info: SkillCallInfo,
+      arg: Meta["eventArgType"],
+    ) => {
       using context = new SkillContext<Meta>(
-        session ?? SkillContext.createSession(state, info),
+        info.executor ?? SkillContext.createExecutor(state, info),
         info,
         arg,
         options,
       );
       return action(context);
     };
+  }
+
+  private static createExecutor(
+    state: GameState,
+    { logger, environment }: Partial<SkillExecutionConfig>,
+    innerNotify?: StateMutationAndExposedMutation,
+  ) {
+    return new StateMutator(state, {
+      logger,
+      onNotify: ({ stateMutations, exposedMutations }) => {
+        innerNotify?.stateMutations.push(...stateMutations);
+        innerNotify?.exposedMutations.push(...exposedMutations);
+      },
+      onPause: async () => {
+        throw new GiTcgDataError("Async operation is not permitted in skill");
+      },
+    }).withSessionPrimitives(environment ?? "normal");
   }
 
   [Symbol.dispose]() {
@@ -351,7 +420,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   get isPreview(): boolean {
-    return this.skillInfo.executor.environment === "preview";
+    return this.prims.environment === "preview";
   }
 
   get state(): ApplyReactive<Meta, GameState> {
@@ -498,7 +567,15 @@ export class SkillContext<Meta extends ContextMetaBase> {
             ...this.getRawPlayer("my").phaseDamageLog,
             ...this.getRawPlayer("opp").phaseDamageLog,
           ];
-    return damages.some((d) => d instanceof DamageEventArg && filter(d));
+    return (
+      damages.some((d) => d instanceof DamageEventArg && filter(d)) ||
+      this.prims.events
+        .damageEvents()
+        .some(
+          (d) =>
+            (scope === "all" || d.sourceWho === this.self.who) && filter(d),
+        )
+    );
   }
   hasPhaseReaction(
     scope: "my" | "all",
@@ -634,12 +711,17 @@ export class SkillContext<Meta extends ContextMetaBase> {
     this.prims.events.emit(event, ...args);
   }
 
-  emitCustomEvent(event: CustomEvent<void>): void;
+  emitCustomEvent(event: StandaloneCustomEvent<void>): void;
   emitCustomEvent<T, U extends T & { [ReactiveStateSymbol]?: never }>(
-    event: CustomEvent<T>,
+    event: StandaloneCustomEvent<T>,
     arg: U, // forbidden reactive
   ): void;
   emitCustomEvent<T>(event: CustomEvent<T>, arg?: T) {
+    if (event.inline) {
+      throw new GiTcgDataError(
+        `Inline custom event ${event.name} requires handleCustomEventInline`,
+      );
+    }
     this.emitEvent(
       "onCustomEvent",
       this.rawState,
@@ -650,19 +732,24 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   /** 同步执行自定义事件的接收者；派生事件并入当前技能，延后结算。 */
-  handleCustomEventInline(event: CustomEvent<void>): void;
+  handleCustomEventInline(event: InlineCustomEvent<void>): void;
   handleCustomEventInline<T, U extends T & { [ReactiveStateSymbol]?: never }>(
-    event: CustomEvent<T>,
+    event: InlineCustomEvent<T>,
     arg: U,
   ): void;
   handleCustomEventInline<T>(event: CustomEvent<T>, arg?: T) {
+    if (!event.inline) {
+      throw new GiTcgDataError(
+        `Standalone custom event ${event.name} requires emitCustomEvent`,
+      );
+    }
     const eventArg = new CustomEventEventArg(
       this.rawState,
       this.self.latest(),
       event,
       arg,
     );
-    this.prims.events.handleInlineEvent("onCustomEvent", eventArg);
+    this.prims.events.handleInlineEvent("onCustomEventInline", eventArg);
   }
 
   abortPreview() {
@@ -815,17 +902,8 @@ export class SkillContext<Meta extends ContextMetaBase> {
     }
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
-      // let isSkillMainDamage = false;
-      // if (
-      //   isCharacterInitiativeSkill(this.skillInfo, true) &&
-      //   !this.fromReaction &&
-      //   !this.mainDamage &&
-      //   type !== DamageType.Piercing
-      // ) {
-      //   isSkillMainDamage = true;
-      // }
       const { aura } = target.variables;
-      const damageInfo: DamageInfo = {
+      this.prims.damage({
         source: this.skillInfo.caller,
         target: target.latest(),
         targetAura: aura,
@@ -834,8 +912,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
         via: this.skillInfo,
         fromReaction: this.fromReaction,
         enabledLunarReactions: this.getEnabledLunarReactions(target.who),
-      };
-      const finalDamage = this.prims.damage(damageInfo);
+      });
     }
   }
 

@@ -576,7 +576,7 @@ interface TriggeredSkillVMMetaFromEntityLike<
   readonly eventArgType: [EventName] extends [DetailedEventNames]
     ? DetailedEventArgOf<EventName>
     : EventName extends CustomEvent<infer T>
-      ? CustomEventEventArg<T>
+      ? CustomEventEventArg<T, EventName>
       : never;
   readonly stagedEventArgType: unknown;
 }
@@ -994,16 +994,7 @@ export class EntityViewModel extends defineViewModel(
           onDmgSkill.id = model.getSubId();
           onDmgSkill.userFilters.push(function (c) {
             const e = c.eventArg as DamageEventArg;
-            return !!e.types.find((t) =>
-              (
-                [
-                  DamageType.Cryo,
-                  DamageType.Hydro,
-                  DamageType.Pyro,
-                  DamageType.Electro,
-                ] as DamageType[]
-              ).includes(t),
-            );
+            return typeof e.firstSwirlableType() !== "undefined";
           });
           onDmgSkill.setUsage(1, {
             name: "chpeDamagedUsage",
@@ -1012,16 +1003,7 @@ export class EntityViewModel extends defineViewModel(
           });
           onDmgSkill.action = function (c) {
             const e = c.eventArg as DamageEventArg;
-            c.variables.hintIcon = e.types.find((t) =>
-              (
-                [
-                  DamageType.Cryo,
-                  DamageType.Hydro,
-                  DamageType.Pyro,
-                  DamageType.Electro,
-                ] as DamageType[]
-              ).includes(t),
-            );
+            c.variables.hintIcon = e.firstSwirlableType()!;
           };
           model.skillList.push(onDmgSkill.buildSkillDefinition());
           break;
@@ -1071,19 +1053,15 @@ export class EntityViewModel extends defineViewModel(
         this: ThisWithType<Meta, "support" | "equipment">,
         eventName: "staged",
       ): AR.With<StagedOperationVM, Meta>;
-      <Meta extends EntityVMMeta, const Event extends DetailedEventNames>(
+      <
+        Meta extends EntityVMMeta,
+        const Event extends DetailedEventNames | CustomEvent,
+      >(
         this: AR.This<Meta>,
         eventName: Event,
       ): AR.With<
         typeof TriggeredSkillViewModel,
         TriggeredSkillVMMetaFromEntity<Meta, Event>
-      >;
-      <Meta extends EntityVMMeta, T = void>(
-        this: AR.This<Meta>,
-        customEvent: CustomEvent<T>,
-      ): AR.With<
-        typeof TriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromEntity<Meta, CustomEvent<T>>
       >;
       mergeMeta<
         Meta extends EntityVMMeta,
@@ -1126,19 +1104,15 @@ export class EntityViewModel extends defineViewModel(
     }),
     /** same as `on` but add `usage 1 { visible false };` */
     once: h.attribute<{
-      <Meta extends EntityVMMeta, const Event extends DetailedEventNames>(
+      <
+        Meta extends EntityVMMeta,
+        const Event extends DetailedEventNames | CustomEvent,
+      >(
         this: AR.This<Meta>,
         eventName: Event,
       ): AR.With<
         typeof TriggeredSkillViewModel,
         TriggeredSkillVMMetaFromEntity<Meta, Event>
-      >;
-      <Meta extends EntityVMMeta, T = void>(
-        this: AR.This<Meta>,
-        customEvent: CustomEvent<T>,
-      ): AR.With<
-        typeof TriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromEntity<Meta, CustomEvent<T>>
       >;
       uniqueKey(): "once";
       mergeMeta<

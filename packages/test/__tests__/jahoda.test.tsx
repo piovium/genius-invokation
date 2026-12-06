@@ -26,6 +26,7 @@ import {
 } from "#test";
 import {
   FlowerOfParadiseLost,
+  GamblersEarrings,
   VeteransVisage,
 } from "@gi-tcg/data/internal/cards/equipment/artifacts.gts";
 import {
@@ -69,6 +70,7 @@ test("jahoda: treasure flask triggers Veteran's Visage twice", async () => {
 
 test("jahoda: treasure flask resolves revival between damage instances", async () => {
   const target = ref();
+  const earrings = ref();
   const c = setup(
     <State>
       <Character
@@ -80,7 +82,9 @@ test("jahoda: treasure flask resolves revival between damage instances", async (
       >
         <Status def={ElectricRebirth} />
       </Character>
-      <Character my active def={Jahoda} />
+      <Character my active def={Jahoda}>
+        <Equipment def={GamblersEarrings} ref={earrings} />
+      </Character>
       <Card my def={PurrloinedTreasureFlask} />
     </State>,
   );
@@ -88,6 +92,7 @@ test("jahoda: treasure flask resolves revival between damage instances", async (
   await c.me.card(PurrloinedTreasureFlask);
 
   c.expect(target).toHaveVariable({ alive: 1, health: 3 });
+  c.expect(earrings).toHaveVariable({ usage: 3 });
 });
 
 test("treasure flask counts its combined damage twice for Flames of War", async () => {

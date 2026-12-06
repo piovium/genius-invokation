@@ -143,7 +143,7 @@ define skill {
       when :(
         (:e.types.includes(DamageType.Electro) ||
           :e.types.includes(DamageType.Hydro)) &&
-          Math.floor(:e.via.definition.id) !==
+          Math.floor(:e.damages[0].via.definition.id) !==
             Math.floor(:skillInfo.definition.id)
       );
       listenTo samePlayer;

@@ -74,7 +74,7 @@ class PreviewContext implements Disposable {
       for (const event of events) {
         await this.previewEvent(...event);
       }
-    });
+    }, "preview");
     const ctx = getAsyncContextValue();
     if (ctx) {
       this._lastCtxPreviewLogger = ctx.previewLogger;

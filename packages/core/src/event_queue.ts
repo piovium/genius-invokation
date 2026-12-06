@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Aura, DamageType, type Reaction } from "@gi-tcg/typings";
+import { Aura, DamageType } from "@gi-tcg/typings";
 import { flip } from "@gi-tcg/utils";
 import {
   constructEventAndRequestArg,
@@ -21,7 +21,6 @@ import {
   type EventAndRequestNames,
   type EventAndRequestConstructorArgs,
   DamageEventArg,
-  type DamagedRecord,
   type DamageInfo,
   ZeroHealthEventArg,
   type EventAndRequest,
@@ -30,16 +29,14 @@ import {
   type InlineEventNames,
   type SkillInfo,
   type TriggeredSkillDefinition,
-  type EventNames,
+  type QueuedEventNames,
   EventArg,
   type BakedDamageInfo,
   type DamagedRecordDraft,
-  type SkillInfoWithExecutor,
 } from "./base/skill";
 import {
   stringifyState,
   type AnyState,
-  type GameState,
   type CharacterState,
 } from "./base/state";
 import { DetailLogType } from "./log";
@@ -52,13 +49,19 @@ import {
 } from "./utils";
 import { getReaction } from "./base/reaction";
 
-
 /** Inline skills contribute their events to the running batch. */
 export class EventQueue {
   readonly #events: EventAndRequest[] = [];
   readonly #damageByTarget = new Map<number, DamagedRecordDraft>();
+  // A target emits once per boundary, with the skill's cumulative damage record.
+  readonly #boundaryDamage = new Map<number, DamageEventArg>();
+  readonly #settledEvents: EventAndRequest[] = [];
   #defeated = false;
-  #haveMainDamage = false;
+  #mainDamage: BakedDamageInfo | null = null;
+
+  get mainDamage() {
+    return this.#mainDamage;
+  }
   readonly #mutator: StateMutator;
 
   constructor(private readonly primitiveExecutor: ISessionPrimitiveExecutor) {
@@ -70,16 +73,11 @@ export class EventQueue {
     const oldHealth = target.variables.health;
     const newHealth = Math.max(0, oldHealth - damage.value);
     const { newAura, reaction } = getReaction(damage);
-    let isSkillMainDamage = false;
-    if (
-      !this.#haveMainDamage &&
-      isCharacterInitiativeSkill(damage.via) &&
-      !damage.fromReaction &&
-      damage.type !== DamageType.Piercing
-    ) {
-      isSkillMainDamage = true;
-      this.#haveMainDamage = true;
-    }
+    const isSkillMainDamage =
+      this.#mainDamage === null &&
+      isCharacterInitiativeSkill(damage.via, true) &&
+      damage.fromReaction === null &&
+      damage.type !== DamageType.Piercing;
     const baked: BakedDamageInfo = {
       ...damage,
       reaction,
@@ -88,6 +86,9 @@ export class EventQueue {
       isSkillMainDamage,
       log,
     };
+    if (isSkillMainDamage) {
+      this.#mainDamage = baked;
+    }
     let record = this.#damageByTarget.get(target.id);
     if (!record) {
       record = {
@@ -99,7 +100,12 @@ export class EventQueue {
     }
     record.damages.push(baked);
     record.totalValue += damage.value;
-    record.causeDefeated ||= oldHealth > 0 && newHealth === 0;
+    if (!this.#boundaryDamage.has(target.id)) {
+      this.#boundaryDamage.set(
+        target.id,
+        new DamageEventArg(this.#mutator.state, target, record),
+      );
+    }
     return baked;
   }
 
@@ -108,7 +114,7 @@ export class EventQueue {
     ...args: EventAndRequestConstructorArgs<E>
   ): void;
   /** @deprecated why we need this? */
-  emit<E extends EventNames>(name: E, arg: EventArgOf<E>): void;
+  emit<E extends QueuedEventNames>(name: E, arg: EventArgOf<E>): void;
   emit(name: EventAndRequestNames, ...args: unknown[]) {
     const arg =
       args[0] instanceof EventArg
@@ -139,31 +145,25 @@ export class EventQueue {
     definition: TriggeredSkillDefinition<E>,
     arg: EventArgOf<E>,
   ) {
-    const info: SkillInfoWithExecutor = {
+    const info: SkillInfo = {
       caller,
       definition,
       requestBy: null,
-      executor: this.primitiveExecutor,
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;
-    if (!filter(this.#mutator.state, info, arg)) {
+    const callInfo = { ...info, executor: this.primitiveExecutor };
+    if (!filter(this.#mutator.state, callInfo, arg)) {
       return;
     }
     using l = this.#mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${definition.id}]`,
     );
-    // Low-level skill definitions can return state and events directly.
-    this.#mutator.notify();
-    const [state, result] = action(this.#mutator.state, info, arg);
-    this.#mutator.resetState(state, result.innerNotify);
-    if (result.error) {
-      throw result.error;
-    }
+    action(this.#mutator.state, callInfo, arg);
   }
 
-  settleBoundary(): CoreSkillResult {
+  settleBoundary() {
     const failedPlayers = new Set<0 | 1>();
     const otherEvents: EventAndRequest[] = [];
     const hciEvents: Extract<
@@ -173,12 +173,12 @@ export class EventQueue {
     const safeDamageEvents: EventAndRequest[] = [];
     const criticalDamageEvents: EventAndRequest[] = [];
     // Immunity skills may contribute more damage and ordinary events to this boundary.
-    for (const [targetId, record] of this.#damageByTarget) {
+    for (const [targetId, dmgEvent] of this.#boundaryDamage) {
       const target = getEntityById(
         this.#mutator.state,
         targetId,
       ) as CharacterState;
-      if (record.causeDefeated) {
+      if (target.variables.alive && target.variables.health === 0) {
         const zeroHealthEvent = new ZeroHealthEventArg(
           this.#mutator.state,
           target,
@@ -186,19 +186,14 @@ export class EventQueue {
         this.handleInlineEvent("modifyZeroHealth", zeroHealthEvent);
         if (!zeroHealthEvent._immuneInfo) {
           this.defeatCharacter(target.id, failedPlayers);
-          record.causeDefeated = true;
+          this.#damageByTarget.get(targetId)!.causeDefeated = true;
           this.#defeated = true;
         }
       }
-      const group = record.causeDefeated
+      const group = dmgEvent.causeDefeated
         ? criticalDamageEvents
         : safeDamageEvents;
-      const dmgEvent = new DamageEventArg(this.#mutator.state, target, record);
       group.push(["onDamageOrHeal", dmgEvent]);
-      this.#mutator.mutate({
-        type: "pushPhaseDamageLog",
-        damageEvent: dmgEvent,
-      });
     }
     for (const event of this.#events) {
       const [name, arg] = event;
@@ -249,17 +244,34 @@ export class EventQueue {
         this.#mutator.mutate({ type: "setWinner", winner });
       }
     }
-    const causeDefeated = this.#defeated;
+    this.#settledEvents.push(
+      ...otherEvents,
+      ...hciEvents,
+      ...safeDamageEvents,
+      ...criticalDamageEvents,
+    );
     this.#events.length = 0;
-    this.#defeated = false;
+    this.#boundaryDamage.clear();
+  }
+
+  *damageEvents() {
+    for (const [name, arg] of this.#settledEvents) {
+      if (name === "onDamageOrHeal" && arg.isDamage()) {
+        yield arg;
+      }
+    }
+    yield* this.#boundaryDamage.values();
+  }
+
+  finish(): CoreSkillResult {
+    this.settleBoundary();
+    // Publish records once all hits have been added, including hits across boundaries.
+    for (const damageEvent of this.damageEvents()) {
+      this.#mutator.mutate({ type: "pushPhaseDamageLog", damageEvent });
+    }
     return {
-      emittedEvents: [
-        ...otherEvents,
-        ...hciEvents,
-        ...safeDamageEvents,
-        ...criticalDamageEvents,
-      ],
-      causeDefeated,
+      emittedEvents: this.#settledEvents,
+      causeDefeated: this.#defeated,
     };
   }
 

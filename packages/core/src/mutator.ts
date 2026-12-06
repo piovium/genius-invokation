@@ -120,7 +120,7 @@ export interface MutatorConfig {
   /**
    * 详细日志输出器。
    */
-  readonly logger: IDetailLogger;
+  readonly logger?: IDetailLogger;
 
   /**
    * `notify` 时调用的接口。
@@ -407,15 +407,16 @@ export class StateMutator {
 
   withImmediatePrimitives(
     handleEvents: (events: readonly EventAndRequest[]) => void | Promise<void>,
+    environment: SkillEnvironment = "normal",
   ): IImmediatePrimitiveExecutor {
     const wrap =
       <Args extends unknown[], Result>(
         operation: (this: PrimitiveExecutor, ...args: Args) => Result,
       ) =>
       async (...args: Args) => {
-        const prims = new PrimitiveExecutor(this, "normal");
+        const prims = new PrimitiveExecutor(this, environment);
         const result = await operation.apply(prims, args);
-        const { emittedEvents } = prims.events.settleBoundary();
+        const { emittedEvents } = prims.events.finish();
         await handleEvents(emittedEvents);
         return result;
       };

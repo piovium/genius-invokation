@@ -57,6 +57,7 @@ import {
   type PlayCardSkillInfo,
   type SkillDefinition,
   type SkillInfo,
+  type SkillCallInfo,
   type SkillType,
   type TriggeredSkillDefinition,
   ZeroHealthEventArg,
@@ -826,7 +827,7 @@ export function getPlayCardTargetCandidates(
   state: GameState,
   who: 0 | 1,
   card: EntityState,
-  skillInfo: PlayCardSkillInfo,
+  skillInfo: PlayCardSkillInfo & SkillCallInfo,
 ): InitiativeSkillEventArg[] {
   const player = state.players[who];
   if (

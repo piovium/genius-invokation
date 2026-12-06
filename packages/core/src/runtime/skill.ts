@@ -18,6 +18,7 @@ import { DamageType } from "@gi-tcg/typings";
 import {
   type EventNames,
   type SkillInfo,
+  type SkillCallInfo,
   type PlayCardInfo,
   type SwitchActiveInfo,
   type UseSkillInfo,
@@ -59,6 +60,7 @@ import {
 } from "../utils";
 import { GiTcgDataError } from "../error";
 import type { ApplyReactive } from "./reactive";
+import type { CustomEvent } from "../base/custom_event";
 
 export type InitiativeSkillTargetKind = readonly (
   "character" | "summon" | "support"
@@ -615,9 +617,6 @@ export const detailedEventDictionary = {
   adventure: defineDescriptor("onAdventure", (e, r) => {
     return checkRelative(e.onTimeState, { who: e.who }, r);
   }),
-  customEvent: defineDescriptor("onCustomEvent", (e, r) => {
-    return checkRelative(e.onTimeState, e.entity.id, r);
-  }),
 } satisfies Record<string, Descriptor<any>>;
 
 type OverrideEventArgType = {
@@ -638,10 +637,15 @@ type OverrideEventArgType = {
   decreaseHealed: Omit<ModifyHeal1EventArg, "value">;
 };
 
-type DetailedEventDictionary = Omit<
-  typeof detailedEventDictionary,
-  "customEvent"
->;
+export function customEventDescriptor(event: CustomEvent) {
+  return defineDescriptor(
+    event.inline ? "onCustomEventInline" : "onCustomEvent",
+    (e, r) =>
+      e.customEvent === event && checkRelative(e.onTimeState, e.entity.id, r),
+  );
+}
+
+type DetailedEventDictionary = typeof detailedEventDictionary;
 export type DetailedEventNames = keyof DetailedEventDictionary;
 export type DetailedEventArgOf<E extends DetailedEventNames> =
   E extends keyof OverrideEventArgType
@@ -654,7 +658,7 @@ export type TargetGetter = (ctx: SkillContext<any>) => AnyState[];
 
 function generateTargetList(
   state: GameState,
-  skillInfo: SkillInfo,
+  skillInfo: SkillCallInfo,
   known: AnyState[],
   getTarget: TargetGetter[],
   associatedExtensionId: number | null,
@@ -666,9 +670,7 @@ function generateTargetList(
   const states = SkillContext.encapsulateForRet(
     SkillContextOptions.inline.fromExtId(associatedExtensionId),
     first,
-  )(state, skillInfo, {
-    targets: known,
-  });
+  )(state, skillInfo, { targets: known });
   return states.flatMap((st) =>
     generateTargetList(
       state,
