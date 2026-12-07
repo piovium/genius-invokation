@@ -50,7 +50,7 @@ import {
   ListenTo,
   type DetailedEventArgOf,
   type DetailedEventNames,
-  type WritableMetaOf,
+  type WritableSkillContextMeta,
 } from "../../runtime/skill";
 import {
   DEFAULT_VERSION_INFO,
@@ -512,7 +512,7 @@ type SnippetOperation<
   Area extends CallingAreaType = CallingAreaType,
 > = (
   c: TypedSkillContext<
-    WritableMetaOf<{
+    WritableSkillContextMeta<{
       callerType: Meta["type"];
       callingArea: Area;
       associatedExtension: Meta["associatedExtension"];

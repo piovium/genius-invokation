@@ -14,7 +14,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type { AR } from "@gi-tcg/gts-runtime";
-import { ListenTo, type ReadonlyMetaOf } from "../../runtime/skill";
+import {
+  ListenTo,
+  type ReadonlySkillContextMeta,
+  type TargetGetter,
+} from "../../runtime/skill";
 import {
   EntityModel,
   EntityViewModel,
@@ -31,7 +35,6 @@ import {
   InitiativeSkillViewModel,
   TriggeredSkillModel,
   type InitiativeSkillVMMeta,
-  type TargetGetter,
 } from "./skill";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
 import type { AnyState, InitiativeSkillDefinition } from "../../base/state";
@@ -214,7 +217,7 @@ export type TechniqueVMMeta = EntityVMMeta & {
   type: "equipment";
 };
 
-type TechniqueVMToRwContextMeta<Meta extends TechniqueVMMeta> = {
+type TechniqueSkillCallbackMeta<Meta extends TechniqueVMMeta> = {
   callerType: Meta["type"];
   callerVars: Meta["variables"];
   callingArea: "onStage";
@@ -238,7 +241,7 @@ export const TechniqueViewModel = EntityViewModel
         this: AR.This<Meta>,
         queryFn: (
           context: TypedSkillContext<
-            ReadonlyMetaOf<TechniqueVMToRwContextMeta<Meta>>
+            ReadonlySkillContextMeta<TechniqueSkillCallbackMeta<Meta>>
           >,
         ) => Ret[number] extends { type: "character" } ? Ret : never,
       ): AR.Done;

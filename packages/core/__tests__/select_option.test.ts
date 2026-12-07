@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { verifyRpcResponse } from "../src/io";
-import { StateMutator } from "../src/mutator";
-import { Game } from "../src/game";
+import { createImmediateOperations } from "../src/engine/primitive_operations";
+import { StateMutator } from "../src/engine/state_mutator";
+import { Game } from "../src/game/game";
 import { GiTcgIoNotProvideError } from "../src/error";
 
 test.each([
@@ -35,12 +36,14 @@ test("option selection stops previews without interaction IO", async () => {
       extensions: new Map(),
     },
   });
-  const mutator = new StateMutator(state, {
+  const stateMutator = new StateMutator(state, {
     onNotify: () => {},
     onPause: async () => {},
   });
-  const prims = mutator.createImmediatePrimitives(() => {});
+  const immediateOperations = createImmediateOperations(stateMutator, () => {});
   await expect(
-    prims.selectOption(0, "Choose", [{ key: "one", text: "One" }]),
+    immediateOperations.selectOption(0, "Choose", [
+      { key: "one", text: "One" },
+    ]),
   ).rejects.toBeInstanceOf(GiTcgIoNotProvideError);
 });

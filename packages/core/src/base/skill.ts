@@ -74,7 +74,7 @@ import type { PlainCharacterState } from "../runtime/reactive/utils";
 import type { MoveEntityM, RemoveEntityM } from "./mutation";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
-import type { ISessionPrimitiveExecutor } from "../mutator";
+import type { PrimitiveOperations } from "../engine/primitive_operations";
 
 export interface SkillDefinitionBase<Arg> {
   readonly type: "skill";
@@ -87,7 +87,7 @@ export interface SkillDefinitionBase<Arg> {
 }
 
 export type SkillCallback<Arg, Result> = (
-  executor: ISessionPrimitiveExecutor,
+  operations: PrimitiveOperations,
   skillInfo: SkillInfo,
   arg: Arg,
 ) => Result;
@@ -139,7 +139,7 @@ export interface InitiativeSkillDefinition extends SkillDefinitionBase<Initiativ
  * - `precalculate`：预计算（骰子消耗和快速行动与否）
  * - `preview`：渲染预览数据
  */
-export type SkillEnvironment = "normal" | "precalculate" | "preview";
+export type ResolutionMode = "normal" | "precalculate" | "preview";
 
 export interface SkillInfo {
   readonly caller: AnyState;
@@ -196,7 +196,7 @@ export interface DamageInfo {
   readonly enabledLunarReactions: readonly LunarReaction[];
 }
 
-export interface BakedDamageInfo extends DamageInfo {
+export interface RecordedDamage extends DamageInfo {
   readonly reaction: Reaction | null;
   readonly newHealth: number;
   readonly newAura: Aura;
@@ -204,13 +204,10 @@ export interface BakedDamageInfo extends DamageInfo {
   readonly log: string;
 }
 
-export interface DamagedRecord {
-  readonly damages: readonly BakedDamageInfo[];
+export interface DamageRecord {
+  readonly damages: readonly RecordedDamage[];
   readonly totalValue: number;
   readonly causeDefeated: boolean;
-}
-export interface DamagedRecordDraft extends Writable<DamagedRecord> {
-  readonly damages: BakedDamageInfo[];
 }
 
 export type HealKind =
@@ -731,7 +728,7 @@ export class CharacterEventArg extends EventArg {
 export class DamageOrHealEventArg extends CharacterEventArg {
   constructor(
     state: GameState,
-    ...[info, payload]: [CharacterState, DamagedRecord] | [HealInfo, "HEAL"]
+    ...[info, payload]: [CharacterState, DamageRecord] | [HealInfo, "HEAL"]
   ) {
     // The event map constructs the base directly. Subclasses only initialize the target.
     if (new.target === DamageOrHealEventArg) {
@@ -753,7 +750,7 @@ export class DamageEventArg extends DamageOrHealEventArg {
   constructor(
     state: GameState,
     target: CharacterState,
-    public readonly damagedRecord: DamagedRecord,
+    public readonly damagedRecord: DamageRecord,
   ) {
     super(state, target, damagedRecord);
   }
@@ -1576,33 +1573,33 @@ type RequestMap = typeof REQUEST_MAP;
 type RequestNames = keyof RequestMap;
 
 export type QueuedEventNames = Exclude<EventNames, InlineEventNames>;
-export type EventAndRequestNames = QueuedEventNames | RequestNames;
-type EventAndRequestMap = EventMap & RequestMap;
+export type EventOrRequestNames = QueuedEventNames | RequestNames;
+type EventOrRequestMap = EventMap & RequestMap;
 
-export type EventAndRequestConstructorArgs<E extends EventAndRequestNames> =
-  ConstructorParameters<EventAndRequestMap[E]>;
+export type EventOrRequestConstructorArgs<E extends EventOrRequestNames> =
+  ConstructorParameters<EventOrRequestMap[E]>;
 
-export type EventAndRequestArgOf<E extends EventAndRequestNames> = InstanceType<
-  EventAndRequestMap[E]
+export type EventOrRequestArgOf<E extends EventOrRequestNames> = InstanceType<
+  EventOrRequestMap[E]
 >;
 
-const EVENT_AND_REQUEST_MAP = { ...EVENT_MAP, ...REQUEST_MAP };
+const EVENT_OR_REQUEST_MAP = { ...EVENT_MAP, ...REQUEST_MAP };
 
-export function constructEventAndRequestArg<E extends EventAndRequestNames>(
+export function constructEventOrRequestArg<E extends EventOrRequestNames>(
   event: E,
-  ...args: EventAndRequestConstructorArgs<E>
-): EventAndRequestArgOf<E> {
-  const Ctor = EVENT_AND_REQUEST_MAP[event] as new (
+  ...args: EventOrRequestConstructorArgs<E>
+): EventOrRequestArgOf<E> {
+  const Ctor = EVENT_OR_REQUEST_MAP[event] as new (
     ...args: any[]
-  ) => EventAndRequestArgOf<E>;
+  ) => EventOrRequestArgOf<E>;
   return new Ctor(...args);
 }
 
-export type EventAndRequest = {
-  [E in EventAndRequestNames]: [E, EventAndRequestArgOf<E>];
-}[EventAndRequestNames];
+export type EventOrRequest = {
+  [E in EventOrRequestNames]: [E, EventOrRequestArgOf<E>];
+}[EventOrRequestNames];
 
-export type Event = {
+export type QueuedEvent = {
   [E in QueuedEventNames]: [E, EventArgOf<E>];
 }[QueuedEventNames];
 

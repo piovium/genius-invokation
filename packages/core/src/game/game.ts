@@ -46,9 +46,9 @@ import {
   type PlayerState,
   type VersionBehavior,
   type PhaseType,
-} from "./base/state";
-import { CURRENT_VERSION, type Version } from "./base/version";
-import type { Mutation } from "./base/mutation";
+} from "../base/state";
+import { CURRENT_VERSION, type Version } from "../base/version";
+import type { Mutation } from "../base/mutation";
 import {
   type IoErrorHandler,
   type PauseHandler,
@@ -56,11 +56,10 @@ import {
   exposeMutation,
   exposeState,
   verifyRpcResponse,
-} from "./io";
+} from "../io";
 import {
   elementOfCharacter,
   getActiveCharacterIndex,
-  findReplaceAction,
   shuffle,
   sortDice,
   isSkillDisabled,
@@ -72,13 +71,13 @@ import {
   applyAutoSelectedDiceToAction,
   isChargedPlunging,
   applyAttachmentModifications,
-} from "./utils";
-import type { GameData } from "./data/registry";
+} from "../utils";
+import type { GameData } from "../data/registry";
 import {
   ActionEventArg,
   type ActionInfo,
   DisposeEventArg,
-  type EventAndRequest,
+  type EventOrRequest,
   EventArg,
   ModifyRollEventArg,
   PlayCardEventArg,
@@ -88,29 +87,35 @@ import {
   type InitiativeSkillEventArg,
   type InitiativeSkillInfo,
   type PlayCardSkillInfo,
-} from "./base/skill";
+} from "../base/skill";
 import {
   GiTcgCoreConflictError,
   GiTcgCoreInternalError,
   GiTcgDataError,
   GiTcgError,
   GiTcgIoError,
-} from "./error";
-import { DetailLogType, DetailLogger } from "./log";
-import { type GeneralSkillArg, SkillExecutor } from "./skill_executor";
+} from "../error";
+import { DetailLogType, DetailLogger } from "../log";
 import {
-  type IImmediatePrimitiveExecutor,
-  type InternalNotifyOption,
-  type InternalPauseOption,
-  type MutatorConfig,
+  type SkillInvocationArg,
+  SkillResolver,
+} from "../engine/skill_resolver";
+import {
+  createImmediateOperations,
+  createQueryOperations,
+  type ImmediateOperations,
+} from "../engine/primitive_operations";
+import {
+  type StateNotification,
+  type StateUpdate,
   StateMutator,
-} from "./mutator";
-import { type ActionInfoWithModification, ActionPreviewer } from "./preview";
+} from "../engine/state_mutator";
+import { type PreparedAction, ActionPreviewer } from "./action_previewer";
 import { Player } from "./player";
-import type { CharacterDefinition } from "./base/character";
-import { $, runQuery, toExpression, type QueryFn } from "./query";
-import type { IQuery } from "./query/utils";
-import { runWithAsyncContext } from "./async_context";
+import type { CharacterDefinition } from "../base/character";
+import { $, runQuery, toExpression, type QueryFn } from "../query";
+import type { IQuery } from "../query/utils";
+import { runWithAsyncContext } from "../async_context";
 
 export interface DeckConfig extends Deck {
   noShuffle?: boolean;
@@ -252,9 +257,9 @@ export class Game {
   private _terminated = false;
   private finishResolvers: PromiseWithResolvers<0 | 1 | null> | null = null;
 
-  private readonly mutator: StateMutator;
-  private readonly prims: IImmediatePrimitiveExecutor;
-  private readonly mutatorConfig: MutatorConfig;
+  private readonly stateMutator: StateMutator;
+  private readonly skillResolver: SkillResolver;
+  private readonly immediateOperations: ImmediateOperations;
   readonly players: readonly [Player, Player];
 
   public onPause: PauseHandler | null = null;
@@ -266,22 +271,25 @@ export class Game {
       errorLevel: "strict",
       ...option,
     };
-    this.mutatorConfig = {
+    this.stateMutator = new StateMutator(initialState, {
       logger: this.logger,
-      onNotify: (opt) => this.mutatorNotifyHandler(opt),
-      onPause: (opt) => this.mutatorPauseHandler(opt),
+      onNotify: (notification) => this.handleStateNotification(notification),
+      onPause: (update) => this.handleStatePause(update),
       howToChooseActive: (who, chs) => this.rpcChooseActive(who, chs),
       howToReroll: (who) => this.rpcReroll(who),
       howToSwitchHands: (who) => this.rpcSwitchHands(who),
       howToSelectCard: (who, cards) => this.rpcSelectCard(who, cards),
       howToSelectOption: (who, prompt, options) =>
         this.rpcSelectOption(who, prompt, options),
-    };
-    this.mutator = new StateMutator(initialState, this.mutatorConfig);
-    this.prims = this.mutator.createImmediatePrimitives(async (events) => {
-      await SkillExecutor.handleEvents(this.mutator, events);
-      this.interruptIfGameEnded();
     });
+    this.skillResolver = new SkillResolver(this.stateMutator);
+    this.immediateOperations = createImmediateOperations(
+      this.stateMutator,
+      async (events) => {
+        await this.skillResolver.resolveEvents(...events);
+        this.interruptIfGameEnded();
+      },
+    );
     this.players = [new Player(), new Player()];
     // this.initPlayerCards(0);
     // this.initPlayerCards(1);
@@ -340,12 +348,12 @@ export class Game {
   }
 
   get state() {
-    return this.mutator.state;
+    return this.stateMutator.state;
   }
 
   mutate(mutation: Mutation) {
     if (!this._terminated) {
-      this.mutator.mutate(mutation);
+      this.stateMutator.mutate(mutation);
     }
   }
 
@@ -360,17 +368,17 @@ export class Game {
   }
 
   // private lastNotifiedState: [string, string] = ["", ""];
-  private notifyOneImpl(who: 0 | 1, opt: InternalNotifyOption) {
+  private notifyOneImpl(who: 0 | 1, notification: StateNotification) {
     const playerIo = this.players[who].io;
-    const stateMutations = opt.stateMutations
+    const stateMutations = notification.stateMutations
       .map((m) => exposeMutation(who, m))
       .filter((em): em is ExposedMutation => !!em);
-    const state = exposeState(who, opt.state);
+    const state = exposeState(who, notification.state);
     state.player[0].status = this.players[0].status;
     state.player[1].status = this.players[1].status;
     const mutation: PbExposedMutation[] = [
       ...stateMutations,
-      ...opt.exposedMutations,
+      ...notification.exposedMutations,
     ].map((m) => ({
       mutation: unFlattenOneof<PbExposedMutation["mutation"]>(m),
     }));
@@ -389,19 +397,19 @@ export class Game {
     });
   }
 
-  private mutatorNotifyHandler(opt: InternalNotifyOption) {
+  private handleStateNotification(notification: StateNotification) {
     if (this._terminated) {
       return;
     }
     for (const i of [0, 1] as const) {
-      this.notifyOneImpl(i, opt);
+      this.notifyOneImpl(i, notification);
     }
   }
-  private async mutatorPauseHandler(opt: InternalPauseOption) {
+  private async handleStatePause(update: StateUpdate) {
     if (this._terminated) {
       return;
     }
-    const { state, canResume, stateMutations } = opt;
+    const { state, canResume, stateMutations } = update;
     try {
       await this.onPause?.(state, [...stateMutations], canResume);
     } catch (e) {
@@ -433,7 +441,10 @@ export class Game {
       },
       async () => {
         try {
-          await this.mutator.notifyAndPause({ force: true, canResume: true });
+          await this.stateMutator.notifyAndPause({
+            force: true,
+            canResume: true,
+          });
           while (!this._terminated) {
             const currentPhase = this.state.phase;
             const phaseFn = phaseFns[currentPhase];
@@ -457,7 +468,7 @@ export class Game {
             });
             this.mutate({ type: "clearRemovedEntities" });
             this.mutate({ type: "clearPhaseLogs" });
-            await this.mutator.notifyAndPause({ canResume: true });
+            await this.stateMutator.notifyAndPause({ canResume: true });
           }
         } catch (e) {
           if (e instanceof GameEndInterrupt) {
@@ -498,7 +509,7 @@ export class Game {
           winner,
         });
       }
-      await this.mutator.notifyAndPause();
+      await this.stateMutator.notifyAndPause();
     }
     this.finishResolvers?.resolve(winner);
     if (!this._terminated) {
@@ -543,8 +554,8 @@ export class Game {
     }
     // @ts-expect-error writing private props
     this.players[who]._status = status;
-    this.mutator.notify({
-      mutations: [
+    this.stateMutator.notify({
+      exposedMutations: [
         {
           $case: "playerStatusChange",
           who,
@@ -600,31 +611,40 @@ export class Game {
   }
 
   private async initHands(): Promise<PhaseType> {
-    using l = this.mutator.subLog(DetailLogType.Phase, `In initHands phase:`);
+    using l = this.stateMutator.subLog(
+      DetailLogType.Phase,
+      `In initHands phase:`,
+    );
     for (const who of [0, 1] as const) {
-      await this.prims.drawCards(who, this.config.initialHandsCount);
+      await this.immediateOperations.drawCards(
+        who,
+        this.config.initialHandsCount,
+      );
     }
-    await this.mutator.notifyAndPause();
-    await this.prims.switchHands(0, 1);
+    await this.stateMutator.notifyAndPause();
+    await this.immediateOperations.switchHands(0, 1);
     return "initActives";
   }
   private async initActives(): Promise<PhaseType> {
-    using l = this.mutator.subLog(DetailLogType.Phase, `In initActive phase:`);
-    const [a0, a1] = await this.prims.chooseActive(0, 1);
+    using l = this.stateMutator.subLog(
+      DetailLogType.Phase,
+      `In initActive phase:`,
+    );
+    const [a0, a1] = await this.immediateOperations.chooseActive(0, 1);
     await this.switchActive(0, a0, null);
     await this.switchActive(1, a1, null);
-    await this.handleEvent("onBattleBegin", new EventArg(this.state));
+    await this.resolveEvent("onBattleBegin", new EventArg(this.state));
     this.mutate({
       type: "stepRound",
     });
     return "roll";
   }
   private async rollPhase(): Promise<PhaseType> {
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Phase,
       `In roll phase (round ${this.state.roundNumber}):`,
     );
-    await this.handleEvent("onRoundBegin", new EventArg(this.state));
+    await this.resolveEvent("onRoundBegin", new EventArg(this.state));
     // onRoll event
     interface RollParams {
       fixed: readonly DiceType[];
@@ -633,7 +653,7 @@ export class Game {
     const rollParams: RollParams[] = [];
     for (const who of [0, 1] as const) {
       const rollModifier = new ModifyRollEventArg(this.state, who);
-      await this.handleEvent("modifyRoll", rollModifier);
+      await this.resolveEvent("modifyRoll", rollModifier);
       rollParams.push({
         fixed: rollModifier._fixedDice,
         count: 1 + rollModifier._extraRerollCount,
@@ -645,7 +665,7 @@ export class Game {
         const { fixed, count } = rollParams[who];
         const initDice = sortDice(this.state.players[who], [
           ...fixed,
-          ...this.mutator.randomDice(
+          ...this.stateMutator.randomDice(
             Math.max(0, this.config.initialDiceCount - fixed.length),
             this.players[who].config.alwaysOmni,
           ),
@@ -657,14 +677,14 @@ export class Game {
           reason: "roll",
         });
         this.notifyOne(who);
-        await this.prims.reroll(who, count);
+        await this.immediateOperations.reroll(who, count);
       }),
     );
     return "action";
   }
   private async actionPhase(): Promise<PhaseType> {
     if (this.state.prevPhase === "roll") {
-      await this.handleEvent("onActionPhase", new EventArg(this.state));
+      await this.resolveEvent("onActionPhase", new EventArg(this.state));
     }
     const who = this.state.currentTurn;
     // 使用 getter 防止状态变化后原有 player 过时的问题
@@ -686,11 +706,11 @@ export class Game {
         type: "switchTurn",
       });
     } else {
-      using l = this.mutator.subLog(
+      using l = this.stateMutator.subLog(
         DetailLogType.Phase,
         `In action phase (round ${this.state.roundNumber}, turn ${this.state.currentTurn}):`,
       );
-      await this.handleEvent(
+      await this.resolveEvent(
         "onBeforeAction",
         new PlayerEventArg(this.state, who),
       );
@@ -703,17 +723,17 @@ export class Game {
       // A test reported that there do have a clearPhaseLog between onBeforeAction and action.
       // See packages/test/__tests__/superconduct_blessing.test.tsx involving Heizou's one
       this.mutate({ type: "clearPhaseLogs" });
-      const replaceActionEventArg = new PlayerEventArg(this.state, who);
-      const replacedSkill = findReplaceAction(
-        this.mutator,
-        replaceActionEventArg,
-      );
-      if (replacedSkill) {
-        this.mutator.log(
+      const replacementEventArg = new PlayerEventArg(this.state, who);
+      const replacementSkill =
+        this.skillResolver.findReplacementSkill(replacementEventArg);
+      if (replacementSkill) {
+        this.stateMutator.log(
           DetailLogType.Other,
-          `Found replaced action from ${stringifyState(replacedSkill.caller)}`,
+          `Found replaced action from ${stringifyState(
+            replacementSkill.caller,
+          )}`,
         );
-        await this.executeSkill(replacedSkill, replaceActionEventArg);
+        await this.resolveSkill(replacementSkill, replacementEventArg);
         this.mutate({
           type: "switchTurn",
         });
@@ -746,11 +766,11 @@ export class Game {
           }
           selectedDice.splice(idx, 1);
         }
-        await this.handleEvent("modifyAction0", actionInfo.eventArg);
-        await this.handleEvent("modifyAction1", actionInfo.eventArg);
-        await this.handleEvent("modifyAction2", actionInfo.eventArg);
-        await this.handleEvent("modifyAction3", actionInfo.eventArg);
-        await this.handleEvent("modifyAction4", actionInfo.eventArg);
+        await this.resolveEvent("modifyAction0", actionInfo.eventArg);
+        await this.resolveEvent("modifyAction1", actionInfo.eventArg);
+        await this.resolveEvent("modifyAction2", actionInfo.eventArg);
+        await this.resolveEvent("modifyAction3", actionInfo.eventArg);
+        await this.resolveEvent("modifyAction4", actionInfo.eventArg);
 
         // 检查骰子
         if (!checkDice(actionInfo.cost, usedDice as DiceType[])) {
@@ -838,14 +858,14 @@ export class Game {
           switch (actionInfo.type) {
             case "useSkill": {
               const callerArea = getEntityArea(this.state, activeCh().id);
-              await this.handleEvent(
+              await this.resolveEvent(
                 "onBeforeUseSkill",
                 new UseSkillEventArg(this.state, callerArea, actionInfo.skill),
               );
-              await this.executeSkill(actionInfo.skill, {
+              await this.resolveSkill(actionInfo.skill, {
                 targets: actionInfo.targets,
               });
-              await this.handleEvent(
+              await this.resolveEvent(
                 "onUseSkill",
                 new UseSkillEventArg(this.state, callerArea, actionInfo.skill),
               );
@@ -853,7 +873,7 @@ export class Game {
             }
             case "playCard": {
               const card = actionInfo.skill.caller;
-              await this.handleEvent(
+              await this.resolveEvent(
                 "onBeforePlayCard",
                 new PlayCardEventArg(this.state, actionInfo),
               );
@@ -866,11 +886,11 @@ export class Game {
                   reason: "eventCardPlayNoEffect",
                 });
               } else {
-                await this.executeSkill(actionInfo.skill, {
+                await this.resolveSkill(actionInfo.skill, {
                   targets: actionInfo.targets,
                 });
               }
-              await this.handleEvent(
+              await this.resolveEvent(
                 "onPlayCard",
                 new PlayCardEventArg(this.state, actionInfo),
               );
@@ -902,7 +922,7 @@ export class Game {
                 reason: "elementalTuning",
                 conversionTargetHint: targetDice,
               });
-              await this.handleEvent("onDispose", tuneCardEventArg);
+              await this.resolveEvent("onDispose", tuneCardEventArg);
               break;
             }
             case "declareEnd": {
@@ -912,14 +932,14 @@ export class Game {
                 flagName: "declaredEnd",
                 value: true,
               });
-              await this.handleEvent(
+              await this.resolveEvent(
                 "onDeclareEnd",
                 new PlayerEventArg(this.state, who),
               );
               break;
             }
           }
-          await this.handleEvent(
+          await this.resolveEvent(
             "onAction",
             new ActionEventArg(this.state, actionInfo),
           );
@@ -953,15 +973,15 @@ export class Game {
     }
   }
   private async endPhase(): Promise<PhaseType> {
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Phase,
       `In end phase (round ${this.state.roundNumber}, turn ${this.state.currentTurn}):`,
     );
-    await this.handleEvent("onEndPhase", new EventArg(this.state));
+    await this.resolveEvent("onEndPhase", new EventArg(this.state));
     for (const who of [this.state.currentTurn, flip(this.state.currentTurn)]) {
-      await this.prims.drawCards(who, 2);
+      await this.immediateOperations.drawCards(who, 2);
     }
-    await this.handleEvent("onRoundEnd", new EventArg(this.state));
+    await this.resolveEvent("onRoundEnd", new EventArg(this.state));
     for (const who of [0, 1] as const) {
       this.mutate({
         type: "setPlungingStatus",
@@ -988,7 +1008,7 @@ export class Game {
     }
   }
 
-  async availableActions(): Promise<ActionInfoWithModification[]> {
+  async availableActions(): Promise<PreparedAction[]> {
     const who = this.state.currentTurn;
     const player = this.state.players[who];
     const activeCh = player.characters[getActiveCharacterIndex(player)];
@@ -1022,7 +1042,7 @@ export class Game {
         continue;
       }
       const allTargets = (0, skill.initiativeSkillConfig.getTarget)(
-        this.mutator.createQueryPrimitives(),
+        createQueryOperations(this.stateMutator),
         skillInfo,
       );
       if (allTargets.length === 0) {
@@ -1036,7 +1056,7 @@ export class Game {
       for (const arg of allTargets) {
         if (
           !(0, skill.filter)(
-            this.mutator.createQueryPrimitives(),
+            createQueryOperations(this.stateMutator),
             skillInfo,
             arg,
           )
@@ -1088,7 +1108,7 @@ export class Game {
           willBeEffectless,
         };
         allTargets = getPlayCardTargetCandidates(
-          this.mutator.createQueryPrimitives(),
+          createQueryOperations(this.stateMutator),
           who,
           skillInfo,
         );
@@ -1102,7 +1122,7 @@ export class Game {
           for (const arg of allTargets) {
             if (
               !(0, skillDef.filter)(
-                this.mutator.createQueryPrimitives(),
+                createQueryOperations(this.stateMutator),
                 skillInfo,
                 arg,
               )
@@ -1180,10 +1200,10 @@ export class Game {
     const skipError = (
       ["toleratePreview", "skipPhase"] as ErrorLevel[]
     ).includes(this.option.errorLevel);
-    const previewer = new ActionPreviewer(this.state, who, skipError);
+    const actionPreviewer = new ActionPreviewer(this.state, who, skipError);
     return await Promise.all(
       result.map((a) =>
-        previewer
+        actionPreviewer
           .modifyAndPreview(a)
           .then((a) =>
             applyAutoSelectedDiceToAction(a, player, this.players[who].config),
@@ -1276,15 +1296,15 @@ export class Game {
     to: CharacterState,
     fast: boolean | null,
   ) {
-    await this.prims.switchActive(who, to, { fast });
+    await this.immediateOperations.switchActive(who, to, { fast });
   }
 
-  private async executeSkill(skillInfo: SkillInfo, arg: GeneralSkillArg) {
-    await SkillExecutor.executeSkill(this.mutator, skillInfo, arg);
+  private async resolveSkill(skillInfo: SkillInfo, arg: SkillInvocationArg) {
+    await this.skillResolver.resolveSkill(skillInfo, arg);
     this.interruptIfGameEnded();
   }
-  private async handleEvent(...args: EventAndRequest) {
-    await SkillExecutor.handleEvent(this.mutator, ...args);
+  private async resolveEvent(...event: EventOrRequest) {
+    await this.skillResolver.resolveEvents(event);
     this.interruptIfGameEnded();
   }
   private interruptIfGameEnded() {

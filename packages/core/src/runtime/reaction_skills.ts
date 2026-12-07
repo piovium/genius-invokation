@@ -6,24 +6,24 @@
 // License, or (at your option) any later version.
 
 import { DamageType, Reaction } from "@gi-tcg/typings";
-import type { SwirlableElement } from "./base/reaction";
+import type { SwirlableElement } from "../base/reaction";
 import {
   SkillContextOptions,
   type ModifyReactionEventArg,
   type TriggeredSkillDefinition,
-} from "./base/skill";
+} from "../base/skill";
 import type {
   CardHandle,
   CombatStatusHandle,
   StatusHandle,
   SummonHandle,
-} from "./data/type";
-import { $ } from "./query";
+} from "../data/type";
+import { $ } from "../query";
 import {
   SkillContext,
   type CallingAreaType,
   type TypedSkillContext,
-} from "./runtime/skill_context";
+} from "./skill_context";
 
 export const CALLED_FROM_REACTION: unique symbol = Symbol();
 
@@ -35,7 +35,8 @@ const CatalyzingField = 117 as CombatStatusHandle;
 const Thundercloud = 205 as SummonHandle;
 const LunarSymphony = 211 as CardHandle;
 
-export type ReactionDefinition = TriggeredSkillDefinition<"modifyReaction">;
+export type ReactionSkillDefinition =
+  TriggeredSkillDefinition<"modifyReaction">;
 type ReactionContextMeta = {
   readonly: false;
   callerVars: never;
@@ -47,10 +48,10 @@ type ReactionContextMeta = {
 };
 type ReactionAction = (context: TypedSkillContext<ReactionContextMeta>) => void;
 
-const descriptions: Partial<Record<Reaction, ReactionDefinition>> = {};
+const reactionSkills: Partial<Record<Reaction, ReactionSkillDefinition>> = {};
 
-function defineReaction(reaction: Reaction, action: ReactionAction) {
-  descriptions[reaction] = {
+function defineReactionSkill(reaction: Reaction, action: ReactionAction) {
+  reactionSkills[reaction] = {
     type: "skill",
     id: reaction,
     ownerType: "character",
@@ -59,7 +60,7 @@ function defineReaction(reaction: Reaction, action: ReactionAction) {
     initiativeSkillConfig: null,
     filter: () => true,
     usagePerRoundVariableName: null,
-    action: SkillContext.encapsulate(
+    action: SkillContext.wrapCallback(
       SkillContextOptions.plain,
       (context) => {
         Reflect.set(context, CALLED_FROM_REACTION, reaction);
@@ -76,7 +77,7 @@ function charactersExcept(context: TypedSkillContext<ReactionContextMeta>) {
 }
 
 function initialize() {
-  defineReaction(Reaction.Overloaded, (context) => {
+  defineReactionSkill(Reaction.Overloaded, (context) => {
     if (context.eventArg.target.isActive()) {
       context.switchActive(
         context.eventArg.where === "my" ? $.my.next : $.opp.next,
@@ -89,46 +90,46 @@ function initialize() {
       context.damage(DamageType.Piercing, 1, charactersExcept(context));
     }
   };
-  defineReaction(Reaction.Superconduct, pierceToOther);
-  defineReaction(Reaction.ElectroCharged, pierceToOther);
+  defineReactionSkill(Reaction.Superconduct, pierceToOther);
+  defineReactionSkill(Reaction.ElectroCharged, pierceToOther);
 
-  defineReaction(Reaction.Frozen, (context) => {
+  defineReactionSkill(Reaction.Frozen, (context) => {
     context.characterStatus(Frozen, $.id(context.eventArg.target.id));
   });
 
   const swirl = (element: SwirlableElement): ReactionAction => {
     return (context) => context.damage(element, 1, charactersExcept(context));
   };
-  defineReaction(Reaction.SwirlCryo, swirl(DamageType.Cryo));
-  defineReaction(Reaction.SwirlHydro, swirl(DamageType.Hydro));
-  defineReaction(Reaction.SwirlPyro, swirl(DamageType.Pyro));
-  defineReaction(Reaction.SwirlElectro, swirl(DamageType.Electro));
+  defineReactionSkill(Reaction.SwirlCryo, swirl(DamageType.Cryo));
+  defineReactionSkill(Reaction.SwirlHydro, swirl(DamageType.Hydro));
+  defineReactionSkill(Reaction.SwirlPyro, swirl(DamageType.Pyro));
+  defineReactionSkill(Reaction.SwirlElectro, swirl(DamageType.Electro));
 
-  defineReaction(Reaction.CrystallizeCryo, (context) =>
+  defineReactionSkill(Reaction.CrystallizeCryo, (context) =>
     context.combatStatus(Crystallize, context.eventArg.here),
   );
-  defineReaction(Reaction.CrystallizeHydro, (context) =>
+  defineReactionSkill(Reaction.CrystallizeHydro, (context) =>
     context.combatStatus(Crystallize, context.eventArg.here),
   );
-  defineReaction(Reaction.CrystallizePyro, (context) =>
+  defineReactionSkill(Reaction.CrystallizePyro, (context) =>
     context.combatStatus(Crystallize, context.eventArg.here),
   );
-  defineReaction(Reaction.CrystallizeElectro, (context) =>
+  defineReactionSkill(Reaction.CrystallizeElectro, (context) =>
     context.combatStatus(Crystallize, context.eventArg.here),
   );
-  defineReaction(Reaction.Burning, (context) =>
+  defineReactionSkill(Reaction.Burning, (context) =>
     context.summon(BurningFlame, context.eventArg.here),
   );
-  defineReaction(Reaction.Bloom, (context) =>
+  defineReactionSkill(Reaction.Bloom, (context) =>
     context.combatStatus(DendroCore, context.eventArg.here),
   );
-  defineReaction(Reaction.Quicken, (context) =>
+  defineReactionSkill(Reaction.Quicken, (context) =>
     context.combatStatus(CatalyzingField, context.eventArg.here),
   );
-  defineReaction(Reaction.LunarElectroCharged, (context) =>
+  defineReactionSkill(Reaction.LunarElectroCharged, (context) =>
     context.summon(Thundercloud, context.eventArg.here),
   );
-  defineReaction(Reaction.LunarBloom, (context) => {
+  defineReactionSkill(Reaction.LunarBloom, (context) => {
     const query =
       context.eventArg.here === "my"
         ? $.macros.myHandsNotFree
@@ -138,18 +139,18 @@ function initialize() {
       context.attachCostReduction(context.random(hands));
     }
   });
-  defineReaction(Reaction.LunarCrystallizeHydro, (context) => {
+  defineReactionSkill(Reaction.LunarCrystallizeHydro, (context) => {
     context.createHandCard(LunarSymphony, context.eventArg.here);
   });
 }
 
 let initialized = false;
-export function getReactionDescription(
+export function getReactionSkill(
   reaction: Reaction,
-): ReactionDefinition | null {
+): ReactionSkillDefinition | null {
   if (!initialized) {
     initialized = true;
     initialize();
   }
-  return descriptions[reaction] ?? null;
+  return reactionSkills[reaction] ?? null;
 }

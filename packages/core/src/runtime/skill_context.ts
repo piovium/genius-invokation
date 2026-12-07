@@ -33,8 +33,8 @@ import {
 import type { MoveEntityM, Mutation } from "../base/mutation";
 import {
   DamageEventArg,
-  type EventAndRequestConstructorArgs,
-  type EventAndRequestNames,
+  type EventOrRequestConstructorArgs,
+  type EventOrRequestNames,
   type HealKind,
   type PlayCardTarget,
   CustomEventEventArg,
@@ -82,16 +82,16 @@ import type {
   EquipmentHandle,
   AttachmentHandle,
 } from "../data/type";
-import { CALLED_FROM_REACTION } from "../reaction";
+import { CALLED_FROM_REACTION } from "./reaction_skills";
 import { diceIndex, flip, toSortedBy } from "@gi-tcg/utils";
 import { GiTcgDataError, GiTcgPreviewAbortedError } from "../error";
 import { DetailLogType } from "../log";
 import type {
   DisposeOption,
   InsertPileStrategy,
-  InternalHealOption,
-  ISessionPrimitiveExecutor,
-} from "../mutator";
+  PrimitiveHealOptions,
+  PrimitiveOperations,
+} from "../engine/primitive_operations";
 import { type Draft, type Immutable, produce } from "immer";
 import type {
   CustomEvent,
@@ -165,7 +165,7 @@ export interface HealOption {
   kind?: HealKind;
 }
 
-export type { DisposeOption } from "../mutator";
+export type { DisposeOption } from "../engine/primitive_operations";
 
 export interface GenerateDiceOption {
   randomIncludeOmni?: boolean;
@@ -190,7 +190,7 @@ type TypeOfCallingArea = {
   disposed: "removedEntities";
 };
 
-type CallerAreaOfContextMeta<Meta extends ContextMetaBase> = Extract<
+type SkillCallerArea<Meta extends SkillContextMeta> = Extract<
   TypeAreaTypeMap<Meta["callerType"]>,
   TypeOfCallingArea[Meta["callingArea"]]
 >;
@@ -201,7 +201,7 @@ type DiscardedTypingInfo = {
   variables: string;
 };
 
-export type ContextMetaBase = {
+export type SkillContextMeta = {
   readonly: boolean;
   eventArgType: unknown;
   callerVars: string;
@@ -211,10 +211,8 @@ export type ContextMetaBase = {
   gtsSnippets: Record<string, unknown>;
 };
 
-type QueryState<Meta extends ContextMetaBase, Q extends IQuery> = RxEntityState<
-  Meta,
-  InferResult<Q>
->;
+type QueryState<Meta extends SkillContextMeta, Q extends IQuery> =
+  RxEntityState<Meta, InferResult<Q>>;
 
 interface PlainSkillInfo {
   readonly definition: SkillDefinition;
@@ -223,9 +221,9 @@ interface PlainSkillInfo {
 
 /**
  * GTS 中，用于描述技能的上下文对象。
- * 使用 `SkillContext.encapsulate` 创建的技能描述函数会在执行时创建一个 `SkillContext` 实例供使用。
+ * 使用 `SkillContext.wrapCallback` 创建的技能描述函数会在执行时创建一个 `SkillContext` 实例供使用。
  */
-export class SkillContext<Meta extends ContextMetaBase> {
+export class SkillContext<Meta extends SkillContextMeta> {
   public readonly rawEventArg: Meta["eventArgType"];
   public readonly eventArg: ApplyReactive<
     Meta,
@@ -247,7 +245,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     {
       type: Meta["callerType"];
       variables: Meta["callerVars"];
-      areaType: CallerAreaOfContextMeta<Meta>;
+      areaType: SkillCallerArea<Meta>;
     }
   >;
 
@@ -258,7 +256,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
 
   /** @internal */
   public _getEntityArea(id: number): EntityArea {
-    return this.mutator.getEntityArea(id);
+    return this.stateMutator.getEntityArea(id);
   }
 
   // GTS support
@@ -266,12 +264,12 @@ export class SkillContext<Meta extends ContextMetaBase> {
     return this.eventArg;
   }
 
-  private get mutator() {
-    return this.prims.mutator;
+  private get stateMutator() {
+    return this.operations.stateMutator;
   }
 
   private constructor(
-    private readonly prims: ISessionPrimitiveExecutor,
+    private readonly operations: PrimitiveOperations,
     public readonly skillInfo: SkillInfo,
     eventArg: Meta["eventArgType"],
     public readonly options: Immutable<SkillContextOptions>,
@@ -294,13 +292,18 @@ export class SkillContext<Meta extends ContextMetaBase> {
     ) as typeof this.callSnippet;
   }
 
-  static encapsulate<Meta extends ContextMetaBase, Result = void>(
+  static wrapCallback<Meta extends SkillContextMeta, Result = void>(
     options: Immutable<SkillContextOptions>,
-    operation: (context: SkillContext<Meta>) => Result,
+    callback: (context: SkillContext<Meta>) => Result,
   ): SkillCallback<Meta["eventArgType"], Result> {
-    return (executor, info, arg) => {
-      using context = new SkillContext<Meta>(executor, info, arg, options);
-      return operation(context);
+    return (operations, skillInfo, eventArg) => {
+      using context = new SkillContext<Meta>(
+        operations,
+        skillInfo,
+        eventArg,
+        options,
+      );
+      return callback(context);
     };
   }
 
@@ -312,19 +315,19 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   mutate(mut: Mutation) {
-    return this.mutator.mutate(mut);
+    return this.stateMutator.mutate(mut);
   }
 
   get isPreview(): boolean {
-    return this.prims.environment === "preview";
+    return this.operations.mode === "preview";
   }
 
   get state(): ApplyReactive<Meta, GameState> {
-    return applyReactive(this, this.mutator.state);
+    return applyReactive(this, this.stateMutator.state);
   }
   /** @internal */
   get rawState(): GameState {
-    return this.mutator.state;
+    return this.stateMutator.state;
   }
   get player(): ApplyReactive<Meta, PlayerState> {
     return this.state.players[this.self.who];
@@ -590,14 +593,14 @@ export class SkillContext<Meta extends ContextMetaBase> {
   // MUTATIONS
 
   eventBoundary() {
-    this.prims.events.settleBoundary();
+    this.operations.eventBatch.settleBoundary();
   }
 
-  emitEvent<E extends EventAndRequestNames>(
+  emitEvent<E extends EventOrRequestNames>(
     event: E,
-    ...args: EventAndRequestConstructorArgs<E>
+    ...args: EventOrRequestConstructorArgs<E>
   ) {
-    this.prims.events.emit(event, ...args);
+    this.operations.eventBatch.enqueue(event, ...args);
   }
 
   emitCustomEvent(event: StandaloneCustomEvent<void>): void;
@@ -633,7 +636,10 @@ export class SkillContext<Meta extends ContextMetaBase> {
       event,
       arg,
     );
-    this.prims.events.handleInlineEvent("onCustomEventInline", eventArg);
+    this.operations.eventBatch.dispatchInlineEvent(
+      "onCustomEventInline",
+      eventArg,
+    );
   }
 
   abortPreview() {
@@ -675,7 +681,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       );
     }
     const switchToTarget = targets[0];
-    this.prims.switchActive(switchToTarget.who, switchToTarget.latest(), {
+    this.operations.switchActive(switchToTarget.who, switchToTarget.latest(), {
       via: this.skillInfo,
       fromReaction: this.fromReaction,
     });
@@ -685,7 +691,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     const targets = this.queryCoerceToCharacters(target);
     for (const t of targets) {
       const target = t.latest();
-      using l = this.mutator.subLog(
+      using l = this.stateMutator.subLog(
         DetailLogType.Primitive,
         `Gain ${value} energy to ${stringifyState(target)}`,
       );
@@ -706,11 +712,11 @@ export class SkillContext<Meta extends ContextMetaBase> {
   heal(
     value: number,
     target: CharacterTargetArg,
-    { kind = "common" }: Partial<InternalHealOption> = {},
+    { kind = "common" }: Partial<PrimitiveHealOptions> = {},
   ) {
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
-      this.prims.heal(value, target.latest(), {
+      this.operations.heal(value, target.latest(), {
         via: this.skillInfo,
         kind,
       });
@@ -723,12 +729,12 @@ export class SkillContext<Meta extends ContextMetaBase> {
         `The .immune() must be called in .on("beforeDefeated")`,
       );
     }
-    this.mutator.log(
+    this.stateMutator.log(
       DetailLogType.Primitive,
       `Immune character to ${newHealth} health`,
     );
     const target = this.get(this.eventArg.character).latest();
-    this.prims.heal(newHealth, target, {
+    this.operations.heal(newHealth, target, {
       via: this.skillInfo,
       kind: "immuneDefeated",
     });
@@ -744,7 +750,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     const targets = this.queryCoerceToCharacters(target);
     for (const t of targets) {
       const target = t.latest();
-      using l = this.mutator.subLog(
+      using l = this.stateMutator.subLog(
         DetailLogType.Primitive,
         `Increase ${value} max health to ${stringifyState(target)} ${
           heal ? "and heal" : ""
@@ -760,7 +766,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       });
       if (heal) {
         // t.latest() here for grabbing the new maxHealth
-        this.prims.heal(value, t.latest(), {
+        this.operations.heal(value, t.latest(), {
           via: this.skillInfo,
           kind: "increaseMaxHealth",
         });
@@ -787,7 +793,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
       const { aura } = target.variables;
-      this.prims.damage({
+      this.operations.damage({
         source: this.skillInfo.caller,
         target: target.latest(),
         targetAura: aura,
@@ -808,11 +814,11 @@ export class SkillContext<Meta extends ContextMetaBase> {
   apply(type: AppliableDamageType, target: CharacterTargetArg) {
     const characters = this.queryCoerceToCharacters(target);
     for (const ch of characters) {
-      using l = this.mutator.subLog(
+      using l = this.stateMutator.subLog(
         DetailLogType.Primitive,
         `Apply [damage:${type}] to ${stringifyState(ch)}`,
       );
-      this.prims.apply(ch.latest(), type, {
+      this.operations.apply(ch.latest(), type, {
         fromDamage: null,
         via: this.skillInfo,
         enabledLunarReactions: this.getEnabledLunarReactions(ch.who),
@@ -837,7 +843,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           newAura = Aura.Cryo;
         }
       }
-      using l = this.mutator.subLog(
+      using l = this.stateMutator.subLog(
         DetailLogType.Primitive,
         `Clean aura [aura:${what}] from ${stringifyState(
           ch,
@@ -898,7 +904,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           );
       }
     }
-    const { newState } = this.prims.insertEntityOnStage(
+    const { newState } = this.operations.insertEntityOnStage(
       { definition: def },
       area,
       this.skillInfo,
@@ -915,7 +921,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     area: EntityArea,
     reason: MoveEntityM["reason"] = "unspecified",
   ) {
-    const { newState } = this.prims.insertEntityOnStage(
+    const { newState } = this.operations.insertEntityOnStage(
       this.get(state).latest(),
       area,
       this.skillInfo,
@@ -1053,7 +1059,11 @@ export class SkillContext<Meta extends ContextMetaBase> {
     if (typeof definition === "undefined") {
       throw new GiTcgDataError(`Unknown attachment definition id ${def}`);
     }
-    this.prims.createAttachment(this.get(target).latest(), definition, opt);
+    this.operations.createAttachment(
+      this.get(target).latest(),
+      definition,
+      opt,
+    );
   }
 
   private attachCostChange(
@@ -1076,7 +1086,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     if (existed) {
       const existedLayer = existed.variables.layer;
       if (existedLayer > value) {
-        this.mutator.log(
+        this.stateMutator.log(
           DetailLogType.Other,
           `Attaching of [attachment:${incomingDef}] reduces layer of existing attachment ${stringifyState(
             existed,
@@ -1084,7 +1094,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
         );
         this.setVariable("layer", existedLayer - value, existed);
       } else {
-        this.mutator.log(
+        this.stateMutator.log(
           DetailLogType.Other,
           `Attaching of [attachment:${incomingDef}] removes existing attachment ${stringifyState(
             existed,
@@ -1133,7 +1143,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       target ?? (this.self.latest() as PlainEntityState),
     );
     for (const t of targets) {
-      this.prims.dispose(t.latest(), { ...opt, via: this.skillInfo });
+      this.operations.dispose(t.latest(), { ...opt, via: this.skillInfo });
     }
   }
 
@@ -1155,7 +1165,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     const state = this.get(target ?? this.self).latest();
     value = clampVariable(value, state.definition.varConfigs[prop]);
     const oldValue = state.variables[prop]!;
-    this.prims.setVariable(
+    this.operations.setVariable(
       state,
       {
         varName: prop,
@@ -1224,7 +1234,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       if (typeof def === "undefined") {
         throw new GiTcgDataError(`Unknown definition id ${newDefId}`);
       }
-      using l = this.mutator.subLog(
+      using l = this.stateMutator.subLog(
         DetailLogType.Primitive,
         `Transform ${stringifyState(target)}'s definition to [${def.type}:${
           def.id
@@ -1257,7 +1267,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   absorbDice(strategy: "seq" | "diff", count: number): DiceType[] {
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Primitive,
       `Absorb ${count} dice with strategy ${strategy}`,
     );
@@ -1325,7 +1335,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     const player = this.getRawPlayer(where);
     const who = where === "my" ? this.self.who : flip(this.self.who);
     const finalDice = computeConvertDice(player, target, count);
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Primitive,
       `Convert ${who}'s ${count} dice to [dice:${target}]`,
     );
@@ -1347,7 +1357,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       randomIncludeOmni = this.state.config.randomElementIncludesOmni,
       randomAllowDuplicate = false,
     } = option;
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Primitive,
       `Generate ${count}${
         maxCount < count ? ` (only ${maxCount} due to limit)` : ""
@@ -1408,13 +1418,13 @@ export class SkillContext<Meta extends ContextMetaBase> {
       throw new GiTcgDataError(`Unknown card definition id ${cardId}`);
     }
     if (player.hands.length >= this.state.config.maxHandsCount) {
-      this.mutator.log(
+      this.stateMutator.log(
         DetailLogType.Other,
         `Cannot create hand card [${cardDef.type}:${cardId}] because player's hand is full`,
       );
       return;
     }
-    const state = this.prims.createHandCard(who, cardDef);
+    const state = this.operations.createHandCard(who, cardDef);
     return this.get(state);
   }
 
@@ -1447,11 +1457,11 @@ export class SkillContext<Meta extends ContextMetaBase> {
             )} from ${stringifyEntityArea(area)}`,
           );
         }
-        using l = this.mutator.subLog(
+        using l = this.stateMutator.subLog(
           DetailLogType.Primitive,
           `Player ${area.who} draw card ${stringifyState(cardState)}`,
         );
-        this.prims.insertHandCard({
+        this.operations.insertHandCard({
           type: "moveEntity",
           from: { who: area.who, type: "pile", cardId: cardState.id },
           target: { who: area.who, type: "hands", cardId: cardState.id },
@@ -1471,7 +1481,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     } = (optOrCard ?? {}) as DrawCardsOpt;
     const who = myOrOpt === "my" ? this.self.who : flip(this.self.who);
     const drawnCards: PlainEntityState[] = [];
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Primitive,
       `Player ${who} draw ${countOrCard} cards, withType=${withType}, withOneOfTag=${withOneOfTag}, withTag=${withTag}, withAttachment=${withAttachment}, withDefinition=${withDefinition}`,
     );
@@ -1483,7 +1493,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       withDefinition === null
     ) {
       // 如果没有限定，则从牌堆顶部摸牌
-      const cards = this.prims.drawCards(who, countOrCard);
+      const cards = this.operations.drawCards(who, countOrCard);
       drawnCards.push(...cards);
     } else {
       const check = (card: PlainEntityState) =>
@@ -1503,7 +1513,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
         }
         const chosen = this.random(candidates);
         drawnCards.push(chosen);
-        this.prims.insertHandCard({
+        this.operations.insertHandCard({
           type: "moveEntity",
           from: { who, type: "pile", cardId: chosen.id },
           target: { who, type: "hands", cardId: chosen.id },
@@ -1522,7 +1532,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     where: "my" | "opp" = "my",
   ) {
     const who = where === "my" ? this.self.who : flip(this.self.who);
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Primitive,
       `Create pile cards ${count} * [card:${cardId}], strategy ${strategy}`,
     );
@@ -1545,7 +1555,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           value: { ...cardTemplate },
         }) as const,
     );
-    this.prims.insertPileCards(payloads, strategy, who);
+    this.operations.insertPileCards(payloads, strategy, who);
   }
   undrawCards(
     cards: PlainEntityState[],
@@ -1553,7 +1563,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     where: "my" | "opp" = "my",
   ) {
     const who = where === "my" ? this.self.who : flip(this.self.who);
-    using l = this.mutator.subLog(
+    using l = this.stateMutator.subLog(
       DetailLogType.Primitive,
       `Undraw cards ${cards
         .map((c) => `[card:${c.definition.id}]`)
@@ -1569,10 +1579,10 @@ export class SkillContext<Meta extends ContextMetaBase> {
           reason: "undraw",
         }) as const,
     );
-    this.prims.insertPileCards(payloads, strategy, who);
+    this.operations.insertPileCards(payloads, strategy, who);
   }
 
-  // TODO use mutator method
+  // TODO use stateMutator method
   stealHandCard(card: PlainEntityState) {
     const cardState = this.get(card).latest();
     const who = flip(this.self.who);
@@ -1666,7 +1676,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
           }, not found in either hands or pile`,
         );
       }
-      using l = this.mutator.subLog(
+      using l = this.stateMutator.subLog(
         DetailLogType.Primitive,
         `Dispose card ${stringifyState(cardState)} from player ${area.who}`,
       );
@@ -1826,7 +1836,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
       if (normalSkill) {
         skillId = normalSkill.id;
       } else {
-        this.mutator.log(DetailLogType.Other, `No normal skill found`);
+        this.stateMutator.log(DetailLogType.Other, `No normal skill found`);
         return;
       }
     } else {
@@ -1962,13 +1972,13 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   random<T>(items: readonly T[]): T {
-    return this.mutator.random(items);
+    return this.stateMutator.random(items);
   }
   shuffle<T>(items: readonly T[]): T[] {
-    return this.mutator.shuffle(items);
+    return this.stateMutator.shuffle(items);
   }
   randomSubset<T>(items: readonly T[], count: number): T[] {
-    return this.mutator.randomSubset(items, count);
+    return this.stateMutator.randomSubset(items, count);
   }
 }
 
@@ -2032,7 +2042,7 @@ type SkillContextMutativeProps =
  *
  * `TypedCharacter` 等同理。
  */
-export type TypedSkillContext<Meta extends ContextMetaBase> =
+export type TypedSkillContext<Meta extends SkillContextMeta> =
   Meta["readonly"] extends true
     ? Omit<SkillContext<Meta>, SkillContextMutativeProps | InternalProp>
     : Omit<SkillContext<Meta>, InternalProp>;

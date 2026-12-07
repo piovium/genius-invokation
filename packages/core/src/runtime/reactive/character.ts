@@ -39,7 +39,7 @@ import {
 } from "./utils";
 import { isSkillDisabled, type CreateEntityOptions } from "../../utils";
 import type {
-  ContextMetaBase,
+  SkillContextMeta,
   HealOption,
   SkillContext,
 } from "../skill_context";
@@ -200,7 +200,7 @@ export class CharacterBase
 }
 
 export class ReadonlyCharacter<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
 > extends CharacterBase {
   constructor(
     protected readonly skillContext: SkillContext<Meta>,
@@ -296,7 +296,7 @@ export class ReadonlyCharacter<
 }
 
 export class Character<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
 > extends ReadonlyCharacter<Meta> {
   declare variables: ReactiveVariables<
     RegularTypingInfo<"character", CoreCharacterVariableNames>
@@ -360,5 +360,5 @@ export class Character<
   }
 }
 
-export type TypedCharacter<Meta extends ContextMetaBase> =
+export type TypedCharacter<Meta extends SkillContextMeta> =
   Meta["readonly"] extends true ? ReadonlyCharacter<Meta> : Character<Meta>;

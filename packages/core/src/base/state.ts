@@ -29,7 +29,7 @@ import type {
   InitiativeSkillDefinition,
   TriggeredSkillDefinition,
 } from "./skill";
-import { randomSeed } from "../random";
+import { randomSeed } from "./random";
 import type { Version } from "..";
 import { versionLt } from "./version";
 import type {
