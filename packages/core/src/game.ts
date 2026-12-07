@@ -1022,7 +1022,7 @@ export class Game {
         continue;
       }
       const allTargets = (0, skill.initiativeSkillConfig.getTarget)(
-        this.mutator.withQueryPrimitives(),
+        this.mutator.createQueryPrimitives(),
         skillInfo,
       );
       if (allTargets.length === 0) {
@@ -1035,7 +1035,7 @@ export class Game {
       }
       for (const arg of allTargets) {
         if (
-          !(0, skill.filter)(this.mutator.withQueryPrimitives(), skillInfo, arg)
+          !(0, skill.filter)(this.mutator.createQueryPrimitives(), skillInfo, arg)
         ) {
           const fakeActionInfo: ActionInfo = {
             ...actionInfoBase,
@@ -1084,7 +1084,7 @@ export class Game {
           willBeEffectless,
         };
         allTargets = getPlayCardTargetCandidates(
-          this.mutator.withQueryPrimitives(),
+          this.mutator.createQueryPrimitives(),
           who,
           skillInfo,
         );
@@ -1098,7 +1098,7 @@ export class Game {
           for (const arg of allTargets) {
             if (
               !(0, skillDef.filter)(
-                this.mutator.withQueryPrimitives(),
+                this.mutator.createQueryPrimitives(),
                 skillInfo,
                 arg,
               )

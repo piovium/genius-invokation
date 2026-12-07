@@ -401,24 +401,54 @@ export class StateMutator {
     return wrappedOps;
   }
 
-  /**
-   * Fork current mutator and creates a temporary ISessionPrimitiveExecutor.
-   * Useful for querying targets, checking skill filters etc.
-   */
-  withQueryPrimitives(
-    environment: SkillEnvironment = "normal",
+  private forkAsSessionPrimitive(
+    environment: SkillEnvironment,
+    onNotify: MutatorConfig["onNotify"],
   ): ISessionPrimitiveExecutor {
-    return new StateMutator(this.state, {
+    const child = new StateMutator(this.state, {
       logger: this.logger,
-      onNotify: () => {},
+      onNotify,
       onPause: async () => {
         throw new GiTcgDataError("Async operation is not permitted in skill");
       },
-    }).withSessionPrimitives(environment);
+    });
+    return new PrimitiveExecutor(child, environment);
   }
 
-  withSessionPrimitives(env: SkillEnvironment): ISessionPrimitiveExecutor {
-    return new PrimitiveExecutor(this, env);
+  private resetState(newState: GameState, mutations: Mutation[]) {
+    if (this.state !== newState) {
+      this._state = newState;
+      this.areaCache.clear();
+    }
+    this._mutationsToBeNotified.push(...mutations);
+    this._mutationsToBePause.push(...mutations);
+  }
+
+  createQueryPrimitives(
+    environment: SkillEnvironment = "normal",
+  ): ISessionPrimitiveExecutor {
+    return this.forkAsSessionPrimitive(environment, () => {});
+  }
+
+  beginSkill(environment: SkillEnvironment) {
+    this.notify();
+    const stateMutations: Mutation[] = [];
+    const exposedMutations: ExposedMutation[] = [];
+    const executor = this.forkAsSessionPrimitive(environment, (batch) => {
+      stateMutations.push(...batch.stateMutations);
+      exposedMutations.push(...batch.exposedMutations);
+    });
+    return {
+      executor,
+      commit: (prepend: ExposedMutation[] = []) => {
+        executor.mutator.notify();
+        this.resetState(executor.mutator.state, stateMutations);
+        if (prepend) {
+          exposedMutations.unshift(...prepend);
+        }
+        this.notify({ mutations: exposedMutations });
+      },
+    };
   }
 }
 

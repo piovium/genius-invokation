@@ -98,24 +98,18 @@ export class SkillExecutor {
     const skillDef = skillInfo.definition;
     const callerArea = getEntityArea(this.state, skillInfo.caller.id);
 
-    const oldState = this.state;
-    this.mutator.notify();
-    const executor = this.mutator.withSessionPrimitives(
-      this.environment,
-    );
+    const { executor, commit } = this.mutator.beginSkill(this.environment);
     let result;
     try {
       (0, skillDef.action)(executor, skillInfo, arg as any);
       result = executor.events.finish();
     } finally {
-      if (
+      const showSkillUsed =
         skillDef.ownerType !== "extension" &&
         skillDef.skillType !== "playCard" &&
-        (skillDef.initiativeSkillConfig || this.state !== oldState)
-      ) {
-        mutations.unshift(skillUsedMutation(skillInfo, callerArea));
-      }
-      this.mutator.notify({ mutations });
+        (skillDef.initiativeSkillConfig ||
+          executor.mutator.state !== this.state);
+      commit(showSkillUsed ? [skillUsedMutation(skillInfo, callerArea)] : []);
     }
     if (isCharacterInitiativeSkill(skillInfo)) {
       const who = callerArea.who;
@@ -526,7 +520,7 @@ export class SkillExecutor {
           const eventArg = new EventArg(this.state);
           if (
             !(0, skill.filter)(
-              this.mutator.withQueryPrimitives(this.environment),
+              this.mutator.createQueryPrimitives(this.environment),
               skillInfo,
               eventArg,
             )
@@ -550,7 +544,7 @@ export class SkillExecutor {
           arg._currentSkillInfo = skillInfo;
           if (
             !(0, skill.filter)(
-              this.mutator.withQueryPrimitives(this.environment),
+              this.mutator.createQueryPrimitives(this.environment),
               skillInfo,
               arg,
             )
@@ -585,7 +579,7 @@ export class SkillExecutor {
     const skill = skillInfo.definition;
     const matchesFilter = (arg: InitiativeSkillEventArg) =>
       (0, skill.filter)(
-        this.mutator.withQueryPrimitives(this.environment),
+        this.mutator.createQueryPrimitives(this.environment),
         skillInfo,
         arg,
       );
@@ -595,7 +589,7 @@ export class SkillExecutor {
     }
 
     const candidates = getPlayCardTargetCandidates(
-      this.mutator.withQueryPrimitives(this.environment),
+      this.mutator.createQueryPrimitives(this.environment),
       who,
       skillInfo,
     ).filter(matchesFilter);

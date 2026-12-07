@@ -599,7 +599,7 @@ export function findReplaceAction(
       definition: skill,
       requestBy: null,
     };
-    if (skill.filter(mutator.withQueryPrimitives(), skillInfo, eventArg)) {
+    if (skill.filter(mutator.createQueryPrimitives(), skillInfo, eventArg)) {
       return skillInfo;
     }
   }

@@ -67,17 +67,17 @@ import {
   type DefaultTechniqueVMMeta,
   type TechniqueVMMeta,
 } from "./technique";
-import type { CharacterState, CustomEvent } from "../../data";
+import type { CharacterState } from "../../data";
 import type { IUnorderedQuery } from "../../query/utils";
 import type { Computed } from "../../utils";
 import { getSubId } from "./sub_id";
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 import type {
-  CustomEventEventArg,
   InitiativeSkillEventArg,
 } from "../../base/skill";
 import type { Writable } from "../../utils";
 import type { Character } from "../../runtime/reactive/character";
+import type { CustomEvent } from "../../base/custom_event";
 
 const SATIATED_ID = 303300 as StatusHandle;
 
