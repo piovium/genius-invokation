@@ -15,7 +15,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { GameConfig } from "@gi-tcg/core";
-import type { Deck } from "@gi-tcg/typings";
+import type { VerifiedDeck } from "../decks/verify";
+import type { GuestId, PlayerId, RoomId, UserId } from "../ids";
 import type { ProfileSummary } from "../profiles/types";
 
 export interface RoomConfig extends Partial<GameConfig> {
@@ -36,19 +37,17 @@ export interface CreateRoomConfig extends RoomConfig {
 export type PlayerInfo = (
   | {
       isGuest: true;
-      id: string;
+      id: GuestId;
     }
   | {
       isGuest: false;
-      id: number;
+      id: UserId;
     }
 ) & {
   name: string;
-  deck: Deck;
+  deck: VerifiedDeck;
   avatarUrl?: string | null;
 };
-
-export type PlayerId = PlayerInfo["id"];
 
 export interface RpcTimer {
   current: number;
@@ -109,7 +108,7 @@ export type SSEPayload =
 export type RoomStatus = "waiting" | "playing" | "finished";
 
 export interface RoomInfo {
-  id: number;
+  id: RoomId;
   profile: ProfileSummary;
   config: RoomConfig;
   status: RoomStatus;
@@ -121,3 +120,5 @@ export interface PlayerActionResponse {
   id: number;
   response: string;
 }
+
+export type { PlayerId, RoomId };

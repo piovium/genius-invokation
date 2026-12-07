@@ -15,17 +15,18 @@
 
 import console from "node:console";
 import type { GitHubOAuthConfig } from "./env";
-import { AppError } from "./http";
+import { DomainError } from "./errors";
+import { asUserId, type UserId } from "./ids";
 
 export interface GitHubUser {
-  readonly id: number;
+  readonly id: UserId;
   readonly login: string;
   readonly name: string | null;
   readonly avatarUrl: string;
 }
 
 export interface GitHubExchangeResult {
-  readonly id: number;
+  readonly id: UserId;
   readonly ghToken: string;
 }
 
@@ -77,8 +78,8 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
           error: data?.error,
           error_description: data?.error_description,
         });
-        throw new AppError(
-          401,
+        throw new DomainError(
+          "unauthorized",
           `code exchange failure: ${String(data?.error_description ?? "")}`,
         );
       }
@@ -87,13 +88,13 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
         await fetchRawUser(accessToken);
       if (!userRes.ok || typeof userData?.id !== "number") {
         console.error("Get User detail failure", userRes.status, userData);
-        throw new AppError(
-          401,
+        throw new DomainError(
+          "unauthorized",
           `get user detail failure: ${String(userData?.message ?? "")}`,
         );
       }
 
-      return { id: userData.id, ghToken: accessToken };
+      return { id: asUserId(userData.id), ghToken: accessToken };
     },
 
     async fetchUser(ghToken: string): Promise<GitHubUser | null> {
@@ -103,7 +104,7 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
         return null;
       }
       return {
-        id: data.id,
+        id: asUserId(data.id),
         login: String(data.login ?? ""),
         name: typeof data.name === "string" ? data.name : null,
         avatarUrl: String(data.avatar_url ?? ""),

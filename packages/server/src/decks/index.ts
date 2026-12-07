@@ -23,15 +23,16 @@ import { z } from "zod";
 import type { AuthMiddleware } from "../auth";
 import type { Database } from "../db/client";
 import { decks, type Deck as DeckModel } from "../db/schema";
+import { DomainError } from "../errors";
 import {
-  AppError,
   type AppEnv,
-  intParam,
+  deckIdParam,
   paginationQuery,
   type PaginationResult,
   unicodeLength,
   validationHook,
 } from "../http";
+import type { DeckId, UserId } from "../ids";
 import type { ProfileRegistry } from "../profiles";
 import {
   buildDeckMatchesProfileDbFilter,
@@ -59,7 +60,7 @@ const queryDeckSchema = paginationQuery.extend({
 });
 export type QueryDeckDto = z.infer<typeof queryDeckSchema>;
 
-const deckParamSchema = z.object({ deckId: intParam });
+const deckParamSchema = z.object({ deckId: deckIdParam });
 const filterDecksSchema = z.object({
   profileId: z.string(),
   decks: z.array(deckSchema),
@@ -69,12 +70,11 @@ export interface DeckWithDeckModel extends DeckModel {
   code: string;
 }
 
-export function createDecksModule(deps: {
+export function createDecksService(deps: {
   db: Database;
-  profiles: ProfileRegistry;
-  auth: AuthMiddleware;
+  profiles: Pick<ProfileRegistry, "get">;
 }) {
-  const { db, profiles, auth } = deps;
+  const { db, profiles } = deps;
 
   async function deckToCode<T extends Deck>(deck: T) {
     const sinceVersion = await verifyDeck(deck);
@@ -86,7 +86,7 @@ export function createDecksModule(deps: {
   }
 
   async function createDeck(
-    userId: number,
+    userId: UserId,
     deck: CreateDeckDto,
   ): Promise<DeckWithDeckModel> {
     const { code, requiredVersion } = await deckToCode(deck);
@@ -104,7 +104,7 @@ export function createDecksModule(deps: {
   }
 
   async function getAllDecks(
-    userId: number,
+    userId: UserId,
     { skip = 0, take = 100, profileId }: QueryDeckDto,
   ): Promise<PaginationResult<DeckWithDeckModel>> {
     const where = and(
@@ -132,8 +132,8 @@ export function createDecksModule(deps: {
   }
 
   async function getDeck(
-    userId: number,
-    deckId: number,
+    userId: UserId,
+    deckId: DeckId,
   ): Promise<DeckWithDeckModel | null> {
     const [model] = await db
       .select()
@@ -147,12 +147,15 @@ export function createDecksModule(deps: {
   }
 
   async function updateDeck(
-    userId: number,
-    deckId: number,
+    userId: UserId,
+    deckId: DeckId,
     patch: UpdateDeckDto,
   ): Promise<DeckWithDeckModel> {
     if (Boolean(patch.characters) !== Boolean(patch.cards)) {
-      throw new AppError(400, "characters and cards must be provided together");
+      throw new DomainError(
+        "bad_request",
+        "characters and cards must be provided together",
+      );
     }
     const encoded =
       patch.characters && patch.cards
@@ -173,7 +176,7 @@ export function createDecksModule(deps: {
       .where(and(eq(decks.id, deckId), eq(decks.ownerUserId, userId)))
       .returning();
     if (!model) {
-      throw new AppError(404, "Deck not found");
+      throw new DomainError("not_found", "Deck not found");
     }
     return {
       ...model,
@@ -181,21 +184,40 @@ export function createDecksModule(deps: {
     };
   }
 
-  async function deleteDeck(userId: number, deckId: number): Promise<void> {
+  async function deleteDeck(userId: UserId, deckId: DeckId): Promise<void> {
     const [deleted] = await db
       .delete(decks)
       .where(and(eq(decks.id, deckId), eq(decks.ownerUserId, userId)))
       .returning({ id: decks.id });
     if (!deleted) {
-      throw new AppError(404, "Deck not found");
+      throw new DomainError("not_found", "Deck not found");
     }
   }
 
-  const routes = new Hono<AppEnv>()
+  return {
+    deckToCode,
+    createDeck,
+    getAllDecks,
+    getDeck,
+    updateDeck,
+    deleteDeck,
+  };
+}
+
+export type DecksService = ReturnType<typeof createDecksService>;
+
+export function createDecksRoutes(deps: {
+  decks: DecksService;
+  profiles: Pick<ProfileRegistry, "get">;
+  auth: AuthMiddleware;
+}) {
+  const { decks: decksService, profiles, auth } = deps;
+
+  return new Hono<AppEnv>()
     .post(
       "/version",
       sValidator("json", createDeckSchema, validationHook),
-      async (c) => c.json(await deckToCode(c.req.valid("json")), 201),
+      async (c) => c.json(await decksService.deckToCode(c.req.valid("json")), 201),
     )
     .post(
       "/filter",
@@ -212,19 +234,25 @@ export function createDecksModule(deps: {
     )
     .use(auth.requireUser)
     .post("/", sValidator("json", createDeckSchema, validationHook), async (c) => {
-      const result = await createDeck(c.var.userId, c.req.valid("json"));
+      const result = await decksService.createDeck(
+        c.var.userId,
+        c.req.valid("json"),
+      );
       return c.json({ id: result.id, code: result.code }, 201);
     })
     .get("/", sValidator("query", queryDeckSchema, validationHook), async (c) =>
-      c.json(await getAllDecks(c.var.userId, c.req.valid("query"))),
+      c.json(await decksService.getAllDecks(c.var.userId, c.req.valid("query"))),
     )
     .get(
       "/:deckId",
       sValidator("param", deckParamSchema, validationHook),
       async (c) => {
-        const deck = await getDeck(c.var.userId, c.req.valid("param").deckId);
+        const deck = await decksService.getDeck(
+          c.var.userId,
+          c.req.valid("param").deckId,
+        );
         if (!deck) {
-          throw new AppError(404);
+          throw new DomainError("not_found");
         }
         return c.json(deck);
       },
@@ -235,7 +263,7 @@ export function createDecksModule(deps: {
       sValidator("json", updateDeckSchema, validationHook),
       async (c) =>
         c.json(
-          await updateDeck(
+          await decksService.updateDeck(
             c.var.userId,
             c.req.valid("param").deckId,
             c.req.valid("json"),
@@ -247,12 +275,8 @@ export function createDecksModule(deps: {
       sValidator("param", deckParamSchema, validationHook),
       async (c) => {
         const { deckId } = c.req.valid("param");
-        await deleteDeck(c.var.userId, deckId);
+        await decksService.deleteDeck(c.var.userId, deckId);
         return c.json({ message: `deck ${deckId} deleted` });
       },
     );
-
-  return { getDeck, routes };
 }
-
-export type DecksModule = ReturnType<typeof createDecksModule>;

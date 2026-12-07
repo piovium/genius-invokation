@@ -18,25 +18,23 @@ import type { RpcMethod } from "@gi-tcg/typings";
 import type { RoomConfig } from "./types";
 
 export interface TurnBudget {
-  readonly timeout: number;
-  readonly totalTimeout: number;
-  finish(remained: number): void;
+  readonly timeoutSeconds: number;
+  readonly totalSeconds: number;
+  finish(remainingSeconds: number): void;
 }
 
 export class TurnClock {
-  private config: RoomConfig | null = null;
-  private roundTimeout = Number.POSITIVE_INFINITY;
-  private initialRoundTimeout = Number.POSITIVE_INFINITY;
+  private roundTimeout: number;
+  private initialRoundTimeout: number;
   private mutationExtraTimeout = 0;
 
-  configure(config: RoomConfig) {
-    this.config = config;
+  constructor(private readonly config: RoomConfig) {
     this.initialRoundTimeout = this.roundTimeout = config.initTotalActionTime;
   }
 
   resetRound() {
     this.initialRoundTimeout = this.roundTimeout =
-      this.config?.roundTotalActionTime ?? Number.POSITIVE_INFINITY;
+      this.config.roundTotalActionTime;
   }
 
   addMutationBonus(mutationCount: number) {
@@ -44,31 +42,31 @@ export class TurnClock {
   }
 
   beginTurn(method: RpcMethod | undefined): TurnBudget {
-    let totalTimeout = this.initialRoundTimeout;
+    let totalSeconds = this.initialRoundTimeout;
     const roundTimeout = this.roundTimeout;
-    let timeout = Math.ceil(this.mutationExtraTimeout);
+    let timeoutSeconds = Math.ceil(this.mutationExtraTimeout);
 
     if (method === "rerollDice") {
-      const actionTimeout = this.config?.rerollTime ?? Number.POSITIVE_INFINITY;
-      timeout += actionTimeout;
-      totalTimeout += actionTimeout;
+      const actionTimeout = this.config.rerollTime;
+      timeoutSeconds += actionTimeout;
+      totalSeconds += actionTimeout;
       return {
-        timeout,
-        totalTimeout,
+        timeoutSeconds,
+        totalSeconds,
         finish: () => {
           this.mutationExtraTimeout = 0;
         },
       };
     }
 
-    const actionTimeout = this.config?.actionTime ?? Number.POSITIVE_INFINITY;
-    timeout += roundTimeout + actionTimeout;
-    totalTimeout += actionTimeout;
+    const actionTimeout = this.config.actionTime;
+    timeoutSeconds += roundTimeout + actionTimeout;
+    totalSeconds += actionTimeout;
     return {
-      timeout,
-      totalTimeout,
-      finish: (remained: number) => {
-        this.roundTimeout = Math.min(roundTimeout, remained + 1);
+      timeoutSeconds,
+      totalSeconds,
+      finish: (remainingSeconds: number) => {
+        this.roundTimeout = Math.min(roundTimeout, remainingSeconds + 1);
         this.mutationExtraTimeout = 0;
       },
     };

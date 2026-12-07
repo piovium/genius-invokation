@@ -14,16 +14,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { createId as createCuid, isCuid } from "@paralleldrive/cuid2";
 import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { sign, verify } from "hono/jwt";
 import { z } from "zod";
 import type { ServerEnv } from "./env";
+import { DomainError } from "./errors";
 import type { GitHubClient } from "./github";
 import {
-  AppError,
   type AppEnv,
   type AuthResolution,
   type PlayerEnv,
@@ -31,21 +30,10 @@ import {
   type UserEnv,
   validationHook,
 } from "./http";
+import { asUserId, isGuestId, type GuestId, type UserId } from "./ids";
 
 const TOKEN_TTL_SECONDS = 42 * 24 * 60 * 60;
 const JWT_ALG = "HS256" as const;
-
-export function createGuestId(): string {
-  return `guest-${createCuid()}`;
-}
-
-export function isGuestId(id: unknown): id is string {
-  if (typeof id !== "string") {
-    return false;
-  }
-  const [tag, cuid] = id.split("-");
-  return tag === "guest" && typeof cuid === "string" && cuid.length > 0 && isCuid(cuid);
-}
 
 function signToken(
   payload: { user: 0 | 1; sub: number | string },
@@ -59,12 +47,12 @@ function signToken(
   );
 }
 
-export function signUserToken(userId: number, secret: string): Promise<string> {
+export function signUserToken(userId: UserId, secret: string): Promise<string> {
   return signToken({ user: 1, sub: userId }, secret);
 }
 
 export function signGuestToken(
-  guestId: string,
+  guestId: GuestId,
   secret: string,
 ): Promise<string> {
   return signToken({ user: 0, sub: guestId }, secret);
@@ -82,7 +70,7 @@ export async function verifyToken(
       "sub" in payload &&
       typeof payload.sub === "number"
     ) {
-      return { kind: "user", userId: payload.sub };
+      return { kind: "user", userId: asUserId(payload.sub) };
     }
     if ("sub" in payload && isGuestId(payload.sub)) {
       return { kind: "guest", guestId: payload.sub };
@@ -120,10 +108,10 @@ export function createAuthMiddleware(jwtSecret: string) {
       c.var.auth ??
       (await resolveBearer(c.req.header("Authorization"), jwtSecret));
     if (auth.status !== "authenticated") {
-      throw new AppError(401, "Unauthorized");
+      throw new DomainError("unauthorized", "Unauthorized");
     }
     if (auth.principal.kind !== "user") {
-      throw new AppError(403, "Forbidden");
+      throw new DomainError("forbidden", "Forbidden");
     }
     c.set("userId", auth.principal.userId);
     await next();
@@ -134,7 +122,7 @@ export function createAuthMiddleware(jwtSecret: string) {
       c.var.auth ??
       (await resolveBearer(c.req.header("Authorization"), jwtSecret));
     if (auth.status !== "authenticated") {
-      throw new AppError(401, "Unauthorized");
+      throw new DomainError("unauthorized", "Unauthorized");
     }
     c.set(
       "playerId",
@@ -157,7 +145,7 @@ const githubCallbackQuery = z.object({
 export function createAuthRoutes(deps: {
   env: ServerEnv;
   github: GitHubClient;
-  upsertUser: (id: number, ghToken: string) => Promise<void>;
+  upsertUser: (id: UserId, ghToken: string) => Promise<void>;
 }) {
   const { env, github, upsertUser } = deps;
 

@@ -21,17 +21,34 @@ import type { Context, ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
-import { DeckVerificationError } from "./decks/verify";
+import { DomainError, type DomainErrorKind } from "./errors";
+import {
+  asDeckId,
+  asGameId,
+  asRoomId,
+  asUserId,
+  type GuestId,
+  type PlayerId,
+  type UserId,
+} from "./ids";
 
-export class AppError extends HTTPException {
-  constructor(status: ContentfulStatusCode, message?: string) {
-    super(status, { message });
-  }
-}
+const STATUS_BY_KIND = {
+  bad_request: 400,
+  unauthorized: 401,
+  forbidden: 403,
+  not_found: 404,
+  conflict: 409,
+  service_unavailable: 503,
+  internal: 500,
+} as const satisfies Record<DomainErrorKind, ContentfulStatusCode>;
 
 export const handleError: ErrorHandler = (error, c) => {
-  if (error instanceof DeckVerificationError) {
-    return c.json({ error: error.message }, 400);
+  if (error instanceof DomainError) {
+    const status = STATUS_BY_KIND[error.kind];
+    return c.json(
+      { error: error.message || STATUS_CODES[status] || "Error" },
+      status,
+    );
   }
   if (error instanceof DrizzleQueryError) {
     const cause = error.cause as { code?: string } | undefined;
@@ -69,6 +86,11 @@ export const intParam = z
   .transform(Number)
   .pipe(z.number().int().safe());
 
+export const userIdParam = intParam.transform(asUserId);
+export const deckIdParam = intParam.transform(asDeckId);
+export const gameIdParam = intParam.transform(asGameId);
+export const roomIdParam = intParam.transform(asRoomId);
+
 export const queryInt = z
   .string()
   .trim()
@@ -99,8 +121,8 @@ export interface PaginationResult<T> {
 }
 
 export type Principal =
-  | { readonly kind: "user"; readonly userId: number }
-  | { readonly kind: "guest"; readonly guestId: string };
+  | { readonly kind: "user"; readonly userId: UserId }
+  | { readonly kind: "guest"; readonly guestId: GuestId };
 
 export type AuthResolution =
   | { readonly status: "none" }
@@ -116,21 +138,21 @@ export type AppEnv = {
 
 export type UserEnv = {
   Variables: AppEnv["Variables"] & {
-    userId: number;
+    userId: UserId;
   };
 };
 
 export type PlayerEnv = {
   Variables: AppEnv["Variables"] & {
-    playerId: number | string;
+    playerId: PlayerId;
   };
 };
 
 export function parseJsonBody<T>(schema: z.ZodType<T>, payload: unknown): T {
   const result = schema.safeParse(payload);
   if (!result.success) {
-    throw new AppError(
-      400,
+    throw new DomainError(
+      "bad_request",
       result.error.issues.map((issue) => issue.message).join("; "),
     );
   }

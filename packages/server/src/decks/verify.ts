@@ -25,7 +25,11 @@ import type { Deck } from "@gi-tcg/typings";
 import { and, lte, sql } from "drizzle-orm";
 import { compare as semverCompare } from "semver";
 import { decks } from "../db/schema";
+import { DomainError } from "../errors";
 import type { CompiledProfile } from "../profiles/types";
+
+declare const VerifiedDeckBrand: unique symbol;
+export type VerifiedDeck = Deck & { readonly [VerifiedDeckBrand]: true };
 
 export enum DeckVerificationErrorCode {
   SizeError = "SizeError",
@@ -36,12 +40,12 @@ export enum DeckVerificationErrorCode {
   CardRestrictionError = "CardRestrictionError",
 }
 
-export class DeckVerificationError extends Error {
+export class DeckVerificationError extends DomainError {
   constructor(
     public readonly code: DeckVerificationErrorCode,
     message: string,
   ) {
-    super(message);
+    super("bad_request", message);
   }
 }
 
@@ -170,7 +174,7 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
 export async function verifyDeckForProfile(
   deck: Deck,
   profile: CompiledProfile,
-) {
+): Promise<VerifiedDeck> {
   const version = await verifyDeck(deck);
   if (semverCompare(version, profile.profile.baseVersion) > 0) {
     throw new DeckVerificationError(
@@ -192,6 +196,7 @@ export async function verifyDeckForProfile(
       "Deck contains cards in the profile blacklist",
     );
   }
+  return deck as VerifiedDeck;
 }
 
 export async function deckMatchesProfile(

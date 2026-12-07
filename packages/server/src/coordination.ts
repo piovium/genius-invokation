@@ -1,0 +1,89 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import console from "node:console";
+import type Redis from "ioredis";
+import type { RoomId } from "./ids";
+import type { RoomConfig } from "./rooms/types";
+
+const ACTIVE_ROOMS_KEY = "meta:active_rooms";
+const DEPLOYING_KEY = "meta:deploying";
+const KEY_TTL_SECONDS = 60 * 60;
+
+export type HealthzProbeResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly activeRooms: number };
+
+export interface DeployCoordinator {
+  isDeploying(): Promise<boolean>;
+  trackActiveRoom(roomId: RoomId, config: RoomConfig): Promise<void>;
+  untrackActiveRoom(roomId: RoomId): Promise<void>;
+  probeHealthz(): Promise<HealthzProbeResult>;
+}
+
+export function createDeployCoordinator(
+  redis: Redis | null,
+): DeployCoordinator {
+  if (!redis) {
+    return {
+      isDeploying: async () => false,
+      trackActiveRoom: async () => {},
+      untrackActiveRoom: async () => {},
+      probeHealthz: async () => ({ ok: true }),
+    };
+  }
+
+  return {
+    async isDeploying() {
+      return (await redis.get(DEPLOYING_KEY)) !== null;
+    },
+
+    async trackActiveRoom(roomId, config) {
+      try {
+        await redis.hset(
+          ACTIVE_ROOMS_KEY,
+          String(roomId),
+          JSON.stringify(config),
+        );
+        await redis.hexpire(
+          ACTIVE_ROOMS_KEY,
+          KEY_TTL_SECONDS,
+          "FIELDS",
+          1,
+          String(roomId),
+        );
+      } catch (error) {
+        console.warn(
+          `Failed to update ${ACTIVE_ROOMS_KEY} for room ${roomId}: ${error}`,
+        );
+      }
+    },
+
+    async untrackActiveRoom(roomId) {
+      await redis.hdel(ACTIVE_ROOMS_KEY, String(roomId));
+    },
+
+    async probeHealthz() {
+      const activeRooms = await redis.hlen(ACTIVE_ROOMS_KEY);
+      if (activeRooms > 0) {
+        await redis.set(DEPLOYING_KEY, Date.now());
+        await redis.expire(DEPLOYING_KEY, KEY_TTL_SECONDS);
+        return { ok: false, activeRooms };
+      }
+      await redis.del(DEPLOYING_KEY);
+      return { ok: true };
+    },
+  };
+}

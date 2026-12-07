@@ -30,7 +30,7 @@ import {
   RpcRequest as PbRpcRequest,
   RpcResponse as PbRpcResponse,
 } from "@gi-tcg/typings";
-import { AppError } from "../http";
+import { DomainError } from "../errors";
 import { TurnClock } from "./clock";
 import { defaultTimeoutResponse } from "./policy";
 import type {
@@ -46,49 +46,53 @@ import type {
   SSERpc,
 } from "./types";
 
+const KEEPALIVE_PING_INTERVAL_MS = 10 * 1000;
+const RPC_GRACE_SECONDS = 2;
+
 interface ActiveRpc {
   readonly id: number;
   readonly request: RpcRequest;
-  timeout: number;
+  readonly deadlineMs: number;
   readonly totalTimeout: number;
   resolve(response: RpcResponse): void;
 }
 
+interface SessionBinding {
+  readonly who: 0 | 1;
+  readonly game: InternalGame;
+  readonly opp: PlayerSession;
+  readonly clock: TurnClock;
+  readonly initialized: SSEInitialized;
+  readonly roomSignal: AbortSignal;
+}
+
 export class PlayerSession implements PlayerIO {
-  private readonly clock = new TurnClock();
   private readonly listeners = new Set<(payload: SSEPayload) => void>();
 
-  private initialized: SSEInitialized | null = null;
+  private binding: SessionBinding | null = null;
   private latestNotification: SSENotification | null = null;
   private latestError: SSEError | null = null;
 
   private nextRpcId = 0;
   private activeRpc: ActiveRpc | null = null;
   private contiguousTimeouts = 0;
-
-  private oppPlayer: PlayerSession | null = null;
-  private game: InternalGame | null = null;
-  private who: 0 | 1 = 0;
-  private roomSignal: AbortSignal | null = null;
+  private closed = false;
 
   constructor(public readonly info: PlayerInfo) {}
 
-  configureClock(config: RoomConfig) {
-    this.clock.configure(config);
+  resetRoundClock() {
+    this.binding?.clock.resetRound();
   }
 
-  resetRoundClock() {
-    this.clock.resetRound();
+  private timerOf(active: ActiveRpc): RpcTimer {
+    const current = Number.isFinite(active.deadlineMs)
+      ? Math.max(0, Math.ceil((active.deadlineMs - performance.now()) / 1000))
+      : Number.POSITIVE_INFINITY;
+    return { current, total: active.totalTimeout };
   }
 
   getTimer(): RpcTimer | null {
-    if (!this.activeRpc) {
-      return null;
-    }
-    return {
-      current: this.activeRpc.timeout,
-      total: this.activeRpc.totalTimeout,
-    };
+    return this.activeRpc ? this.timerOf(this.activeRpc) : null;
   }
 
   currentAction(): SSERpc {
@@ -99,7 +103,7 @@ export class PlayerSession implements PlayerIO {
       type: "rpc",
       data: {
         id: this.activeRpc.id,
-        timer: this.getTimer()!,
+        timer: this.timerOf(this.activeRpc),
         request: base64Encode(
           PbRpcRequest.encode(this.activeRpc.request).finish(),
         ),
@@ -110,7 +114,7 @@ export class PlayerSession implements PlayerIO {
   private currentOppRpc(): SSEOppRpc {
     return {
       type: "oppRpc",
-      oppTimer: this.oppPlayer?.getTimer() ?? null,
+      oppTimer: this.binding?.opp.getTimer() ?? null,
     };
   }
 
@@ -120,32 +124,75 @@ export class PlayerSession implements PlayerIO {
     }
   }
 
-  subscribe(
-    listener: (payload: SSEPayload) => void,
-    signal: AbortSignal,
-  ): () => void {
-    if (signal.aborted) {
-      return () => {};
+  async *stream(
+    roomSignal: AbortSignal,
+    clientSignal: AbortSignal,
+  ): AsyncGenerator<SSEPayload> {
+    if (clientSignal.aborted) {
+      return;
     }
-    listener(this.initialized ?? { type: "waiting" });
+
+    // 即使房间已终局，仍先回放确定性快照，保证断线重连或终局报错可见
+    yield this.binding?.initialized ?? { type: "waiting" };
     if (this.latestNotification) {
-      listener(this.latestNotification);
+      yield this.latestNotification;
     }
     if (this.latestError) {
-      listener(this.latestError);
+      yield this.latestError;
     }
-    listener(this.currentAction());
-    listener(this.currentOppRpc());
+    yield this.currentAction();
+    yield this.currentOppRpc();
 
-    this.listeners.add(listener);
-    const unsubscribe = () => {
-      this.listeners.delete(listener);
+    if (roomSignal.aborted || this.closed) {
+      return;
+    }
+
+    const queue: SSEPayload[] = [];
+    let wakeup: (() => void) | null = null;
+    const push = (payload: SSEPayload) => {
+      queue.push(payload);
+      wakeup?.();
+      wakeup = null;
     };
-    signal.addEventListener("abort", unsubscribe, { once: true });
-    return () => {
-      signal.removeEventListener("abort", unsubscribe);
-      unsubscribe();
+
+    const combinedSignal = AbortSignal.any([roomSignal, clientSignal]);
+    const onAbort = () => {
+      wakeup?.();
+      wakeup = null;
     };
+
+    this.listeners.add(push);
+    combinedSignal.addEventListener("abort", onAbort, { once: true });
+
+    try {
+      while (!clientSignal.aborted) {
+        while (queue.length > 0) {
+          if (clientSignal.aborted) {
+            return;
+          }
+          yield queue.shift()!;
+        }
+        if (roomSignal.aborted || this.closed) {
+          return;
+        }
+        const timedOut = await new Promise<boolean>((resolve) => {
+          const pingTimer = setTimeout(() => {
+            wakeup = null;
+            resolve(true);
+          }, KEEPALIVE_PING_INTERVAL_MS);
+          wakeup = () => {
+            clearTimeout(pingTimer);
+            resolve(false);
+          };
+        });
+        if (timedOut && !combinedSignal.aborted && queue.length === 0) {
+          yield { type: "ping" };
+        }
+      }
+    } finally {
+      this.listeners.delete(push);
+      combinedSignal.removeEventListener("abort", onAbort);
+    }
   }
 
   notify(notification: Notification) {
@@ -155,7 +202,7 @@ export class PlayerSession implements PlayerIO {
     };
     this.latestNotification = payload;
     this.emit(payload);
-    this.clock.addMutationBonus(notification.mutation.length);
+    this.binding?.clock.addMutationBonus(notification.mutation.length);
   }
 
   sendOppRpc(oppTimer: RpcTimer | null) {
@@ -164,50 +211,63 @@ export class PlayerSession implements PlayerIO {
 
   receiveResponse(response: PlayerActionResponse) {
     if (!this.activeRpc) {
-      throw new AppError(404, "No rpc now");
+      throw new DomainError("not_found", "No rpc now");
     }
     if (this.activeRpc.id !== response.id) {
       console.error(this.activeRpc, response);
-      throw new AppError(404, "Rpc id not match");
+      throw new DomainError("not_found", "Rpc id not match");
     }
     let decoded: RpcResponse;
     try {
       decoded = PbRpcResponse.decode(base64Decode(response.response));
     } catch {
-      throw new AppError(400, "Invalid RPC response");
+      throw new DomainError("bad_request", "Invalid RPC response");
     }
     if (
       !decoded.response ||
       decoded.response.$case !== this.activeRpc.request.request?.$case
     ) {
-      throw new AppError(400, "Invalid RPC response");
+      throw new DomainError("bad_request", "Invalid RPC response");
     }
     this.activeRpc.resolve(decoded);
   }
 
-  private handleTimeout(request: RpcRequest): Promise<RpcResponse> {
+  private handleTimeout(
+    binding: SessionBinding,
+    request: RpcRequest,
+  ): Promise<RpcResponse> {
     this.contiguousTimeouts++;
     if (this.info.isGuest && this.contiguousTimeouts >= 3) {
-      this.game?.giveUp(this.who);
+      binding.game.giveUp(binding.who);
       throw new Error("Give up actions due to too many timeout of guest");
     }
     return defaultTimeoutResponse(request);
   }
 
   async rpc(request: RpcRequest): Promise<RpcResponse> {
-    if (this.roomSignal?.aborted) {
+    const binding = this.binding;
+    if (!binding || binding.roomSignal.aborted) {
       throw new Error("Room terminated");
     }
+
     const id = this.nextRpcId++;
-    const turn = this.clock.beginTurn(request.request?.$case);
+    const turn = binding.clock.beginTurn(request.request?.$case);
+    const deadlineMs = Number.isFinite(turn.timeoutSeconds)
+      ? performance.now() + turn.timeoutSeconds * 1000
+      : Number.POSITIVE_INFINITY;
 
     try {
       return await new Promise<RpcResponse>((resolve, reject) => {
         let settled = false;
+        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
         const cleanup = () => {
-          clearInterval(timer);
-          this.roomSignal?.removeEventListener("abort", onRoomAbort);
+          if (typeof timeoutHandle !== "undefined") {
+            clearTimeout(timeoutHandle);
+          }
+          binding.roomSignal.removeEventListener("abort", onRoomAbort);
         };
+
         const onRoomAbort = () => {
           if (settled) {
             return;
@@ -220,43 +280,62 @@ export class PlayerSession implements PlayerIO {
         const active: ActiveRpc = {
           id,
           request,
-          timeout: turn.timeout,
-          totalTimeout: turn.totalTimeout,
+          deadlineMs,
+          totalTimeout: turn.totalSeconds,
           resolve: (response) => {
             if (settled) {
               return;
             }
             settled = true;
             cleanup();
-            turn.finish(active.timeout);
+            const remaining = Number.isFinite(deadlineMs)
+              ? Math.ceil((deadlineMs - performance.now()) / 1000)
+              : Number.POSITIVE_INFINITY;
+            turn.finish(remaining);
             this.contiguousTimeouts = 0;
             resolve(response);
           },
         };
 
         this.activeRpc = active;
-        this.emit(this.currentAction());
-        this.oppPlayer?.sendOppRpc(this.getTimer());
+        const timer = this.timerOf(active);
+        this.emit({
+          type: "rpc",
+          data: {
+            id: active.id,
+            timer,
+            request: base64Encode(PbRpcRequest.encode(request).finish()),
+          },
+        });
+        binding.opp.sendOppRpc(timer);
 
-        const timer = setInterval(() => {
-          active.timeout--;
-          if (active.timeout <= -2) {
+        if (Number.isFinite(turn.timeoutSeconds)) {
+          const graceMs = Math.max(
+            0,
+            (turn.timeoutSeconds + RPC_GRACE_SECONDS) * 1000,
+          );
+          timeoutHandle = setTimeout(() => {
             if (settled) {
               return;
             }
             settled = true;
             cleanup();
             turn.finish(0);
-            Promise.try(() => this.handleTimeout(request)).then(resolve, reject);
-          }
-        }, 1000);
+            Promise.try(() => this.handleTimeout(binding, request)).then(
+              resolve,
+              reject,
+            );
+          }, graceMs);
+        }
 
-        this.roomSignal?.addEventListener("abort", onRoomAbort, { once: true });
+        binding.roomSignal.addEventListener("abort", onRoomAbort, {
+          once: true,
+        });
       });
     } finally {
       this.activeRpc = null;
       this.emit(this.currentAction());
-      this.oppPlayer?.sendOppRpc(null);
+      binding.opp.sendOppRpc(null);
     }
   }
 
@@ -269,30 +348,34 @@ export class PlayerSession implements PlayerIO {
     this.emit(payload);
   }
 
-  onInitialized(
+  bind(
     who: 0 | 1,
     game: InternalGame,
-    oppPlayer: PlayerSession,
+    opp: PlayerSession,
     config: RoomConfig,
     roomSignal: AbortSignal,
   ) {
-    this.who = who;
-    this.game = game;
-    this.oppPlayer = oppPlayer;
-    this.roomSignal = roomSignal;
-    const payload: SSEInitialized = {
+    const initialized: SSEInitialized = {
       type: "initialized",
       profile: config.profile,
       who,
       config,
       myPlayerInfo: this.info,
-      oppPlayerInfo: oppPlayer.info,
+      oppPlayerInfo: opp.info,
     };
-    this.initialized = payload;
-    this.emit(payload);
+    this.binding = {
+      who,
+      game,
+      opp,
+      clock: new TurnClock(config),
+      initialized,
+      roomSignal,
+    };
+    this.emit(initialized);
   }
 
   close() {
+    this.closed = true;
     this.listeners.clear();
   }
 }

@@ -19,6 +19,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { CORE_VERSION, type Game as InternalGame } from "@gi-tcg/core";
 import type { S3Config } from "../env";
 import type { AddGameOption } from "../games";
+import type { UserId } from "../ids";
 import type { Room } from "./room";
 
 export function createRoomArchiver(deps: {
@@ -82,9 +83,7 @@ export function createRoomArchiver(deps: {
         return;
       }
 
-      const playerIds = players.map(
-        (player) => player.info.id,
-      ) as number[];
+      const playerIds = players.map((player) => player.info.id) as UserId[];
       const winnerWho = game.state.winner;
       const winnerId = winnerWho === null ? null : playerIds[winnerWho]!;
 

@@ -28,35 +28,35 @@ import {
 } from "./db/schema";
 import {
   type AppEnv,
-  intParam,
+  gameIdParam,
   type PaginationQuery,
   paginationQuery,
   type PaginationResult,
   validationHook,
 } from "./http";
+import type { GameId, UserId } from "./ids";
 import type { MetricsCollector } from "./metrics";
 import type { Profile } from "./profiles/types";
 
 export interface AddGameOption {
-  playerIds: number[];
+  playerIds: UserId[];
   coreVersion: string;
   gameVersion: string;
   profile: Profile;
   data: string;
-  winnerId: number | null;
+  winnerId: UserId | null;
 }
 
 type SerializableGame = Omit<GameModel, "data" | "profile">;
 
 const { data: _data, profile: _profile, ...summaryColumns } = getColumns(games);
-const gameIdParam = z.object({ gameId: intParam });
+const gameParamSchema = z.object({ gameId: gameIdParam });
 
-export function createGamesModule(deps: {
+export function createGamesService(deps: {
   db: Database;
-  metrics: MetricsCollector;
-  auth: AuthMiddleware;
+  metrics: Pick<MetricsCollector, "incrementStoredGames">;
 }) {
-  const { db, metrics, auth } = deps;
+  const { db, metrics } = deps;
 
   async function addGame({
     playerIds,
@@ -79,10 +79,7 @@ export function createGamesModule(deps: {
     return game;
   }
 
-  async function getAllGames({
-    skip = 0,
-    take = 10,
-  }: PaginationQuery): Promise<PaginationResult<SerializableGame>> {
+  function getAllGames({ skip = 0, take = 10 }: PaginationQuery) {
     return db.transaction(async (tx) => {
       const [data, total] = await Promise.all([
         tx
@@ -120,7 +117,7 @@ export function createGamesModule(deps: {
     });
   }
 
-  async function getGame(gameId: number) {
+  async function getGame(gameId: GameId) {
     const [game] = await db
       .select()
       .from(games)
@@ -140,7 +137,7 @@ export function createGamesModule(deps: {
   }
 
   async function getGamesForUser(
-    userId: number,
+    userId: UserId,
     { skip = 0, take = 10 }: PaginationQuery,
   ): Promise<PaginationResult<PlayerOnGames & { game: SerializableGame }>> {
     return db.transaction(async (tx) => {
@@ -162,24 +159,34 @@ export function createGamesModule(deps: {
     });
   }
 
-  const routes = new Hono<AppEnv>()
+  return { addGame, getAllGames, getGame, getGamesForUser };
+}
+
+export type GamesService = ReturnType<typeof createGamesService>;
+
+export function createGamesRoutes(deps: {
+  games: GamesService;
+  auth: AuthMiddleware;
+}) {
+  const { games: gamesService, auth } = deps;
+
+  return new Hono<AppEnv>()
     .use(auth.requireUser)
     .get("/", sValidator("query", paginationQuery, validationHook), async (c) =>
-      c.json(await getAllGames(c.req.valid("query"))),
+      c.json(await gamesService.getAllGames(c.req.valid("query"))),
     )
     .get(
       "/mine",
       sValidator("query", paginationQuery, validationHook),
       async (c) =>
-        c.json(await getGamesForUser(c.var.userId, c.req.valid("query"))),
+        c.json(
+          await gamesService.getGamesForUser(c.var.userId, c.req.valid("query")),
+        ),
     )
     .get(
       "/:gameId",
-      sValidator("param", gameIdParam, validationHook),
-      async (c) => c.json(await getGame(c.req.valid("param").gameId)),
+      sValidator("param", gameParamSchema, validationHook),
+      async (c) =>
+        c.json(await gamesService.getGame(c.req.valid("param").gameId)),
     );
-
-  return { addGame, routes };
 }
-
-export type GamesModule = ReturnType<typeof createGamesModule>;

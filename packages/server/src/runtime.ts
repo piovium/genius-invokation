@@ -16,18 +16,18 @@
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { setAsyncContext } from "@gi-tcg/core";
 import Redis from "ioredis";
-import { createAuthMiddleware } from "./auth";
+import { signGuestToken } from "./auth";
+import { createDeployCoordinator } from "./coordination";
 import { connectDatabase } from "./db/client";
-import { createDecksModule } from "./decks";
+import { createDecksService } from "./decks";
 import { loadEnv, type ServerEnv } from "./env";
-import { createFrontendApp } from "./frontend";
-import { createGamesModule } from "./games";
+import { createGamesService } from "./games";
 import { createGitHubClient } from "./github";
 import { MetricsCollector } from "./metrics";
 import { ProfileRegistry } from "./profiles";
 import { createRoomArchiver } from "./rooms/archive";
 import { RoomManager } from "./rooms/manager";
-import { createUsersModule } from "./users";
+import { createUsersService } from "./users";
 
 export async function createRuntime(env: ServerEnv = loadEnv()) {
   await using stack = new AsyncDisposableStack();
@@ -43,17 +43,14 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     });
   }
 
-  const [profiles, frontendApp] = await Promise.all([
-    ProfileRegistry.load(),
-    createFrontendApp(env.isProduction),
-  ]);
-
+  const profiles = await ProfileRegistry.load();
+  const coordinator = createDeployCoordinator(redis);
   const metrics = new MetricsCollector();
   const github = createGitHubClient(env.github);
-  const auth = createAuthMiddleware(env.jwtSecret);
-  const users = createUsersModule({ db: dbHandle.db, github, auth });
-  const decks = createDecksModule({ db: dbHandle.db, profiles, auth });
-  const games = createGamesModule({ db: dbHandle.db, metrics, auth });
+
+  const users = createUsersService({ db: dbHandle.db, github });
+  const decks = createDecksService({ db: dbHandle.db, profiles });
+  const games = createGamesService({ db: dbHandle.db, metrics });
 
   const archiver = createRoomArchiver({
     s3: env.s3,
@@ -61,29 +58,28 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     addGame: games.addGame,
   });
 
+  // Object-Capability 最小权限注入：RoomManager 仅持有必需的窄能力接口
   const rooms = new RoomManager({
     profiles,
-    users,
-    decks,
+    findUser: users.findById,
+    findDeck: decks.getDeck,
+    coordinator,
     metrics,
-    redis,
     archiver,
-    jwtSecret: env.jwtSecret,
+    signGuestToken: (guestId) => signGuestToken(guestId, env.jwtSecret),
   });
 
   return {
     env,
     db: dbHandle.db,
-    redis,
+    coordinator,
     github,
     profiles,
     metrics,
-    auth,
     users,
     decks,
     games,
     rooms,
-    frontendApp,
     disposeStack: stack.move(),
   };
 }

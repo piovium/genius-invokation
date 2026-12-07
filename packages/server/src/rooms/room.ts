@@ -21,12 +21,12 @@ import {
   type GameStateLogEntry,
   serializeGameStateLog,
 } from "@gi-tcg/core";
-import { AppError } from "../http";
+import { DomainError } from "../errors";
+import type { PlayerId, RoomId } from "../ids";
 import type { CompiledProfile } from "../profiles/types";
 import type { PlayerSession } from "./player_session";
 import type {
   CreateRoomConfig,
-  PlayerId,
   RoomConfig,
   RoomInfo,
   RoomStatus,
@@ -72,7 +72,7 @@ export class Room implements Disposable {
   private state: RoomState;
 
   constructor(
-    public readonly id: number,
+    public readonly id: RoomId,
     createRoomConfig: CreateRoomConfig,
     public readonly compiledProfile: CompiledProfile,
     host: PlayerSession,
@@ -127,11 +127,14 @@ export class Room implements Disposable {
     onGameError: (error: unknown) => void,
   ) {
     if (this.state.status !== "waiting") {
-      throw new AppError(409, `Room ${this.id} is not waiting`);
+      throw new DomainError("conflict", `Room ${this.id} is not waiting`);
     }
     const { host } = this.state;
     if (host.info.id === participant.info.id) {
-      throw new AppError(409, "player already occupies the host seat");
+      throw new DomainError(
+        "conflict",
+        "player already occupies the host seat",
+      );
     }
 
     const players: readonly [PlayerSession, PlayerSession] =
@@ -140,8 +143,6 @@ export class Room implements Disposable {
 
     let initialState: GameState;
     try {
-      player0.configureClock(this.config);
-      player1.configureClock(this.config);
       initialState = InternalGame.createInitialState({
         ...this.compiledProfile.profile.gameConfig,
         randomSeed: this.config.randomSeed,
@@ -153,8 +154,8 @@ export class Room implements Disposable {
       });
     } catch (error) {
       this.stop();
-      throw new AppError(
-        500,
+      throw new DomainError(
+        "internal",
         `Failed to create initial game state: ${error}; propably due to invalid decks`,
       );
     }
@@ -183,8 +184,8 @@ export class Room implements Disposable {
     };
     game.players[0].io = player0;
     game.players[1].io = player1;
-    player0.onInitialized(0, game, player1, this.config, this.signal);
-    player1.onInitialized(1, game, player0, this.config, this.signal);
+    player0.bind(0, game, player1, this.config, this.signal);
+    player1.bind(1, game, player0, this.config, this.signal);
 
     void this.runGameLoop(game, player0, player1, onGameError);
   }
@@ -210,7 +211,7 @@ export class Room implements Disposable {
 
   giveUp(playerId: PlayerId) {
     if (this.state.status !== "playing") {
-      throw new AppError(404, `Player ${playerId} not found`);
+      throw new DomainError("not_found", `Player ${playerId} not found`);
     }
     const [player0, player1] = this.state.players;
     if (player0.info.id === playerId) {
@@ -218,7 +219,7 @@ export class Room implements Disposable {
     } else if (player1.info.id === playerId) {
       this.state.game.giveUp(1);
     } else {
-      throw new AppError(404, `Player ${playerId} not found`);
+      throw new DomainError("not_found", `Player ${playerId} not found`);
     }
   }
 

@@ -16,10 +16,10 @@
 
 import type { RpcRequest, RpcResponse } from "@gi-tcg/core";
 import { dispatchRpc } from "@gi-tcg/typings";
-import { AppError } from "../http";
+import { DomainError } from "../errors";
+import type { PlayerId } from "../ids";
 import type { PlayerSession } from "./player_session";
 import type { Room } from "./room";
-import type { PlayerId } from "./types";
 
 export function defaultTimeoutResponse(
   request: RpcRequest,
@@ -57,18 +57,21 @@ export function assertCanWatch(
   const players = room.getPlayers();
   const target = players.find((player) => player.info.id === targetPlayerId);
   if (!target) {
-    throw new AppError(404, `Player ${targetPlayerId} not in room`);
+    throw new DomainError("not_found", `Player ${targetPlayerId} not in room`);
   }
   if (!room.config.watchable && visitorId !== targetPlayerId) {
-    throw new AppError(401, `Room ${room.id} cannot be watched by other`);
+    throw new DomainError(
+      "unauthorized",
+      `Room ${room.id} cannot be watched by other`,
+    );
   }
   if (
     visitorId !== null &&
     visitorId !== targetPlayerId &&
     players.some((player) => player.info.id === visitorId)
   ) {
-    throw new AppError(
-      401,
+    throw new DomainError(
+      "unauthorized",
       `You cannot watch ${targetPlayerId}, he is your opponent!`,
     );
   }
@@ -77,14 +80,14 @@ export function assertCanWatch(
 
 export function assertCanReadGameLog(room: Room, playerId: PlayerId): void {
   if (room.status !== "finished") {
-    throw new AppError(409, `Room ${room.id} is not finished`);
+    throw new DomainError("conflict", `Room ${room.id} is not finished`);
   }
   const isParticipant = room
     .getPlayers()
     .some((player) => player.info.id === playerId);
   if (!room.config.watchable && !isParticipant) {
-    throw new AppError(
-      401,
+    throw new DomainError(
+      "unauthorized",
       `Room ${room.id} is not watchable, and you are not in the room`,
     );
   }

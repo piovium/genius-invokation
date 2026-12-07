@@ -18,13 +18,16 @@ import console from "node:console";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app";
+import { createFrontendApp } from "./frontend";
 import { createRuntime } from "./runtime";
 
 export async function startServer() {
   const runtime = await createRuntime();
   await using disposeStack = runtime.disposeStack;
 
-  const app = createApp(runtime);
+  const frontendApp = await createFrontendApp(runtime.env.isProduction);
+  const app = createApp(runtime, frontendApp);
+
   const { promise, resolve, reject } = Promise.withResolvers<AddressInfo>();
   const server = serve(
     {

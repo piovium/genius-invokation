@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { z } from "zod";
+
 export interface S3Config {
   readonly endpoint: string;
   readonly region: string | undefined;
@@ -53,104 +55,106 @@ export interface ServerEnv {
   readonly railway: RailwayMetadata | null;
 }
 
-function nonEmpty(value: string | undefined): string | null {
-  return value && value.length > 0 ? value : null;
-}
-
-function requireEnv(
-  source: NodeJS.ProcessEnv,
-  key: string,
-  context?: string,
-): string {
-  const value = nonEmpty(source[key]);
-  if (!value) {
-    throw new Error(
-      context
-        ? `${key} environment variable is required when ${context}.`
-        : `${key} environment variable is not set.`,
-    );
-  }
-  return value;
-}
-
-function parsePort(raw: string | undefined): number {
-  if (!raw) {
-    return 3000;
-  }
-  const port = Number(raw);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid PORT environment variable: ${raw}`);
-  }
-  return port;
-}
-
-function parseConnectionLimit(raw: string | undefined): number | undefined {
-  if (!raw) {
-    return undefined;
-  }
-  const limit = Number(raw);
-  return Number.isInteger(limit) && limit > 0 ? limit : undefined;
-}
-
-function parseS3Config(source: NodeJS.ProcessEnv): S3Config | null {
-  const endpoint = nonEmpty(source.S3_ENDPOINT);
-  if (!endpoint) {
-    return null;
-  }
-  return Object.freeze({
-    endpoint,
-    region: source.S3_REGION,
-    bucket: requireEnv(source, "S3_BUCKET", "S3_ENDPOINT is set"),
-    accessKeyId: requireEnv(source, "S3_ACCESS_KEY_ID", "S3_ENDPOINT is set"),
-    secretAccessKey: requireEnv(
-      source,
+const rawEnvSchema = z
+  .object({
+    NODE_ENV: z.string().optional(),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    JWT_SECRET: z.string({
+      error: "JWT_SECRET environment variable is not set.",
+    }),
+    DATABASE_URL: z.string().optional(),
+    DATABASE_CONNECTION_LIMIT: z.coerce
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .catch(undefined),
+    PGLITE_DATA_DIR: z.string().optional(),
+    REDIS_URL: z.string().optional(),
+    HEALTHZ_HOST: z.string().optional(),
+    DEBUG_LOG_RECEIVE_URL: z.string().optional(),
+    GH_CLIENT_ID: z.string().optional(),
+    GH_CLIENT_SECRET: z.string().optional(),
+    GH_CODE_EXCHANGE_URL: z
+      .string()
+      .default("https://github.com/login/oauth/access_token"),
+    GH_GET_USER_API_URL: z.string().default("https://api.github.com/user"),
+    S3_ENDPOINT: z.string().optional(),
+    S3_REGION: z.string().optional(),
+    S3_BUCKET: z.string().optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    S3_PREFIX: z.string().optional(),
+    RAILWAY_SERVICE_NAME: z.string().optional(),
+    RAILWAY_PUBLIC_DOMAIN: z.string().default(""),
+    RAILWAY_GIT_COMMIT_MESSAGE: z.string().default(""),
+    RAILWAY_GIT_COMMIT_SHA: z.string().default("unknown"),
+    RAILWAY_GIT_AUTHOR: z.string().default("unknown"),
+    RAILWAY_GIT_BRANCH: z.string().default(""),
+  })
+  .superRefine((env, ctx) => {
+    if (!env.S3_ENDPOINT) {
+      return;
+    }
+    for (const key of [
+      "S3_BUCKET",
+      "S3_ACCESS_KEY_ID",
       "S3_SECRET_ACCESS_KEY",
-      "S3_ENDPOINT is set",
-    ),
-    prefix: nonEmpty(source.S3_PREFIX) ?? undefined,
+    ] as const) {
+      if (!env[key]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: `${key} environment variable is required when S3_ENDPOINT is set.`,
+        });
+      }
+    }
   });
-}
-
-function parseRailwayMetadata(
-  source: NodeJS.ProcessEnv,
-): RailwayMetadata | null {
-  const serviceName = nonEmpty(source.RAILWAY_SERVICE_NAME);
-  if (!serviceName) {
-    return null;
-  }
-  return Object.freeze({
-    serviceName,
-    publicDomain: source.RAILWAY_PUBLIC_DOMAIN ?? "",
-    commitMessage: source.RAILWAY_GIT_COMMIT_MESSAGE ?? "",
-    commitSha: source.RAILWAY_GIT_COMMIT_SHA || "unknown",
-    author: source.RAILWAY_GIT_AUTHOR || "unknown",
-    branch: source.RAILWAY_GIT_BRANCH ?? "",
-  });
-}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): ServerEnv {
+  const normalized = Object.fromEntries(
+    Object.entries(source).map(([key, value]) => [
+      key,
+      value && value.length > 0 ? value : undefined,
+    ]),
+  );
+  const parsed = rawEnvSchema.parse(normalized);
+
   return Object.freeze({
-    isProduction: source.NODE_ENV === "production",
-    port: parsePort(source.PORT),
-    jwtSecret: requireEnv(source, "JWT_SECRET"),
-    databaseUrl: nonEmpty(source.DATABASE_URL),
-    databaseConnectionLimit: parseConnectionLimit(
-      source.DATABASE_CONNECTION_LIMIT,
-    ),
-    pgliteDataDir: nonEmpty(source.PGLITE_DATA_DIR) ?? undefined,
-    redisUrl: nonEmpty(source.REDIS_URL),
-    healthzHost: nonEmpty(source.HEALTHZ_HOST),
-    debugLogReceiveUrl: nonEmpty(source.DEBUG_LOG_RECEIVE_URL),
+    isProduction: parsed.NODE_ENV === "production",
+    port: parsed.PORT,
+    jwtSecret: parsed.JWT_SECRET,
+    databaseUrl: parsed.DATABASE_URL ?? null,
+    databaseConnectionLimit: parsed.DATABASE_CONNECTION_LIMIT,
+    pgliteDataDir: parsed.PGLITE_DATA_DIR,
+    redisUrl: parsed.REDIS_URL ?? null,
+    healthzHost: parsed.HEALTHZ_HOST ?? null,
+    debugLogReceiveUrl: parsed.DEBUG_LOG_RECEIVE_URL ?? null,
     github: Object.freeze({
-      clientId: nonEmpty(source.GH_CLIENT_ID) ?? undefined,
-      clientSecret: nonEmpty(source.GH_CLIENT_SECRET) ?? undefined,
-      codeExchangeUrl:
-        nonEmpty(source.GH_CODE_EXCHANGE_URL) ??
-        "https://github.com/login/oauth/access_token",
-      getUserApiUrl:
-        nonEmpty(source.GH_GET_USER_API_URL) ?? "https://api.github.com/user",
+      clientId: parsed.GH_CLIENT_ID,
+      clientSecret: parsed.GH_CLIENT_SECRET,
+      codeExchangeUrl: parsed.GH_CODE_EXCHANGE_URL,
+      getUserApiUrl: parsed.GH_GET_USER_API_URL,
     }),
-    s3: parseS3Config(source),
-    railway: parseRailwayMetadata(source),
+    s3: parsed.S3_ENDPOINT
+      ? Object.freeze({
+          endpoint: parsed.S3_ENDPOINT,
+          region: parsed.S3_REGION,
+          bucket: parsed.S3_BUCKET!,
+          accessKeyId: parsed.S3_ACCESS_KEY_ID!,
+          secretAccessKey: parsed.S3_SECRET_ACCESS_KEY!,
+          prefix: parsed.S3_PREFIX,
+        })
+      : null,
+    railway: parsed.RAILWAY_SERVICE_NAME
+      ? Object.freeze({
+          serviceName: parsed.RAILWAY_SERVICE_NAME,
+          publicDomain: parsed.RAILWAY_PUBLIC_DOMAIN,
+          commitMessage: parsed.RAILWAY_GIT_COMMIT_MESSAGE,
+          commitSha: parsed.RAILWAY_GIT_COMMIT_SHA,
+          author: parsed.RAILWAY_GIT_AUTHOR,
+          branch: parsed.RAILWAY_GIT_BRANCH,
+        })
+      : null,
   });
 }

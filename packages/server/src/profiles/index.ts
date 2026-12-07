@@ -16,7 +16,7 @@
 import { IS_BETA } from "@gi-tcg/config";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import { Hono } from "hono";
-import { AppError } from "../http";
+import { DomainError } from "../errors";
 import { loadPresets, officialProfile } from "./compiler";
 import type { CompiledProfile } from "./types";
 
@@ -48,7 +48,7 @@ export class ProfileRegistry {
   get(id = this.defaultProfileId): CompiledProfile {
     const profile = this.profiles.get(id);
     if (!profile) {
-      throw new AppError(404, `Profile ${id} not found`);
+      throw new DomainError("not_found", `Profile ${id} not found`);
     }
     return profile;
   }

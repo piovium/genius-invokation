@@ -20,14 +20,19 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import simpleGit, { type LogResult } from "simple-git";
-import { createAuthRoutes } from "./auth";
+import { createAuthMiddleware, createAuthRoutes } from "./auth";
+import { createDecksRoutes } from "./decks";
 import type { RailwayMetadata } from "./env";
-import { AppError, type AppEnv, handleError } from "./http";
+import { DomainError } from "./errors";
+import { createGamesRoutes } from "./games";
+import { type AppEnv, handleError } from "./http";
 import { createMetricsRoutes } from "./metrics";
 import { createProfilesRoutes } from "./profiles";
 import { createRoomsRoutes } from "./rooms/routes";
 import type { ServerRuntime } from "./runtime";
+import { createUsersRoutes } from "./users";
 
 function fallbackGitLog(railway: RailwayMetadata | null): LogResult {
   const latestLog: LogResult["latest"] = railway
@@ -56,9 +61,20 @@ function fallbackGitLog(railway: RailwayMetadata | null): LogResult {
   };
 }
 
-export function createApp(runtime: ServerRuntime) {
-  const { env, redis, github, profiles, metrics, auth, users, decks, games, rooms } =
-    runtime;
+export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
+  const {
+    env,
+    coordinator,
+    github,
+    profiles,
+    metrics,
+    users,
+    decks,
+    games,
+    rooms,
+  } = runtime;
+
+  const auth = createAuthMiddleware(env.jwtSecret);
 
   let cachedGitRevision: Promise<LogResult["latest"]> | undefined;
   const getGitRevision = () => {
@@ -85,25 +101,18 @@ export function createApp(runtime: ServerRuntime) {
       return c.json(analyzeResult);
     })
     .get("/teapot", () => {
-      throw new AppError(418, "I'm a teapot~");
+      throw new HTTPException(418, { message: "I'm a teapot~" });
     })
     .get("/hello", (c) => c.text("Hello World!"))
     .get("/healthz", async (c) => {
-      if (
-        redis &&
-        env.healthzHost &&
-        c.req.header("host") === env.healthzHost
-      ) {
-        const activeRoomsCount = await redis.hlen("meta:active_rooms");
-        if (activeRoomsCount) {
-          await redis.set("meta:deploying", Date.now());
-          await redis.expire("meta:deploying", 60 * 60);
-          throw new AppError(
-            503,
-            `There are still ${activeRoomsCount} active rooms.`,
+      if (env.healthzHost && c.req.header("host") === env.healthzHost) {
+        const probe = await coordinator.probeHealthz();
+        if (!probe.ok) {
+          throw new DomainError(
+            "service_unavailable",
+            `There are still ${probe.activeRooms} active rooms.`,
           );
         }
-        await redis.del("meta:deploying");
       }
       return c.body(null, 200);
     })
@@ -111,13 +120,13 @@ export function createApp(runtime: ServerRuntime) {
       "/auth",
       createAuthRoutes({ env, github, upsertUser: users.upsertUser }),
     )
-    .route("/users", users.routes)
+    .route("/users", createUsersRoutes({ users, auth }))
     .route("/profiles", createProfilesRoutes(profiles))
-    .route("/games", games.routes)
-    .route("/decks", decks.routes)
+    .route("/games", createGamesRoutes({ games, auth }))
+    .route("/decks", createDecksRoutes({ decks, profiles, auth }))
     .route("/rooms", createRoomsRoutes({ rooms, auth }))
     .all("*", () => {
-      throw new AppError(404);
+      throw new DomainError("not_found");
     });
 
   return new Hono()
@@ -134,5 +143,7 @@ export function createApp(runtime: ServerRuntime) {
     )
     .route(`${WEB_CLIENT_BASE_PATH}api`, api)
     .route("/", createMetricsRoutes(metrics))
-    .route("/", runtime.frontendApp);
+    .route("/", frontendApp);
 }
+
+export type ServerApp = ReturnType<typeof createApp>;

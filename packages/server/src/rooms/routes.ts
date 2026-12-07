@@ -18,21 +18,21 @@ import { sValidator } from "@hono/standard-validator";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { isGuestId, type AuthMiddleware } from "../auth";
+import type { AuthMiddleware } from "../auth";
 import { deckSchema } from "../decks";
+import { DomainError } from "../errors";
 import {
-  AppError,
   type AppEnv,
-  intParam,
+  deckIdParam,
   parseJsonBody,
   type Principal,
+  roomIdParam,
   unicodeLength,
   validationHook,
 } from "../http";
-import type { RoomManager, RoomNotificationSubscription } from "./manager";
+import { asDeckId, asUserId, isGuestId } from "../ids";
+import type { RoomManager } from "./manager";
 import type { PlayerId, SSEPayload } from "./types";
-
-const KEEPALIVE_PING_INTERVAL_MS = 10 * 1000;
 
 const createRoomSchema = z.object({
   hostFirst: z.boolean().optional(),
@@ -48,7 +48,7 @@ const createRoomSchema = z.object({
 });
 
 const userCreateRoomSchema = createRoomSchema.extend({
-  hostDeckId: z.number().int(),
+  hostDeckId: z.number().int().transform(asDeckId),
 });
 
 const guestJoinRoomSchema = z.object({
@@ -60,7 +60,7 @@ const guestJoinRoomSchema = z.object({
 const guestCreateRoomSchema = createRoomSchema.extend(guestJoinRoomSchema.shape);
 
 const userJoinRoomSchema = z.object({
-  deckId: z.number().int(),
+  deckId: z.number().int().transform(asDeckId),
 });
 
 const playerActionResponseSchema = z.object({
@@ -76,7 +76,7 @@ const playerIdParam = z
     if (/^-?\d+$/.test(value)) {
       const parsed = Number(value);
       if (Number.isSafeInteger(parsed)) {
-        return parsed;
+        return asUserId(parsed);
       }
     }
     if (isGuestId(value)) {
@@ -89,7 +89,7 @@ const playerIdParam = z
     return z.NEVER;
   });
 
-const roomParamSchema = z.object({ roomId: intParam });
+const roomParamSchema = z.object({ roomId: roomIdParam });
 const playerParamSchema = roomParamSchema.extend({
   targetPlayerId: playerIdParam,
 });
@@ -103,49 +103,24 @@ function principalToPlayerId(principal: Principal | null): PlayerId | null {
 
 function streamRoomNotification(
   c: Context,
-  subscription: RoomNotificationSubscription,
+  openStream: (clientSignal: AbortSignal) => AsyncIterable<SSEPayload>,
 ) {
   c.header("X-Accel-Buffering", "no");
   return streamSSE(c, async (stream) => {
     const clientAbort = new AbortController();
-    let pending = Promise.resolve();
-    let nextEventId = 0;
-
     stream.onAbort(() => {
       clientAbort.abort();
     });
 
-    const enqueue = (payload: SSEPayload) => {
-      if (clientAbort.signal.aborted || subscription.roomSignal.aborted) {
-        return;
+    let nextEventId = 0;
+    for await (const payload of openStream(clientAbort.signal)) {
+      if (clientAbort.signal.aborted || stream.aborted) {
+        break;
       }
-      pending = pending
-        .then(async () => {
-          if (clientAbort.signal.aborted || stream.aborted) {
-            return;
-          }
-          await stream.writeSSE({
-            data: JSON.stringify(payload),
-            id: String(++nextEventId),
-          });
-        })
-        .catch(() => {
-          clientAbort.abort();
-        });
-    };
-
-    const pingTimer = setInterval(() => {
-      enqueue({ type: "ping" });
-    }, KEEPALIVE_PING_INTERVAL_MS);
-
-    try {
-      if (!stream.aborted) {
-        await subscription.connect(enqueue, clientAbort.signal);
-      }
-      await pending;
-    } finally {
-      clearInterval(pingTimer);
-      clientAbort.abort();
+      await stream.writeSSE({
+        data: JSON.stringify(payload),
+        id: String(++nextEventId),
+      });
     }
   });
 }
@@ -180,7 +155,10 @@ export function createRoomsRoutes(deps: {
       (c) => {
         const room = rooms.getRoom(c.req.valid("param").roomId);
         if (c.var.principal?.kind !== "user" && !room.config.allowGuest) {
-          throw new AppError(401, "This room does not allow guests");
+          throw new DomainError(
+            "unauthorized",
+            "This room does not allow guests",
+          );
         }
         return c.json(room);
       },
@@ -228,38 +206,44 @@ export function createRoomsRoutes(deps: {
       sValidator("param", playerParamSchema, validationHook),
       (c) => {
         const { roomId, targetPlayerId } = c.req.valid("param");
-        const subscription = rooms.prepareNotification(
+        const openStream = rooms.prepareNotification(
           roomId,
           principalToPlayerId(c.var.principal),
           targetPlayerId,
         );
-        return streamRoomNotification(c, subscription);
+        return streamRoomNotification(c, openStream);
       },
     )
     .post(
       "/:roomId/players/:targetPlayerId/actionResponse",
+      auth.requirePlayer,
       sValidator("param", playerParamSchema, validationHook),
       sValidator("json", playerActionResponseSchema, validationHook),
       (c) => {
-        const playerId = principalToPlayerId(c.var.principal);
         const { roomId, targetPlayerId } = c.req.valid("param");
-        if (playerId === null || playerId !== targetPlayerId) {
-          throw new AppError(401, "You can only post your own action responses");
+        if (c.var.playerId !== targetPlayerId) {
+          throw new DomainError(
+            "unauthorized",
+            "You can only post your own action responses",
+          );
         }
-        rooms.receivePlayerResponse(roomId, playerId, c.req.valid("json"));
+        rooms.receivePlayerResponse(roomId, c.var.playerId, c.req.valid("json"));
         return c.json({ message: "response received" }, 201);
       },
     )
     .post(
       "/:roomId/players/:targetPlayerId/giveUp",
+      auth.requirePlayer,
       sValidator("param", playerParamSchema, validationHook),
       (c) => {
-        const playerId = principalToPlayerId(c.var.principal);
         const { roomId, targetPlayerId } = c.req.valid("param");
-        if (playerId === null || playerId !== targetPlayerId) {
-          throw new AppError(401, "You can only give up your own game");
+        if (c.var.playerId !== targetPlayerId) {
+          throw new DomainError(
+            "unauthorized",
+            "You can only give up your own game",
+          );
         }
-        rooms.receivePlayerGiveUp(roomId, playerId);
+        rooms.receivePlayerGiveUp(roomId, c.var.playerId);
         return c.json({ message: "given up" }, 201);
       },
     );
