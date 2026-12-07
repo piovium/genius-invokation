@@ -15,46 +15,6 @@
 
 import { z } from "zod";
 
-export interface S3Config {
-  readonly endpoint: string;
-  readonly region: string | undefined;
-  readonly bucket: string;
-  readonly accessKeyId: string;
-  readonly secretAccessKey: string;
-  readonly prefix: string | undefined;
-}
-
-export interface RailwayMetadata {
-  readonly serviceName: string;
-  readonly publicDomain: string;
-  readonly commitMessage: string;
-  readonly commitSha: string;
-  readonly author: string;
-  readonly branch: string;
-}
-
-export interface GitHubOAuthConfig {
-  readonly clientId: string | undefined;
-  readonly clientSecret: string | undefined;
-  readonly codeExchangeUrl: string;
-  readonly getUserApiUrl: string;
-}
-
-export interface ServerEnv {
-  readonly isProduction: boolean;
-  readonly port: number;
-  readonly jwtSecret: string;
-  readonly databaseUrl: string | null;
-  readonly databaseConnectionLimit: number | undefined;
-  readonly pgliteDataDir: string | undefined;
-  readonly redisUrl: string | null;
-  readonly healthzHost: string | null;
-  readonly debugLogReceiveUrl: string | null;
-  readonly github: GitHubOAuthConfig;
-  readonly s3: S3Config | null;
-  readonly railway: RailwayMetadata | null;
-}
-
 const rawEnvSchema = z
   .object({
     NODE_ENV: z.string().optional(),
@@ -111,7 +71,7 @@ const rawEnvSchema = z
     }
   });
 
-export function loadEnv(source: NodeJS.ProcessEnv = process.env): ServerEnv {
+export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
   const normalized = Object.fromEntries(
     Object.entries(source).map(([key, value]) => [
       key,
@@ -120,7 +80,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): ServerEnv {
   );
   const parsed = rawEnvSchema.parse(normalized);
 
-  return Object.freeze({
+  return {
     isProduction: parsed.NODE_ENV === "production",
     port: parsed.PORT,
     jwtSecret: parsed.JWT_SECRET,
@@ -130,31 +90,36 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): ServerEnv {
     redisUrl: parsed.REDIS_URL ?? null,
     healthzHost: parsed.HEALTHZ_HOST ?? null,
     debugLogReceiveUrl: parsed.DEBUG_LOG_RECEIVE_URL ?? null,
-    github: Object.freeze({
+    github: {
       clientId: parsed.GH_CLIENT_ID,
       clientSecret: parsed.GH_CLIENT_SECRET,
       codeExchangeUrl: parsed.GH_CODE_EXCHANGE_URL,
       getUserApiUrl: parsed.GH_GET_USER_API_URL,
-    }),
+    },
     s3: parsed.S3_ENDPOINT
-      ? Object.freeze({
+      ? {
           endpoint: parsed.S3_ENDPOINT,
           region: parsed.S3_REGION,
           bucket: parsed.S3_BUCKET!,
           accessKeyId: parsed.S3_ACCESS_KEY_ID!,
           secretAccessKey: parsed.S3_SECRET_ACCESS_KEY!,
           prefix: parsed.S3_PREFIX,
-        })
+        }
       : null,
     railway: parsed.RAILWAY_SERVICE_NAME
-      ? Object.freeze({
+      ? {
           serviceName: parsed.RAILWAY_SERVICE_NAME,
           publicDomain: parsed.RAILWAY_PUBLIC_DOMAIN,
           commitMessage: parsed.RAILWAY_GIT_COMMIT_MESSAGE,
           commitSha: parsed.RAILWAY_GIT_COMMIT_SHA,
           author: parsed.RAILWAY_GIT_AUTHOR,
           branch: parsed.RAILWAY_GIT_BRANCH,
-        })
+        }
       : null,
-  });
+  };
 }
+
+export type ServerEnv = ReturnType<typeof loadEnv>;
+export type S3Config = NonNullable<ServerEnv["s3"]>;
+export type RailwayMetadata = NonNullable<ServerEnv["railway"]>;
+export type GitHubOAuthConfig = ServerEnv["github"];

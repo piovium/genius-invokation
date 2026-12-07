@@ -15,38 +15,21 @@
 
 import { createId as createCuid, isCuid } from "@paralleldrive/cuid2";
 
-declare const UserIdBrand: unique symbol;
-declare const GuestIdBrand: unique symbol;
-declare const DeckIdBrand: unique symbol;
-declare const GameIdBrand: unique symbol;
-declare const RoomIdBrand: unique symbol;
+declare const BrandSymbol: unique symbol;
+type Brand<T, B extends string> = T & { readonly [BrandSymbol]: B };
 
-export type UserId = number & { readonly [UserIdBrand]: true };
-export type GuestId = string & { readonly [GuestIdBrand]: true };
-export type DeckId = number & { readonly [DeckIdBrand]: true };
-export type GameId = number & { readonly [GameIdBrand]: true };
-export type RoomId = number & { readonly [RoomIdBrand]: true };
+export type UserId = Brand<number, "UserId">;
+export type GuestId = Brand<string, "GuestId">;
+export type DeckId = Brand<number, "DeckId">;
+export type GameId = Brand<number, "GameId">;
+export type RoomId = Brand<number, "RoomId">;
 export type PlayerId = UserId | GuestId;
 
-export function asUserId(id: number): UserId {
-  return id as UserId;
-}
-
-export function asDeckId(id: number): DeckId {
-  return id as DeckId;
-}
-
-export function asGameId(id: number): GameId {
-  return id as GameId;
-}
-
-export function asRoomId(id: number): RoomId {
-  return id as RoomId;
-}
-
-export function createGuestId(): GuestId {
-  return `guest-${createCuid()}` as GuestId;
-}
+export const asUserId = (id: number) => id as UserId;
+export const asDeckId = (id: number) => id as DeckId;
+export const asGameId = (id: number) => id as GameId;
+export const asRoomId = (id: number) => id as RoomId;
+export const createGuestId = () => `guest-${createCuid()}` as GuestId;
 
 export function isGuestId(id: unknown): id is GuestId {
   if (typeof id !== "string") {

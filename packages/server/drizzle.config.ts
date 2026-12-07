@@ -13,8 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import "dotenv/config";
+import { existsSync } from "node:fs";
 import { defineConfig } from "drizzle-kit";
+
+if (existsSync(".env")) {
+  process.loadEnvFile(".env");
+}
 
 export default defineConfig({
   dialect: "postgresql",

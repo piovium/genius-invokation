@@ -16,16 +16,17 @@
 import { IS_BETA } from "@gi-tcg/config";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import { Hono } from "hono";
-import { DomainError } from "../errors";
-import { loadPresets, officialProfile } from "./compiler";
-import type { CompiledProfile } from "./types";
+import { DomainError } from "../errors.ts";
+import { loadPresets, officialProfile } from "./compiler.ts";
+import type { CompiledProfile } from "./types.ts";
 
 export class ProfileRegistry {
   readonly defaultProfileId = `official/${CURRENT_VERSION}`;
+  private readonly profiles: ReadonlyMap<string, CompiledProfile>;
 
-  private constructor(
-    private readonly profiles: ReadonlyMap<string, CompiledProfile>,
-  ) {}
+  private constructor(profiles: ReadonlyMap<string, CompiledProfile>) {
+    this.profiles = profiles;
+  }
 
   static async load(): Promise<ProfileRegistry> {
     const profiles = new Map<string, CompiledProfile>();

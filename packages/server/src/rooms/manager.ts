@@ -17,11 +17,10 @@
 import console from "node:console";
 import { setTimeout as sleep } from "node:timers/promises";
 import { inspect } from "node:util";
-import type { Deck } from "@gi-tcg/typings";
-import type { DeployCoordinator } from "../coordination";
-import type { DeckWithDeckModel } from "../decks";
-import { verifyDeckForProfile } from "../decks/verify";
-import { DomainError } from "../errors";
+import type { DeployCoordinator } from "../coordination.ts";
+import type { DeckWithDeckModel } from "../decks/index.ts";
+import { verifyDeckForProfile } from "../decks/verify.ts";
+import { DomainError } from "../errors.ts";
 import {
   asRoomId,
   createGuestId,
@@ -30,53 +29,31 @@ import {
   type PlayerId,
   type RoomId,
   type UserId,
-} from "../ids";
-import type { MetricsCollector, RoomMetricsSnapshot } from "../metrics";
-import type { ProfileRegistry } from "../profiles";
-import type { CompiledProfile } from "../profiles/types";
-import type { UserInfo } from "../users";
-import type { RoomArchiver } from "./archive";
-import { PlayerSession } from "./player_session";
-import { assertCanReadGameLog, assertCanWatch } from "./policy";
-import { Room } from "./room";
+} from "../ids.ts";
+import type { MetricsCollector, RoomMetricsSnapshot } from "../metrics.ts";
+import type { ProfileRegistry } from "../profiles/index.ts";
+import type { CompiledProfile } from "../profiles/types.ts";
+import type { UserInfo } from "../users.ts";
+import type { RoomArchiver } from "./archive.ts";
+import { PlayerSession } from "./player_session.ts";
+import { assertCanReadGameLog, assertCanWatch } from "./policy.ts";
+import { Room } from "./room.ts";
 import type {
   CreateRoomConfig,
+  CreateRoomParams,
+  GuestCreateRoomParams,
+  GuestJoinRoomParams,
   PlayerActionResponse,
   PlayerInfo,
   RoomInfo,
   SSEPayload,
-} from "./types";
+  UserCreateRoomParams,
+} from "./types.ts";
 
 const BLOCKED_ROOM_IDS = new Set([8964]);
 const IDLE_ROOM_TIMEOUT_MS = 5 * 60 * 1000;
 const FINISHED_ROOM_KEEP_MS = 5 * 60 * 1000;
 const DEPLOYING_ROOM_KEEP_MS = 60 * 1000;
-
-export interface CreateRoomParams {
-  hostFirst?: boolean;
-  profileId?: string;
-  initTotalActionTime?: number;
-  rerollTime?: number;
-  roundTotalActionTime?: number;
-  actionTime?: number;
-  randomSeed?: number;
-  watchable?: boolean;
-  private?: boolean;
-  allowGuest?: boolean;
-}
-
-export interface UserCreateRoomParams extends CreateRoomParams {
-  hostDeckId: DeckId;
-}
-
-export interface GuestJoinRoomParams {
-  name: string;
-  deck: Deck;
-  avatarUrl?: string | null;
-}
-
-export interface GuestCreateRoomParams
-  extends CreateRoomParams, GuestJoinRoomParams {}
 
 export interface RoomManagerDeps {
   readonly profiles: Pick<ProfileRegistry, "get">;
@@ -107,6 +84,7 @@ function toShuffled<T>(array: readonly T[]): T[] {
 }
 
 export class RoomManager {
+  private readonly deps: RoomManagerDeps;
   private readonly roomIdPool = toShuffled(
     Array.from({ length: 10000 }, (_, i) => i)
       .filter((id) => !BLOCKED_ROOM_IDS.has(id))
@@ -116,7 +94,8 @@ export class RoomManager {
   private readonly idleAborts = new Map<RoomId, AbortController>();
   private shutdownResolvers: PromiseWithResolvers<void> | null = null;
 
-  constructor(private readonly deps: RoomManagerDeps) {
+  constructor(deps: RoomManagerDeps) {
+    this.deps = deps;
     deps.metrics.setRoomMetricsProvider(() => this.getMetricsSnapshot());
   }
 
@@ -132,23 +111,13 @@ export class RoomManager {
     const snapshot: RoomMetricsSnapshot = {
       activeRooms: 0,
       roomPlayers: 0,
-      roomsByStatus: {
-        waiting: 0,
-        playing: 0,
-        finished: 0,
-      },
+      roomsByStatus: { waiting: 0, playing: 0, finished: 0 },
     };
     for (const room of this.rooms.values()) {
-      switch (room.status) {
-        case "waiting":
-        case "playing":
-          snapshot.roomsByStatus[room.status]++;
-          snapshot.activeRooms++;
-          snapshot.roomPlayers += room.getPlayers().length;
-          break;
-        case "finished":
-          snapshot.roomsByStatus.finished++;
-          break;
+      snapshot.roomsByStatus[room.status]++;
+      if (room.status !== "finished") {
+        snapshot.activeRooms++;
+        snapshot.roomPlayers += room.getPlayers().length;
       }
     }
     return snapshot;
@@ -164,10 +133,10 @@ export class RoomManager {
 
   currentRoom(playerId: PlayerId): RoomInfo | null {
     for (const room of this.rooms.values()) {
-      if (room.status === "finished") {
-        continue;
-      }
-      if (room.getPlayers().some((player) => player.info.id === playerId)) {
+      if (
+        room.status !== "finished" &&
+        room.getPlayers().some((player) => player.info.id === playerId)
+      ) {
         return room.getRoomInfo();
       }
     }
@@ -179,17 +148,14 @@ export class RoomManager {
   }
 
   getAllRooms(guest: boolean): RoomInfo[] {
-    const result: RoomInfo[] = [];
-    for (const room of this.rooms.values()) {
-      if (room.status === "finished" || room.config.private) {
-        continue;
-      }
-      if (guest && !room.config.allowGuest) {
-        continue;
-      }
-      result.push(room.getRoomInfo());
-    }
-    return result;
+    return [...this.rooms.values()]
+      .filter(
+        (room) =>
+          room.status !== "finished" &&
+          !room.config.private &&
+          (!guest || room.config.allowGuest),
+      )
+      .map((room) => room.getRoomInfo());
   }
 
   getRoomGameLog(playerId: PlayerId, roomId: RoomId) {
@@ -198,7 +164,11 @@ export class RoomManager {
     return room.getStateLog();
   }
 
-  private async resolveUserRecord(userId: UserId, deckId: DeckId) {
+  private async resolveUserPlayer(
+    userId: UserId,
+    deckId: DeckId,
+    compiledProfile: CompiledProfile,
+  ): Promise<PlayerInfo> {
     const [user, deck] = await Promise.all([
       this.deps.findUser(userId),
       this.deps.findDeck(userId, deckId),
@@ -210,71 +180,69 @@ export class RoomManager {
       throw new DomainError("not_found", `Deck ${deckId} not found`);
     }
     return {
-      isGuest: false as const,
+      isGuest: false,
       id: userId,
       name: user.name ?? user.login,
-      rawDeck: deck,
+      deck: await verifyDeckForProfile(deck, compiledProfile),
     };
+  }
+
+  private async resolveGuestPlayer(
+    params: GuestJoinRoomParams,
+    compiledProfile: CompiledProfile,
+  ) {
+    const playerId = createGuestId();
+    const [deck, accessToken] = await Promise.all([
+      verifyDeckForProfile(params.deck, compiledProfile),
+      this.deps.signGuestToken(playerId),
+    ]);
+    return {
+      accessToken,
+      playerId,
+      playerInfo: {
+        isGuest: true as const,
+        id: playerId,
+        name: params.name,
+        deck,
+        avatarUrl: params.avatarUrl,
+      },
+    };
+  }
+
+  private async assertNotDeploying() {
+    if (await this.deps.coordinator.isDeploying()) {
+      throw new DomainError(
+        "conflict",
+        "Creating room is disabled now; we are planning a maintenance",
+      );
+    }
   }
 
   async createRoomFromUser(userId: UserId, params: UserCreateRoomParams) {
     if (this.currentRoom(userId) !== null) {
       throw new DomainError("conflict", `User ${userId} is already in a room`);
     }
-    const [deploying, compiledProfile, record] = await Promise.all([
-      this.deps.coordinator.isDeploying(),
-      Promise.resolve(this.deps.profiles.get(params.profileId)),
-      this.resolveUserRecord(userId, params.hostDeckId),
+    const compiledProfile = this.deps.profiles.get(params.profileId);
+    const [, playerInfo] = await Promise.all([
+      this.assertNotDeploying(),
+      this.resolveUserPlayer(userId, params.hostDeckId, compiledProfile),
     ]);
-    if (deploying) {
-      throw new DomainError(
-        "conflict",
-        "Creating room is disabled now; we are planning a maintenance",
-      );
-    }
-    const verifiedDeck = await verifyDeckForProfile(
-      record.rawDeck,
-      compiledProfile,
-    );
-    const room = this.commitCreateRoom(
-      {
-        isGuest: false,
-        id: record.id,
-        name: record.name,
-        deck: verifiedDeck,
-      },
-      params,
-      compiledProfile,
-    );
-    return { room };
+    return {
+      room: this.commitCreateRoom(playerInfo, params, compiledProfile),
+    };
   }
 
   async createRoomFromGuest(params: GuestCreateRoomParams) {
     const compiledProfile = this.deps.profiles.get(params.profileId);
-    const [deploying, verifiedDeck] = await Promise.all([
-      this.deps.coordinator.isDeploying(),
-      verifyDeckForProfile(params.deck, compiledProfile),
+    const [, guest] = await Promise.all([
+      this.assertNotDeploying(),
+      this.resolveGuestPlayer(params, compiledProfile),
     ]);
-    if (deploying) {
-      throw new DomainError(
-        "conflict",
-        "Creating room is disabled now; we are planning a maintenance",
-      );
-    }
-    const playerId = createGuestId();
-    const accessToken = await this.deps.signGuestToken(playerId);
-    const room = this.commitCreateRoom(
-      {
-        isGuest: true,
-        id: playerId,
-        name: params.name,
-        deck: verifiedDeck,
-        avatarUrl: params.avatarUrl,
-      },
-      params,
-      compiledProfile,
-    );
-    return { accessToken, playerId, room };
+    return {
+      accessToken: guest.accessToken,
+      playerId: guest.playerId,
+      room: this.commitCreateRoom(guest.playerInfo, params, compiledProfile),
+    };
   }
 
   // 纯同步临界区：最后一个 await 之后不可再让出事件循环，消除建房 TOCTOU 竞态
@@ -443,42 +411,33 @@ export class RoomManager {
 
   async joinRoomFromUser(userId: UserId, roomId: RoomId, deckId: DeckId) {
     const targetRoom = this.preflightJoin(false, userId, roomId);
-    const record = await this.resolveUserRecord(userId, deckId);
-    const verifiedDeck = await verifyDeckForProfile(
-      record.rawDeck,
+    const playerInfo = await this.resolveUserPlayer(
+      userId,
+      deckId,
       targetRoom.compiledProfile,
     );
-    const room = this.commitJoinRoom(
-      {
-        isGuest: false,
-        id: record.id,
-        name: record.name,
-        deck: verifiedDeck,
-      },
-      roomId,
-    );
+    const room = this.commitJoinRoom(playerInfo, roomId);
     await this.deps.coordinator.trackActiveRoom(roomId, room.config);
   }
 
   async joinRoomFromGuest(roomId: RoomId, params: GuestJoinRoomParams) {
-    const playerId = createGuestId();
-    const targetRoom = this.preflightJoin(true, playerId, roomId);
-    const [verifiedDeck, accessToken] = await Promise.all([
-      verifyDeckForProfile(params.deck, targetRoom.compiledProfile),
-      this.deps.signGuestToken(playerId),
-    ]);
-    const room = this.commitJoinRoom(
-      {
-        isGuest: true,
-        id: playerId,
-        name: params.name,
-        deck: verifiedDeck,
-        avatarUrl: params.avatarUrl,
-      },
-      roomId,
+    const targetRoom = this.requireRoom(roomId);
+    if (targetRoom.status !== "waiting") {
+      throw new DomainError("conflict", `Room ${roomId} is not waiting`);
+    }
+    if (!targetRoom.config.allowGuest) {
+      throw new DomainError(
+        "unauthorized",
+        `Room ${roomId} does not allow guest`,
+      );
+    }
+    const guest = await this.resolveGuestPlayer(
+      params,
+      targetRoom.compiledProfile,
     );
+    const room = this.commitJoinRoom(guest.playerInfo, roomId);
     await this.deps.coordinator.trackActiveRoom(roomId, room.config);
-    return { accessToken, playerId };
+    return { accessToken: guest.accessToken, playerId: guest.playerId };
   }
 
   // 纯同步临界区：重验房态与占位不变量并立即完成开局迁移

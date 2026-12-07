@@ -18,25 +18,19 @@ import { sValidator } from "@hono/standard-validator";
 import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AuthMiddleware } from "./auth";
-import type { Database } from "./db/client";
-import {
-  games,
-  playersOnGames,
-  type Game as GameModel,
-  type PlayerOnGames,
-} from "./db/schema";
+import type { AuthMiddleware } from "./auth.ts";
+import type { Database } from "./db/client.ts";
+import { games, playersOnGames } from "./db/schema.ts";
 import {
   type AppEnv,
   gameIdParam,
   type PaginationQuery,
   paginationQuery,
-  type PaginationResult,
   validationHook,
-} from "./http";
-import type { GameId, UserId } from "./ids";
-import type { MetricsCollector } from "./metrics";
-import type { Profile } from "./profiles/types";
+} from "./http.ts";
+import type { GameId, UserId } from "./ids.ts";
+import type { MetricsCollector } from "./metrics.ts";
+import type { Profile } from "./profiles/types.ts";
 
 export interface AddGameOption {
   playerIds: UserId[];
@@ -47,8 +41,6 @@ export interface AddGameOption {
   winnerId: UserId | null;
 }
 
-type SerializableGame = Omit<GameModel, "data" | "profile">;
-
 const { data: _data, profile: _profile, ...summaryColumns } = getColumns(games);
 const gameParamSchema = z.object({ gameId: gameIdParam });
 
@@ -58,10 +50,7 @@ export function createGamesService(deps: {
 }) {
   const { db, metrics } = deps;
 
-  async function addGame({
-    playerIds,
-    ...data
-  }: AddGameOption): Promise<GameModel> {
+  async function addGame({ playerIds, ...data }: AddGameOption) {
     const game = await db.transaction(async (tx) => {
       const [inserted] = await tx.insert(games).values(data).returning();
       if (playerIds.length > 0) {
@@ -136,10 +125,10 @@ export function createGamesService(deps: {
     return { ...game, players };
   }
 
-  async function getGamesForUser(
+  function getGamesForUser(
     userId: UserId,
     { skip = 0, take = 10 }: PaginationQuery,
-  ): Promise<PaginationResult<PlayerOnGames & { game: SerializableGame }>> {
+  ) {
     return db.transaction(async (tx) => {
       const [data, total] = await Promise.all([
         tx

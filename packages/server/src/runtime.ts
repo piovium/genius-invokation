@@ -16,18 +16,18 @@
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { setAsyncContext } from "@gi-tcg/core";
 import Redis from "ioredis";
-import { signGuestToken } from "./auth";
-import { createDeployCoordinator } from "./coordination";
-import { connectDatabase } from "./db/client";
-import { createDecksService } from "./decks";
-import { loadEnv, type ServerEnv } from "./env";
-import { createGamesService } from "./games";
-import { createGitHubClient } from "./github";
-import { MetricsCollector } from "./metrics";
-import { ProfileRegistry } from "./profiles";
-import { createRoomArchiver } from "./rooms/archive";
-import { RoomManager } from "./rooms/manager";
-import { createUsersService } from "./users";
+import { signGuestToken } from "./auth.ts";
+import { createDeployCoordinator } from "./coordination.ts";
+import { connectDatabase } from "./db/client.ts";
+import { createDecksService } from "./decks/index.ts";
+import { loadEnv, type ServerEnv } from "./env.ts";
+import { createGamesService } from "./games.ts";
+import { createGitHubClient } from "./github.ts";
+import { MetricsCollector } from "./metrics.ts";
+import { ProfileRegistry } from "./profiles/index.ts";
+import { createRoomArchiver } from "./rooms/archive.ts";
+import { RoomManager } from "./rooms/manager.ts";
+import { createUsersService } from "./users.ts";
 
 export async function createRuntime(env: ServerEnv = loadEnv()) {
   await using stack = new AsyncDisposableStack();

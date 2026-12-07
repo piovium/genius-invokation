@@ -17,9 +17,9 @@
 import console from "node:console";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
-import { createApp } from "./app";
-import { createFrontendApp } from "./frontend";
-import { createRuntime } from "./runtime";
+import { createApp } from "./app.ts";
+import { createFrontendApp } from "./frontend.ts";
+import { createRuntime } from "./runtime.ts";
 
 export async function startServer() {
   const runtime = await createRuntime();

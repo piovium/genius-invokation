@@ -23,12 +23,11 @@ export type DomainErrorKind =
   | "internal";
 
 export class DomainError extends Error {
-  constructor(
-    public readonly kind: DomainErrorKind,
-    message?: string,
-    options?: ErrorOptions,
-  ) {
+  readonly kind: DomainErrorKind;
+
+  constructor(kind: DomainErrorKind, message?: string, options?: ErrorOptions) {
     super(message, options);
+    this.kind = kind;
     this.name = new.target.name;
   }
 }

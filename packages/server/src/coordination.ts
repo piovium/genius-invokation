@@ -15,8 +15,8 @@
 
 import console from "node:console";
 import type Redis from "ioredis";
-import type { RoomId } from "./ids";
-import type { RoomConfig } from "./rooms/types";
+import type { RoomId } from "./ids.ts";
+import type { RoomConfig } from "./rooms/types.ts";
 
 const ACTIVE_ROOMS_KEY = "meta:active_rooms";
 const DEPLOYING_KEY = "meta:deploying";

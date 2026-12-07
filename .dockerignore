@@ -1,6 +1,11 @@
+.git
+.github
 node_modules
 .DS_Store
 .vscode
 dist
 temp
+**/.env
+**/.env.*
+packages/server/.pglite
 packages/server/public

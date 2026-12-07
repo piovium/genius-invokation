@@ -14,9 +14,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import type { GitHubOAuthConfig } from "./env";
-import { DomainError } from "./errors";
-import { asUserId, type UserId } from "./ids";
+import type { GitHubOAuthConfig } from "./env.ts";
+import { DomainError } from "./errors.ts";
+import { asUserId, type UserId } from "./ids.ts";
 
 export interface GitHubUser {
   readonly id: UserId;

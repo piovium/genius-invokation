@@ -30,9 +30,9 @@ import {
   RpcRequest as PbRpcRequest,
   RpcResponse as PbRpcResponse,
 } from "@gi-tcg/typings";
-import { DomainError } from "../errors";
-import { TurnClock } from "./clock";
-import { defaultTimeoutResponse } from "./policy";
+import { DomainError } from "../errors.ts";
+import { TurnClock } from "./clock.ts";
+import { defaultTimeoutResponse } from "./policy.ts";
 import type {
   PlayerActionResponse,
   PlayerInfo,
@@ -41,10 +41,9 @@ import type {
   SSEError,
   SSEInitialized,
   SSENotification,
-  SSEOppRpc,
   SSEPayload,
   SSERpc,
-} from "./types";
+} from "./types.ts";
 
 const KEEPALIVE_PING_INTERVAL_MS = 10 * 1000;
 const RPC_GRACE_SECONDS = 2;
@@ -67,6 +66,7 @@ interface SessionBinding {
 }
 
 export class PlayerSession implements PlayerIO {
+  readonly info: PlayerInfo;
   private readonly listeners = new Set<(payload: SSEPayload) => void>();
 
   private binding: SessionBinding | null = null;
@@ -78,7 +78,9 @@ export class PlayerSession implements PlayerIO {
   private contiguousTimeouts = 0;
   private closed = false;
 
-  constructor(public readonly info: PlayerInfo) {}
+  constructor(info: PlayerInfo) {
+    this.info = info;
+  }
 
   resetRoundClock() {
     this.binding?.clock.resetRound();
@@ -111,13 +113,6 @@ export class PlayerSession implements PlayerIO {
     };
   }
 
-  private currentOppRpc(): SSEOppRpc {
-    return {
-      type: "oppRpc",
-      oppTimer: this.binding?.opp.getTimer() ?? null,
-    };
-  }
-
   private emit(payload: SSEPayload) {
     for (const listener of this.listeners) {
       listener(payload);
@@ -141,7 +136,7 @@ export class PlayerSession implements PlayerIO {
       yield this.latestError;
     }
     yield this.currentAction();
-    yield this.currentOppRpc();
+    yield { type: "oppRpc", oppTimer: this.binding?.opp.getTimer() ?? null };
 
     if (roomSignal.aborted || this.closed) {
       return;
@@ -149,20 +144,18 @@ export class PlayerSession implements PlayerIO {
 
     const queue: SSEPayload[] = [];
     let wakeup: (() => void) | null = null;
-    const push = (payload: SSEPayload) => {
-      queue.push(payload);
+    const signalWakeup = () => {
       wakeup?.();
       wakeup = null;
+    };
+    const push = (payload: SSEPayload) => {
+      queue.push(payload);
+      signalWakeup();
     };
 
     const combinedSignal = AbortSignal.any([roomSignal, clientSignal]);
-    const onAbort = () => {
-      wakeup?.();
-      wakeup = null;
-    };
-
     this.listeners.add(push);
-    combinedSignal.addEventListener("abort", onAbort, { once: true });
+    combinedSignal.addEventListener("abort", signalWakeup, { once: true });
 
     try {
       while (!clientSignal.aborted) {
@@ -191,7 +184,7 @@ export class PlayerSession implements PlayerIO {
       }
     } finally {
       this.listeners.delete(push);
-      combinedSignal.removeEventListener("abort", onAbort);
+      combinedSignal.removeEventListener("abort", signalWakeup);
     }
   }
 
@@ -255,26 +248,20 @@ export class PlayerSession implements PlayerIO {
     const deadlineMs = Number.isFinite(turn.timeoutSeconds)
       ? performance.now() + turn.timeoutSeconds * 1000
       : Number.POSITIVE_INFINITY;
+    const rpcAbort = new AbortController();
 
     try {
       return await new Promise<RpcResponse>((resolve, reject) => {
         let settled = false;
         let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-
-        const cleanup = () => {
-          if (typeof timeoutHandle !== "undefined") {
-            clearTimeout(timeoutHandle);
-          }
-          binding.roomSignal.removeEventListener("abort", onRoomAbort);
-        };
-
-        const onRoomAbort = () => {
+        const settle = (action: () => void) => {
           if (settled) {
             return;
           }
           settled = true;
-          cleanup();
-          reject(new Error("Room terminated"));
+          clearTimeout(timeoutHandle);
+          rpcAbort.abort();
+          action();
         };
 
         const active: ActiveRpc = {
@@ -282,19 +269,15 @@ export class PlayerSession implements PlayerIO {
           request,
           deadlineMs,
           totalTimeout: turn.totalSeconds,
-          resolve: (response) => {
-            if (settled) {
-              return;
-            }
-            settled = true;
-            cleanup();
-            const remaining = Number.isFinite(deadlineMs)
-              ? Math.ceil((deadlineMs - performance.now()) / 1000)
-              : Number.POSITIVE_INFINITY;
-            turn.finish(remaining);
-            this.contiguousTimeouts = 0;
-            resolve(response);
-          },
+          resolve: (response) =>
+            settle(() => {
+              const remaining = Number.isFinite(deadlineMs)
+                ? Math.ceil((deadlineMs - performance.now()) / 1000)
+                : Number.POSITIVE_INFINITY;
+              turn.finish(remaining);
+              this.contiguousTimeouts = 0;
+              resolve(response);
+            }),
         };
 
         this.activeRpc = active;
@@ -310,29 +293,27 @@ export class PlayerSession implements PlayerIO {
         binding.opp.sendOppRpc(timer);
 
         if (Number.isFinite(turn.timeoutSeconds)) {
-          const graceMs = Math.max(
-            0,
-            (turn.timeoutSeconds + RPC_GRACE_SECONDS) * 1000,
+          timeoutHandle = setTimeout(
+            () =>
+              settle(() => {
+                turn.finish(0);
+                Promise.try(() => this.handleTimeout(binding, request)).then(
+                  resolve,
+                  reject,
+                );
+              }),
+            Math.max(0, (turn.timeoutSeconds + RPC_GRACE_SECONDS) * 1000),
           );
-          timeoutHandle = setTimeout(() => {
-            if (settled) {
-              return;
-            }
-            settled = true;
-            cleanup();
-            turn.finish(0);
-            Promise.try(() => this.handleTimeout(binding, request)).then(
-              resolve,
-              reject,
-            );
-          }, graceMs);
         }
 
-        binding.roomSignal.addEventListener("abort", onRoomAbort, {
-          once: true,
-        });
+        binding.roomSignal.addEventListener(
+          "abort",
+          () => settle(() => reject(new Error("Room terminated"))),
+          { once: true, signal: rpcAbort.signal },
+        );
       });
     } finally {
+      rpcAbort.abort();
       this.activeRpc = null;
       this.emit(this.currentAction());
       binding.opp.sendOppRpc(null);

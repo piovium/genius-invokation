@@ -15,22 +15,21 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { sValidator } from "@hono/standard-validator";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { sign, verify } from "hono/jwt";
 import { z } from "zod";
-import type { ServerEnv } from "./env";
-import { DomainError } from "./errors";
-import type { GitHubClient } from "./github";
+import type { ServerEnv } from "./env.ts";
+import { DomainError } from "./errors.ts";
+import type { GitHubClient } from "./github.ts";
 import {
   type AppEnv,
-  type AuthResolution,
   type PlayerEnv,
   type Principal,
   type UserEnv,
   validationHook,
-} from "./http";
-import { asUserId, isGuestId, type GuestId, type UserId } from "./ids";
+} from "./http.ts";
+import { asUserId, isGuestId, type GuestId, type UserId } from "./ids.ts";
 
 const TOKEN_TTL_SECONDS = 42 * 24 * 60 * 60;
 const JWT_ALG = "HS256" as const;
@@ -38,7 +37,7 @@ const JWT_ALG = "HS256" as const;
 function signToken(
   payload: { user: 0 | 1; sub: number | string },
   secret: string,
-): Promise<string> {
+) {
   const iat = Math.floor(Date.now() / 1000);
   return sign(
     { ...payload, iat, exp: iat + TOKEN_TTL_SECONDS },
@@ -47,14 +46,11 @@ function signToken(
   );
 }
 
-export function signUserToken(userId: UserId, secret: string): Promise<string> {
+export function signUserToken(userId: UserId, secret: string) {
   return signToken({ user: 1, sub: userId }, secret);
 }
 
-export function signGuestToken(
-  guestId: GuestId,
-  secret: string,
-): Promise<string> {
+export function signGuestToken(guestId: GuestId, secret: string) {
   return signToken({ user: 0, sub: guestId }, secret);
 }
 
@@ -84,51 +80,47 @@ export async function verifyToken(
 async function resolveBearer(
   header: string | undefined,
   secret: string,
-): Promise<AuthResolution> {
+): Promise<Principal | null> {
   if (!header || !header.startsWith("Bearer ")) {
-    return { status: "none" };
+    return null;
   }
-  const principal = await verifyToken(header.slice(7), secret);
-  if (!principal) {
-    return { status: "invalid" };
-  }
-  return { status: "authenticated", principal };
+  return verifyToken(header.slice(7), secret);
 }
 
 export function createAuthMiddleware(jwtSecret: string) {
+  const getPrincipal = <E extends AppEnv>(c: Context<E>) =>
+    typeof c.var.principal === "undefined"
+      ? resolveBearer(c.req.header("Authorization"), jwtSecret)
+      : c.var.principal;
+
   const resolveAuth = createMiddleware<AppEnv>(async (c, next) => {
-    const auth = await resolveBearer(c.req.header("Authorization"), jwtSecret);
-    c.set("auth", auth);
-    c.set("principal", auth.status === "authenticated" ? auth.principal : null);
+    c.set(
+      "principal",
+      await resolveBearer(c.req.header("Authorization"), jwtSecret),
+    );
     await next();
   });
 
   const requireUser = createMiddleware<UserEnv>(async (c, next) => {
-    const auth =
-      c.var.auth ??
-      (await resolveBearer(c.req.header("Authorization"), jwtSecret));
-    if (auth.status !== "authenticated") {
+    const principal = await getPrincipal(c);
+    if (!principal) {
       throw new DomainError("unauthorized", "Unauthorized");
     }
-    if (auth.principal.kind !== "user") {
+    if (principal.kind !== "user") {
       throw new DomainError("forbidden", "Forbidden");
     }
-    c.set("userId", auth.principal.userId);
+    c.set("userId", principal.userId);
     await next();
   });
 
   const requirePlayer = createMiddleware<PlayerEnv>(async (c, next) => {
-    const auth =
-      c.var.auth ??
-      (await resolveBearer(c.req.header("Authorization"), jwtSecret));
-    if (auth.status !== "authenticated") {
+    const principal = await getPrincipal(c);
+    if (!principal) {
       throw new DomainError("unauthorized", "Unauthorized");
     }
     c.set(
       "playerId",
-      auth.principal.kind === "user"
-        ? auth.principal.userId
-        : auth.principal.guestId,
+      principal.kind === "user" ? principal.userId : principal.guestId,
     );
     await next();
   });

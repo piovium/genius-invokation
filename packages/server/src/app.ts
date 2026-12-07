@@ -14,6 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { CORE_VERSION, CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import { Hono } from "hono";
@@ -21,43 +23,81 @@ import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
-import simpleGit, { type LogResult } from "simple-git";
-import { createAuthMiddleware, createAuthRoutes } from "./auth";
-import { createDecksRoutes } from "./decks";
-import type { RailwayMetadata } from "./env";
-import { DomainError } from "./errors";
-import { createGamesRoutes } from "./games";
-import { type AppEnv, handleError } from "./http";
-import { createMetricsRoutes } from "./metrics";
-import { createProfilesRoutes } from "./profiles";
-import { createRoomsRoutes } from "./rooms/routes";
-import type { ServerRuntime } from "./runtime";
-import { createUsersRoutes } from "./users";
+import { createAuthMiddleware, createAuthRoutes } from "./auth.ts";
+import { createDecksRoutes } from "./decks/index.ts";
+import type { RailwayMetadata } from "./env.ts";
+import { DomainError } from "./errors.ts";
+import { createGamesRoutes } from "./games.ts";
+import { type AppEnv, handleError } from "./http.ts";
+import { createMetricsRoutes } from "./metrics.ts";
+import { createProfilesRoutes } from "./profiles/index.ts";
+import { createRoomsRoutes } from "./rooms/routes.ts";
+import type { ServerRuntime } from "./runtime.ts";
+import { createUsersRoutes } from "./users.ts";
 
-function fallbackGitLog(railway: RailwayMetadata | null): LogResult {
-  const latestLog: LogResult["latest"] = railway
-    ? {
-        message: railway.commitMessage,
-        hash: railway.commitSha,
-        author_email: `${railway.serviceName}@${railway.publicDomain}`,
-        author_name: railway.author,
-        body: "",
-        date: new Date().toISOString(),
-        refs: `HEAD -> ${railway.branch}, origin/${railway.branch}`,
-      }
-    : {
-        message: "",
-        hash: "unknown",
-        author_email: "unknown@.local",
-        author_name: "unknown",
-        body: "",
-        date: new Date().toISOString(),
-        refs: "",
-      };
+const execFileAsync = promisify(execFile);
+
+interface GitRevision {
+  hash: string;
+  message: string;
+  author_email: string;
+  author_name: string;
+  body: string;
+  date: string;
+  refs: string;
+}
+
+function fallbackGitRevision(railway: RailwayMetadata | null): GitRevision {
+  if (railway) {
+    return {
+      message: railway.commitMessage,
+      hash: railway.commitSha,
+      author_email: `${railway.serviceName}@${railway.publicDomain}`,
+      author_name: railway.author,
+      body: "",
+      date: new Date().toISOString(),
+      refs: `HEAD -> ${railway.branch}, origin/${railway.branch}`,
+    };
+  }
   return {
-    latest: latestLog,
-    all: [latestLog],
-    total: 1,
+    message: "",
+    hash: "unknown",
+    author_email: "unknown@.local",
+    author_name: "unknown",
+    body: "",
+    date: new Date().toISOString(),
+    refs: "",
+  };
+}
+
+async function readGitRevision(
+  railway: RailwayMetadata | null,
+): Promise<GitRevision> {
+  const { stdout } = await execFileAsync("git", [
+    "log",
+    "-1",
+    "--format=%H%x00%s%x00%ae%x00%an%x00%b%x00%aI%x00%D",
+  ]);
+  const [
+    hash = "",
+    message = "",
+    author_email = "",
+    author_name = "",
+    body = "",
+    date = "",
+    refs = "",
+  ] = stdout.split("\0");
+  if (!hash) {
+    return fallbackGitRevision(railway);
+  }
+  return {
+    hash: hash.trim(),
+    message: message.trim(),
+    author_email: author_email.trim(),
+    author_name: author_name.trim(),
+    body: body.trim(),
+    date: date.trim(),
+    refs: refs.trim(),
   };
 }
 
@@ -75,13 +115,11 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
   } = runtime;
 
   const auth = createAuthMiddleware(env.jwtSecret);
-
-  let cachedGitRevision: Promise<LogResult["latest"]> | undefined;
+  let cachedGitRevision: Promise<GitRevision> | undefined;
   const getGitRevision = () => {
-    cachedGitRevision ??= simpleGit()
-      .log({ maxCount: 1 })
-      .catch(() => fallbackGitLog(env.railway))
-      .then((result) => result.latest);
+    cachedGitRevision ??= readGitRevision(env.railway).catch(() =>
+      fallbackGitRevision(env.railway),
+    );
     return cachedGitRevision;
   };
 

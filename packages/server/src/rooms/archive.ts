@@ -17,10 +17,10 @@
 import console from "node:console";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { CORE_VERSION, type Game as InternalGame } from "@gi-tcg/core";
-import type { S3Config } from "../env";
-import type { AddGameOption } from "../games";
-import type { UserId } from "../ids";
-import type { Room } from "./room";
+import type { S3Config } from "../env.ts";
+import type { AddGameOption } from "../games.ts";
+import type { UserId } from "../ids.ts";
+import type { Room } from "./room.ts";
 
 export function createRoomArchiver(deps: {
   s3: S3Config | null;

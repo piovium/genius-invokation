@@ -19,7 +19,7 @@ import path from "node:path";
 import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { Hono, type Handler } from "hono";
 import { etag } from "hono/etag";
-import mime from "mime";
+import { getMimeType } from "hono/utils/mime";
 
 const HTML_INJECTION_PLACEHOLDERS = {
   head: "<!-- server:head -->",
@@ -75,7 +75,7 @@ export async function createFrontendApp(isProduction: boolean) {
       continue;
     }
     const buffer = new Uint8Array(await readFile(filepath));
-    const type = mime.getType(name) ?? "application/octet-stream";
+    const type = getMimeType(name) ?? "application/octet-stream";
     app.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => {
       c.header(
         "Cache-Control",

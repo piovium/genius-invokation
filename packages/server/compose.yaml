@@ -1,41 +1,66 @@
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}",
+        ]
       interval: 2s
       timeout: 5s
       retries: 30
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   migrate:
     image: genius-invokation-server
-    pull_policy: never
-    environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
-    depends_on:
-      db:
-        condition: service_healthy
-    command: ["node", "scripts/migrate.ts"]
     build:
       context: ../..
       dockerfile: packages/server/Dockerfile
       args:
-        DEFAULT_STATIC_DATA_API_BASE_URL: ${DEFAULT_STATIC_DATA_API_BASE_URL}
+        DEFAULT_STATIC_DATA_API_BASE_URL: ${DEFAULT_STATIC_DATA_API_BASE_URL:-}
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-postgres}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["node", "scripts/migrate.ts"]
 
   server:
     image: genius-invokation-server
     pull_policy: never
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 6m
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
     environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
-      JWT_SECRET: ${JWT_SECRET}
-      GH_CLIENT_ID: ${GH_CLIENT_ID}
-      GH_CLIENT_SECRET: ${GH_CLIENT_SECRET}
-      DEBUG_LOG_RECEIVE_URL: ${DEBUG_LOG_RECEIVE_URL}
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-postgres}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:

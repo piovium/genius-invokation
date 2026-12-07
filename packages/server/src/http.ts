@@ -21,7 +21,7 @@ import type { Context, ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
-import { DomainError, type DomainErrorKind } from "./errors";
+import { DomainError, type DomainErrorKind } from "./errors.ts";
 import {
   asDeckId,
   asGameId,
@@ -30,7 +30,7 @@ import {
   type GuestId,
   type PlayerId,
   type UserId,
-} from "./ids";
+} from "./ids.ts";
 
 const STATUS_BY_KIND = {
   bad_request: 400,
@@ -82,6 +82,8 @@ export function validationHook(
 
 export const intParam = z
   .string()
+  .trim()
+  .min(1, "Expected an integer")
   .regex(/^-?\d+$/, "Expected an integer")
   .transform(Number)
   .pipe(z.number().int().safe());
@@ -90,14 +92,6 @@ export const userIdParam = intParam.transform(asUserId);
 export const deckIdParam = intParam.transform(asDeckId);
 export const gameIdParam = intParam.transform(asGameId);
 export const roomIdParam = intParam.transform(asRoomId);
-
-export const queryInt = z
-  .string()
-  .trim()
-  .min(1, "Expected an integer")
-  .regex(/^-?\d+$/, "Expected an integer")
-  .transform(Number)
-  .pipe(z.number().int().safe());
 
 export function unicodeLength(min: number, max: number) {
   return z.string().refine(
@@ -110,28 +104,17 @@ export function unicodeLength(min: number, max: number) {
 }
 
 export const paginationQuery = z.object({
-  skip: queryInt.pipe(z.number().int().nonnegative()).optional(),
-  take: queryInt.pipe(z.number().int().min(1).max(30)).optional(),
+  skip: intParam.pipe(z.number().int().nonnegative()).optional(),
+  take: intParam.pipe(z.number().int().min(1).max(30)).optional(),
 });
 export type PaginationQuery = z.infer<typeof paginationQuery>;
-
-export interface PaginationResult<T> {
-  count: number;
-  data: T[];
-}
 
 export type Principal =
   | { readonly kind: "user"; readonly userId: UserId }
   | { readonly kind: "guest"; readonly guestId: GuestId };
 
-export type AuthResolution =
-  | { readonly status: "none" }
-  | { readonly status: "invalid" }
-  | { readonly status: "authenticated"; readonly principal: Principal };
-
 export type AppEnv = {
   Variables: {
-    auth: AuthResolution;
     principal: Principal | null;
   };
 };

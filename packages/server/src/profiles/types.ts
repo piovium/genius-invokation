@@ -21,7 +21,7 @@ import type {
 } from "@gi-tcg/core";
 import type { AssetsManagerOption } from "@gi-tcg/assets-manager";
 import type { z } from "zod";
-import type { modSchema, inlinePluginSchema, presetSchema } from "./schema";
+import type { modSchema, inlinePluginSchema, presetSchema } from "./schema.ts";
 
 export type ProfileGameConfig = Omit<
   GameConfig,

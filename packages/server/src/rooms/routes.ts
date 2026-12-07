@@ -18,55 +18,26 @@ import { sValidator } from "@hono/standard-validator";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import type { AuthMiddleware } from "../auth";
-import { deckSchema } from "../decks";
-import { DomainError } from "../errors";
+import type { AuthMiddleware } from "../auth.ts";
+import { DomainError } from "../errors.ts";
 import {
   type AppEnv,
-  deckIdParam,
   parseJsonBody,
   type Principal,
   roomIdParam,
-  unicodeLength,
   validationHook,
-} from "../http";
-import { asDeckId, asUserId, isGuestId } from "../ids";
-import type { RoomManager } from "./manager";
-import type { PlayerId, SSEPayload } from "./types";
-
-const createRoomSchema = z.object({
-  hostFirst: z.boolean().optional(),
-  profileId: z.string().optional(),
-  initTotalActionTime: z.number().min(0).max(300).optional(),
-  rerollTime: z.number().min(25).max(300).optional(),
-  roundTotalActionTime: z.number().min(0).max(300).optional(),
-  actionTime: z.number().min(25).max(300).optional(),
-  randomSeed: z.number().min(0).max(2147483546).optional(),
-  watchable: z.boolean().optional(),
-  private: z.boolean().optional(),
-  allowGuest: z.boolean().optional(),
-});
-
-const userCreateRoomSchema = createRoomSchema.extend({
-  hostDeckId: z.number().int().transform(asDeckId),
-});
-
-const guestJoinRoomSchema = z.object({
-  name: unicodeLength(1, 64),
-  deck: deckSchema,
-  avatarUrl: unicodeLength(1, 256).nullable().optional(),
-});
-
-const guestCreateRoomSchema = createRoomSchema.extend(guestJoinRoomSchema.shape);
-
-const userJoinRoomSchema = z.object({
-  deckId: z.number().int().transform(asDeckId),
-});
-
-const playerActionResponseSchema = z.object({
-  id: z.number().int(),
-  response: z.base64(),
-});
+} from "../http.ts";
+import { asUserId, isGuestId } from "../ids.ts";
+import type { RoomManager } from "./manager.ts";
+import {
+  guestCreateRoomSchema,
+  guestJoinRoomSchema,
+  playerActionResponseSchema,
+  type PlayerId,
+  type SSEPayload,
+  userCreateRoomSchema,
+  userJoinRoomSchema,
+} from "./types.ts";
 
 const playerIdParam = z
   .string()

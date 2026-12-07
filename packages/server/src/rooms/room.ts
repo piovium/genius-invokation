@@ -21,16 +21,16 @@ import {
   type GameStateLogEntry,
   serializeGameStateLog,
 } from "@gi-tcg/core";
-import { DomainError } from "../errors";
-import type { PlayerId, RoomId } from "../ids";
-import type { CompiledProfile } from "../profiles/types";
-import type { PlayerSession } from "./player_session";
+import { DomainError } from "../errors.ts";
+import type { PlayerId, RoomId } from "../ids.ts";
+import type { CompiledProfile } from "../profiles/types.ts";
+import type { PlayerSession } from "./player_session.ts";
 import type {
   CreateRoomConfig,
   RoomConfig,
   RoomInfo,
   RoomStatus,
-} from "./types";
+} from "./types.ts";
 
 export interface RoomStopEvent {
   readonly room: Room;
@@ -64,6 +64,8 @@ type RoomState =
 export class Room implements Disposable {
   static readonly CORE_VERSION = CORE_VERSION;
 
+  readonly id: RoomId;
+  readonly compiledProfile: CompiledProfile;
   readonly config: RoomConfig;
   private readonly hostWho: 0 | 1;
   private readonly abortController = new AbortController();
@@ -72,12 +74,14 @@ export class Room implements Disposable {
   private state: RoomState;
 
   constructor(
-    public readonly id: RoomId,
+    id: RoomId,
     createRoomConfig: CreateRoomConfig,
-    public readonly compiledProfile: CompiledProfile,
+    compiledProfile: CompiledProfile,
     host: PlayerSession,
   ) {
     const { hostWho, ...config } = createRoomConfig;
+    this.id = id;
+    this.compiledProfile = compiledProfile;
     this.hostWho = hostWho;
     this.config = config;
     this.state = { status: "waiting", host };

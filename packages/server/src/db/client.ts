@@ -13,11 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import path from "node:path";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import pg from "pg";
-import type { ServerEnv } from "../env";
+import type { ServerEnv } from "../env.ts";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
 
@@ -55,7 +56,9 @@ async function openConnection(
   if (!env.isProduction) {
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
-    const client = new PGlite(env.pgliteDataDir);
+    const client = new PGlite(
+      env.pgliteDataDir ?? path.resolve(import.meta.dirname, "../../.pglite"),
+    );
     return {
       db: drizzlePglite({ client }),
       close: () => client.close(),

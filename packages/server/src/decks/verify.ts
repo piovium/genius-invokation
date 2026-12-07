@@ -24,28 +24,36 @@ import { CURRENT_VERSION, VERSIONS, type Version } from "@gi-tcg/core";
 import type { Deck } from "@gi-tcg/typings";
 import { and, lte, sql } from "drizzle-orm";
 import { compare as semverCompare } from "semver";
-import { decks } from "../db/schema";
-import { DomainError } from "../errors";
-import type { CompiledProfile } from "../profiles/types";
+import { z } from "zod";
+import { decks } from "../db/schema.ts";
+import { DomainError } from "../errors.ts";
+import type { CompiledProfile } from "../profiles/types.ts";
+
+export const deckSchema = z.object({
+  characters: z.array(z.number().int().positive()).length(3),
+  cards: z.array(z.number().int().positive()).length(30),
+});
 
 declare const VerifiedDeckBrand: unique symbol;
 export type VerifiedDeck = Deck & { readonly [VerifiedDeckBrand]: true };
 
-export enum DeckVerificationErrorCode {
-  SizeError = "SizeError",
-  NotFoundError = "NotFoundError",
-  CountLimitError = "CountLimitError",
-  RelationError = "RelationError",
-  VersionError = "VersionError",
-  CardRestrictionError = "CardRestrictionError",
-}
+export const DeckVerificationErrorCode = {
+  SizeError: "SizeError",
+  NotFoundError: "NotFoundError",
+  CountLimitError: "CountLimitError",
+  RelationError: "RelationError",
+  VersionError: "VersionError",
+  CardRestrictionError: "CardRestrictionError",
+} as const;
+export type DeckVerificationErrorCode =
+  (typeof DeckVerificationErrorCode)[keyof typeof DeckVerificationErrorCode];
 
 export class DeckVerificationError extends DomainError {
-  constructor(
-    public readonly code: DeckVerificationErrorCode,
-    message: string,
-  ) {
+  readonly code: DeckVerificationErrorCode;
+
+  constructor(code: DeckVerificationErrorCode, message: string) {
     super("bad_request", message);
+    this.code = code;
   }
 }
 

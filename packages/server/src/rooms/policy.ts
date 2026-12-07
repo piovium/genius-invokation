@@ -16,10 +16,10 @@
 
 import type { RpcRequest, RpcResponse } from "@gi-tcg/core";
 import { dispatchRpc } from "@gi-tcg/typings";
-import { DomainError } from "../errors";
-import type { PlayerId } from "../ids";
-import type { PlayerSession } from "./player_session";
-import type { Room } from "./room";
+import { DomainError } from "../errors.ts";
+import type { PlayerId } from "../ids.ts";
+import type { PlayerSession } from "./player_session.ts";
+import type { Room } from "./room.ts";
 
 export function defaultTimeoutResponse(
   request: RpcRequest,

@@ -15,7 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { RpcMethod } from "@gi-tcg/typings";
-import type { RoomConfig } from "./types";
+import type { RoomConfig } from "./types.ts";
 
 export interface TurnBudget {
   readonly timeoutSeconds: number;
@@ -24,11 +24,13 @@ export interface TurnBudget {
 }
 
 export class TurnClock {
+  private readonly config: RoomConfig;
   private roundTimeout: number;
   private initialRoundTimeout: number;
   private mutationExtraTimeout = 0;
 
-  constructor(private readonly config: RoomConfig) {
+  constructor(config: RoomConfig) {
+    this.config = config;
     this.initialRoundTimeout = this.roundTimeout = config.initTotalActionTime;
   }
 

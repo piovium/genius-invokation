@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
-import type { ProfileGameConfig } from "./types";
+import type { ProfileGameConfig } from "./types.ts";
 import type { VersionBehavior } from "@gi-tcg/core";
 
 const versionSchema = z

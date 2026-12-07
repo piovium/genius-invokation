@@ -20,45 +20,38 @@ import { sValidator } from "@hono/standard-validator";
 import { and, count, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AuthMiddleware } from "../auth";
-import type { Database } from "../db/client";
-import { decks, type Deck as DeckModel } from "../db/schema";
-import { DomainError } from "../errors";
+import type { AuthMiddleware } from "../auth.ts";
+import type { Database } from "../db/client.ts";
+import { decks, type Deck as DeckModel } from "../db/schema.ts";
+import { DomainError } from "../errors.ts";
 import {
   type AppEnv,
   deckIdParam,
   paginationQuery,
-  type PaginationResult,
   unicodeLength,
   validationHook,
-} from "../http";
-import type { DeckId, UserId } from "../ids";
-import type { ProfileRegistry } from "../profiles";
+} from "../http.ts";
+import type { DeckId, UserId } from "../ids.ts";
+import type { ProfileRegistry } from "../profiles/index.ts";
 import {
   buildDeckMatchesProfileDbFilter,
   deckMatchesProfile,
+  deckSchema,
   encodeDeck,
   verifyDeck,
-} from "./verify";
+} from "./verify.ts";
 
-export const deckSchema = z.object({
-  characters: z.array(z.number().int().positive()).length(3),
-  cards: z.array(z.number().int().positive()).length(30),
-});
-export type DeckDto = z.infer<typeof deckSchema>;
+export { deckSchema };
 
 export const createDeckSchema = deckSchema.extend({
   name: unicodeLength(1, 64),
 });
-export type CreateDeckDto = z.infer<typeof createDeckSchema>;
 
 export const updateDeckSchema = createDeckSchema.partial();
-export type UpdateDeckDto = z.infer<typeof updateDeckSchema>;
 
 const queryDeckSchema = paginationQuery.extend({
   profileId: z.string().optional(),
 });
-export type QueryDeckDto = z.infer<typeof queryDeckSchema>;
 
 const deckParamSchema = z.object({ deckId: deckIdParam });
 const filterDecksSchema = z.object({
@@ -87,8 +80,8 @@ export function createDecksService(deps: {
 
   async function createDeck(
     userId: UserId,
-    deck: CreateDeckDto,
-  ): Promise<DeckWithDeckModel> {
+    deck: z.infer<typeof createDeckSchema>,
+  ) {
     const { code, requiredVersion } = await deckToCode(deck);
     const [model] = await db
       .insert(decks)
@@ -105,8 +98,8 @@ export function createDecksService(deps: {
 
   async function getAllDecks(
     userId: UserId,
-    { skip = 0, take = 100, profileId }: QueryDeckDto,
-  ): Promise<PaginationResult<DeckWithDeckModel>> {
+    { skip = 0, take = 100, profileId }: z.infer<typeof queryDeckSchema>,
+  ) {
     const where = and(
       eq(decks.ownerUserId, userId),
       typeof profileId === "undefined"
@@ -140,17 +133,14 @@ export function createDecksService(deps: {
       .from(decks)
       .where(and(eq(decks.id, deckId), eq(decks.ownerUserId, userId)))
       .limit(1);
-    if (!model) {
-      return null;
-    }
-    return { ...model, code: encodeDeck(model) };
+    return model ? { ...model, code: encodeDeck(model) } : null;
   }
 
   async function updateDeck(
     userId: UserId,
     deckId: DeckId,
-    patch: UpdateDeckDto,
-  ): Promise<DeckWithDeckModel> {
+    patch: z.infer<typeof updateDeckSchema>,
+  ) {
     if (Boolean(patch.characters) !== Boolean(patch.cards)) {
       throw new DomainError(
         "bad_request",
@@ -178,13 +168,10 @@ export function createDecksService(deps: {
     if (!model) {
       throw new DomainError("not_found", "Deck not found");
     }
-    return {
-      ...model,
-      code: encoded?.code ?? encodeDeck(model),
-    };
+    return { ...model, code: encoded?.code ?? encodeDeck(model) };
   }
 
-  async function deleteDeck(userId: UserId, deckId: DeckId): Promise<void> {
+  async function deleteDeck(userId: UserId, deckId: DeckId) {
     const [deleted] = await db
       .delete(decks)
       .where(and(eq(decks.id, deckId), eq(decks.ownerUserId, userId)))
