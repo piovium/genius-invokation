@@ -258,7 +258,7 @@ export class RoomManager {
       );
     }
 
-    const roomId = this.roomIdPool.pop();
+    const roomId = this.roomIdPool.at(-1);
     if (typeof roomId === "undefined") {
       throw new DomainError("internal", "no room available");
     }
@@ -291,6 +291,7 @@ export class RoomManager {
       compiledProfile,
       new PlayerSession(playerInfo),
     );
+    this.roomIdPool.pop();
     this.rooms.set(roomId, room);
     this.activePlayerRooms.set(playerInfo.id, room);
     this.deps.metrics.incrementCreatedRooms();
