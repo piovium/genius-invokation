@@ -100,10 +100,8 @@ export class SkillExecutor {
 
     const oldState = this.state;
     this.mutator.notify();
-    const mutations: ExposedMutation[] = [];
     const executor = this.mutator.withSessionPrimitives(
       this.environment,
-      (mutation) => mutations.push(mutation),
     );
     let result;
     try {

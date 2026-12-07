@@ -401,8 +401,13 @@ export class StateMutator {
     return wrappedOps;
   }
 
-  /** Filters and target queries may sample randomness without advancing the game RNG. */
-  withQueryPrimitives(environment: SkillEnvironment = "normal") {
+  /**
+   * Fork current mutator and creates a temporary ISessionPrimitiveExecutor.
+   * Useful for querying targets, checking skill filters etc.
+   */
+  withQueryPrimitives(
+    environment: SkillEnvironment = "normal",
+  ): ISessionPrimitiveExecutor {
     return new StateMutator(this.state, {
       logger: this.logger,
       onNotify: () => {},
@@ -412,11 +417,8 @@ export class StateMutator {
     }).withSessionPrimitives(environment);
   }
 
-  withSessionPrimitives(
-    env: SkillEnvironment,
-    expose?: (mutation: ExposedMutation) => void,
-  ): ISessionPrimitiveExecutor {
-    return new PrimitiveExecutor(this, env, expose);
+  withSessionPrimitives(env: SkillEnvironment): ISessionPrimitiveExecutor {
+    return new PrimitiveExecutor(this, env);
   }
 }
 
@@ -430,10 +432,12 @@ class PrimitiveExecutor {
   constructor(
     readonly mutator: StateMutator,
     readonly environment: SkillEnvironment,
-    private readonly expose = (mutation: ExposedMutation) =>
-      mutator.notify({ mutations: [mutation] }),
   ) {
     this.events = new EventQueue(this);
+  }
+
+  private expose(mutation: ExposedMutation) {
+    this.mutator.notify({ mutations: [mutation] });
   }
 
   private get state() {
