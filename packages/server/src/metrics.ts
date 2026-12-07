@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Hono } from "hono";
 import { Counter, Gauge, Registry, collectDefaultMetrics } from "prom-client";
 
 export interface RoomMetricsSnapshot {
@@ -27,7 +28,8 @@ export interface RoomMetricsSnapshot {
 }
 
 type RoomMetricsProvider =
-  (() => RoomMetricsSnapshot) | (() => Promise<RoomMetricsSnapshot>);
+  | (() => RoomMetricsSnapshot)
+  | (() => Promise<RoomMetricsSnapshot>);
 
 const emptyRoomMetricsSnapshot = (): RoomMetricsSnapshot => ({
   activeRooms: 0,
@@ -39,18 +41,17 @@ const emptyRoomMetricsSnapshot = (): RoomMetricsSnapshot => ({
   },
 });
 
-export class MetricsService {
+export class MetricsCollector {
   private readonly registry = new Registry();
   private roomMetricsProvider: RoomMetricsProvider = emptyRoomMetricsSnapshot;
-  private roomMetricsSnapshotPromise: Promise<RoomMetricsSnapshot> | null =
-    null;
+  private snapshotPromise: Promise<RoomMetricsSnapshot> | null = null;
   private readonly createdRoomsCounter: Counter<string>;
   private readonly startedRoomsCounter: Counter<string>;
   private readonly finishedRoomsCounter: Counter<string>;
   private readonly storedGamesCounter: Counter<string>;
 
   constructor() {
-    const service = this;
+    const collector = this;
 
     collectDefaultMetrics({
       prefix: "gi_node_",
@@ -61,8 +62,8 @@ export class MetricsService {
       name: "gi_rooms_active",
       help: "Number of non-finished rooms in the current server process",
       registers: [this.registry],
-      collect: async function () {
-        const snapshot = await service.collectRoomMetricsSnapshot();
+      async collect() {
+        const snapshot = await collector.collectSnapshot();
         this.set(snapshot.activeRooms);
       },
     });
@@ -71,8 +72,8 @@ export class MetricsService {
       name: "gi_players_in_active_rooms",
       help: "Number of players currently in non-finished rooms",
       registers: [this.registry],
-      collect: async function () {
-        const snapshot = await service.collectRoomMetricsSnapshot();
+      async collect() {
+        const snapshot = await collector.collectSnapshot();
         this.set(snapshot.roomPlayers);
       },
     });
@@ -82,8 +83,8 @@ export class MetricsService {
       help: "Number of rooms in memory grouped by status",
       labelNames: ["status"],
       registers: [this.registry],
-      collect: async function () {
-        const snapshot = await service.collectRoomMetricsSnapshot();
+      async collect() {
+        const snapshot = await collector.collectSnapshot();
         this.set({ status: "waiting" }, snapshot.roomsByStatus.waiting);
         this.set({ status: "playing" }, snapshot.roomsByStatus.playing);
         this.set({ status: "finished" }, snapshot.roomsByStatus.finished);
@@ -115,11 +116,9 @@ export class MetricsService {
     });
   }
 
-  private collectRoomMetricsSnapshot() {
-    this.roomMetricsSnapshotPromise ??= Promise.resolve(
-      this.roomMetricsProvider(),
-    );
-    return this.roomMetricsSnapshotPromise;
+  private collectSnapshot() {
+    this.snapshotPromise ??= Promise.resolve(this.roomMetricsProvider());
+    return this.snapshotPromise;
   }
 
   setRoomMetricsProvider(provider: RoomMetricsProvider) {
@@ -143,15 +142,22 @@ export class MetricsService {
   }
 
   async getMetrics() {
-    this.roomMetricsSnapshotPromise = null;
+    this.snapshotPromise = null;
     try {
       return await this.registry.metrics();
     } finally {
-      this.roomMetricsSnapshotPromise = null;
+      this.snapshotPromise = null;
     }
   }
 
   get contentType() {
     return this.registry.contentType;
   }
+}
+
+export function createMetricsRoutes(metrics: MetricsCollector) {
+  return new Hono().get("/metrics", async (c) => {
+    c.header("Content-Type", metrics.contentType);
+    return c.body(await metrics.getMetrics());
+  });
 }

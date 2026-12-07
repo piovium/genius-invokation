@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -15,10 +16,10 @@
 
 import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
-import mime from "mime";
+import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { Hono, type Handler } from "hono";
 import { etag } from "hono/etag";
-import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import mime from "mime";
 
 const HTML_INJECTION_PLACEHOLDERS = {
   head: "<!-- server:head -->",
@@ -45,9 +46,12 @@ export function injectHtml(
   );
 }
 
-export const frontendApp = new Hono().use(etag());
+export async function createFrontendApp(isProduction: boolean) {
+  const app = new Hono().use(etag());
+  if (!isProduction) {
+    return app;
+  }
 
-if (process.env.NODE_ENV === "production") {
   const indexHtml = await readFile(
     path.join(PUBLIC_DIR, "index.html"),
     "utf8",
@@ -72,7 +76,7 @@ if (process.env.NODE_ENV === "production") {
     }
     const buffer = new Uint8Array(await readFile(filepath));
     const type = mime.getType(name) ?? "application/octet-stream";
-    frontendApp.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => {
+    app.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => {
       c.header(
         "Cache-Control",
         name === "sw.js"
@@ -94,6 +98,7 @@ if (process.env.NODE_ENV === "production") {
     return c.body(indexHtmlBuffer);
   };
   const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
-  frontendApp.get(baseNoSuffix, indexHtmlHandler);
-  frontendApp.get(`${WEB_CLIENT_BASE_PATH}*`, indexHtmlHandler);
+  app.get(baseNoSuffix, indexHtmlHandler);
+  app.get(`${WEB_CLIENT_BASE_PATH}*`, indexHtmlHandler);
+  return app;
 }

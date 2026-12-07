@@ -1,0 +1,295 @@
+// Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import {
+  CORE_VERSION,
+  Game as InternalGame,
+  type GameState,
+  type GameStateLogEntry,
+  serializeGameStateLog,
+} from "@gi-tcg/core";
+import { AppError } from "../http";
+import type { CompiledProfile } from "../profiles/types";
+import type { PlayerSession } from "./player_session";
+import type {
+  CreateRoomConfig,
+  PlayerId,
+  RoomConfig,
+  RoomInfo,
+  RoomStatus,
+} from "./types";
+
+export interface RoomStopEvent {
+  readonly room: Room;
+  readonly game: InternalGame | null;
+  readonly wasWaiting: boolean;
+}
+
+export type RoomStopHandler = (event: RoomStopEvent) => void;
+
+type RoomState =
+  | {
+      readonly status: "waiting";
+      readonly host: PlayerSession;
+    }
+  | {
+      readonly status: "playing";
+      readonly host: PlayerSession;
+      readonly players: readonly [PlayerSession, PlayerSession];
+      readonly game: InternalGame;
+      readonly startedAt: Date;
+    }
+  | {
+      readonly status: "finished";
+      readonly players: readonly [PlayerSession | null, PlayerSession | null];
+      readonly game: InternalGame | null;
+      readonly startedAt: Date | null;
+      readonly endedAt: Date;
+      readonly wasWaiting: boolean;
+    };
+
+export class Room implements Disposable {
+  static readonly CORE_VERSION = CORE_VERSION;
+
+  readonly config: RoomConfig;
+  private readonly hostWho: 0 | 1;
+  private readonly abortController = new AbortController();
+  private readonly stateLog: GameStateLogEntry[] = [];
+  private readonly stopHandlers: RoomStopHandler[] = [];
+  private state: RoomState;
+
+  constructor(
+    public readonly id: number,
+    createRoomConfig: CreateRoomConfig,
+    public readonly compiledProfile: CompiledProfile,
+    host: PlayerSession,
+  ) {
+    const { hostWho, ...config } = createRoomConfig;
+    this.hostWho = hostWho;
+    this.config = config;
+    this.state = { status: "waiting", host };
+  }
+
+  get signal(): AbortSignal {
+    return this.abortController.signal;
+  }
+
+  get status(): RoomStatus {
+    return this.state.status;
+  }
+
+  getHost(): PlayerSession | null {
+    if (this.state.status === "finished") {
+      return this.state.players[this.hostWho];
+    }
+    return this.state.host;
+  }
+
+  getPlayer(who: 0 | 1): PlayerSession | null {
+    if (this.state.status === "waiting") {
+      return who === this.hostWho ? this.state.host : null;
+    }
+    return this.state.players[who];
+  }
+
+  getPlayers(): PlayerSession[] {
+    if (this.state.status === "waiting") {
+      return [this.state.host];
+    }
+    return this.state.players.flatMap((player) => (player ? [player] : []));
+  }
+
+  getPlayerById(playerId: PlayerId): PlayerSession | null {
+    return (
+      this.getPlayers().find((player) => player.info.id === playerId) ?? null
+    );
+  }
+
+  onStop(handler: RoomStopHandler) {
+    this.stopHandlers.push(handler);
+  }
+
+  joinAndStart(
+    participant: PlayerSession,
+    onGameError: (error: unknown) => void,
+  ) {
+    if (this.state.status !== "waiting") {
+      throw new AppError(409, `Room ${this.id} is not waiting`);
+    }
+    const { host } = this.state;
+    if (host.info.id === participant.info.id) {
+      throw new AppError(409, "player already occupies the host seat");
+    }
+
+    const players: readonly [PlayerSession, PlayerSession] =
+      this.hostWho === 0 ? [host, participant] : [participant, host];
+    const [player0, player1] = players;
+
+    let initialState: GameState;
+    try {
+      player0.configureClock(this.config);
+      player1.configureClock(this.config);
+      initialState = InternalGame.createInitialState({
+        ...this.compiledProfile.profile.gameConfig,
+        randomSeed: this.config.randomSeed,
+        decks: [player0.info.deck, player1.info.deck],
+        data: this.compiledProfile.data,
+        versionBehavior: this.compiledProfile.profile.versionBehavior,
+        hostRelatedExecution: true,
+        hostWho: this.hostWho,
+      });
+    } catch (error) {
+      this.stop();
+      throw new AppError(
+        500,
+        `Failed to create initial game state: ${error}; propably due to invalid decks`,
+      );
+    }
+
+    const game = new InternalGame(initialState);
+    const startedAt = new Date();
+    this.state = {
+      status: "playing",
+      host,
+      players,
+      game,
+      startedAt,
+    };
+
+    game.onPause = async (state, mutations, canResume) => {
+      this.stateLog.push({ state, canResume });
+      for (const mut of mutations) {
+        if (mut.type === "changePhase" && mut.newPhase === "roll") {
+          player0.resetRoundClock();
+          player1.resetRoundClock();
+        }
+      }
+    };
+    game.onIoError = (error) => {
+      players[error.who].onError(error);
+    };
+    game.players[0].io = player0;
+    game.players[1].io = player1;
+    player0.onInitialized(0, game, player1, this.config, this.signal);
+    player1.onInitialized(1, game, player0, this.config, this.signal);
+
+    void this.runGameLoop(game, player0, player1, onGameError);
+  }
+
+  private async runGameLoop(
+    game: InternalGame,
+    player0: PlayerSession,
+    player1: PlayerSession,
+    onGameError: (error: unknown) => void,
+  ) {
+    try {
+      await game.start();
+    } catch (error) {
+      if (!this.signal.aborted) {
+        player0.onError(error);
+        player1.onError(error);
+        onGameError(error);
+      }
+    } finally {
+      this.stop();
+    }
+  }
+
+  giveUp(playerId: PlayerId) {
+    if (this.state.status !== "playing") {
+      throw new AppError(404, `Player ${playerId} not found`);
+    }
+    const [player0, player1] = this.state.players;
+    if (player0.info.id === playerId) {
+      this.state.game.giveUp(0);
+    } else if (player1.info.id === playerId) {
+      this.state.game.giveUp(1);
+    } else {
+      throw new AppError(404, `Player ${playerId} not found`);
+    }
+  }
+
+  stop() {
+    if (this.state.status === "finished") {
+      return;
+    }
+    const prev = this.state;
+    const endedAt = new Date();
+    const wasWaiting = prev.status === "waiting";
+    const players: readonly [PlayerSession | null, PlayerSession | null] =
+      wasWaiting
+        ? this.hostWho === 0
+          ? [prev.host, null]
+          : [null, prev.host]
+        : prev.players;
+    const game = wasWaiting ? null : prev.game;
+
+    this.state = {
+      status: "finished",
+      players,
+      game,
+      startedAt: wasWaiting ? null : prev.startedAt,
+      endedAt,
+      wasWaiting,
+    };
+
+    this.abortController.abort();
+    for (const player of players) {
+      player?.close();
+    }
+    for (const handler of this.stopHandlers) {
+      handler({ room: this, game, wasWaiting });
+    }
+  }
+
+  [Symbol.dispose]() {
+    this.stop();
+  }
+
+  getStateLog() {
+    const players = ([0, 1] as const).map((who) => {
+      const info = this.getPlayer(who)?.info;
+      return info && { who, id: info.id, name: info.name };
+    });
+    const startedAt =
+      this.state.status === "waiting" ? null : this.state.startedAt;
+    const endedAt =
+      this.state.status === "finished" ? this.state.endedAt : null;
+
+    return {
+      ...serializeGameStateLog(this.stateLog),
+      gv: this.compiledProfile.profile.id,
+      profile: this.compiledProfile.profile,
+      m: {
+        roomId: this.id,
+        startedAt: startedAt?.toISOString() ?? null,
+        endedAt: endedAt?.toISOString() ?? null,
+        players,
+      },
+    };
+  }
+
+  getRoomInfo(): RoomInfo {
+    return {
+      id: this.id,
+      profile: this.config.profile,
+      config: this.config,
+      status: this.status,
+      watchable: this.config.watchable,
+      players: this.getPlayers().map((player) => player.info),
+    };
+  }
+}
