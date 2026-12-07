@@ -116,11 +116,18 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
 
   const auth = createAuthMiddleware(env.jwtSecret);
   let cachedGitRevision: Promise<GitRevision> | undefined;
+  let cachedAnalyzerJson: Promise<string> | undefined;
   const getGitRevision = () => {
     cachedGitRevision ??= readGitRevision(env.railway).catch(() =>
       fallbackGitRevision(env.railway),
     );
     return cachedGitRevision;
+  };
+  const getAnalyzerJson = () => {
+    cachedAnalyzerJson ??= import("@gi-tcg/data-code-analyzer").then(
+      ({ analyzeResult }) => JSON.stringify(analyzeResult),
+    );
+    return cachedAnalyzerJson;
   };
 
   const api = new Hono<AppEnv>()
@@ -134,9 +141,9 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
       }),
     )
     .get("/data_code_analyzer_result", async (c) => {
-      const { analyzeResult } = await import("@gi-tcg/data-code-analyzer");
       c.header("Access-Control-Allow-Origin", "*");
-      return c.json(analyzeResult);
+      c.header("Content-Type", "application/json; charset=UTF-8");
+      return c.body(await getAnalyzerJson());
     })
     .get("/teapot", () => {
       throw new HTTPException(418, { message: "I'm a teapot~" });

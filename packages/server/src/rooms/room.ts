@@ -55,7 +55,6 @@ type RoomState =
   | {
       readonly status: "finished";
       readonly players: readonly [PlayerSession | null, PlayerSession | null];
-      readonly game: InternalGame | null;
       readonly startedAt: Date | null;
       readonly endedAt: Date;
       readonly wasWaiting: boolean;
@@ -245,7 +244,6 @@ export class Room implements Disposable {
     this.state = {
       status: "finished",
       players,
-      game,
       startedAt: wasWaiting ? null : prev.startedAt,
       endedAt,
       wasWaiting,
@@ -258,6 +256,7 @@ export class Room implements Disposable {
     for (const handler of this.stopHandlers) {
       handler({ room: this, game, wasWaiting });
     }
+    this.stopHandlers.length = 0;
   }
 
   [Symbol.dispose]() {

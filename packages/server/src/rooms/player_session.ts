@@ -38,15 +38,25 @@ import type {
   PlayerInfo,
   RoomConfig,
   RpcTimer,
-  SSEError,
   SSEInitialized,
-  SSENotification,
   SSEPayload,
   SSERpc,
 } from "./types.ts";
 
 const KEEPALIVE_PING_INTERVAL_MS = 10 * 1000;
 const RPC_GRACE_SECONDS = 2;
+const MAX_SSE_QUEUE_SIZE = 256;
+
+const WAITING_FRAME = JSON.stringify({ type: "waiting" } satisfies SSEPayload);
+const PING_FRAME = JSON.stringify({ type: "ping" } satisfies SSEPayload);
+const EMPTY_RPC_FRAME = JSON.stringify({
+  type: "rpc",
+  data: null,
+} satisfies SSEPayload);
+const EMPTY_OPP_RPC_FRAME = JSON.stringify({
+  type: "oppRpc",
+  oppTimer: null,
+} satisfies SSEPayload);
 
 interface ActiveRpc {
   readonly id: number;
@@ -61,17 +71,17 @@ interface SessionBinding {
   readonly game: InternalGame;
   readonly opp: PlayerSession;
   readonly clock: TurnClock;
-  readonly initialized: SSEInitialized;
   readonly roomSignal: AbortSignal;
 }
 
 export class PlayerSession implements PlayerIO {
   readonly info: PlayerInfo;
-  private readonly listeners = new Set<(payload: SSEPayload) => void>();
+  private readonly listeners = new Set<(frame: string) => void>();
 
   private binding: SessionBinding | null = null;
-  private latestNotification: SSENotification | null = null;
-  private latestError: SSEError | null = null;
+  private initializedFrame = WAITING_FRAME;
+  private latestNotificationFrame: string | null = null;
+  private latestErrorFrame: string | null = null;
 
   private nextRpcId = 0;
   private activeRpc: ActiveRpc | null = null;
@@ -97,59 +107,72 @@ export class PlayerSession implements PlayerIO {
     return this.activeRpc ? this.timerOf(this.activeRpc) : null;
   }
 
-  currentAction(): SSERpc {
-    if (!this.activeRpc) {
-      return { type: "rpc", data: null };
-    }
-    return {
+  private encodeActiveRpc(active: ActiveRpc, timer = this.timerOf(active)): string {
+    return JSON.stringify({
       type: "rpc",
       data: {
-        id: this.activeRpc.id,
-        timer: this.timerOf(this.activeRpc),
-        request: base64Encode(
-          PbRpcRequest.encode(this.activeRpc.request).finish(),
-        ),
+        id: active.id,
+        timer,
+        request: base64Encode(PbRpcRequest.encode(active.request).finish()),
       },
-    };
+    } satisfies SSERpc);
   }
 
   private emit(payload: SSEPayload) {
+    const frame = JSON.stringify(payload);
+    this.emitFrame(frame);
+    return frame;
+  }
+
+  private emitFrame(frame: string) {
     for (const listener of this.listeners) {
-      listener(payload);
+      listener(frame);
     }
   }
 
   async *stream(
     roomSignal: AbortSignal,
     clientSignal: AbortSignal,
-  ): AsyncGenerator<SSEPayload> {
+  ): AsyncGenerator<string> {
     if (clientSignal.aborted) {
       return;
     }
 
     // 即使房间已终局，仍先回放确定性快照，保证断线重连或终局报错可见
-    yield this.binding?.initialized ?? { type: "waiting" };
-    if (this.latestNotification) {
-      yield this.latestNotification;
+    yield this.initializedFrame;
+    if (this.latestNotificationFrame) {
+      yield this.latestNotificationFrame;
     }
-    if (this.latestError) {
-      yield this.latestError;
+    if (this.latestErrorFrame) {
+      yield this.latestErrorFrame;
     }
-    yield this.currentAction();
-    yield { type: "oppRpc", oppTimer: this.binding?.opp.getTimer() ?? null };
+    yield this.activeRpc
+      ? this.encodeActiveRpc(this.activeRpc)
+      : EMPTY_RPC_FRAME;
+    const oppTimer = this.binding?.opp.getTimer() ?? null;
+    yield oppTimer
+      ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
+      : EMPTY_OPP_RPC_FRAME;
 
     if (roomSignal.aborted || this.closed) {
       return;
     }
 
-    const queue: SSEPayload[] = [];
+    const queue: string[] = [];
+    let head = 0;
+    let overflowed = false;
     let wakeup: (() => void) | null = null;
     const signalWakeup = () => {
       wakeup?.();
       wakeup = null;
     };
-    const push = (payload: SSEPayload) => {
-      queue.push(payload);
+    const push = (frame: string) => {
+      if (queue.length - head >= MAX_SSE_QUEUE_SIZE) {
+        overflowed = true;
+        signalWakeup();
+        return;
+      }
+      queue.push(frame);
       signalWakeup();
     };
 
@@ -158,13 +181,16 @@ export class PlayerSession implements PlayerIO {
     combinedSignal.addEventListener("abort", signalWakeup, { once: true });
 
     try {
-      while (!clientSignal.aborted) {
-        while (queue.length > 0) {
-          if (clientSignal.aborted) {
+      while (!clientSignal.aborted && !overflowed) {
+        while (head < queue.length) {
+          if (clientSignal.aborted || overflowed) {
             return;
           }
-          yield queue.shift()!;
+          yield queue[head++]!;
         }
+        queue.length = 0;
+        head = 0;
+
         if (roomSignal.aborted || this.closed) {
           return;
         }
@@ -178,8 +204,8 @@ export class PlayerSession implements PlayerIO {
             resolve(false);
           };
         });
-        if (timedOut && !combinedSignal.aborted && queue.length === 0) {
-          yield { type: "ping" };
+        if (timedOut && !combinedSignal.aborted && head === queue.length) {
+          yield PING_FRAME;
         }
       }
     } finally {
@@ -189,16 +215,18 @@ export class PlayerSession implements PlayerIO {
   }
 
   notify(notification: Notification) {
-    const payload: SSENotification = {
+    this.latestNotificationFrame = this.emit({
       type: "notification",
       data: base64Encode(PbNotification.encode(notification).finish()),
-    };
-    this.latestNotification = payload;
-    this.emit(payload);
+    });
     this.binding?.clock.addMutationBonus(notification.mutation.length);
   }
 
   sendOppRpc(oppTimer: RpcTimer | null) {
+    if (oppTimer === null) {
+      this.emitFrame(EMPTY_OPP_RPC_FRAME);
+      return;
+    }
     this.emit({ type: "oppRpc", oppTimer });
   }
 
@@ -282,14 +310,7 @@ export class PlayerSession implements PlayerIO {
 
         this.activeRpc = active;
         const timer = this.timerOf(active);
-        this.emit({
-          type: "rpc",
-          data: {
-            id: active.id,
-            timer,
-            request: base64Encode(PbRpcRequest.encode(request).finish()),
-          },
-        });
+        this.emitFrame(this.encodeActiveRpc(active, timer));
         binding.opp.sendOppRpc(timer);
 
         if (Number.isFinite(turn.timeoutSeconds)) {
@@ -315,18 +336,16 @@ export class PlayerSession implements PlayerIO {
     } finally {
       rpcAbort.abort();
       this.activeRpc = null;
-      this.emit(this.currentAction());
+      this.emitFrame(EMPTY_RPC_FRAME);
       binding.opp.sendOppRpc(null);
     }
   }
 
   onError(error: unknown) {
-    const payload: SSEError = {
+    this.latestErrorFrame = this.emit({
       type: "error",
       message: inspect(error),
-    };
-    this.latestError = payload;
-    this.emit(payload);
+    });
   }
 
   bind(
@@ -349,14 +368,14 @@ export class PlayerSession implements PlayerIO {
       game,
       opp,
       clock: new TurnClock(config),
-      initialized,
       roomSignal,
     };
-    this.emit(initialized);
+    this.initializedFrame = this.emit(initialized);
   }
 
   close() {
     this.closed = true;
+    this.binding = null;
     this.listeners.clear();
   }
 }

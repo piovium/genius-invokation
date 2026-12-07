@@ -46,7 +46,6 @@ import type {
   PlayerActionResponse,
   PlayerInfo,
   RoomInfo,
-  SSEPayload,
   UserCreateRoomParams,
 } from "./types.ts";
 
@@ -91,6 +90,7 @@ export class RoomManager {
       .map(asRoomId),
   );
   private readonly rooms = new Map<RoomId, Room>();
+  private readonly activePlayerRooms = new Map<PlayerId, Room>();
   private readonly idleAborts = new Map<RoomId, AbortController>();
   private shutdownResolvers: PromiseWithResolvers<void> | null = null;
 
@@ -132,15 +132,7 @@ export class RoomManager {
   }
 
   currentRoom(playerId: PlayerId): RoomInfo | null {
-    for (const room of this.rooms.values()) {
-      if (
-        room.status !== "finished" &&
-        room.getPlayers().some((player) => player.info.id === playerId)
-      ) {
-        return room.getRoomInfo();
-      }
-    }
-    return null;
+    return this.activePlayerRooms.get(playerId)?.getRoomInfo() ?? null;
   }
 
   getRoom(roomId: RoomId): RoomInfo {
@@ -298,11 +290,17 @@ export class RoomManager {
       new PlayerSession(playerInfo),
     );
     this.rooms.set(roomId, room);
+    this.activePlayerRooms.set(playerInfo.id, room);
     this.deps.metrics.incrementCreatedRooms();
     console.log(`Room ${room.id} created, host is ${playerInfo.name}`);
 
     room.onStop(({ game, wasWaiting }) => {
       this.cancelIdleStop(room.id);
+      for (const player of room.getPlayers()) {
+        if (this.activePlayerRooms.get(player.info.id) === room) {
+          this.activePlayerRooms.delete(player.info.id);
+        }
+      }
       if (game) {
         this.deps.metrics.incrementFinishedRooms();
         this.deps.archiver.archiveFinishedRoom(room, game);
@@ -449,6 +447,7 @@ export class RoomManager {
         ...room.getStateLog(),
       });
     });
+    this.activePlayerRooms.set(playerInfo.id, room);
     this.cancelIdleStop(roomId);
     this.deps.metrics.incrementStartedRooms();
     return room;
@@ -458,7 +457,7 @@ export class RoomManager {
     roomId: RoomId,
     visitorPlayerId: PlayerId | null,
     watchingPlayerId: PlayerId,
-  ): (clientSignal: AbortSignal) => AsyncIterable<SSEPayload> {
+  ): (clientSignal: AbortSignal) => AsyncIterable<string> {
     const room = this.requireRoom(roomId);
     const target = assertCanWatch(room, visitorPlayerId, watchingPlayerId);
 

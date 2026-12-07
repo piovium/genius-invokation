@@ -59,6 +59,27 @@ export class DeckVerificationError extends DomainError {
 
 const SINGLETON_REQUIRED_TAGS = ["GCG_TAG_LEGEND", "GCG_TAG_CARD_BLESSING"];
 
+const profileSetsCache = new WeakMap<
+  CompiledProfile,
+  {
+    readonly whitelist: ReadonlySet<number> | null;
+    readonly blacklist: ReadonlySet<number> | null;
+  }
+>();
+
+function getProfileSets(profile: CompiledProfile) {
+  let cached = profileSetsCache.get(profile);
+  if (!cached) {
+    const { whitelist, blacklist } = profile.profile.deck ?? {};
+    cached = {
+      whitelist: whitelist ? new Set(whitelist) : null,
+      blacklist: blacklist ? new Set(blacklist) : null,
+    };
+    profileSetsCache.set(profile, cached);
+  }
+  return cached;
+}
+
 function getData<T extends AnyData>(id: number): Promise<T | undefined> {
   return DEFAULT_ASSETS_MANAGER.getData(id) as Promise<T | undefined>;
 }
@@ -100,9 +121,16 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
     );
   }
 
-  const characterTags: string[] = [];
+  const characterSet = new Set(characters);
+  const uniqueIds = [...new Set([...characters, ...cards])];
+  const resolvedEntries = await Promise.all(
+    uniqueIds.map(async (id) => [id, await getData(id)] as const),
+  );
+  const dataById = new Map(resolvedEntries);
+
+  const characterTagCounts = new Map<string, number>();
   for (const chId of characters) {
-    const character = await getData<CharacterRawData>(chId);
+    const character = dataById.get(chId) as CharacterRawData | undefined;
     if (!character) {
       throw new DeckVerificationError(
         DEC.NotFoundError,
@@ -115,13 +143,15 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
         `character id ${chId} not obtainable`,
       );
     }
-    characterTags.push(...character.tags);
+    for (const tag of character.tags) {
+      characterTagCounts.set(tag, (characterTagCounts.get(tag) ?? 0) + 1);
+    }
     versions.add(character.sinceVersion);
   }
 
   const cardCounts = new Map<number, number>();
   for (const cardId of cards) {
-    const card = await getData<EntityRawData>(cardId);
+    const card = dataById.get(cardId) as EntityRawData | undefined;
     if (!card) {
       throw new DeckVerificationError(
         DEC.NotFoundError,
@@ -154,23 +184,25 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
     }
     if (
       card.relatedCharacterId !== null &&
-      !characters.includes(card.relatedCharacterId)
+      !characterSet.has(card.relatedCharacterId)
     ) {
       throw new DeckVerificationError(
         DEC.RelationError,
         `card id ${cardId} related character not in deck`,
       );
     }
-    const remainingTags = [...characterTags];
-    for (const requiredTag of card.relatedCharacterTags) {
-      const idx = remainingTags.indexOf(requiredTag);
-      if (idx === -1) {
-        throw new DeckVerificationError(
-          DEC.RelationError,
-          `card id ${cardId} related character tags not in deck`,
-        );
+    if (card.relatedCharacterTags.length > 0) {
+      const neededTags = new Map<string, number>();
+      for (const requiredTag of card.relatedCharacterTags) {
+        const needed = (neededTags.get(requiredTag) ?? 0) + 1;
+        if (needed > (characterTagCounts.get(requiredTag) ?? 0)) {
+          throw new DeckVerificationError(
+            DEC.RelationError,
+            `card id ${cardId} related character tags not in deck`,
+          );
+        }
+        neededTags.set(requiredTag, needed);
       }
-      remainingTags.splice(idx, 1);
     }
     cardCounts.set(cardId, 1);
     versions.add(card.sinceVersion);
@@ -190,15 +222,15 @@ export async function verifyDeckForProfile(
       `Deck version required ${version}, it's higher game version ${profile.profile.baseVersion}`,
     );
   }
-  const { whitelist, blacklist } = profile.profile.deck ?? {};
+  const { whitelist, blacklist } = getProfileSets(profile);
   const ids = [...deck.characters, ...deck.cards];
-  if (whitelist && ids.some((id) => !whitelist.includes(id))) {
+  if (whitelist && ids.some((id) => !whitelist.has(id))) {
     throw new DeckVerificationError(
       DeckVerificationErrorCode.CardRestrictionError,
       "Deck contains cards outside the profile whitelist",
     );
   }
-  if (blacklist && ids.some((id) => blacklist.includes(id))) {
+  if (blacklist && ids.some((id) => blacklist.has(id))) {
     throw new DeckVerificationError(
       DeckVerificationErrorCode.CardRestrictionError,
       "Deck contains cards in the profile blacklist",

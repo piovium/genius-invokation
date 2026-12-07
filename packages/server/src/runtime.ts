@@ -35,7 +35,10 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
   await setAsyncContext(true);
   DEFAULT_ASSETS_MANAGER.prepareForSync();
 
-  const dbHandle = stack.use(await connectDatabase(env));
+  const [dbHandle, profiles] = await Promise.all([
+    connectDatabase(env).then((handle) => stack.use(handle)),
+    ProfileRegistry.load(),
+  ]);
   const redis = env.redisUrl ? new Redis(env.redisUrl) : null;
   if (redis) {
     stack.defer(async () => {
@@ -43,7 +46,6 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     });
   }
 
-  const profiles = await ProfileRegistry.load();
   const coordinator = createDeployCoordinator(redis);
   const metrics = new MetricsCollector();
   const github = createGitHubClient(env.github);

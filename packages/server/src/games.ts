@@ -68,84 +68,74 @@ export function createGamesService(deps: {
     return game;
   }
 
-  function getAllGames({ skip = 0, take = 10 }: PaginationQuery) {
-    return db.transaction(async (tx) => {
-      const [data, total] = await Promise.all([
-        tx
-          .select(summaryColumns)
-          .from(games)
-          .offset(skip)
-          .limit(take)
-          .orderBy(desc(games.createdAt)),
-        tx.select({ count: count() }).from(games),
-      ]);
-      const players =
-        data.length > 0
-          ? await tx
-              .select()
-              .from(playersOnGames)
-              .where(
-                inArray(
-                  playersOnGames.gameId,
-                  data.map((game) => game.id),
-                ),
-              )
-          : [];
-      return {
-        count: total[0]!.count,
-        data: data.map((game) => ({
-          ...game,
-          players: players
-            .filter((player) => player.gameId === game.id)
-            .map((player) => ({
-              player: { id: player.playerId },
-              who: player.who,
-            })),
+  async function getAllGames({ skip = 0, take = 10 }: PaginationQuery) {
+    const [data, total] = await Promise.all([
+      db
+        .select(summaryColumns)
+        .from(games)
+        .offset(skip)
+        .limit(take)
+        .orderBy(desc(games.createdAt)),
+      db.select({ count: count() }).from(games),
+    ]);
+    const players =
+      data.length > 0
+        ? await db
+            .select()
+            .from(playersOnGames)
+            .where(
+              inArray(
+                playersOnGames.gameId,
+                data.map((game) => game.id),
+              ),
+            )
+        : [];
+    const playersByGame = Map.groupBy(players, (player) => player.gameId);
+    return {
+      count: total[0]!.count,
+      data: data.map((game) => ({
+        ...game,
+        players: (playersByGame.get(game.id) ?? []).map((player) => ({
+          player: { id: player.playerId },
+          who: player.who,
         })),
-      };
-    });
+      })),
+    };
   }
 
   async function getGame(gameId: GameId) {
-    const [game] = await db
-      .select()
-      .from(games)
-      .where(eq(games.id, gameId))
-      .limit(1);
-    if (!game) {
-      return null;
-    }
-    const players = await db
-      .select({
-        player: { id: playersOnGames.playerId },
-        who: playersOnGames.who,
-      })
-      .from(playersOnGames)
-      .where(eq(playersOnGames.gameId, gameId));
-    return { ...game, players };
+    const [[game], players] = await Promise.all([
+      db.select().from(games).where(eq(games.id, gameId)).limit(1),
+      db
+        .select({
+          player: { id: playersOnGames.playerId },
+          who: playersOnGames.who,
+        })
+        .from(playersOnGames)
+        .where(eq(playersOnGames.gameId, gameId)),
+    ]);
+    return game ? { ...game, players } : null;
   }
 
-  function getGamesForUser(
+  async function getGamesForUser(
     userId: UserId,
     { skip = 0, take = 10 }: PaginationQuery,
   ) {
-    return db.transaction(async (tx) => {
-      const [data, total] = await Promise.all([
-        tx
-          .select({ ...getColumns(playersOnGames), game: summaryColumns })
-          .from(playersOnGames)
-          .innerJoin(games, eq(games.id, playersOnGames.gameId))
-          .where(eq(playersOnGames.playerId, userId))
-          .offset(skip)
-          .limit(take)
-          .orderBy(desc(games.createdAt)),
-        tx
-          .select({ count: count() })
-          .from(playersOnGames)
-          .where(eq(playersOnGames.playerId, userId)),
-      ]);
-      return { data, count: total[0]!.count };
-    });
+    const [data, total] = await Promise.all([
+      db
+        .select({ ...getColumns(playersOnGames), game: summaryColumns })
+        .from(playersOnGames)
+        .innerJoin(games, eq(games.id, playersOnGames.gameId))
+        .where(eq(playersOnGames.playerId, userId))
+        .offset(skip)
+        .limit(take)
+        .orderBy(desc(games.createdAt)),
+      db
+        .select({ count: count() })
+        .from(playersOnGames)
+        .where(eq(playersOnGames.playerId, userId)),
+    ]);
+    return { data, count: total[0]!.count };
   }
 
   return { addGame, getAllGames, getGame, getGamesForUser };

@@ -16,7 +16,6 @@
     "generate:schemas": "node scripts/generate-schemas.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1045.0",
     "@gi-tcg/assets-manager": "workspace:*",
     "@gi-tcg/config": "workspace:*",
     "@gi-tcg/core": "workspace:*",
@@ -30,6 +29,7 @@
     "@hono/standard-validator": "^0.4.0",
     "@paralleldrive/cuid2": "^2.2.2",
     "@standard-schema/spec": "^1.1.0",
+    "aws4fetch": "^1.0.20",
     "drizzle-orm": "1.0.0-rc.4",
     "hono": "^4.12.18",
     "ioredis": "^5.10.1",

@@ -14,11 +14,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { createHash } from "node:crypto";
 import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
-import { Hono, type Handler } from "hono";
-import { etag } from "hono/etag";
+import { Hono, type Context } from "hono";
 import { getMimeType } from "hono/utils/mime";
 
 const HTML_INJECTION_PLACEHOLDERS = {
@@ -27,6 +28,97 @@ const HTML_INJECTION_PLACEHOLDERS = {
 } as const;
 
 const PUBLIC_DIR = path.resolve(import.meta.dirname, "../public");
+const MIN_COMPRESS_BYTES = 1024;
+const TEXT_MIME_RE =
+  /^(?:text\/|application\/(?:javascript|json|manifest\+json)|image\/svg\+xml)/i;
+
+type BinaryBody = Uint8Array<ArrayBuffer>;
+
+interface PreparedAsset {
+  readonly contentType: string;
+  readonly cacheControl: string;
+  readonly etag: string;
+  readonly raw: BinaryBody;
+  readonly br: BinaryBody | null;
+  readonly gzip: BinaryBody | null;
+}
+
+function toView(buf: Buffer): BinaryBody {
+  return new Uint8Array(
+    buf.buffer as ArrayBuffer,
+    buf.byteOffset,
+    buf.byteLength,
+  );
+}
+
+function prepareAsset(
+  rawBuffer: Buffer,
+  contentType: string,
+  cacheControl: string,
+): PreparedAsset {
+  const etag = `"${createHash("sha1").update(rawBuffer).digest("hex")}"`;
+  let br: BinaryBody | null = null;
+  let gzip: BinaryBody | null = null;
+
+  if (rawBuffer.byteLength >= MIN_COMPRESS_BYTES && TEXT_MIME_RE.test(contentType)) {
+    const brBuf = brotliCompressSync(rawBuffer, {
+      params: { [constants.BROTLI_PARAM_QUALITY]: 6 },
+    });
+    if (brBuf.byteLength < rawBuffer.byteLength * 0.9) {
+      br = toView(brBuf);
+    }
+    const gzipBuf = gzipSync(rawBuffer, { level: 6 });
+    if (gzipBuf.byteLength < rawBuffer.byteLength * 0.9) {
+      gzip = toView(gzipBuf);
+    }
+  }
+
+  return {
+    contentType,
+    cacheControl,
+    etag,
+    raw: toView(rawBuffer),
+    br,
+    gzip,
+  };
+}
+
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) {
+    return false;
+  }
+  const trimmed = header.trim();
+  if (trimmed === "*") {
+    return true;
+  }
+  return trimmed.split(",").some((candidate) => {
+    const tag = candidate.trim();
+    return tag === etag || tag === `W/${etag}`;
+  });
+}
+
+function serveAsset(c: Context, asset: PreparedAsset) {
+  c.header("ETag", asset.etag);
+  c.header("Cache-Control", asset.cacheControl);
+  if (asset.br || asset.gzip) {
+    c.header("Vary", "Accept-Encoding");
+  }
+  if (etagMatches(c.req.header("if-none-match"), asset.etag)) {
+    return c.body(null, 304);
+  }
+
+  c.header("Content-Type", asset.contentType);
+  const acceptEncoding = c.req.header("accept-encoding") ?? "";
+  if (asset.br && /\bbr\b/i.test(acceptEncoding)) {
+    c.header("Content-Encoding", "br");
+    return c.body(asset.br);
+  }
+  if (asset.gzip && /\bgzip\b/i.test(acceptEncoding)) {
+    c.header("Content-Encoding", "gzip");
+    return c.body(asset.gzip);
+  }
+  return c.body(asset.raw);
+}
 
 export function injectHtml(
   html: string,
@@ -47,7 +139,7 @@ export function injectHtml(
 }
 
 export async function createFrontendApp(isProduction: boolean) {
-  const app = new Hono().use(etag());
+  const app = new Hono();
   if (!isProduction) {
     return app;
   }
@@ -74,29 +166,25 @@ export async function createFrontendApp(isProduction: boolean) {
     if (name === "index.html") {
       continue;
     }
-    const buffer = new Uint8Array(await readFile(filepath));
-    const type = getMimeType(name) ?? "application/octet-stream";
-    app.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => {
-      c.header(
-        "Cache-Control",
-        name === "sw.js"
-          ? "public, no-cache, must-revalidate"
-          : "public, max-age=31536000, immutable",
-      );
-      c.header("Content-Type", type);
-      return c.body(buffer);
-    });
+    const asset = prepareAsset(
+      await readFile(filepath),
+      getMimeType(name) ?? "application/octet-stream",
+      name === "sw.js"
+        ? "public, no-cache, must-revalidate"
+        : "public, max-age=31536000, immutable",
+    );
+    app.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => serveAsset(c, asset));
   }
 
   const indexHtmlContent = injectHtml(indexHtml, {
     head: IS_BETA ? '<meta name="robots" content="noindex">' : "",
   });
-  const indexHtmlBuffer = new TextEncoder().encode(indexHtmlContent);
-  const indexHtmlHandler: Handler = (c) => {
-    c.header("Cache-Control", "public, no-cache, must-revalidate");
-    c.header("Content-Type", "text/html");
-    return c.body(indexHtmlBuffer);
-  };
+  const indexAsset = prepareAsset(
+    Buffer.from(indexHtmlContent, "utf8"),
+    "text/html",
+    "public, no-cache, must-revalidate",
+  );
+  const indexHtmlHandler = (c: Context) => serveAsset(c, indexAsset);
   const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
   app.get(baseNoSuffix, indexHtmlHandler);
   app.get(`${WEB_CLIENT_BASE_PATH}*`, indexHtmlHandler);

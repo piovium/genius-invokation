@@ -106,18 +106,16 @@ export function createDecksService(deps: {
         ? undefined
         : buildDeckMatchesProfileDbFilter(profiles.get(profileId)),
     );
-    const [models, total] = await db.transaction((tx) =>
-      Promise.all([
-        tx
-          .select()
-          .from(decks)
-          .where(where)
-          .offset(skip)
-          .limit(take)
-          .orderBy(desc(decks.updatedAt)),
-        tx.select({ count: count() }).from(decks).where(where),
-      ]),
-    );
+    const [models, total] = await Promise.all([
+      db
+        .select()
+        .from(decks)
+        .where(where)
+        .offset(skip)
+        .limit(take)
+        .orderBy(desc(decks.updatedAt)),
+      db.select({ count: count() }).from(decks).where(where),
+    ]);
     return {
       data: models.map((model) => ({ ...model, code: encodeDeck(model) })),
       count: total[0]!.count,

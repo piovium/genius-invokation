@@ -15,30 +15,39 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { CORE_VERSION, type Game as InternalGame } from "@gi-tcg/core";
+import { AwsClient } from "aws4fetch";
 import type { S3Config } from "../env.ts";
 import type { AddGameOption } from "../games.ts";
 import type { UserId } from "../ids.ts";
 import type { Room } from "./room.ts";
+
+function buildObjectUrl(config: S3Config, key: string) {
+  const url = new URL(config.endpoint);
+  // Tigris requires virtual-hosted-style URLs (<bucket>.<endpoint>/<key>).
+  url.hostname = `${config.bucket}.${url.hostname}`;
+  const encodedKey = key
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  url.pathname = `${url.pathname.replace(/\/$/, "")}/${encodedKey}`;
+  return url.toString();
+}
 
 export function createRoomArchiver(deps: {
   s3: S3Config | null;
   debugLogReceiveUrl: string | null;
   addGame: (option: AddGameOption) => Promise<unknown>;
 }) {
-  const { debugLogReceiveUrl, addGame } = deps;
-  const s3Client = deps.s3
-    ? new S3Client({
-        region: deps.s3.region,
-        endpoint: deps.s3.endpoint,
-        credentials: {
-          accessKeyId: deps.s3.accessKeyId,
-          secretAccessKey: deps.s3.secretAccessKey,
-        },
+  const { debugLogReceiveUrl, addGame, s3: s3Config } = deps;
+  const s3Client = s3Config
+    ? new AwsClient({
+        accessKeyId: s3Config.accessKeyId,
+        secretAccessKey: s3Config.secretAccessKey,
+        region: s3Config.region ?? "auto",
+        service: "s3",
       })
     : null;
-  const s3Config = deps.s3;
 
   return {
     sendDebugLog(name: string, payload: unknown) {
@@ -53,7 +62,8 @@ export function createRoomArchiver(deps: {
         },
         body: JSON.stringify(payload),
       })
-        .then(() => {
+        .then(async (response) => {
+          await response.body?.cancel();
           console.log(`Debug log ${name} sent to ${debugLogReceiveUrl}`);
         })
         .catch(() => {});
@@ -61,6 +71,11 @@ export function createRoomArchiver(deps: {
 
     archiveFinishedRoom(room: Room, game: InternalGame) {
       const players = room.getPlayers();
+      const shouldStoreDb = !players.some((player) => player.info.isGuest);
+      if (!s3Client && !shouldStoreDb) {
+        return;
+      }
+
       const gameData = JSON.stringify(room.getStateLog());
 
       if (s3Client && s3Config) {
@@ -68,18 +83,31 @@ export function createRoomArchiver(deps: {
         const date = now.slice(0, 10);
         const time = now.slice(11, 19).replaceAll(":", "");
         const keyPrefix = s3Config.prefix ? `${s3Config.prefix}/` : "";
-        const command = new PutObjectCommand({
-          Bucket: s3Config.bucket,
-          Key: `${keyPrefix}logs/${date}/${time}-${room.id}.json`,
-          Body: gameData,
-          ContentType: "application/json",
-        });
-        s3Client.send(command).catch((error) => {
-          console.warn(`Failed to upload room ${room.id} game log: ${error}`);
-        });
+        const url = buildObjectUrl(
+          s3Config,
+          `${keyPrefix}logs/${date}/${time}-${room.id}.json`,
+        );
+        void s3Client
+          .fetch(url, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: gameData,
+          })
+          .then(async (response) => {
+            if (!response.ok) {
+              console.warn(
+                `Failed to upload room ${room.id} game log: HTTP ${response.status} ${await response.text()}`,
+              );
+              return;
+            }
+            await response.body?.cancel();
+          })
+          .catch((error) => {
+            console.warn(`Failed to upload room ${room.id} game log: ${error}`);
+          });
       }
 
-      if (players.some((player) => player.info.isGuest)) {
+      if (!shouldStoreDb) {
         return;
       }
 

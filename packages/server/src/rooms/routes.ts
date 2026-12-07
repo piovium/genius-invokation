@@ -34,7 +34,6 @@ import {
   guestJoinRoomSchema,
   playerActionResponseSchema,
   type PlayerId,
-  type SSEPayload,
   userCreateRoomSchema,
   userJoinRoomSchema,
 } from "./types.ts";
@@ -74,7 +73,7 @@ function principalToPlayerId(principal: Principal | null): PlayerId | null {
 
 function streamRoomNotification(
   c: Context,
-  openStream: (clientSignal: AbortSignal) => AsyncIterable<SSEPayload>,
+  openStream: (clientSignal: AbortSignal) => AsyncIterable<string>,
 ) {
   c.header("X-Accel-Buffering", "no");
   return streamSSE(c, async (stream) => {
@@ -84,12 +83,12 @@ function streamRoomNotification(
     });
 
     let nextEventId = 0;
-    for await (const payload of openStream(clientAbort.signal)) {
+    for await (const frame of openStream(clientAbort.signal)) {
       if (clientAbort.signal.aborted || stream.aborted) {
         break;
       }
       await stream.writeSSE({
-        data: JSON.stringify(payload),
+        data: frame,
         id: String(++nextEventId),
       });
     }
