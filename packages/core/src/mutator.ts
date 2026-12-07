@@ -375,7 +375,7 @@ export class StateMutator {
     return result;
   }
 
-  withImmediatePrimitives(
+  createImmediatePrimitives(
     handleEvents: (events: readonly EventAndRequest[]) => void | Promise<void>,
     environment: SkillEnvironment = "normal",
   ): IImmediatePrimitiveExecutor {

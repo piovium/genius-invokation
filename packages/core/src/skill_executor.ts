@@ -72,7 +72,7 @@ export class SkillExecutor {
     private readonly mutator: StateMutator,
     private readonly environment: SkillEnvironment = "normal",
   ) {
-    this.prims = mutator.withImmediatePrimitives(
+    this.prims = mutator.createImmediatePrimitives(
       (events) => this.handleEvent(...events),
       environment,
     );

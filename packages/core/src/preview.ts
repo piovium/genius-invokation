@@ -70,7 +70,7 @@ class PreviewContext implements Disposable {
       onPause: async () => {},
       logger: this.logger,
     });
-    this.prims = this.mutator.withImmediatePrimitives(async (events) => {
+    this.prims = this.mutator.createImmediatePrimitives(async (events) => {
       for (const event of events) {
         await this.previewEvent(...event);
       }

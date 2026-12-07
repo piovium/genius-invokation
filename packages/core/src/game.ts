@@ -278,7 +278,7 @@ export class Game {
         this.rpcSelectOption(who, prompt, options),
     };
     this.mutator = new StateMutator(initialState, this.mutatorConfig);
-    this.prims = this.mutator.withImmediatePrimitives(async (events) => {
+    this.prims = this.mutator.createImmediatePrimitives(async (events) => {
       await SkillExecutor.handleEvents(this.mutator, events);
       this.interruptIfGameEnded();
     });
@@ -1035,7 +1035,11 @@ export class Game {
       }
       for (const arg of allTargets) {
         if (
-          !(0, skill.filter)(this.mutator.createQueryPrimitives(), skillInfo, arg)
+          !(0, skill.filter)(
+            this.mutator.createQueryPrimitives(),
+            skillInfo,
+            arg,
+          )
         ) {
           const fakeActionInfo: ActionInfo = {
             ...actionInfoBase,
