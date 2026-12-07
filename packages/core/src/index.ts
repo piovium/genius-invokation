@@ -34,6 +34,7 @@ export {
 } from "./log";
 export type * from "./base/state";
 export { StateSymbol, PlungingStatus, getVersionBehavior } from "./base/state";
+export { StateMutator } from "./mutator";
 export { type Mutation } from "./base/mutation";
 export { type CommonSkillType } from "./base/skill";
 export {

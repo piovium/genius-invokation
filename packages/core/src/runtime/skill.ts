@@ -668,7 +668,7 @@ function generateTargetList(
   }
   const [first, ...rest] = getTarget;
   const states = SkillContext.encapsulateForRet(
-    SkillContextOptions.inline.fromExtId(associatedExtensionId),
+    SkillContextOptions.fromExtId(associatedExtensionId),
     first,
   )(state, skillInfo, { targets: known });
   return states.flatMap((st) =>

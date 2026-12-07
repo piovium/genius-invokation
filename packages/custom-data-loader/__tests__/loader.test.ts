@@ -2,7 +2,7 @@ import {
   AssetsManager,
   type AssetsManagerOption,
 } from "@gi-tcg/assets-manager";
-import { Game, playSkillOfCard } from "@gi-tcg/core";
+import { Game, playSkillOfCard, StateMutator } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import { describe, expect, test, vi } from "vitest";
 
@@ -147,22 +147,22 @@ describe("CustomDataLoader GTS", () => {
       });
       const caller = state.players[0].pile[0];
       const definition = playSkillOfCard(caller.definition)!;
-      const [, result] = definition.action(
-        state,
-        {
-          caller,
-          definition,
-          requestBy: null,
-          prepared: false,
-          environment: "normal",
-          finalizeMode: "standard",
-        },
-        { targets: [] },
-      );
-
-      expect(result.error).toBeNull();
+      const executor = new StateMutator(state, {
+        onNotify: () => {},
+        onPause: async () => {},
+      }).withSessionPrimitives("normal");
       expect(
-        result.emittedEvents.filter(([name]) => name === "requestSelectOption"),
+        definition.action(
+          executor,
+          { caller, definition, requestBy: null },
+          { targets: [] },
+        ),
+      ).toBeUndefined();
+
+      expect(
+        executor.events.finish().emittedEvents.filter(
+          ([name]) => name === "requestSelectOption",
+        ),
       ).toEqual([
         [
           "requestSelectOption",

@@ -36,22 +36,16 @@ import {
   type EventAndRequestConstructorArgs,
   type EventAndRequestNames,
   type HealKind,
-  type StateMutationAndExposedMutation,
   type PlayCardTarget,
   CustomEventEventArg,
   ZeroHealthEventArg,
   ReactionEventArg,
   type SkillInfo,
-  SkillContextOptions,
+  type SkillContextOptions,
   type SkillDescription,
   DisposeEventArg,
   type SkillDefinition,
-  type CoreSkillResult,
   type SkillCallInfo,
-  type SkillDescriptionReturn,
-  type SkillExecutionConfig,
-  type EventNames,
-  INLINE_EVENT_NAMES,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -284,7 +278,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     private readonly prims: ISessionPrimitiveExecutor,
     { caller, definition, requestBy }: SkillInfo,
     eventArg: Meta["eventArgType"],
-    public readonly options: Immutable<SkillContextOptions<boolean>>,
+    public readonly options: Immutable<SkillContextOptions>,
   ) {
     this.skillInfo = { caller, definition, requestBy };
     this.rawEventArg = eventArg;
@@ -308,72 +302,15 @@ export class SkillContext<Meta extends ContextMetaBase> {
   static encapsulate<Meta extends ContextMetaBase>(
     options: Immutable<SkillContextOptions>,
     action: (context: SkillContext<Meta>) => void,
-  ): SkillDescription<Meta["eventArgType"]>;
-  static encapsulate<Meta extends ContextMetaBase>(
-    options: Immutable<SkillContextOptions<true>>,
-    action: (context: SkillContext<Meta>) => void,
-  ): SkillDescription<Meta["eventArgType"], void>;
-  static encapsulate<Meta extends ContextMetaBase>(
-    options: Immutable<SkillContextOptions<boolean>>,
-    action: (context: SkillContext<Meta>) => void,
-  ): SkillDescription<Meta["eventArgType"], SkillDescriptionReturn | void> {
-    if (options.inline) {
-      return (_state, info, arg) => {
-        if (!info.executor) {
-          throw new GiTcgDataError("Inline skill requires its parent executor");
-        }
-        using context = new SkillContext<Meta>(
-          info.executor,
-          info,
-          arg,
-          options,
-        );
-        action(context);
-      };
-    }
-    return (state, info, arg) => {
-      const innerNotify: StateMutationAndExposedMutation = {
-        stateMutations: [],
-        exposedMutations: [],
-      };
-      const executor = SkillContext.createExecutor(state, info, innerNotify);
-      let result: CoreSkillResult = { emittedEvents: [], causeDefeated: false };
-      let error: unknown = null;
-      try {
-        using context = new SkillContext<Meta>(executor, info, arg, options);
-        action(context);
-        result = executor.events.finish();
-      } catch (e) {
-        error = e;
-      }
-      executor.mutator.notify();
-      return [
-        executor.mutator.state,
-        {
-          ...result,
-          innerNotify,
-          error,
-          mainDamage: executor.events.mainDamage,
-        },
-      ];
+  ): SkillDescription<Meta["eventArgType"]> {
+    return (executor, info, arg) => {
+      using context = new SkillContext<Meta>(executor, info, arg, options);
+      action(context);
     };
   }
 
-  static encapsulateTriggered<Meta extends ContextMetaBase>(
-    event: EventNames,
-    contextOptions: Immutable<SkillContextOptions>,
-    operation: (context: SkillContext<Meta>) => void,
-  ) {
-    return INLINE_EVENT_NAMES.some((name) => name === event)
-      ? SkillContext.encapsulate(
-          SkillContextOptions.inline.from(contextOptions),
-          operation,
-        )
-      : SkillContext.encapsulate(contextOptions, operation);
-  }
-
   static encapsulateForRet<Ret, Meta extends ContextMetaBase>(
-    options: Immutable<SkillContextOptions<boolean>>,
+    options: Immutable<SkillContextOptions>,
     action: (context: SkillContext<Meta>) => Ret,
   ) {
     return (
@@ -381,31 +318,18 @@ export class SkillContext<Meta extends ContextMetaBase> {
       info: SkillCallInfo,
       arg: Meta["eventArgType"],
     ) => {
-      using context = new SkillContext<Meta>(
-        info.executor ?? SkillContext.createExecutor(state, info),
-        info,
-        arg,
-        options,
-      );
+      const executor =
+        info.executor ??
+        new StateMutator(state, {
+          logger: info.logger,
+          onNotify: () => {},
+          onPause: async () => {
+            throw new GiTcgDataError("Async operation is not permitted in skill");
+          },
+        }).withSessionPrimitives(info.environment ?? "normal");
+      using context = new SkillContext<Meta>(executor, info, arg, options);
       return action(context);
     };
-  }
-
-  private static createExecutor(
-    state: GameState,
-    { logger, environment }: Partial<SkillExecutionConfig>,
-    innerNotify?: StateMutationAndExposedMutation,
-  ) {
-    return new StateMutator(state, {
-      logger,
-      onNotify: ({ stateMutations, exposedMutations }) => {
-        innerNotify?.stateMutations.push(...stateMutations);
-        innerNotify?.exposedMutations.push(...exposedMutations);
-      },
-      onPause: async () => {
-        throw new GiTcgDataError("Async operation is not permitted in skill");
-      },
-    }).withSessionPrimitives(environment ?? "normal");
   }
 
   [Symbol.dispose]() {

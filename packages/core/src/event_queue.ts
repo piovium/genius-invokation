@@ -17,7 +17,6 @@ import { Aura, DamageType } from "@gi-tcg/typings";
 import { flip } from "@gi-tcg/utils";
 import {
   constructEventAndRequestArg,
-  type CoreSkillResult,
   type EventAndRequestNames,
   type EventAndRequestConstructorArgs,
   DamageEventArg,
@@ -57,11 +56,7 @@ export class EventQueue {
   readonly #boundaryDamage = new Map<number, DamageEventArg>();
   readonly #settledEvents: EventAndRequest[] = [];
   #defeated = false;
-  #mainDamage: BakedDamageInfo | null = null;
-
-  get mainDamage() {
-    return this.#mainDamage;
-  }
+  #hasMainDamage = false;
   readonly #mutator: StateMutator;
 
   constructor(private readonly primitiveExecutor: ISessionPrimitiveExecutor) {
@@ -74,7 +69,7 @@ export class EventQueue {
     const newHealth = Math.max(0, oldHealth - damage.value);
     const { newAura, reaction } = getReaction(damage);
     const isSkillMainDamage =
-      this.#mainDamage === null &&
+      !this.#hasMainDamage &&
       isCharacterInitiativeSkill(damage.via, true) &&
       damage.fromReaction === null &&
       damage.type !== DamageType.Piercing;
@@ -87,7 +82,7 @@ export class EventQueue {
       log,
     };
     if (isSkillMainDamage) {
-      this.#mainDamage = baked;
+      this.#hasMainDamage = true;
     }
     let record = this.#damageByTarget.get(target.id);
     if (!record) {
@@ -160,7 +155,7 @@ export class EventQueue {
       DetailLogType.Skill,
       `Using skill [skill:${definition.id}]`,
     );
-    action(this.#mutator.state, callInfo, arg);
+    action(this.primitiveExecutor, info, arg);
   }
 
   settleBoundary() {
@@ -263,7 +258,10 @@ export class EventQueue {
     yield* this.#boundaryDamage.values();
   }
 
-  finish(): CoreSkillResult {
+  finish(): {
+    emittedEvents: readonly EventAndRequest[];
+    causeDefeated: boolean;
+  } {
     this.settleBoundary();
     // Publish records once all hits have been added, including hits across boundaries.
     for (const damageEvent of this.damageEvents()) {

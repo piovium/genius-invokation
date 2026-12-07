@@ -128,8 +128,7 @@ export const ExtensionViewModel = defineViewModel(
       ): AR.Done;
     }>((model, [event, operation]) => {
       const extId = model.id;
-      const action = SkillContext.encapsulateTriggered<any>(
-        event,
+      const action = SkillContext.encapsulate<any>(
         SkillContextOptions.fromExtId(extId),
         (context) => {
           context.setExtensionState((st) =>

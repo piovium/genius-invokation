@@ -15,7 +15,6 @@
 
 import {
   type ActionInfo,
-  type CoreSkillResult,
   DisposeEventArg,
   EntityEventArg,
   type Event,
@@ -64,7 +63,7 @@ import { flip } from "@gi-tcg/utils";
 import { DetailLogType } from "./log";
 import type { IImmediatePrimitiveExecutor, StateMutator } from "./mutator";
 import type { Mutation } from "./base/mutation";
-import { GiTcgCoreInternalError } from "./error";
+import type { EntityArea } from "./base/entity";
 
 export type GeneralSkillArg = EventArg | InitiativeSkillEventArg;
 
@@ -90,19 +89,7 @@ export class SkillExecutor {
     this.mutator.mutate(mutation);
   }
 
-  /**
-   * 执行并应用技能效果，返回执行过程中触发的事件列表
-   * @param skillInfo
-   * @param arg
-   * @returns
-   */
-  private executeSkill(
-    skillInfo: SkillInfo,
-    arg: GeneralSkillArg,
-  ): CoreSkillResult {
-    if (this.ended()) {
-      return { emittedEvents: [], causeDefeated: false };
-    }
+  private executeSkill(skillInfo: SkillInfo, arg: GeneralSkillArg) {
     using l = this.mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${skillInfo.definition.id}]`,
@@ -116,72 +103,24 @@ export class SkillExecutor {
 
     const oldState = this.state;
     this.mutator.notify();
-    const outcome = (0, skillDef.action)(
-      this.state,
-      { ...skillInfo, ...this.config },
-      arg as any,
+    const mutations: ExposedMutation[] = [];
+    const executor = this.mutator.withSessionPrimitives(
+      this.config.environment,
+      (mutation) => mutations.push(mutation),
     );
-    if (!outcome) {
-      throw new GiTcgCoreInternalError("Expected a standalone skill result");
-    }
-    const [newState, { innerNotify, emittedEvents, error, causeDefeated }] =
-      outcome;
-
-    const prependMutations: ExposedMutation[] = [];
-    if (
-      skillDef.ownerType !== "extension" &&
-      skillDef.skillType !== "playCard"
-    ) {
-      let skillType: PbSkillType;
-      switch (skillDef.skillType) {
-        case "normal":
-          skillType = PbSkillType.NORMAL;
-          break;
-        case "elemental":
-          skillType = PbSkillType.ELEMENTAL;
-          break;
-        case "burst":
-          skillType = PbSkillType.BURST;
-          break;
-        case "technique":
-          skillType = PbSkillType.TECHNIQUE;
-          break;
-        default: {
-          if (skillInfo.caller.definition.type === "character") {
-            skillType = PbSkillType.CHARACTER_PASSIVE;
-          } else if (skillInfo.caller.definition.type === "attachment") {
-            skillType = PbSkillType.TRIGGERED_FROM_ITS_ATTACHMENT;
-          } else {
-            skillType = PbSkillType.TRIGGERED;
-          }
-        }
+    let result;
+    try {
+      (0, skillDef.action)(executor, skillInfo, arg as any);
+      result = executor.events.finish();
+    } finally {
+      if (
+        skillDef.ownerType !== "extension" &&
+        skillDef.skillType !== "playCard" &&
+        (skillDef.initiativeSkillConfig || this.state !== oldState)
+      ) {
+        mutations.unshift(skillUsedMutation(skillInfo, callerArea));
       }
-      if (skillDef.initiativeSkillConfig || newState !== oldState) {
-        let callerId = skillInfo.caller.id;
-        const callerDefinitionId = skillInfo.caller.definition.id;
-        if (
-          skillInfo.caller.definition.type === "attachment" &&
-          "cardId" in callerArea
-        ) {
-          // 若附属状态触发技能，则 callerId 应为其所属卡牌的 id
-          callerId = callerArea.cardId;
-        }
-        prependMutations.push({
-          $case: "skillUsed",
-          who: callerArea.who,
-          callerId,
-          callerDefinitionId,
-          skillDefinitionId: Math.floor(skillDef.id),
-          skillType,
-          triggeredOn: skillDef.triggerOn,
-        });
-      }
-    }
-
-    innerNotify.exposedMutations.unshift(...prependMutations);
-    this.mutator.resetState(newState, innerNotify);
-    if (error) {
-      throw error;
+      this.mutator.notify({ mutations });
     }
     if (isCharacterInitiativeSkill(skillInfo)) {
       const who = callerArea.who;
@@ -195,13 +134,16 @@ export class SkillExecutor {
       });
     }
 
-    return { emittedEvents, causeDefeated };
+    return result;
   }
 
   async finalizeSkill(
     skillInfo: SkillInfo,
     arg: GeneralSkillArg,
   ): Promise<void> {
+    if (this.ended()) {
+      return;
+    }
     const { emittedEvents, causeDefeated } = this.executeSkill(skillInfo, arg);
     if (this.ended()) {
       return;
@@ -680,7 +622,6 @@ export class SkillExecutor {
   ) {
     const executor = new SkillExecutor(mutator, { environment: "normal" });
     await executor.finalizeSkill(skill, arg);
-    return executor.state;
   }
   static async handleEvent(mutator: StateMutator, ...event: EventAndRequest) {
     return SkillExecutor.handleEvents(mutator, [event]);
@@ -693,4 +634,47 @@ export class SkillExecutor {
     await executor.handleEvent(...events);
     return executor.state;
   }
+}
+
+function skillUsedMutation(
+  { definition, caller }: SkillInfo,
+  callerArea: EntityArea,
+): ExposedMutation {
+  let skillType: PbSkillType;
+  switch (definition.skillType) {
+    case "normal":
+      skillType = PbSkillType.NORMAL;
+      break;
+    case "elemental":
+      skillType = PbSkillType.ELEMENTAL;
+      break;
+    case "burst":
+      skillType = PbSkillType.BURST;
+      break;
+    case "technique":
+      skillType = PbSkillType.TECHNIQUE;
+      break;
+    default: {
+      if (caller.definition.type === "character") {
+        skillType = PbSkillType.CHARACTER_PASSIVE;
+      } else if (caller.definition.type === "attachment") {
+        skillType = PbSkillType.TRIGGERED_FROM_ITS_ATTACHMENT;
+      } else {
+        skillType = PbSkillType.TRIGGERED;
+      }
+    }
+  }
+  return {
+    $case: "skillUsed",
+    who: callerArea.who,
+    // 若附属状态触发技能，则 callerId 应为其所属卡牌的 id
+    callerId:
+      caller.definition.type === "attachment" && "cardId" in callerArea
+        ? callerArea.cardId
+        : caller.id,
+    callerDefinitionId: caller.definition.id,
+    skillDefinitionId: Math.floor(definition.id),
+    skillType,
+    triggeredOn: definition.triggerOn,
+  };
 }

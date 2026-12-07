@@ -60,7 +60,7 @@ function defineReaction(reaction: Reaction, action: ReactionAction) {
     filter: () => true,
     usagePerRoundVariableName: null,
     action: SkillContext.encapsulate(
-      SkillContextOptions.inline.plain,
+      SkillContextOptions.plain,
       (context) => {
         Reflect.set(context, CALLED_FROM_REACTION, reaction);
         action(context as unknown as TypedSkillContext<ReactionContextMeta>);

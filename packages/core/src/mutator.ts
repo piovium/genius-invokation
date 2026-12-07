@@ -80,7 +80,6 @@ import {
   type ReactionInfo,
   type SelectCardInfo,
   type SkillInfo,
-  type StateMutationAndExposedMutation,
   type SwitchActiveInfo,
   type EventAndRequest,
   type SkillEnvironment,
@@ -246,35 +245,6 @@ export class StateMutator {
     return this.config.logger;
   }
 
-  /**
-   * Reset state with `newState`, notify mutations specified in `withMutations`.
-   * @param newState
-   * @param withMutations
-   * @param notifyOpt
-   */
-  resetState(
-    newState: GameState,
-    withMutations: StateMutationAndExposedMutation,
-    notifyOpt?: Omit<NotifyOption, "mutations">,
-  ) {
-    if (this._mutationsToBeNotified.length > 0) {
-      console?.warn?.("Resetting state with pending mutations not notified");
-      console?.warn?.(this._mutationsToBeNotified);
-      console?.trace?.();
-      // debugger;
-    }
-    if (newState !== this._state) {
-      this._state = newState;
-      this._mutationsToBeNotified = [...withMutations.stateMutations];
-      this._mutationsToBePause.push(...withMutations.stateMutations);
-      this.areaCache.clear();
-    }
-    this.notify({
-      ...notifyOpt,
-      mutations: withMutations.exposedMutations,
-    });
-  }
-
   log(type: DetailLogType, value: string): void {
     return this.config.logger?.log(type, value);
   }
@@ -431,8 +401,11 @@ export class StateMutator {
     return wrappedOps;
   }
 
-  withSessionPrimitives(env: SkillEnvironment): ISessionPrimitiveExecutor {
-    return new PrimitiveExecutor(this, env);
+  withSessionPrimitives(
+    env: SkillEnvironment,
+    expose?: (mutation: ExposedMutation) => void,
+  ): ISessionPrimitiveExecutor {
+    return new PrimitiveExecutor(this, env, expose);
   }
 }
 
@@ -443,7 +416,12 @@ export class StateMutator {
 class PrimitiveExecutor {
   readonly events: EventQueue;
 
-  constructor(readonly mutator: StateMutator, readonly environment: SkillEnvironment) {
+  constructor(
+    readonly mutator: StateMutator,
+    readonly environment: SkillEnvironment,
+    private readonly expose = (mutation: ExposedMutation) =>
+      mutator.notify({ mutations: [mutation] }),
+  ) {
     this.events = new EventQueue(this);
   }
 
@@ -562,18 +540,14 @@ class PrimitiveExecutor {
         direction: null,
       });
       if (!opt.fromDamage) {
-        this.mutator.notify({
-          mutations: [
-            {
-              $case: "applyAura",
-              elementType: type,
-              targetId: target.id,
-              targetDefinitionId: target.definition.id,
-              reactionType: reaction ?? PbReactionType.UNSPECIFIED,
-              oldAura: aura,
-              newAura,
-            },
-          ],
+        this.expose({
+          $case: "applyAura",
+          elementType: type,
+          targetId: target.id,
+          targetDefinitionId: target.definition.id,
+          reactionType: reaction ?? PbReactionType.UNSPECIFIED,
+          oldAura: aura,
+          newAura,
         });
       }
     };
@@ -685,26 +659,22 @@ class PrimitiveExecutor {
       value: newHealth,
       direction: "increase",
     });
-    this.mutator.notify({
-      mutations: [
-        {
-          $case: "damage",
-          damageType: healInfo.type,
-          sourceId: opt.via.caller.id,
-          sourceDefinitionId: opt.via.caller.definition.id,
-          value: healInfo.value,
-          targetId: targetState.id,
-          targetDefinitionId: targetState.definition.id,
-          isSkillMainDamage: false,
-          reactionType: PbReactionType.UNSPECIFIED,
-          causeDefeated: false,
-          oldAura: targetState.variables.aura,
-          newAura: targetState.variables.aura,
-          oldHealth: targetState.variables.health,
-          newHealth: targetState.variables.health + healInfo.value,
-          healKind: exposeHealKind(healInfo.healKind),
-        },
-      ],
+    this.expose({
+      $case: "damage",
+      damageType: healInfo.type,
+      sourceId: opt.via.caller.id,
+      sourceDefinitionId: opt.via.caller.definition.id,
+      value: healInfo.value,
+      targetId: targetState.id,
+      targetDefinitionId: targetState.definition.id,
+      isSkillMainDamage: false,
+      reactionType: PbReactionType.UNSPECIFIED,
+      causeDefeated: false,
+      oldAura: targetState.variables.aura,
+      newAura: targetState.variables.aura,
+      oldHealth: targetState.variables.health,
+      newHealth: targetState.variables.health + healInfo.value,
+      healKind: exposeHealKind(healInfo.healKind),
     });
     this.events.emit("onDamageOrHeal", this.state, healInfo, "HEAL");
   }
@@ -757,27 +727,23 @@ class PrimitiveExecutor {
       value: baked.newHealth,
       direction: "decrease",
     });
-    this.mutator.notify({
-      mutations: [
-        {
-          $case: "damage",
-          damageType: damageInfo.type,
-          sourceId: damageInfo.source.id,
-          sourceDefinitionId: damageInfo.source.definition.id,
-          value: damageInfo.value,
-          targetId: target.id,
-          targetDefinitionId: target.definition.id,
-          isSkillMainDamage: baked.isSkillMainDamage,
-          reactionType: baked.reaction ?? PbReactionType.UNSPECIFIED,
-          // TODO check if we used this
-          causeDefeated: baked.newHealth === 0,
-          oldAura: damageInfo.targetAura,
-          newAura: baked.newAura,
-          oldHealth: target.variables.health,
-          newHealth: baked.newHealth,
-          healKind: PbHealKind.NOT_A_HEAL,
-        },
-      ],
+    this.expose({
+      $case: "damage",
+      damageType: damageInfo.type,
+      sourceId: damageInfo.source.id,
+      sourceDefinitionId: damageInfo.source.definition.id,
+      value: damageInfo.value,
+      targetId: target.id,
+      targetDefinitionId: target.definition.id,
+      isSkillMainDamage: baked.isSkillMainDamage,
+      reactionType: baked.reaction ?? PbReactionType.UNSPECIFIED,
+      // TODO check if we used this
+      causeDefeated: baked.newHealth === 0,
+      oldAura: damageInfo.targetAura,
+      newAura: baked.newAura,
+      oldHealth: target.variables.health,
+      newHealth: baked.newHealth,
+      healKind: PbHealKind.NOT_A_HEAL,
     });
     if (
       damageInfo.type !== DamageType.Physical &&
@@ -1270,26 +1236,22 @@ class PrimitiveExecutor {
     // 处理切人时额外的操作：
     // - 通知前端
     // - 设置下落攻击 flag
-    this.mutator.notify({
-      mutations: [
-        {
-          $case: "switchActive",
-          who: switchInfo.who,
-          characterId: switchInfo.to.id,
-          characterDefinitionId: switchInfo.to.definition.id,
-          viaSkillDefinitionId: switchInfo.fromReaction
-            ? Reaction.Overloaded
-            : switchInfo.via
-              ? Math.floor(switchInfo.via.definition.id)
-              : void 0,
-          fromAction:
-            switchInfo.fast === null
-              ? PbSwitchActiveFromAction.NONE
-              : switchInfo.fast
-                ? PbSwitchActiveFromAction.FAST
-                : PbSwitchActiveFromAction.SLOW,
-        },
-      ],
+    this.expose({
+      $case: "switchActive",
+      who: switchInfo.who,
+      characterId: switchInfo.to.id,
+      characterDefinitionId: switchInfo.to.definition.id,
+      viaSkillDefinitionId: switchInfo.fromReaction
+        ? Reaction.Overloaded
+        : switchInfo.via
+          ? Math.floor(switchInfo.via.definition.id)
+          : void 0,
+      fromAction:
+        switchInfo.fast === null
+          ? PbSwitchActiveFromAction.NONE
+          : switchInfo.fast
+            ? PbSwitchActiveFromAction.FAST
+            : PbSwitchActiveFromAction.SLOW,
     });
     this.mutator.mutate({
       type: "setPlungingStatus",
@@ -1476,15 +1438,11 @@ class PrimitiveExecutor {
       players.map((who) => this.chooseActiveByPlayer(who)),
     );
     for (const [index, character] of choices.entries()) {
-      this.mutator.notify({
-        mutations: [
-          {
-            $case: "chooseActiveDone",
-            who: players[index],
-            characterId: character.id,
-            characterDefinitionId: character.definition.id,
-          },
-        ],
+      this.expose({
+        $case: "chooseActiveDone",
+        who: players[index],
+        characterId: character.id,
+        characterDefinitionId: character.definition.id,
       });
     }
     return choices;

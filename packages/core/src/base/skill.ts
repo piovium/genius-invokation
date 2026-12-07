@@ -20,7 +20,6 @@ import {
   PreviewData,
   type ReadonlyDiceRequirement,
   type DiceRequirement,
-  type ExposedMutation,
   ActionValidity,
   Aura,
   type SelectOption,
@@ -35,7 +34,6 @@ import {
   stringifyState,
   PlungingStatus,
 } from "./state";
-import type { Mutation } from "./mutation";
 import {
   REACTION_RELATIVES,
   type SwirlableElement,
@@ -79,39 +77,21 @@ import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
 import type { ISessionPrimitiveExecutor } from "../mutator";
 
-export interface SkillDefinitionBase<Arg, Result = SkillDescriptionReturn> {
+export interface SkillDefinitionBase<Arg> {
   readonly type: "skill";
   readonly ownerType: EntityType | "character" | "attachment" | "extension";
   readonly skillType: SkillType | null;
   readonly id: number;
-  readonly action: SkillDescription<Arg, Result>;
+  readonly action: SkillDescription<Arg>;
   readonly filter: SkillActionFilter<Arg>;
   readonly usagePerRoundVariableName: UsagePerRoundVariableNames | null;
 }
 
-export type StateMutationAndExposedMutation = {
-  exposedMutations: ExposedMutation[];
-  stateMutations: Mutation[];
-};
-
-export interface CoreSkillResult {
-  readonly emittedEvents: readonly EventAndRequest[];
-  readonly causeDefeated: boolean;
-}
-
-export interface SkillResult extends CoreSkillResult {
-  readonly mainDamage: DamageInfo | null;
-  readonly error: unknown;
-  readonly innerNotify: StateMutationAndExposedMutation;
-}
-
-export type SkillDescriptionReturn = readonly [GameState, SkillResult];
-
-export type SkillDescription<Arg, Result = SkillDescriptionReturn> = (
-  state: GameState,
-  skillInfo: SkillCallInfo,
+export type SkillDescription<Arg> = (
+  executor: ISessionPrimitiveExecutor,
+  skillInfo: SkillInfo,
   arg: Arg,
-) => Result;
+) => void;
 
 export type CommonSkillType = "normal" | "elemental" | "burst" | "technique";
 export type SkillType = CommonSkillType | "playCard";
@@ -191,11 +171,8 @@ export interface PlayCardSkillInfo extends InitiativeSkillInfo {
 
 export type LooseSkillOperation<Ret = void> = (c: SkillContext<any>) => Ret;
 
-export class SkillContextOptions<Inline extends boolean = false> {
+export class SkillContextOptions {
   [immerable] = true;
-  #phantomData = 0;
-
-  constructor(readonly inline?: Inline) {}
 
   /**
    * 当访问 setExtensionState 时操作的扩展点 id。
@@ -217,25 +194,6 @@ export class SkillContextOptions<Inline extends boolean = false> {
     options.associatedExtensionId = extId;
     return freeze(options);
   }
-
-  static readonly inline = {
-    plain: freeze(new SkillContextOptions(true)),
-    from(
-      options: Immutable<SkillContextOptions>,
-    ): Immutable<SkillContextOptions<true>> {
-      // Sibling skills share snippets and can bind their extension later in the definition.
-      return Object.freeze({
-        ...options,
-        inline: true as const,
-        get associatedExtensionId() {
-          return options.associatedExtensionId;
-        },
-      });
-    },
-    fromExtId(extId: number | null) {
-      return this.from(SkillContextOptions.fromExtId(extId));
-    },
-  };
 }
 
 export interface DamageInfo {
@@ -1669,10 +1627,7 @@ export type SkillActionFilter<Arg> = (
 
 export interface TriggeredSkillDefinition<
   E extends EventNames = EventNames,
-> extends SkillDefinitionBase<
-  EventArgOf<E>,
-  E extends InlineEventNames ? void : SkillDescriptionReturn
-> {
+> extends SkillDefinitionBase<EventArgOf<E>> {
   readonly triggerOn: E;
   readonly initiativeSkillConfig: null;
 }

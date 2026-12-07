@@ -299,8 +299,7 @@ export class TriggeredSkillModel extends SkillModel {
       triggerOn,
       initiativeSkillConfig: null,
       filter,
-      action: SkillContext.encapsulateTriggered(
-        triggerOn,
+      action: SkillContext.encapsulate(
         this.contextOptions,
         this.buildOperation(),
       ),
