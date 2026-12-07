@@ -1,25 +1,81 @@
-# `@gi-tcg/server` 对战平台后端
+# `@gi-tcg/server`
 
+Backend server for the Genius Invokation TCG online platform.
 
-## 本地开发与调试
+## Development
 
-1. 安装构建依赖：根目录执行 `pnpm build server...`）。
-2. 在 `packages/server/.env` 设置 `JWT_SECRET=任意字符串`。
-  - 可选： `GH_CLIENT_ID`、`GH_CLIENT_SECRET` 启用 GitHub OAuth
-3. 在 `packages/server` 执行 `pnpm dev`
+1. Build workspace dependencies from the repository root:
 
-未设置 `DATABASE_URL` 时，本地数据保存于 `packages/server/.pglite`；设置 `DATABASE_URL` 时使用指定 Postgres 数据库。
+   ```sh
+   pnpm build server...
+   ```
 
-## ORM 迁移
+2. Create `packages/server/.env` with `JWT_SECRET`:
 
-修改 `src/db/schema.ts` 后执行 `pnpm db:generate` 和 `pnpm db:migrate`。
+   ```env
+   JWT_SECRET=your-local-secret
+   ```
 
-## 部署
+   Optionally set `GH_CLIENT_ID` and `GH_CLIENT_SECRET` to enable GitHub OAuth.
 
-- 使用 Docker。在 Monorepo 根目录下执行 `docker build -f packages/server/Dockerfile .` 构建 Docker 镜像。运行时，设置 `JWT_SECRET` 等环境变量并将 `DATABASE_URL` 指向 Postgres 数据库链接串。
+3. Start the development server in `packages/server`:
 
-- 使用 Docker Compose。在当前目录 (`packages/server`) 创建 `.env` 文件，设置 `JWT_SECRET` 等环境变量，并运行运行 `docker compose up`。
+   ```sh
+   pnpm dev
+   ```
 
-- 或者，通过 Railway 一键部署对战平台。Railway 非免费部署平台；如果想要在 Railway 上降低部署对战平台的成本，可以开启 `genius-invokation` 服务的 Serverless 选项，详情可参见 [Railway Serverless](https://docs.railway.com/reference/app-sleeping)。
+   Use `pnpm debug` to attach the Node.js inspector at `127.0.0.1:9229`.
 
-  [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/genius-invokation?referralCode=JF0EXE&utm_medium=integration&utm_source=template&utm_campaign=generic)
+When `DATABASE_URL` is unset in development, data is stored locally in `packages/server/.pglite` via PGlite; when set, the configured PostgreSQL database is used.
+
+## Database Migrations
+
+After modifying `src/db/schema.ts`, generate and apply migrations:
+
+```sh
+pnpm db:generate
+pnpm db:migrate
+```
+
+## Environment Variables
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `JWT_SECRET` | Yes | Signing secret for user and guest JWTs. |
+| `PORT` | No | HTTP listen port (default `3000`). |
+| `DATABASE_URL` | Production | PostgreSQL connection string. Falls back to PGlite in development. |
+| `DATABASE_CONNECTION_LIMIT` | No | Maximum PostgreSQL pool connections. |
+| `PGLITE_DATA_DIR` | No | Local PGlite data directory (default `packages/server/.pglite`). |
+| `REDIS_URL` | No | Redis connection string for multi-instance rolling deploy coordination. |
+| `GH_CLIENT_ID` / `GH_CLIENT_SECRET` | No | GitHub OAuth credentials. |
+| `S3_ENDPOINT` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | No | S3-compatible object storage for archiving finished game logs (all required if `S3_ENDPOINT` is set). |
+| `S3_REGION` / `S3_PREFIX` | No | Optional S3 region and key prefix. |
+| `HEALTHZ_HOST` | No | Host header matched on `GET /api/healthz` to enforce deploy readiness checks. |
+| `DEBUG_LOG_RECEIVE_URL` | No | Webhook URL for forwarding runtime game error logs. |
+
+## Deployment
+
+### Docker Compose
+
+Create `packages/server/.env` with `JWT_SECRET` (and any optional variables), then run from `packages/server`:
+
+```sh
+docker compose up -d --build
+```
+
+This starts PostgreSQL 17 and Redis 7, runs database migrations, and exposes the server on `${PORT:-3000}`.
+
+### Docker
+
+Build the image from the monorepo root:
+
+```sh
+docker build -f packages/server/Dockerfile -t genius-invokation-server .
+```
+
+Run database migrations, then start the server with `JWT_SECRET`, `DATABASE_URL`, and optionally `REDIS_URL`:
+
+```sh
+docker run --rm -e DATABASE_URL=... genius-invokation-server node scripts/migrate.ts
+docker run -d -p 3000:3000 -e JWT_SECRET=... -e DATABASE_URL=... -e REDIS_URL=... genius-invokation-server
+```
