@@ -60,7 +60,7 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     addGame: games.addGame,
   });
 
-  // Object-Capability 最小权限注入：RoomManager 仅持有必需的窄能力接口
+  // Narrow capability injection (POLA): RoomManager only sees required operations.
   const rooms = new RoomManager({
     profiles,
     findUser: users.findById,

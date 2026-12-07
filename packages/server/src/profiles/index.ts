@@ -35,7 +35,7 @@ export class ProfileRegistry {
       profiles.set(compiled.profile.id, compiled);
     }
     if (!IS_BETA) {
-      // beta 服不维护 old_versions，加载 presets 会 mismatch
+      // Beta server does not maintain old_versions, so preset loading would mismatch.
       for (const compiled of await loadPresets(
         new URL("../../presets/", import.meta.url),
         { recursive: true },

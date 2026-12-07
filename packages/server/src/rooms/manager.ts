@@ -92,6 +92,7 @@ export class RoomManager {
   private readonly rooms = new Map<RoomId, Room>();
   private readonly activePlayerRooms = new Map<PlayerId, Room>();
   private readonly idleAborts = new Map<RoomId, AbortController>();
+  private readonly shutdownAbort = new AbortController();
   private shutdownResolvers: PromiseWithResolvers<void> | null = null;
 
   constructor(deps: RoomManagerDeps) {
@@ -101,6 +102,7 @@ export class RoomManager {
 
   async waitForShutdown() {
     console.log(`Waiting for ${this.rooms.size} rooms to stop...`);
+    this.shutdownAbort.abort();
     if (!this.shutdownResolvers && this.rooms.size !== 0) {
       this.shutdownResolvers = Promise.withResolvers();
     }
@@ -126,7 +128,7 @@ export class RoomManager {
   private requireRoom(roomId: RoomId): Room {
     const room = this.rooms.get(roomId);
     if (!room) {
-      throw new DomainError("not_found", "Room not found");
+      throw new DomainError("not_found", `Room ${roomId} not found`);
     }
     return room;
   }
@@ -237,7 +239,7 @@ export class RoomManager {
     };
   }
 
-  // 纯同步临界区：最后一个 await 之后不可再让出事件循环，消除建房 TOCTOU 竞态
+  // Synchronous critical section: no await after final checks to prevent create-room TOCTOU races.
   private commitCreateRoom(
     playerInfo: PlayerInfo,
     params: CreateRoomParams,
@@ -342,17 +344,19 @@ export class RoomManager {
   ) {
     if (wasWaiting) {
       console.log(`Room ${room.id} stopped while waiting, removing immediately`);
-    } else {
+    } else if (!this.shutdownAbort.signal.aborted) {
       const deploying = await this.deps.coordinator.isDeploying();
       const keepDuration =
-        this.shutdownResolvers || deploying
+        this.shutdownAbort.signal.aborted || deploying
           ? DEPLOYING_ROOM_KEEP_MS
           : FINISHED_ROOM_KEEP_MS;
       console.log(
         `Room ${room.id} stopped, status ${room.status}, keep it for ${keepDuration} ms`,
       );
       console.log(`Room ${room.id} game phase: ${phase}`);
-      await sleep(keepDuration);
+      await sleep(keepDuration, undefined, {
+        signal: this.shutdownAbort.signal,
+      }).catch(() => {});
     }
 
     console.log(`Room ${room.id} removed`);
@@ -365,10 +369,7 @@ export class RoomManager {
   }
 
   deleteRoom(playerId: PlayerId, roomId: RoomId) {
-    const room = this.rooms.get(roomId);
-    if (!room) {
-      throw new DomainError("not_found", `Room ${roomId} not found`);
-    }
+    const room = this.requireRoom(roomId);
     if (room.status !== "waiting") {
       throw new DomainError(
         "conflict",
@@ -384,11 +385,8 @@ export class RoomManager {
     room.stop();
   }
 
-  private preflightJoin(isGuest: boolean, playerId: PlayerId, roomId: RoomId) {
-    const room = this.rooms.get(roomId);
-    if (!room) {
-      throw new DomainError("not_found", `Room ${roomId} not found`);
-    }
+  private assertJoinable(roomId: RoomId, isGuest: boolean): Room {
+    const room = this.requireRoom(roomId);
     if (room.status !== "waiting") {
       throw new DomainError("conflict", `Room ${roomId} is not waiting`);
     }
@@ -398,6 +396,11 @@ export class RoomManager {
         `Room ${roomId} does not allow guest`,
       );
     }
+    return room;
+  }
+
+  private preflightJoin(isGuest: boolean, playerId: PlayerId, roomId: RoomId) {
+    const room = this.assertJoinable(roomId, isGuest);
     if (this.currentRoom(playerId) !== null) {
       throw new DomainError(
         "conflict",
@@ -419,16 +422,7 @@ export class RoomManager {
   }
 
   async joinRoomFromGuest(roomId: RoomId, params: GuestJoinRoomParams) {
-    const targetRoom = this.requireRoom(roomId);
-    if (targetRoom.status !== "waiting") {
-      throw new DomainError("conflict", `Room ${roomId} is not waiting`);
-    }
-    if (!targetRoom.config.allowGuest) {
-      throw new DomainError(
-        "unauthorized",
-        `Room ${roomId} does not allow guest`,
-      );
-    }
+    const targetRoom = this.assertJoinable(roomId, true);
     const guest = await this.resolveGuestPlayer(
       params,
       targetRoom.compiledProfile,
@@ -438,7 +432,7 @@ export class RoomManager {
     return { accessToken: guest.accessToken, playerId: guest.playerId };
   }
 
-  // 纯同步临界区：重验房态与占位不变量并立即完成开局迁移
+  // Synchronous critical section: re-check room/seat invariants and start immediately.
   private commitJoinRoom(playerInfo: PlayerInfo, roomId: RoomId): Room {
     const room = this.preflightJoin(playerInfo.isGuest, playerInfo.id, roomId);
     room.joinAndStart(new PlayerSession(playerInfo), (error) => {

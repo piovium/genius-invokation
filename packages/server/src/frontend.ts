@@ -51,35 +51,38 @@ function toView(buf: Buffer): BinaryBody {
   );
 }
 
+function compressIfSmaller(raw: Buffer, compressed: Buffer): BinaryBody | null {
+  return compressed.byteLength < raw.byteLength * 0.9
+    ? toView(compressed)
+    : null;
+}
+
 function prepareAsset(
   rawBuffer: Buffer,
   contentType: string,
   cacheControl: string,
 ): PreparedAsset {
   const etag = `"${createHash("sha1").update(rawBuffer).digest("hex")}"`;
-  let br: BinaryBody | null = null;
-  let gzip: BinaryBody | null = null;
-
-  if (rawBuffer.byteLength >= MIN_COMPRESS_BYTES && TEXT_MIME_RE.test(contentType)) {
-    const brBuf = brotliCompressSync(rawBuffer, {
-      params: { [constants.BROTLI_PARAM_QUALITY]: 6 },
-    });
-    if (brBuf.byteLength < rawBuffer.byteLength * 0.9) {
-      br = toView(brBuf);
-    }
-    const gzipBuf = gzipSync(rawBuffer, { level: 6 });
-    if (gzipBuf.byteLength < rawBuffer.byteLength * 0.9) {
-      gzip = toView(gzipBuf);
-    }
-  }
+  const compressible =
+    rawBuffer.byteLength >= MIN_COMPRESS_BYTES &&
+    TEXT_MIME_RE.test(contentType);
 
   return {
     contentType,
     cacheControl,
     etag,
     raw: toView(rawBuffer),
-    br,
-    gzip,
+    br: compressible
+      ? compressIfSmaller(
+          rawBuffer,
+          brotliCompressSync(rawBuffer, {
+            params: { [constants.BROTLI_PARAM_QUALITY]: 6 },
+          }),
+        )
+      : null,
+    gzip: compressible
+      ? compressIfSmaller(rawBuffer, gzipSync(rawBuffer, { level: 6 }))
+      : null,
   };
 }
 

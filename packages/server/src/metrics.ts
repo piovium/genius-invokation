@@ -45,6 +45,7 @@ export class MetricsCollector {
   private readonly registry = new Registry();
   private roomMetricsProvider: RoomMetricsProvider = emptyRoomMetricsSnapshot;
   private snapshotPromise: Promise<RoomMetricsSnapshot> | null = null;
+  private activeScrapes = 0;
   private readonly createdRoomsCounter: Counter<string>;
   private readonly startedRoomsCounter: Counter<string>;
   private readonly finishedRoomsCounter: Counter<string>;
@@ -142,11 +143,13 @@ export class MetricsCollector {
   }
 
   async getMetrics() {
-    this.snapshotPromise = null;
+    this.activeScrapes++;
     try {
       return await this.registry.metrics();
     } finally {
-      this.snapshotPromise = null;
+      if (--this.activeScrapes === 0) {
+        this.snapshotPromise = null;
+      }
     }
   }
 

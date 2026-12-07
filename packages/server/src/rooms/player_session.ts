@@ -138,7 +138,7 @@ export class PlayerSession implements PlayerIO {
       return;
     }
 
-    // 即使房间已终局，仍先回放确定性快照，保证断线重连或终局报错可见
+    // Always replay the deterministic snapshot first, even for finished rooms.
     yield this.initializedFrame;
     if (this.latestNotificationFrame) {
       yield this.latestNotificationFrame;

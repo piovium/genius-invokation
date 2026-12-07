@@ -110,7 +110,7 @@ export interface SSEInitialized {
   type: "initialized";
   profile: ProfileSummary;
   who: 0 | 1;
-  config: RoomConfig | null;
+  config: RoomConfig;
   myPlayerInfo: PlayerInfo;
   oppPlayerInfo: PlayerInfo;
 }

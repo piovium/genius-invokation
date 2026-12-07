@@ -44,17 +44,14 @@ export class TurnClock {
   }
 
   beginTurn(method: RpcMethod | undefined): TurnBudget {
-    let totalSeconds = this.initialRoundTimeout;
     const roundTimeout = this.roundTimeout;
-    let timeoutSeconds = Math.ceil(this.mutationExtraTimeout);
+    const extraTimeout = Math.ceil(this.mutationExtraTimeout);
 
     if (method === "rerollDice") {
       const actionTimeout = this.config.rerollTime;
-      timeoutSeconds += actionTimeout;
-      totalSeconds += actionTimeout;
       return {
-        timeoutSeconds,
-        totalSeconds,
+        timeoutSeconds: extraTimeout + actionTimeout,
+        totalSeconds: this.initialRoundTimeout + actionTimeout,
         finish: () => {
           this.mutationExtraTimeout = 0;
         },
@@ -62,11 +59,9 @@ export class TurnClock {
     }
 
     const actionTimeout = this.config.actionTime;
-    timeoutSeconds += roundTimeout + actionTimeout;
-    totalSeconds += actionTimeout;
     return {
-      timeoutSeconds,
-      totalSeconds,
+      timeoutSeconds: extraTimeout + roundTimeout + actionTimeout,
+      totalSeconds: this.initialRoundTimeout + actionTimeout,
       finish: (remainingSeconds: number) => {
         this.roundTimeout = Math.min(roundTimeout, remainingSeconds + 1);
         this.mutationExtraTimeout = 0;
