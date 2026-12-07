@@ -106,7 +106,7 @@ class PreviewContext implements Disposable {
     }
     const environment = "preview";
     this.logger.environment = environment;
-    const executor = new SkillExecutor(this.mutator, { environment });
+    const executor = new SkillExecutor(this.mutator, environment);
     try {
       await executor.finalizeSkill(skillInfo, arg);
     } catch (e) {
@@ -125,7 +125,7 @@ class PreviewContext implements Disposable {
     }
     const environment = "preview";
     this.logger.environment = environment;
-    const executor = new SkillExecutor(this.mutator, { environment });
+    const executor = new SkillExecutor(this.mutator, environment);
     try {
       await executor.handleEvent(event);
     } catch (e) {
@@ -141,7 +141,7 @@ class PreviewContext implements Disposable {
   async precalculateEvent(...event: EventAndRequest) {
     const environment = "precalculate";
     this.logger.environment = environment;
-    const executor = new SkillExecutor(this.mutator, { environment });
+    const executor = new SkillExecutor(this.mutator, environment);
     try {
       await executor.handleEvent(event);
     } catch (e) {

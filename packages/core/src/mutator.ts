@@ -401,6 +401,17 @@ export class StateMutator {
     return wrappedOps;
   }
 
+  /** Filters and target queries may sample randomness without advancing the game RNG. */
+  withQueryPrimitives(environment: SkillEnvironment = "normal") {
+    return new StateMutator(this.state, {
+      logger: this.logger,
+      onNotify: () => {},
+      onPause: async () => {
+        throw new GiTcgDataError("Async operation is not permitted in skill");
+      },
+    }).withSessionPrimitives(environment);
+  }
+
   withSessionPrimitives(
     env: SkillEnvironment,
     expose?: (mutation: ExposedMutation) => void,

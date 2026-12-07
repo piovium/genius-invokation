@@ -28,7 +28,7 @@ import {
   SelectCardEventArg,
   SelectOptionEventArg,
   type SelectCardInfo,
-  type SkillExecutionConfig,
+  type SkillEnvironment,
   type SkillInfo,
   type TriggeredSkillDefinition,
   UseSkillEventArg,
@@ -37,7 +37,6 @@ import {
 import {
   type AnyState,
   type CharacterState,
-  type EntityState,
   stringifyState,
   PlungingStatus,
 } from "./base/state";
@@ -69,15 +68,13 @@ export type GeneralSkillArg = EventArg | InitiativeSkillEventArg;
 
 export class SkillExecutor {
   private readonly prims: IImmediatePrimitiveExecutor;
-  private readonly config: SkillExecutionConfig;
   constructor(
     private readonly mutator: StateMutator,
-    config: SkillExecutionConfig,
+    private readonly environment: SkillEnvironment = "normal",
   ) {
-    this.config = { ...config, logger: mutator.logger };
     this.prims = mutator.withImmediatePrimitives(
       (events) => this.handleEvent(...events),
-      config.environment,
+      environment,
     );
   }
 
@@ -105,7 +102,7 @@ export class SkillExecutor {
     this.mutator.notify();
     const mutations: ExposedMutation[] = [];
     const executor = this.mutator.withSessionPrimitives(
-      this.config.environment,
+      this.environment,
       (mutation) => mutations.push(mutation),
     );
     let result;
@@ -425,7 +422,6 @@ export class SkillExecutor {
         };
         const targets = this.resolvePlayCardTargets(
           arg.who,
-          arg.card,
           skillInfo,
           arg.requestOption.target,
         );
@@ -532,8 +528,8 @@ export class SkillExecutor {
           const eventArg = new EventArg(this.state);
           if (
             !(0, skill.filter)(
-              this.state,
-              { ...skillInfo, ...this.config },
+              this.mutator.withQueryPrimitives(this.environment),
+              skillInfo,
               eventArg,
             )
           ) {
@@ -556,8 +552,8 @@ export class SkillExecutor {
           arg._currentSkillInfo = skillInfo;
           if (
             !(0, skill.filter)(
-              this.state,
-              { ...skillInfo, ...this.config },
+              this.mutator.withQueryPrimitives(this.environment),
+              skillInfo,
               arg,
             )
           ) {
@@ -585,23 +581,26 @@ export class SkillExecutor {
 
   private resolvePlayCardTargets(
     who: 0 | 1,
-    card: EntityState,
     skillInfo: PlayCardSkillInfo,
     target: PlayCardTarget,
   ): InitiativeSkillEventArg | null {
     const skill = skillInfo.definition;
-    const callInfo = { ...skillInfo, ...this.config };
+    const matchesFilter = (arg: InitiativeSkillEventArg) =>
+      (0, skill.filter)(
+        this.mutator.withQueryPrimitives(this.environment),
+        skillInfo,
+        arg,
+      );
     if (Array.isArray(target)) {
       const arg = { targets: [...target] };
-      return (0, skill.filter)(this.state, callInfo, arg) ? arg : null;
+      return matchesFilter(arg) ? arg : null;
     }
 
     const candidates = getPlayCardTargetCandidates(
-      this.state,
+      this.mutator.withQueryPrimitives(this.environment),
       who,
-      card,
-      callInfo,
-    ).filter((arg) => (0, skill.filter)(this.state, callInfo, arg));
+      skillInfo,
+    ).filter(matchesFilter);
     if (target === "skipIfRequired") {
       return candidates.find((arg) => arg.targets.length === 0) ?? null;
     }
@@ -620,7 +619,7 @@ export class SkillExecutor {
     skill: SkillInfo,
     arg: GeneralSkillArg,
   ) {
-    const executor = new SkillExecutor(mutator, { environment: "normal" });
+    const executor = new SkillExecutor(mutator);
     await executor.finalizeSkill(skill, arg);
   }
   static async handleEvent(mutator: StateMutator, ...event: EventAndRequest) {
@@ -630,7 +629,7 @@ export class SkillExecutor {
     mutator: StateMutator,
     events: readonly EventAndRequest[],
   ) {
-    const executor = new SkillExecutor(mutator, { environment: "normal" });
+    const executor = new SkillExecutor(mutator);
     await executor.handleEvent(...events);
     return executor.state;
   }

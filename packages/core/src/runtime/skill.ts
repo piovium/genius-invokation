@@ -18,7 +18,7 @@ import { DamageType } from "@gi-tcg/typings";
 import {
   type EventNames,
   type SkillInfo,
-  type SkillCallInfo,
+  type InitiativeSkillEventArg,
   type PlayCardInfo,
   type SwitchActiveInfo,
   type UseSkillInfo,
@@ -35,7 +35,7 @@ import {
   DamageEventArg,
   HealEventArg,
   ModifyAction4EventArg,
-  SkillContextOptions,
+  type SkillContextOptions,
 } from "../base/skill";
 import type {
   AnyState,
@@ -656,44 +656,25 @@ export type SkillInfoGetter = () => SkillInfo;
 
 export type TargetGetter = (ctx: SkillContext<any>) => AnyState[];
 
-function generateTargetList(
-  state: GameState,
-  skillInfo: SkillCallInfo,
-  known: AnyState[],
-  getTarget: TargetGetter[],
-  associatedExtensionId: number | null,
-): AnyState[][] {
-  if (getTarget.length === 0) {
-    return [[]];
-  }
-  const [first, ...rest] = getTarget;
-  const states = SkillContext.encapsulateForRet(
-    SkillContextOptions.fromExtId(associatedExtensionId),
-    first,
-  )(state, skillInfo, { targets: known });
-  return states.flatMap((st) =>
-    generateTargetList(
-      state,
-      skillInfo,
-      [...known, st],
-      rest,
-      associatedExtensionId,
-    ).map((l) => [st, ...l]),
-  );
-}
-
 export function buildTargetGetter(
-  targetQuery: TargetGetter[],
-  associatedExtensionId: number | null,
+  targetQueries: TargetGetter[],
+  options: SkillContextOptions,
 ): InitiativeSkillTargetGetter {
-  return (state, skillInfo) => {
-    const targetIdsList = generateTargetList(
-      state,
-      skillInfo,
-      [],
-      targetQuery,
-      associatedExtensionId,
-    );
-    return targetIdsList.map((targets) => ({ targets }));
+  const getters = targetQueries.map((query) =>
+    SkillContext.encapsulate(options, query),
+  );
+  return (executor, skillInfo) => {
+    function completeTargets(
+      arg: InitiativeSkillEventArg,
+    ): InitiativeSkillEventArg[] {
+      const getNextTarget = getters[arg.targets.length];
+      if (!getNextTarget) {
+        return [arg];
+      }
+      return getNextTarget(executor, skillInfo, arg).flatMap((target) =>
+        completeTargets({ targets: [...arg.targets, target] }),
+      );
+    }
+    return completeTargets({ targets: [] });
   };
 }

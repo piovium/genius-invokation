@@ -64,7 +64,6 @@ import {
   normalizeCost,
   type Writable,
 } from "../utils";
-import type { IDetailLogger } from "../log";
 import type {
   CustomEvent,
   InlineCustomEvent,
@@ -87,29 +86,28 @@ export interface SkillDefinitionBase<Arg> {
   readonly usagePerRoundVariableName: UsagePerRoundVariableNames | null;
 }
 
-export type SkillDescription<Arg> = (
+export type SkillCallback<Arg, Result> = (
   executor: ISessionPrimitiveExecutor,
   skillInfo: SkillInfo,
   arg: Arg,
-) => void;
+) => Result;
+
+export type SkillDescription<Arg> = SkillCallback<Arg, void>;
+export type SkillActionFilter<Arg> = SkillCallback<Arg, boolean>;
 
 export type CommonSkillType = "normal" | "elemental" | "burst" | "technique";
 export type SkillType = CommonSkillType | "playCard";
 
-export type InitiativeSkillFilter = (
-  state: GameState,
-  skillInfo: SkillCallInfo,
-  arg: InitiativeSkillEventArg,
-) => boolean;
+export type InitiativeSkillFilter = SkillActionFilter<InitiativeSkillEventArg>;
 
 export interface InitiativeSkillEventArg {
   targets: AnyState[];
 }
 
-export type InitiativeSkillTargetGetter = (
-  state: GameState,
-  skillInfo: SkillCallInfo,
-) => InitiativeSkillEventArg[];
+export type InitiativeSkillTargetGetter = SkillCallback<
+  void,
+  InitiativeSkillEventArg[]
+>;
 
 export interface InitiativeSkillConfig {
   readonly requiredCost: ReadonlyDiceRequirement;
@@ -151,15 +149,6 @@ export interface SkillInfo {
    * 则此字段指定上述技能的 `SkillInfo`
    */
   readonly requestBy: SkillInfo | null;
-}
-export interface SkillExecutionConfig {
-  readonly environment: SkillEnvironment;
-  readonly logger?: IDetailLogger;
-}
-
-/** Execution-only fields are omitted from skill references stored in game state. */
-export interface SkillCallInfo extends SkillInfo, Partial<SkillExecutionConfig> {
-  readonly executor?: ISessionPrimitiveExecutor;
 }
 
 export interface InitiativeSkillInfo extends SkillInfo {
@@ -1616,12 +1605,6 @@ export type EventAndRequest = {
 export type Event = {
   [E in QueuedEventNames]: [E, EventArgOf<E>];
 }[QueuedEventNames];
-
-export type SkillActionFilter<Arg> = (
-  state: GameState,
-  skillInfo: SkillCallInfo,
-  arg: Arg,
-) => boolean;
 
 export interface TriggeredSkillDefinition<
   E extends EventNames = EventNames,

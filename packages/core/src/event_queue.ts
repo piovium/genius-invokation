@@ -147,8 +147,7 @@ export class EventQueue {
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;
-    const callInfo = { ...info, executor: this.primitiveExecutor };
-    if (!filter(this.#mutator.state, callInfo, arg)) {
+    if (!filter(this.primitiveExecutor, info, arg)) {
       return;
     }
     using l = this.#mutator.subLog(

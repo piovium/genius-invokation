@@ -116,6 +116,48 @@ define status {
 `;
 
 describe("CustomDataLoader GTS", () => {
+  test("enumerates dependent targets and filters them in the supplied environment", async () => {
+    const [data] = (
+      await new CustomDataLoader().loadMod(`
+        import { $ } from "#custom-data-loader";
+        define card {
+          id 20000010;
+          addTarget $.my.character;
+          addTarget :(:isPreview
+            ? :queryAll($.my.character.exclude(:e.targets[0])).map((ch) => ch.latest())
+            : []);
+          filter :(:isPreview && :e.targets[0].definition.id === 1101);
+        }
+      `)
+    ).done();
+    const state = Game.createInitialState({
+      data,
+      decks: [
+        { characters: [1101, 1102], cards: [20000010] },
+        { characters: [1103], cards: [] },
+      ],
+    });
+    const [first, second] = state.players[0].characters;
+    const caller = state.players[0].pile[0];
+    const definition = playSkillOfCard(caller.definition)!;
+    const info = { caller, definition, requestBy: null };
+    const mutator = new StateMutator(state, {
+      onNotify: () => {},
+      onPause: async () => {},
+    });
+    const preview = mutator.withQueryPrimitives("preview");
+    const getTarget = definition.initiativeSkillConfig.getTarget;
+    const candidates = getTarget(preview, info);
+    expect(candidates).toEqual([
+      { targets: [first, second] },
+      { targets: [second, first] },
+    ]);
+    expect(
+      candidates.filter((arg) => definition.filter(preview, info, arg)),
+    ).toEqual([candidates[0]]);
+    expect(getTarget(mutator.withQueryPrimitives(), info)).toEqual([]);
+  });
+
   test.each([
     { argument: "", who: 0 },
     { argument: ", {}", who: 0 },

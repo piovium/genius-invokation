@@ -705,7 +705,7 @@ export class Game {
       this.mutate({ type: "clearPhaseLogs" });
       const replaceActionEventArg = new PlayerEventArg(this.state, who);
       const replacedSkill = findReplaceAction(
-        this.state,
+        this.mutator,
         replaceActionEventArg,
       );
       if (replacedSkill) {
@@ -1022,7 +1022,7 @@ export class Game {
         continue;
       }
       const allTargets = (0, skill.initiativeSkillConfig.getTarget)(
-        this.state,
+        this.mutator.withQueryPrimitives(),
         skillInfo,
       );
       if (allTargets.length === 0) {
@@ -1034,7 +1034,9 @@ export class Game {
         continue;
       }
       for (const arg of allTargets) {
-        if (!(0, skill.filter)(this.state, skillInfo, arg)) {
+        if (
+          !(0, skill.filter)(this.mutator.withQueryPrimitives(), skillInfo, arg)
+        ) {
           const fakeActionInfo: ActionInfo = {
             ...actionInfoBase,
             validity: ActionValidity.CONDITION_NOT_MET,
@@ -1064,11 +1066,11 @@ export class Game {
       } = applyAttachmentModifications(this.state, card);
       const skillDef = playSkillOfCard(card.definition);
       if (skillDef) {
-        const skillInfo: PlayCardSkillInfo = ({
+        const skillInfo: PlayCardSkillInfo = {
           caller: card,
           definition: skillDef,
           requestBy: null,
-        });
+        };
         const actionInfoBase = {
           type: "playCard" as const,
           who,
@@ -1082,9 +1084,8 @@ export class Game {
           willBeEffectless,
         };
         allTargets = getPlayCardTargetCandidates(
-          this.state,
+          this.mutator.withQueryPrimitives(),
           who,
-          card,
           skillInfo,
         );
         if (allTargets.length === 0) {
@@ -1095,7 +1096,13 @@ export class Game {
           result.push(fakeActionInfo);
         } else {
           for (const arg of allTargets) {
-            if (!(0, skillDef.filter)(this.state, skillInfo, arg)) {
+            if (
+              !(0, skillDef.filter)(
+                this.mutator.withQueryPrimitives(),
+                skillInfo,
+                arg,
+              )
+            ) {
               const fakeActionInfo: ActionInfo = {
                 ...actionInfoBase,
                 validity: ActionValidity.CONDITION_NOT_MET,

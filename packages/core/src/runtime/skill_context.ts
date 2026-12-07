@@ -42,10 +42,9 @@ import {
   ReactionEventArg,
   type SkillInfo,
   type SkillContextOptions,
-  type SkillDescription,
+  type SkillCallback,
   DisposeEventArg,
   type SkillDefinition,
-  type SkillCallInfo,
 } from "../base/skill";
 import {
   type CharacterState as CharacterStateO,
@@ -87,12 +86,11 @@ import { CALLED_FROM_REACTION } from "../reaction";
 import { diceIndex, flip, toSortedBy } from "@gi-tcg/utils";
 import { GiTcgDataError, GiTcgPreviewAbortedError } from "../error";
 import { DetailLogType } from "../log";
-import {
-  type DisposeOption,
-  type InsertPileStrategy,
-  type InternalHealOption,
-  StateMutator,
-  type ISessionPrimitiveExecutor,
+import type {
+  DisposeOption,
+  InsertPileStrategy,
+  InternalHealOption,
+  ISessionPrimitiveExecutor,
 } from "../mutator";
 import { type Draft, type Immutable, produce } from "immer";
 import type {
@@ -299,36 +297,13 @@ export class SkillContext<Meta extends ContextMetaBase> {
     ) as typeof this.callSnippet;
   }
 
-  static encapsulate<Meta extends ContextMetaBase>(
+  static encapsulate<Meta extends ContextMetaBase, Result = void>(
     options: Immutable<SkillContextOptions>,
-    action: (context: SkillContext<Meta>) => void,
-  ): SkillDescription<Meta["eventArgType"]> {
+    operation: (context: SkillContext<Meta>) => Result,
+  ): SkillCallback<Meta["eventArgType"], Result> {
     return (executor, info, arg) => {
       using context = new SkillContext<Meta>(executor, info, arg, options);
-      action(context);
-    };
-  }
-
-  static encapsulateForRet<Ret, Meta extends ContextMetaBase>(
-    options: Immutable<SkillContextOptions>,
-    action: (context: SkillContext<Meta>) => Ret,
-  ) {
-    return (
-      state: GameState,
-      info: SkillCallInfo,
-      arg: Meta["eventArgType"],
-    ) => {
-      const executor =
-        info.executor ??
-        new StateMutator(state, {
-          logger: info.logger,
-          onNotify: () => {},
-          onPause: async () => {
-            throw new GiTcgDataError("Async operation is not permitted in skill");
-          },
-        }).withSessionPrimitives(info.environment ?? "normal");
-      using context = new SkillContext<Meta>(executor, info, arg, options);
-      return action(context);
+      return operation(context);
     };
   }
 

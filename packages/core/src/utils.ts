@@ -57,7 +57,6 @@ import {
   type PlayCardSkillInfo,
   type SkillDefinition,
   type SkillInfo,
-  type SkillCallInfo,
   type SkillType,
   type TriggeredSkillDefinition,
   ZeroHealthEventArg,
@@ -68,6 +67,7 @@ import {
 } from "./error";
 import type { ActionInfoWithModification } from "./preview";
 import type { PlayerConfig } from "./player";
+import type { ISessionPrimitiveExecutor, StateMutator } from "./mutator";
 import type { MoveEntityM } from "./base/mutation";
 import type { ExEntityType } from "./data/type";
 
@@ -589,9 +589,10 @@ export interface CheckPreparingResult {
 }
 
 export function findReplaceAction(
-  state: GameState,
+  mutator: StateMutator,
   eventArg: PlayerEventArg,
 ): SkillInfo | null {
+  const { state } = mutator;
   const skills = allSkills(state, "replaceAction");
   for (const { caller, skill } of skills) {
     const area = getEntityArea(state, caller.id);
@@ -603,7 +604,7 @@ export function findReplaceAction(
       definition: skill,
       requestBy: null,
     };
-    if (skill.filter(state, skillInfo, eventArg)) {
+    if (skill.filter(mutator.withQueryPrimitives(), skillInfo, eventArg)) {
       return skillInfo;
     }
   }
@@ -824,20 +825,20 @@ export function playSkillOfCard(
 
 /** Get target candidates for playing a card, including support replacement. */
 export function getPlayCardTargetCandidates(
-  state: GameState,
+  executor: ISessionPrimitiveExecutor,
   who: 0 | 1,
-  card: EntityState,
-  skillInfo: PlayCardSkillInfo & SkillCallInfo,
+  skillInfo: PlayCardSkillInfo,
 ): InitiativeSkillEventArg[] {
+  const { state } = executor.mutator;
   const player = state.players[who];
   if (
-    card.definition.type === "support" &&
+    skillInfo.caller.definition.type === "support" &&
     player.supports.length === state.config.maxSupportsCount
   ) {
     return player.supports.map((support) => ({ targets: [support] }));
   }
   return (0, skillInfo.definition.initiativeSkillConfig.getTarget)(
-    state,
+    executor,
     skillInfo,
   );
 }

@@ -126,7 +126,7 @@ abstract class SkillModel {
       ...this.filters,
       ...this.userFilters,
     ] as LooseSkillOperationFilter[];
-    return SkillContext.encapsulateForRet(this.contextOptions, (context) => {
+    return SkillContext.encapsulate(this.contextOptions, (context) => {
       for (const filter of filters) {
         if (!filter(context)) {
           return false;
@@ -475,10 +475,7 @@ export class InitiativeSkillModel extends SkillModel {
       alwaysPlunging: this.alwaysPlunging,
       hidden: this.hidden,
       omitEvents: this.omitEvents,
-      getTarget: buildTargetGetter(
-        this.targetGetters,
-        this.contextOptions.associatedExtensionId,
-      ),
+      getTarget: buildTargetGetter(this.targetGetters, this.contextOptions),
     };
   }
   buildSkillDefinition(
