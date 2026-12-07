@@ -133,7 +133,7 @@ export class SkillExecutor {
     if (this.ended()) {
       return;
     }
-    const { emittedEvents, causeDefeated } = this.executeSkill(skillInfo, arg);
+    const { settledEvents, causeDefeated } = this.executeSkill(skillInfo, arg);
     if (this.ended()) {
       return;
     }
@@ -175,7 +175,7 @@ export class SkillExecutor {
       }
     }
 
-    await this.handleEvent(...emittedEvents);
+    await this.handleEvent(...settledEvents);
 
     // 接下来处理出战角色倒下后的切人
     // 仅当**本次**技能的使用造成倒下时才会处理

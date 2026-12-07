@@ -386,8 +386,8 @@ export class StateMutator {
       async (...args: Args) => {
         const prims = new PrimitiveExecutor(this, environment);
         const result = await operation.apply(prims, args);
-        const { emittedEvents } = prims.events.finish();
-        await handleEvents(emittedEvents);
+        const { settledEvents } = prims.events.finish();
+        await handleEvents(settledEvents);
         return result;
       };
     const wrappedOps: any = Object.create(null);

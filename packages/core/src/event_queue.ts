@@ -249,13 +249,10 @@ export class EventQueue {
     this.#events.length = 0;
   }
 
-  finish(): {
-    emittedEvents: readonly EventAndRequest[];
-    causeDefeated: boolean;
-  } {
+  finish() {
     this.settleBoundary();
     return {
-      emittedEvents: this.#settledEvents,
+      settledEvents: this.#settledEvents,
       causeDefeated: this.#defeated,
     };
   }
