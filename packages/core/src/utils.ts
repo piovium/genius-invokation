@@ -592,13 +592,8 @@ export function findReplaceAction(
   mutator: StateMutator,
   eventArg: PlayerEventArg,
 ): SkillInfo | null {
-  const { state } = mutator;
-  const skills = allSkills(state, "replaceAction");
+  const skills = allSkills(mutator.state, "replaceAction");
   for (const { caller, skill } of skills) {
-    const area = getEntityArea(state, caller.id);
-    if (area.type !== "characters") {
-      continue;
-    }
     const skillInfo: SkillInfo = {
       caller,
       definition: skill,
