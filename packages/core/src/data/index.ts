@@ -71,7 +71,6 @@ export type {
 } from "../runtime/reactive/utils";
 export type { CharacterDefinition, EntityDefinition } from "../base/state";
 export {
-  type CustomEvent,
   type InlineCustomEvent,
   type StandaloneCustomEvent,
   createCustomEvent as customEvent,

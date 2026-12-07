@@ -77,7 +77,7 @@ import {
   TriggeredSkillViewModel,
   type TriggeredSkillVMMeta,
 } from "./skill";
-import { $, DamageType, DiceType, type CustomEvent } from "../../data";
+import { $, DamageType, DiceType } from "../../data";
 import {
   GlobalUsageVM,
   PrepareVM,
@@ -97,6 +97,7 @@ import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 import { DEFAULT_VARIABLE_UPPER_BOUND } from "../../base/mutation";
 import type { AttachmentStateCb } from "./attachment";
 import { getSwirledElement } from "../../base/reaction";
+import type { CustomEvent } from "../../base/custom_event";
 
 export interface EntityStateCb<Meta extends EntityVMMeta> extends EntityState<
   Extract<Meta["type"], EntityType>
@@ -994,7 +995,7 @@ export class EntityViewModel extends defineViewModel(
           onDmgSkill.id = model.getSubId();
           onDmgSkill.userFilters.push(function (c) {
             const e = c.eventArg as DamageEventArg;
-            return typeof e.firstSwirlableType() !== "undefined";
+            return !!e.firstSwirlableType();
           });
           onDmgSkill.setUsage(1, {
             name: "chpeDamagedUsage",

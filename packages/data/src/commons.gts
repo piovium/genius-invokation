@@ -13,7 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { DamageType, DiceType, $, customEvent, type DetailedEventArgOf } from "@gi-tcg/core/data";
+import {
+  DamageType,
+  DiceType,
+  $,
+  customEvent,
+  type DetailedEventArgOf,
+} from "@gi-tcg/core/data";
 
 /**
  * @id 100
@@ -144,7 +150,7 @@ define status {
   };
   on endPhase {
     :handleCustomEventInline(BondOfLifeOnEndPhase);
-  }
+  };
   on damaged {
     :handleCustomEventInline(BondOfLifeOnDamaged, :rawEventArg);
   };
@@ -489,7 +495,7 @@ define attachment {
  */
 define summon {
   id 205 as Thundercloud;
-  variable damageValue, 2, { forceOverwrite; };
+  variable damageValue, 2 { forceOverwrite; };
   hint DamageType.Electro, ((st, self) => self.variables.damageValue);
   on endPhase {
     usage 1 { append; };

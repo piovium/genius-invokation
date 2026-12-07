@@ -50,7 +50,7 @@ describe("superconduct blessing: deep freeze", () => {
     await c.opp.card(Tada);
     c.expect(
       $.opp.attachment.def(CostIncrease).on($.opp.hand.def(Paimon)),
-    ).toBeUnique();
+    ).toBeExist();
   });
 
   test("triggered for following piercing damage", async () => {

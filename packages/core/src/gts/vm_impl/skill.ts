@@ -18,10 +18,9 @@ import type {
   CharacterInitiativeSkillEntry,
   CharacterPassiveSkillEntry,
 } from "../../data/registry";
-import { type AnyState, type GameState } from "../../base/state";
+import { type AnyState } from "../../base/state";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
 import type { EntityArea, UsagePerRoundVariableNames } from "../../base/entity";
-import { type CustomEvent } from "../../data";
 import {
   ListenTo,
   buildTargetGetter,
@@ -70,11 +69,12 @@ import {
   type LooseSkillOperation,
   type SkillActionFilter,
   type SkillDefinition,
+  type SkillDescription,
   type SkillType,
 } from "../../base/skill";
 import type { DiceRequirement, DiceType } from "@gi-tcg/typings";
 import { UsageVM, type UsageVMMeta } from "./variables";
-import { isCustomEvent } from "../../base/custom_event";
+import { isCustomEvent, type CustomEvent } from "../../base/custom_event";
 import { GiTcgDataError } from "../../error";
 import type { Computed } from "../../utils";
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
@@ -109,17 +109,17 @@ abstract class SkillModel {
 
   abstract get contextOptions(): SkillContextOptions;
 
-  protected buildOperation(): LooseSkillOperation {
+  protected buildAction(): SkillDescription<any> {
     const operations = [
       ...this.preOperations,
       this.action,
       ...this.postOperations,
     ] as LooseSkillOperation[];
-    return (context) => {
+    return SkillContext.encapsulate(this.contextOptions, (context) => {
       for (const action of operations) {
         action(context);
       }
-    };
+    });
   }
   protected buildFilter(): SkillActionFilter<any> {
     const filters = [
@@ -299,10 +299,7 @@ export class TriggeredSkillModel extends SkillModel {
       triggerOn,
       initiativeSkillConfig: null,
       filter,
-      action: SkillContext.encapsulate(
-        this.contextOptions,
-        this.buildOperation(),
-      ),
+      action: this.buildAction(),
       usagePerRoundVariableName: this.usagePerRoundOpt?.name ?? null,
     };
   }
@@ -488,10 +485,7 @@ export class InitiativeSkillModel extends SkillModel {
       skillType: this.skillType,
       initiativeSkillConfig: this.buildInitiativeSkillConfig(),
       triggerOn: "initiative",
-      action: SkillContext.encapsulate(
-        this.contextOptions,
-        this.buildOperation(),
-      ),
+      action: this.buildAction(),
       filter: this.buildFilter(),
       usagePerRoundVariableName: null,
       ...override,

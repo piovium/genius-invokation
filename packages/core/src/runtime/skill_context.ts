@@ -270,15 +270,12 @@ export class SkillContext<Meta extends ContextMetaBase> {
     return this.prims.mutator;
   }
 
-  public readonly skillInfo: SkillInfo;
-
   private constructor(
     private readonly prims: ISessionPrimitiveExecutor,
-    { caller, definition, requestBy }: SkillInfo,
+    public readonly skillInfo: SkillInfo,
     eventArg: Meta["eventArgType"],
     public readonly options: Immutable<SkillContextOptions>,
   ) {
-    this.skillInfo = { caller, definition, requestBy };
     this.rawEventArg = eventArg;
     this.eventArg = applyReactive(this, this.rawEventArg);
     this.self = applyReactive(this, this.skillInfo.caller) as typeof this.self;
@@ -459,19 +456,14 @@ export class SkillContext<Meta extends ContextMetaBase> {
     scope: "my" | "opp" | "all",
     filter: (e: DamageEventArg) => boolean = () => true,
   ): boolean {
-    const matchesTarget = (who: number) =>
+    const matchesScope = (who: number) =>
       scope === "all" || scope === (who === this.self.who ? "my" : "opp");
-    return (
-      this.rawState.players.some(
-        (player, who) =>
-          matchesTarget(who) &&
-          player.phaseDamageLog.some(
-            (d) => d instanceof DamageEventArg && filter(d),
-          ),
-      ) ||
-      this.prims.events
-        .damageEvents()
-        .some((d) => matchesTarget(d.targetWho) && filter(d))
+    return this.rawState.players.some(
+      (player, who) =>
+        matchesScope(who) &&
+        player.phaseDamageLog.some(
+          (d) => d instanceof DamageEventArg && filter(d),
+        ),
     );
   }
   hasPhaseReaction(
@@ -634,12 +626,7 @@ export class SkillContext<Meta extends ContextMetaBase> {
     event: InlineCustomEvent<T>,
     arg: U,
   ): void;
-  handleCustomEventInline<T>(event: CustomEvent<T>, arg?: T) {
-    if (!event.inline) {
-      throw new GiTcgDataError(
-        `Standalone custom event ${event.name} requires emitCustomEvent`,
-      );
-    }
+  handleCustomEventInline<T>(event: InlineCustomEvent<T>, arg?: T) {
     const eventArg = new CustomEventEventArg(
       this.rawState,
       this.self.latest(),

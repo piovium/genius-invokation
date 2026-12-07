@@ -100,16 +100,18 @@ test("treasure flask counts its combined damage twice for Flames of War", async 
   const flames = ref();
   const c = setup(
     <State>
+      <Character opp active ref={target} />
       <Character my active def={Jahoda} />
       <Card my def={PurrloinedTreasureFlask} />
       <Support my def={FlamesOfWar} ref={flames} />
-      <Character opp active ref={target} />
     </State>,
   );
 
   await c.me.card(PurrloinedTreasureFlask);
 
+  // 10 - 2 - 1
   c.expect(target).toHaveVariable({ health: 7 });
+  // 两次伤害均记录为3点
   c.expect(flames).toHaveVariable({ spirit: 6 });
 });
 
@@ -119,20 +121,22 @@ test("treasure flask grants Radical Vitality for piercing followed by Electro af
   const vitality = ref();
   const c = setup(
     <State>
-      <Character my active def={Jahoda} />
-      <Card my def={PurrloinedTreasureFlaskElectro} />
       <Character opp def={JadeplumeTerrorshroom} health={10} ref={shroom}>
         <Status def={RadicalVitalityStatus} ref={vitality} />
       </Character>
       <Character opp />
       <Character opp active health={3} aura={Aura.Cryo} ref={active} />
+      <Character my active def={Jahoda} />
+      <Card my def={PurrloinedTreasureFlaskElectro} />
     </State>,
   );
 
+  // 先穿透，后雷伤
   await c.me.card(PurrloinedTreasureFlaskElectro);
 
   c.expect(active).toHaveVariable({ alive: 0 });
   c.expect(shroom).toHaveVariable({ health: 8, aura: Aura.Electro });
+  // 均记录为元素伤害
   c.expect(vitality).toHaveVariable({ vitality: 2 });
 });
 
@@ -160,11 +164,13 @@ test.each([Aura.Hydro, Aura.Cryo])(
       </State>,
     );
 
+    // 先雷伤，后穿透
     await c.me.card(PurrloinedTreasureFlaskElectro);
 
     c.expect($.opp.active).toBe(next);
     c.expect(next).toHaveVariable({ health: 8, aura: Aura.None });
     c.expect(shroom).toHaveVariable({ health: 5 });
+    // 均记录为元素伤害
     c.expect(vitality).toHaveVariable({ vitality: 2 });
   },
 );
@@ -188,9 +194,11 @@ test.each([
     );
 
     c.expect(flower).toHaveVariable({ crystal: 0 });
+    // 先燃烧，后无反应 / 先融化，后燃烧
     await c.me.card(PurrloinedTreasureFlaskPyro);
 
     c.expect(target).toHaveVariable({ health, aura: finalAura });
+    // 两次均视为草元素反应伤害
     c.expect(flower).toHaveVariable({ crystal: 2 });
   },
 );

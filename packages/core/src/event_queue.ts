@@ -248,6 +248,7 @@ export class EventQueue {
     this.#boundaryDamage.clear();
   }
 
+  // TODO NO
   *damageEvents() {
     for (const [name, arg] of this.#settledEvents) {
       if (name === "onDamageOrHeal" && arg.isDamage()) {

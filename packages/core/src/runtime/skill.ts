@@ -31,7 +31,6 @@ import {
   type InitiativeSkillTargetGetter,
   ModifyHeal0EventArg,
   ModifyHeal1EventArg,
-  UseSkillEventArg,
   DamageEventArg,
   HealEventArg,
   ModifyAction4EventArg,
@@ -56,7 +55,6 @@ import {
   getEntityArea,
   isCharacterInitiativeSkill,
   isSkillDisabled,
-  normalizeCost,
 } from "../utils";
 import { GiTcgDataError } from "../error";
 import type { ApplyReactive } from "./reactive";
@@ -89,14 +87,6 @@ export type SkillOperationFilter<Meta extends RwContextMeta> = (
     Omit<Meta["eventArgType"], `_${string}`>
   >,
 ) => unknown;
-
-type SkillProjection<Projected, Meta extends RwContextMeta> = (
-  c: TypedSkillContext<ReadonlyMetaOf<Meta>>,
-  e: ApplyReactive<
-    ReadonlyMetaOf<Meta>,
-    Omit<Meta["eventArgType"], `_${string}`>
-  >,
-) => Projected;
 
 type StateOf<TargetKindTs extends InitiativeSkillTargetKind> =
   TargetKindTs extends readonly [
