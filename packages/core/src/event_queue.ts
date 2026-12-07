@@ -52,8 +52,6 @@ import { getReaction } from "./base/reaction";
 export class EventQueue {
   readonly #events: EventAndRequest[] = [];
   readonly #damageByTarget = new Map<number, DamagedRecordDraft>();
-  // A target emits once per boundary, with the skill's cumulative damage record.
-  readonly #boundaryDamage = new Map<number, DamageEventArg>();
   readonly #settledEvents: EventAndRequest[] = [];
   #defeated = false;
   #hasMainDamage = false;
@@ -95,12 +93,7 @@ export class EventQueue {
     }
     record.damages.push(baked);
     record.totalValue += damage.value;
-    if (!this.#boundaryDamage.has(target.id)) {
-      this.#boundaryDamage.set(
-        target.id,
-        new DamageEventArg(this.#mutator.state, target, record),
-      );
-    }
+    record.causeDefeated ||= oldHealth > 0 && newHealth === 0;
     return baked;
   }
 
@@ -166,13 +159,12 @@ export class EventQueue {
     >[] = [];
     const safeDamageEvents: EventAndRequest[] = [];
     const criticalDamageEvents: EventAndRequest[] = [];
-    // Immunity skills may contribute more damage and ordinary events to this boundary.
-    for (const [targetId, dmgEvent] of this.#boundaryDamage) {
+    for (const [targetId, dmgRecord] of this.#damageByTarget) {
       const target = getEntityById(
         this.#mutator.state,
         targetId,
       ) as CharacterState;
-      if (target.variables.alive && target.variables.health === 0) {
+      if (dmgRecord.causeDefeated) {
         const zeroHealthEvent = new ZeroHealthEventArg(
           this.#mutator.state,
           target,
@@ -180,14 +172,24 @@ export class EventQueue {
         this.handleInlineEvent("modifyZeroHealth", zeroHealthEvent);
         if (!zeroHealthEvent._immuneInfo) {
           this.defeatCharacter(target.id, failedPlayers);
-          this.#damageByTarget.get(targetId)!.causeDefeated = true;
           this.#defeated = true;
+        } else {
+          dmgRecord.causeDefeated = false;
         }
       }
-      const group = dmgEvent.causeDefeated
+      const group = dmgRecord.causeDefeated
         ? criticalDamageEvents
         : safeDamageEvents;
-      group.push(["onDamageOrHeal", dmgEvent]);
+      const damageEvent = new DamageEventArg(
+        this.#mutator.state,
+        target,
+        dmgRecord,
+      );
+      group.push(["onDamageOrHeal", damageEvent]);
+      this.#mutator.mutate({
+        type: "pushPhaseDamageLog",
+        damageEvent,
+      });
     }
     for (const event of this.#events) {
       const [name, arg] = event;
@@ -245,17 +247,6 @@ export class EventQueue {
       ...criticalDamageEvents,
     );
     this.#events.length = 0;
-    this.#boundaryDamage.clear();
-  }
-
-  // TODO NO
-  *damageEvents() {
-    for (const [name, arg] of this.#settledEvents) {
-      if (name === "onDamageOrHeal" && arg.isDamage()) {
-        yield arg;
-      }
-    }
-    yield* this.#boundaryDamage.values();
   }
 
   finish(): {
@@ -263,10 +254,6 @@ export class EventQueue {
     causeDefeated: boolean;
   } {
     this.settleBoundary();
-    // Publish records once all hits have been added, including hits across boundaries.
-    for (const damageEvent of this.damageEvents()) {
-      this.#mutator.mutate({ type: "pushPhaseDamageLog", damageEvent });
-    }
     return {
       emittedEvents: this.#settledEvents,
       causeDefeated: this.#defeated,
@@ -308,7 +295,9 @@ export class EventQueue {
       caller: getEntityById(this.#mutator.state, id) as CharacterState,
     });
     if (
-      !this.#mutator.state.players[who].characters.some((ch) => ch.variables.alive)
+      !this.#mutator.state.players[who].characters.some(
+        (ch) => ch.variables.alive,
+      )
     ) {
       failedPlayers.add(who);
     }
