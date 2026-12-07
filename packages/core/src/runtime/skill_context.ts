@@ -481,24 +481,22 @@ export class SkillContext<Meta extends ContextMetaBase> {
   }
 
   hasPhaseDamage(
-    scope: "my" | "all",
+    scope: "my" | "opp" | "all",
     filter: (e: DamageEventArg) => boolean = () => true,
   ): boolean {
-    const damages =
-      scope === "my"
-        ? this.getRawPlayer("my").phaseDamageLog
-        : [
-            ...this.getRawPlayer("my").phaseDamageLog,
-            ...this.getRawPlayer("opp").phaseDamageLog,
-          ];
+    const matchesTarget = (who: number) =>
+      scope === "all" || scope === (who === this.self.who ? "my" : "opp");
     return (
-      damages.some((d) => d instanceof DamageEventArg && filter(d)) ||
+      this.rawState.players.some(
+        (player, who) =>
+          matchesTarget(who) &&
+          player.phaseDamageLog.some(
+            (d) => d instanceof DamageEventArg && filter(d),
+          ),
+      ) ||
       this.prims.events
         .damageEvents()
-        .some(
-          (d) =>
-            (scope === "all" || d.sourceWho === this.self.who) && filter(d),
-        )
+        .some((d) => matchesTarget(d.targetWho) && filter(d))
     );
   }
   hasPhaseReaction(

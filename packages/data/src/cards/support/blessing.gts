@@ -48,7 +48,7 @@ define card {
       when :(
         !:e.target.isMine() &&
           :hasPhaseDamage(
-            "my",
+            "opp",
             (e) =>
               e.types.includes(DamageType.Physical) ||
               e.types.includes(DamageType.Cryo),

@@ -767,9 +767,7 @@ export class DamageEventArg extends DamageOrHealEventArg {
     public readonly damagedRecord: DamagedRecord,
   ) {
     super(state, target, damagedRecord);
-    this.sourceWho = getEntityArea(state, this.firstSource.id).who;
   }
-  readonly sourceWho: 0 | 1;
   get targetWho() {
     return this.who;
   }

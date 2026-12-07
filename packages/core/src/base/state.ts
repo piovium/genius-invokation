@@ -204,7 +204,7 @@ export interface PlayerState {
    */
   readonly roundSkillLog: ReadonlyMap<number, number[]>;
   /**
-   * 我方在当前阶段造成的伤害 DamageEventArg 记录列表
+   * 我方角色在当前阶段受到的伤害 DamageEventArg 记录列表
    */
   readonly phaseDamageLog: unknown[];
   /**

@@ -11,7 +11,10 @@ import {
   $,
 } from "#test";
 import { EntityState } from "@gi-tcg/core";
-import { ToyGuardSummon } from "@gi-tcg/data/internal/cards/event/other.gts";
+import {
+  Tada,
+  ToyGuardSummon,
+} from "@gi-tcg/data/internal/cards/event/other.gts";
 import { Paimon } from "@gi-tcg/data/internal/cards/support/ally.gts";
 import { SuperconductBlessingDeepFreeze } from "@gi-tcg/data/internal/cards/support/blessing.gts";
 import {
@@ -36,6 +39,20 @@ import { Aura } from "@gi-tcg/typings";
 import { describe, expect, test } from "vitest";
 
 describe("superconduct blessing: deep freeze", () => {
+  test("triggers when the opponent damages their own active character", async () => {
+    const c = setup(
+      <State currentTurn="opp">
+        <Support my def={SuperconductBlessingDeepFreeze} />
+        <Card opp def={Tada} />
+        <Card opp def={Paimon} />
+      </State>,
+    );
+    await c.opp.card(Tada);
+    c.expect(
+      $.opp.attachment.def(CostIncrease).on($.opp.hand.def(Paimon)),
+    ).toBeUnique();
+  });
+
   test("triggered for following piercing damage", async () => {
     const deepFreeze = ref();
     const c = setup(

@@ -571,7 +571,7 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "pushPhaseDamageLog": {
       return produce(state, (draft) => {
-        draft.players[m.damageEvent.sourceWho].phaseDamageLog.push(
+        draft.players[m.damageEvent.targetWho].phaseDamageLog.push(
           m.damageEvent,
         );
       });
