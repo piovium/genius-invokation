@@ -14,20 +14,20 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { sValidator } from "@hono/standard-validator";
-import { Hono, type Context } from "hono";
-import { createMiddleware } from "hono/factory";
+import type { Context } from "hono";
+import { defineMiddleware } from "hono/handler";
 import { sign, verify } from "hono/jwt";
 import { type } from "arktype";
 import type { ServerEnv } from "./env.ts";
 import { DomainError } from "./errors.ts";
 import type { GitHubClient } from "./github.ts";
 import {
+  apiFactory,
   type AppEnv,
   type PlayerEnv,
   type Principal,
   type UserEnv,
-  validationHook,
+  validate,
 } from "./http.ts";
 import { asUserId, isGuestId, type GuestId, type UserId } from "./ids.ts";
 
@@ -95,7 +95,7 @@ export function createAuthMiddleware(jwtSecret: string) {
       ? resolveBearer(c.req.header("Authorization"), jwtSecret)
       : c.var.principal;
 
-  const resolveAuth = createMiddleware<AppEnv>(async (c, next) => {
+  const resolveAuth = defineMiddleware<AppEnv>(async (c, next) => {
     c.set(
       "principal",
       await resolveBearer(c.req.header("Authorization"), jwtSecret),
@@ -103,7 +103,7 @@ export function createAuthMiddleware(jwtSecret: string) {
     await next();
   });
 
-  const requireUser = createMiddleware<UserEnv>(async (c, next) => {
+  const requireUser = defineMiddleware<UserEnv>(async (c, next) => {
     const principal = await getPrincipal(c);
     if (!principal) {
       throw new DomainError("unauthorized", "Unauthorized");
@@ -115,7 +115,7 @@ export function createAuthMiddleware(jwtSecret: string) {
     await next();
   });
 
-  const requirePlayer = createMiddleware<PlayerEnv>(async (c, next) => {
+  const requirePlayer = defineMiddleware<PlayerEnv>(async (c, next) => {
     const principal = await getPrincipal(c);
     if (!principal) {
       throw new DomainError("unauthorized", "Unauthorized");
@@ -143,17 +143,15 @@ export function createAuthRoutes(deps: {
 }) {
   const { env, github, upsertUser } = deps;
 
-  return new Hono<AppEnv>().get(
+  return apiFactory.createApp().get(
     "/github/callback",
-    sValidator("query", githubCallbackQuery, validationHook),
-    async (c) => {
-      const { code } = c.req.valid("query");
-      const { id, ghToken } = await github.exchangeCode(code);
-      await upsertUser(id, ghToken);
-      const accessToken = await signUserToken(id, env.jwtSecret);
-      const originExpr = env.isProduction ? "window.location.origin" : '"*"';
-      return c.html(
-        `<!DOCTYPE html>
+    apiFactory.defineHandler({ query: validate(githubCallbackQuery) })(
+      async (_c, { query: { code } }) => {
+        const { id, ghToken } = await github.exchangeCode(code);
+        await upsertUser(id, ghToken);
+        const accessToken = await signUserToken(id, env.jwtSecret);
+        const originExpr = env.isProduction ? "window.location.origin" : '"*"';
+        return `<!DOCTYPE html>
 <title>Login Success</title>
 <p>Redirecting back...</p>
 <script>
@@ -165,8 +163,8 @@ export function createAuthRoutes(deps: {
     ${originExpr}
   );
   window.close();
-</script>`,
-      );
-    },
+</script>`;
+      },
+    ),
   );
 }

@@ -14,9 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { sValidator } from "@hono/standard-validator";
 import { eq } from "drizzle-orm";
-import { Hono } from "hono";
 import { LRUCache } from "lru-cache";
 import { type } from "arktype";
 import type { AuthMiddleware } from "./auth.ts";
@@ -24,12 +22,7 @@ import type { Database } from "./db/client.ts";
 import { users } from "./db/schema.ts";
 import { DomainError } from "./errors.ts";
 import type { GitHubClient, GitHubUser } from "./github.ts";
-import {
-  type AppEnv,
-  unicodeLength,
-  userIdParam,
-  validationHook,
-} from "./http.ts";
+import { apiFactory, unicodeLength, userIdParam, validate } from "./http.ts";
 import { asUserId, type UserId } from "./ids.ts";
 
 const GITHUB_USER_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -130,32 +123,44 @@ export function createUsersRoutes(deps: {
 }) {
   const { users: usersService, auth } = deps;
 
-  return new Hono<AppEnv>()
-    .get("/me", async (c) => {
-      if (c.var.principal?.kind !== "user") {
-        return c.json(null);
-      }
-      const user = await usersService.findById(c.var.principal.userId);
-      if (!user) {
-        throw new DomainError("not_found");
-      }
-      return c.json(user);
-    })
-    .use(auth.requireUser)
+  return apiFactory
+    .createApp()
+    .get(
+      "/me",
+      apiFactory
+        .defineHandler(async (c) => {
+          if (c.var.principal?.kind !== "user") {
+            return null;
+          }
+          const user = await usersService.findById(c.var.principal.userId);
+          if (!user) {
+            throw new DomainError("not_found");
+          }
+          return user;
+        })
+        .respondWith((c, user) => c.json(user)),
+    )
     .patch(
       "/me",
-      sValidator("json", updateUserInfoSchema, validationHook),
-      async (c) => {
-        await usersService.updateUserInfo(c.var.userId, c.req.valid("json"));
-        return c.body(null, 200);
-      },
+      apiFactory.defineHandler({ json: validate(updateUserInfoSchema) })(
+        auth.requireUser,
+        async (c, { json }) => {
+          await usersService.updateUserInfo(c.var.userId, json);
+          return c.body(null, 200);
+        },
+      ),
     )
-    .get("/:id", sValidator("param", userParamSchema, validationHook), async (c) => {
-      const { id } = c.req.valid("param");
-      const user = await usersService.findById(id);
-      if (!user) {
-        throw new DomainError("not_found");
-      }
-      return c.json(user);
-    });
+    .get(
+      "/:id",
+      apiFactory.defineHandler({ param: validate(userParamSchema) })(
+        auth.requireUser,
+        async (_c, { param }) => {
+          const user = await usersService.findById(param.id);
+          if (!user) {
+            throw new DomainError("not_found");
+          }
+          return user;
+        },
+      ),
+    );
 }

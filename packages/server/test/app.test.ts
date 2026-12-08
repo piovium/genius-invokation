@@ -144,8 +144,48 @@ describe("Hono v5 app", () => {
       body: JSON.stringify({ name: "x", characters: [], cards: [] }),
     });
     assert.equal(invalidDeck.status, 400);
-    const invalidJson = await invalidDeck.json();
-    assert.equal(typeof invalidJson, "object");
+    const invalidJson = (await invalidDeck.json()) as { error?: unknown };
+    assert.equal(typeof invalidJson.error, "string");
+
+    const malformedJson = await app.request(`${apiBase}/decks/version`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{broken",
+    });
+    assert.equal(malformedJson.status, 400);
+    assert.deepEqual(await malformedJson.json(), {
+      error: "Malformed JSON in request body",
+    });
+
+    const usersMe = await app.request(`${apiBase}/users/me`);
+    assert.equal(usersMe.status, 200);
+    assert.equal(await usersMe.json(), null);
+
+    const currentRoom = await app.request(`${apiBase}/rooms/current`);
+    assert.equal(currentRoom.status, 200);
+    assert.equal(await currentRoom.json(), null);
+
+    const usersMePost = await app.request(`${apiBase}/users/me`, {
+      method: "POST",
+    });
+    assert.equal(usersMePost.status, 405);
+    assert.equal(usersMePost.headers.get("Allow"), "GET, HEAD, PATCH");
+
+    const gamesUnauth = await app.request(`${apiBase}/games`);
+    assert.equal(gamesUnauth.status, 401);
+
+    const gamesPost = await app.request(`${apiBase}/games`, { method: "POST" });
+    assert.equal(gamesPost.status, 405);
+    assert.equal(gamesPost.headers.get("Allow"), "GET, HEAD");
+
+    const authMissingCode = await app.request(`${apiBase}/auth/github/callback`);
+    assert.equal(authMissingCode.status, 400);
+
+    const authCallback = await app.request(
+      `${apiBase}/auth/github/callback?code=ok`,
+    );
+    assert.equal(authCallback.status, 200);
+    assert.match(authCallback.headers.get("Content-Type") ?? "", /^text\/html\b/);
 
     const preflight = await app.request(`${apiBase}/hello`, {
       method: "OPTIONS",

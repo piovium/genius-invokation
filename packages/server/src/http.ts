@@ -15,9 +15,9 @@
 
 import console from "node:console";
 import { STATUS_CODES } from "node:http";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { ErrorHandler } from "hono";
+import { createFactory } from "hono/factory";
 import { DrizzleQueryError } from "drizzle-orm";
-import type { Context, ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { type } from "arktype";
@@ -66,20 +66,6 @@ export const handleError: ErrorHandler = (error, c) => {
   return c.json({ error: "Internal Server Error" }, 500);
 };
 
-export function validationHook(
-  result:
-    | { success: true; data: unknown }
-    | { success: false; error: readonly StandardSchemaV1.Issue[] },
-  c: Context,
-) {
-  if (!result.success) {
-    return c.json(
-      { error: result.error.map((issue) => issue.message).join("; ") },
-      400,
-    );
-  }
-}
-
 export const intParam = type.string.pipe((value, ctx) => {
   const trimmed = value.trim();
   if (!/^-?\d+$/.test(trimmed)) {
@@ -125,6 +111,8 @@ export type AppEnv = {
   };
 };
 
+export const apiFactory = createFactory<AppEnv>();
+
 export type UserEnv = {
   Variables: AppEnv["Variables"] & {
     userId: UserId;
@@ -151,7 +139,7 @@ export function etagMatches(header: string | undefined, etag: string): boolean {
   });
 }
 
-export function parseJsonBody<T>(
+export function parseInput<T>(
   schema: (data: unknown) => T | InstanceType<typeof type.errors>,
   payload: unknown,
 ): T {
@@ -163,4 +151,12 @@ export function parseJsonBody<T>(
     );
   }
   return result;
+}
+
+// Wrap ArkType schemas as function validators: Hono's Standard Schema path calls
+// `issues.map(...)`, which preserves the ArkErrors subclass and crashes in toJSON().
+export function validate<T>(
+  schema: (data: unknown) => T | InstanceType<typeof type.errors>,
+) {
+  return (value: unknown): T => parseInput(schema, value);
 }

@@ -16,20 +16,18 @@
 
 import { VERSIONS } from "@gi-tcg/core";
 import type { Deck } from "@gi-tcg/typings";
-import { sValidator } from "@hono/standard-validator";
 import { and, count, desc, eq } from "drizzle-orm";
-import { Hono } from "hono";
 import { type } from "arktype";
 import type { AuthMiddleware } from "../auth.ts";
 import type { Database } from "../db/client.ts";
 import { decks, type Deck as DeckModel } from "../db/schema.ts";
 import { DomainError } from "../errors.ts";
 import {
-  type AppEnv,
+  apiFactory,
   deckIdParam,
   paginationQuery,
   unicodeLength,
-  validationHook,
+  validate,
 } from "../http.ts";
 import type { DeckId, UserId } from "../ids.ts";
 import type { ProfileRegistry } from "../profiles/index.ts";
@@ -197,70 +195,78 @@ export function createDecksRoutes(deps: {
 }) {
   const { decks: decksService, profiles, auth } = deps;
 
-  return new Hono<AppEnv>()
+  return apiFactory
+    .createApp()
     .post(
       "/version",
-      sValidator("json", createDeckSchema, validationHook),
-      async (c) => c.json(await decksService.deckToCode(c.req.valid("json")), 201),
+      apiFactory
+        .defineHandler({ json: validate(createDeckSchema) })((_c, { json }) =>
+          decksService.deckToCode(json),
+        )
+        .respondWith((c, result) => c.json(result, 201)),
     )
     .post(
       "/filter",
-      sValidator("json", filterDecksSchema, validationHook),
-      async (c) => {
-        const { profileId, decks: candidates } = c.req.valid("json");
-        const profile = profiles.get(profileId);
-        return c.json({
-          matches: await Promise.all(
-            candidates.map((deck) => deckMatchesProfile(deck, profile)),
-          ),
-        });
-      },
+      apiFactory.defineHandler({ json: validate(filterDecksSchema) })(
+        async (_c, { json: { profileId, decks: candidates } }) => {
+          const profile = profiles.get(profileId);
+          return {
+            matches: await Promise.all(
+              candidates.map((deck) => deckMatchesProfile(deck, profile)),
+            ),
+          };
+        },
+      ),
     )
-    .use(auth.requireUser)
-    .post("/", sValidator("json", createDeckSchema, validationHook), async (c) => {
-      const result = await decksService.createDeck(
-        c.var.userId,
-        c.req.valid("json"),
-      );
-      return c.json({ id: result.id, code: result.code }, 201);
-    })
-    .get("/", sValidator("query", queryDeckSchema, validationHook), async (c) =>
-      c.json(await decksService.getAllDecks(c.var.userId, c.req.valid("query"))),
+    .post(
+      "/",
+      apiFactory
+        .defineHandler({ json: validate(createDeckSchema) })(
+          auth.requireUser,
+          async (c, { json }) => {
+            const result = await decksService.createDeck(c.var.userId, json);
+            return { id: result.id, code: result.code };
+          },
+        )
+        .respondWith((c, result) => c.json(result, 201)),
+    )
+    .get(
+      "/",
+      apiFactory.defineHandler({ query: validate(queryDeckSchema) })(
+        auth.requireUser,
+        (c, { query }) => decksService.getAllDecks(c.var.userId, query),
+      ),
     )
     .get(
       "/:deckId",
-      sValidator("param", deckParamSchema, validationHook),
-      async (c) => {
-        const deck = await decksService.getDeck(
-          c.var.userId,
-          c.req.valid("param").deckId,
-        );
-        if (!deck) {
-          throw new DomainError("not_found");
-        }
-        return c.json(deck);
-      },
+      apiFactory.defineHandler({ param: validate(deckParamSchema) })(
+        auth.requireUser,
+        async (c, { param }) => {
+          const deck = await decksService.getDeck(c.var.userId, param.deckId);
+          if (!deck) {
+            throw new DomainError("not_found");
+          }
+          return deck;
+        },
+      ),
     )
     .patch(
       "/:deckId",
-      sValidator("param", deckParamSchema, validationHook),
-      sValidator("json", updateDeckSchema, validationHook),
-      async (c) =>
-        c.json(
-          await decksService.updateDeck(
-            c.var.userId,
-            c.req.valid("param").deckId,
-            c.req.valid("json"),
-          ),
-        ),
+      apiFactory.defineHandler({
+        param: validate(deckParamSchema),
+        json: validate(updateDeckSchema),
+      })(auth.requireUser, (c, { param, json }) =>
+        decksService.updateDeck(c.var.userId, param.deckId, json),
+      ),
     )
     .delete(
       "/:deckId",
-      sValidator("param", deckParamSchema, validationHook),
-      async (c) => {
-        const { deckId } = c.req.valid("param");
-        await decksService.deleteDeck(c.var.userId, deckId);
-        return c.json({ message: `deck ${deckId} deleted` });
-      },
+      apiFactory.defineHandler({ param: validate(deckParamSchema) })(
+        auth.requireUser,
+        async (c, { param: { deckId } }) => {
+          await decksService.deleteDeck(c.var.userId, deckId);
+          return { message: `deck ${deckId} deleted` };
+        },
+      ),
     );
 }

@@ -657,15 +657,9 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@5.0.0)
-      '@hono/standard-validator':
-        specifier: ^0.4.1
-        version: 0.4.1(@standard-schema/spec@1.1.0)(hono@5.0.0)
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.2.2
-      '@standard-schema/spec':
-        specifier: ^1.1.0
-        version: 1.1.0
       arktype:
         specifier: ^2.2.0
         version: 2.2.0
@@ -2680,12 +2674,6 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
-
-  '@hono/standard-validator@0.4.1':
-    resolution: {integrity: sha512-Q0+1dgMKAXEvsmJ5FNoamwnfrf/I5JNnKn7WzfynH8nJlNe1lNOW1+vlKpEQZbrBLEgmxIeys6HjRotDvZzq+A==}
-    peerDependencies:
-      '@standard-schema/spec': ^1.0.0
-      hono: '>=4.11.2'
 
   '@humanfs/core@0.19.1':
     resolution: {integrity: sha512-5DyQ4+1JEUzejeK1JGICcideyfUbGixgS9jNgex5nqkW+cY7WZhxBigmieN5Qnw9ZosSNVC9KQKyb+GUaGyKUA==}
@@ -8354,11 +8342,6 @@ snapshots:
 
   '@hono/node-server@2.1.11(hono@5.0.0)':
     dependencies:
-      hono: 5.0.0
-
-  '@hono/standard-validator@0.4.1(@standard-schema/spec@1.1.0)(hono@5.0.0)':
-    dependencies:
-      '@standard-schema/spec': 1.1.0
       hono: 5.0.0
 
   '@humanfs/core@0.19.1': {}

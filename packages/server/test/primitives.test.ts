@@ -21,7 +21,7 @@ import { DomainError } from "../src/errors.ts";
 import {
   intParam,
   paginationQuery,
-  parseJsonBody,
+  parseInput,
   unicodeLength,
 } from "../src/http.ts";
 import { asDeckId, asUserId, createGuestId, isGuestId } from "../src/ids.ts";
@@ -157,7 +157,7 @@ describe("http & ArkType schemas", () => {
     });
     assert.throws(() => paginationQuery.assert({ take: "31" }));
 
-    const userRoom = parseJsonBody(userCreateRoomSchema, {
+    const userRoom = parseInput(userCreateRoomSchema, {
       hostDeckId: 5,
       actionTime: 60,
     });
@@ -165,7 +165,7 @@ describe("http & ArkType schemas", () => {
 
     assert.throws(
       () =>
-        parseJsonBody(guestCreateRoomSchema, {
+        parseInput(guestCreateRoomSchema, {
           name: "Host",
           deck: { characters: [1], cards: [] },
         }),

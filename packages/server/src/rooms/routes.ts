@@ -14,18 +14,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { sValidator } from "@hono/standard-validator";
-import { Hono, type Context } from "hono";
+import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { type } from "arktype";
 import type { AuthMiddleware } from "../auth.ts";
 import { DomainError } from "../errors.ts";
 import {
-  type AppEnv,
-  parseJsonBody,
+  apiFactory,
+  parseInput,
   type Principal,
   roomIdParam,
-  validationHook,
+  validate,
 } from "../http.ts";
 import { asUserId, isGuestId } from "../ids.ts";
 import type { RoomManager } from "./manager.ts";
@@ -102,67 +101,81 @@ export function createRoomsRoutes(deps: {
 }) {
   const { rooms, auth } = deps;
 
-  return new Hono<AppEnv>()
-    .get("/", (c) => c.json(rooms.getAllRooms(c.var.principal?.kind !== "user")))
-    .post("/", sValidator("json", type.unknown, validationHook), async (c) => {
-      const payload = c.req.valid("json");
-      if (c.var.principal?.kind === "user") {
-        const dto = parseJsonBody(userCreateRoomSchema, payload);
-        return c.json(
-          await rooms.createRoomFromUser(c.var.principal.userId, dto),
-          201,
-        );
-      }
-      const dto = parseJsonBody(guestCreateRoomSchema, payload);
-      return c.json(await rooms.createRoomFromGuest(dto), 201);
-    })
-    .get("/current", (c) => {
-      const playerId = principalToPlayerId(c.var.principal);
-      return c.json(playerId === null ? null : rooms.currentRoom(playerId));
-    })
+  return apiFactory
+    .createApp()
+    .get(
+      "/",
+      apiFactory.defineHandler((c) =>
+        rooms.getAllRooms(c.var.principal?.kind !== "user"),
+      ),
+    )
+    .post(
+      "/",
+      apiFactory
+        .defineHandler({ json: (value) => value })(async (c, { json }) =>
+          c.var.principal?.kind === "user"
+            ? rooms.createRoomFromUser(
+                c.var.principal.userId,
+                parseInput(userCreateRoomSchema, json),
+              )
+            : rooms.createRoomFromGuest(parseInput(guestCreateRoomSchema, json)),
+        )
+        .respondWith((c, result) => c.json(result, 201)),
+    )
+    .get(
+      "/current",
+      apiFactory
+        .defineHandler((c) => {
+          const playerId = principalToPlayerId(c.var.principal);
+          return playerId === null ? null : rooms.currentRoom(playerId);
+        })
+        .respondWith((c, room) => c.json(room)),
+    )
     .get(
       "/:roomId",
-      sValidator("param", roomParamSchema, validationHook),
-      (c) => {
-        const room = rooms.getRoom(c.req.valid("param").roomId);
-        if (c.var.principal?.kind !== "user" && !room.config.allowGuest) {
-          throw new DomainError(
-            "unauthorized",
-            "This room does not allow guests",
-          );
-        }
-        return c.json(room);
-      },
+      apiFactory.defineHandler({ param: validate(roomParamSchema) })(
+        (c, { param }) => {
+          const room = rooms.getRoom(param.roomId);
+          if (c.var.principal?.kind !== "user" && !room.config.allowGuest) {
+            throw new DomainError(
+              "unauthorized",
+              "This room does not allow guests",
+            );
+          }
+          return room;
+        },
+      ),
     )
     .get(
       "/:roomId/gameLog",
-      auth.requirePlayer,
-      sValidator("param", roomParamSchema, validationHook),
-      (c) => {
-        c.header("Content-Type", "application/json; charset=UTF-8");
-        return c.body(
-          rooms.getRoomGameLogJson(c.var.playerId, c.req.valid("param").roomId),
-        );
-      },
+      apiFactory.defineHandler({ param: validate(roomParamSchema) })(
+        auth.requirePlayer,
+        (c, { param }) => {
+          c.header("Content-Type", "application/json; charset=UTF-8");
+          return c.body(
+            rooms.getRoomGameLogJson(c.var.playerId, param.roomId),
+          );
+        },
+      ),
     )
     .delete(
       "/:roomId",
-      auth.requirePlayer,
-      sValidator("param", roomParamSchema, validationHook),
-      (c) => {
-        rooms.deleteRoom(c.var.playerId, c.req.valid("param").roomId);
-        return c.body(null, 200);
-      },
+      apiFactory.defineHandler({ param: validate(roomParamSchema) })(
+        auth.requirePlayer,
+        (c, { param }) => {
+          rooms.deleteRoom(c.var.playerId, param.roomId);
+          return c.body(null, 200);
+        },
+      ),
     )
     .post(
       "/:roomId/players",
-      sValidator("param", roomParamSchema, validationHook),
-      sValidator("json", type.unknown, validationHook),
-      async (c) => {
-        const { roomId } = c.req.valid("param");
-        const payload = c.req.valid("json");
+      apiFactory.defineHandler({
+        param: validate(roomParamSchema),
+        json: (value) => value,
+      })(async (c, { param: { roomId }, json }) => {
         if (c.var.principal?.kind === "user") {
-          const dto = parseJsonBody(userJoinRoomSchema, payload);
+          const dto = parseInput(userJoinRoomSchema, json);
           await rooms.joinRoomFromUser(
             c.var.principal.userId,
             roomId,
@@ -170,54 +183,61 @@ export function createRoomsRoutes(deps: {
           );
           return c.body(null, 201);
         }
-        const dto = parseJsonBody(guestJoinRoomSchema, payload);
-        return c.json(await rooms.joinRoomFromGuest(roomId, dto), 201);
-      },
+        c.status(201);
+        return rooms.joinRoomFromGuest(
+          roomId,
+          parseInput(guestJoinRoomSchema, json),
+        );
+      }),
     )
     .get(
       "/:roomId/players/:targetPlayerId/notification",
-      sValidator("param", playerParamSchema, validationHook),
-      (c) => {
-        const { roomId, targetPlayerId } = c.req.valid("param");
-        const openStream = rooms.prepareNotification(
-          roomId,
-          principalToPlayerId(c.var.principal),
-          targetPlayerId,
-        );
-        return streamRoomNotification(c, openStream);
-      },
+      apiFactory.defineHandler({ param: validate(playerParamSchema) })(
+        (c, { param: { roomId, targetPlayerId } }) =>
+          streamRoomNotification(
+            c,
+            rooms.prepareNotification(
+              roomId,
+              principalToPlayerId(c.var.principal),
+              targetPlayerId,
+            ),
+          ),
+      ),
     )
     .post(
       "/:roomId/players/:targetPlayerId/actionResponse",
-      auth.requirePlayer,
-      sValidator("param", playerParamSchema, validationHook),
-      sValidator("json", playerActionResponseSchema, validationHook),
-      (c) => {
-        const { roomId, targetPlayerId } = c.req.valid("param");
-        if (c.var.playerId !== targetPlayerId) {
-          throw new DomainError(
-            "unauthorized",
-            "You can only post your own action responses",
-          );
-        }
-        rooms.receivePlayerResponse(roomId, c.var.playerId, c.req.valid("json"));
-        return c.json({ message: "response received" }, 201);
-      },
+      apiFactory
+        .defineHandler({
+          param: validate(playerParamSchema),
+          json: validate(playerActionResponseSchema),
+        })(auth.requirePlayer, (c, { param: { roomId, targetPlayerId }, json }) => {
+          if (c.var.playerId !== targetPlayerId) {
+            throw new DomainError(
+              "unauthorized",
+              "You can only post your own action responses",
+            );
+          }
+          rooms.receivePlayerResponse(roomId, c.var.playerId, json);
+          return { message: "response received" };
+        })
+        .respondWith((c, result) => c.json(result, 201)),
     )
     .post(
       "/:roomId/players/:targetPlayerId/giveUp",
-      auth.requirePlayer,
-      sValidator("param", playerParamSchema, validationHook),
-      (c) => {
-        const { roomId, targetPlayerId } = c.req.valid("param");
-        if (c.var.playerId !== targetPlayerId) {
-          throw new DomainError(
-            "unauthorized",
-            "You can only give up your own game",
-          );
-        }
-        rooms.receivePlayerGiveUp(roomId, c.var.playerId);
-        return c.json({ message: "given up" }, 201);
-      },
+      apiFactory
+        .defineHandler({ param: validate(playerParamSchema) })(
+          auth.requirePlayer,
+          (c, { param: { roomId, targetPlayerId } }) => {
+            if (c.var.playerId !== targetPlayerId) {
+              throw new DomainError(
+                "unauthorized",
+                "You can only give up your own game",
+              );
+            }
+            rooms.receivePlayerGiveUp(roomId, c.var.playerId);
+            return { message: "given up" };
+          },
+        )
+        .respondWith((c, result) => c.json(result, 201)),
     );
 }

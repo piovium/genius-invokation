@@ -14,19 +14,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { sValidator } from "@hono/standard-validator";
 import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
-import { Hono } from "hono";
 import { type } from "arktype";
 import type { AuthMiddleware } from "./auth.ts";
 import type { Database } from "./db/client.ts";
 import { games, playersOnGames } from "./db/schema.ts";
 import {
-  type AppEnv,
+  apiFactory,
   gameIdParam,
   type PaginationQuery,
   paginationQuery,
-  validationHook,
+  validate,
 } from "./http.ts";
 import type { GameId, UserId } from "./ids.ts";
 import type { Profile } from "./profiles/types.ts";
@@ -143,23 +141,29 @@ export function createGamesRoutes(deps: {
 }) {
   const { games: gamesService, auth } = deps;
 
-  return new Hono<AppEnv>()
-    .use(auth.requireUser)
-    .get("/", sValidator("query", paginationQuery, validationHook), async (c) =>
-      c.json(await gamesService.getAllGames(c.req.valid("query"))),
+  return apiFactory
+    .createApp()
+    .get(
+      "/",
+      apiFactory.defineHandler({ query: validate(paginationQuery) })(
+        auth.requireUser,
+        (_c, { query }) => gamesService.getAllGames(query),
+      ),
     )
     .get(
       "/mine",
-      sValidator("query", paginationQuery, validationHook),
-      async (c) =>
-        c.json(
-          await gamesService.getGamesForUser(c.var.userId, c.req.valid("query")),
-        ),
+      apiFactory.defineHandler({ query: validate(paginationQuery) })(
+        auth.requireUser,
+        (c, { query }) => gamesService.getGamesForUser(c.var.userId, query),
+      ),
     )
     .get(
       "/:gameId",
-      sValidator("param", gameParamSchema, validationHook),
-      async (c) =>
-        c.json(await gamesService.getGame(c.req.valid("param").gameId)),
+      apiFactory
+        .defineHandler({ param: validate(gameParamSchema) })(
+          auth.requireUser,
+          (_c, { param }) => gamesService.getGame(param.gameId),
+        )
+        .respondWith((c, game) => c.json(game)),
     );
 }

@@ -30,7 +30,7 @@ import { createDecksRoutes } from "./decks/index.ts";
 import type { RailwayMetadata } from "./env.ts";
 import { DomainError } from "./errors.ts";
 import { createGamesRoutes } from "./games.ts";
-import { type AppEnv, handleError } from "./http.ts";
+import { apiFactory, handleError } from "./http.ts";
 import { createProfilesRoutes } from "./profiles/index.ts";
 import { createRoomsRoutes } from "./rooms/routes.ts";
 import type { ServerRuntime } from "./runtime.ts";
@@ -130,7 +130,7 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
     return cachedAnalyzerJson;
   };
 
-  const api = new Hono<AppEnv>();
+  const api = apiFactory.createApp();
   const apiRoutes = api
     .use(
       methodNotAllowed({
@@ -145,13 +145,14 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
       except((c) => c.req.path.endsWith("/notification"), timeout(30_000)),
     )
     .use(auth.resolveAuth)
-    .get("/version", async (c) =>
-      c.json({
+    .get(
+      "/version",
+      apiFactory.defineHandler(async () => ({
         revision: await getGitRevision(),
         supportedGameVersions: VERSIONS,
         currentGameVersion: CURRENT_VERSION,
         coreVersion: CORE_VERSION,
-      }),
+      })),
     )
     .get("/data_code_analyzer_result", async (c) => {
       c.header("Access-Control-Allow-Origin", "*");
