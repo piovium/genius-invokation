@@ -2174,6 +2174,17 @@ define card {
   id 332040 as EremiteTeatime;
   since "v5.1.0";
   cost DiceType.Aligned, 2;
+  filter :{
+    const characters = :queryAll($.my.character.includesDefeated);
+    const elements = characters.map((ch) => ch.element());
+    const weapons = characters.map((ch) => ch.weaponTag());
+    const nations = characters.flatMap((ch) => ch.nationTags());
+    return (
+      new Set(elements).size < characters.length ||
+      new Set(weapons).size < characters.length ||
+      new Set(nations).size < nations.length
+    );
+  };
   const characters = :queryAll($.my.character.includesDefeated);
   const elements = characters.map((ch) => ch.element());
   const weapons = characters.map((ch) => ch.weaponTag());
@@ -2864,6 +2875,17 @@ define card {
   id 332057 as TheNarzissenkreuzAdventure;
   since "v6.2.0";
   cost DiceType.Aligned, 1;
+  filter :{
+    const characters = :queryAll($.my.character.includesDefeated);
+    const elements = characters.map((ch) => ch.element());
+    const weapons = characters.map((ch) => ch.weaponTag());
+    const nations = characters.flatMap((ch) => ch.nationTags());
+    return (
+      new Set(elements).size < characters.length ||
+      new Set(weapons).size < characters.length ||
+      new Set(nations).size < nations.length
+    );
+  };
   const characters = :queryAll($.my.character.includesDefeated);
   const elements = characters.map((ch) => ch.element());
   const weapons = characters.map((ch) => ch.weaponTag());
