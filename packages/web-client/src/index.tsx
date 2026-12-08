@@ -44,6 +44,7 @@ async function prepareServiceWorker() {
 }
 
 async function main() {
+  // Do not await SW registration so restricted or private browsers never block initial render.
   void prepareServiceWorker().catch((error) => {
     console.warn("Service worker registration failed:", error);
   });

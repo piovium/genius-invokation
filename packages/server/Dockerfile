@@ -15,5 +15,6 @@ ENV NODE_ENV=production PATH="/nodejs/bin:/usr/local/sbin:/usr/local/bin:/usr/sb
 COPY --from=build --chown=65532:65532 /deploy/ ./
 COPY --from=build --chown=65532:65532 /app/packages/web-client/dist/ ./public/
 EXPOSE 3000
+# Clear Distroless's node ENTRYPOINT so Railway preDeployCommand and compose work identically.
 ENTRYPOINT []
 CMD ["node", "--experimental-vm-modules", "src/main.ts"]

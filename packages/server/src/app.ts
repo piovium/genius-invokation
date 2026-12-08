@@ -142,6 +142,7 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
       }),
     )
     .use(
+      // Exclude long-lived SSE streams from the 30s request timeout.
       except((c) => c.req.path.endsWith("/notification"), timeout(30_000)),
     )
     .use(auth.resolveAuth)
@@ -184,6 +185,8 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
     .route("/games", createGamesRoutes({ games, auth }))
     .route("/decks", createDecksRoutes({ decks, profiles, auth }))
     .route("/rooms", createRoomsRoutes({ rooms, auth }))
+    // Return 404 directly (without setting c.error) so methodNotAllowed still upgrades 404 to 405
+    // and unknown /api/* paths do not fall through to the frontend SPA fallback.
     .all("*", (c) => c.json({ error: "Not Found" }, 404));
 
   return new Hono()

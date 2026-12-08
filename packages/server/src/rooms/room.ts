@@ -358,6 +358,7 @@ export class Room implements Disposable {
     if (this.state.status === "finished") {
       if (this.serializedFinishedLog === null) {
         this.serializedFinishedLog = JSON.stringify(this.buildStateLog());
+        // Release intermediate GameState snapshots once finished; post-game retention reads the cached JSON.
         this.stateLog.length = 0;
       }
       return this.serializedFinishedLog;

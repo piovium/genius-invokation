@@ -43,11 +43,13 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
   const redis = env.redisUrl
     ? new Redis(env.redisUrl, {
         commandTimeout: 2_000,
+        // Fail fast when disconnected so deploy probes degrade cleanly instead of queuing forever.
         enableOfflineQueue: false,
         maxRetriesPerRequest: 1,
       })
     : null;
   if (redis) {
+    // Attach an error listener so idle Redis disconnects never trigger uncaughtException.
     redis.on("error", (error) => {
       console.error("Redis client error:", error);
     });

@@ -92,6 +92,7 @@ async function loadExternalReference(
     if (isRemote(source)) {
       throw new Error("Remote executable configuration is not supported");
     }
+    // Disable fsCache so executable configs still load inside read-only Distroless containers.
     const jiti = createJiti(parent.href, { fsCache: false });
     let value = await jiti.import(fileURLToPath(source), { default: true });
     if (typeof value === "function") {

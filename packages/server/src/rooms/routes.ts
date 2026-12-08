@@ -71,6 +71,7 @@ function streamRoomNotification(
   openStream: (clientSignal: AbortSignal) => AsyncIterable<string>,
 ) {
   c.header("X-Accel-Buffering", "no");
+  // Prevent proxies or CDNs from gzip-buffering SSE chunks and stalling real-time events.
   c.header("Cache-Control", "no-cache, no-transform");
   return streamSSE(c, async (stream) => {
     const clientAbort = new AbortController();

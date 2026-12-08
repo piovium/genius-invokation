@@ -183,6 +183,7 @@ const createReconnectSse = <T,>(
         responseType: "stream",
         signal: controller.signal,
         adapter: "fetch",
+        // Override axios.defaults.timeout so long-lived SSE streams are not aborted.
         timeout: 0,
         validateStatus: () => true, // Accept all status codes
       })
@@ -412,6 +413,7 @@ function RoomSession(props: {
           continue;
         }
         if (lastRpcId === payload.id) {
+          // Clear deduplication ID after retries fail so a subsequent SSE reconnect can re-prompt.
           lastRpcId = null;
         }
         if (e instanceof AxiosError) {
@@ -470,6 +472,7 @@ function RoomSession(props: {
     const myTimer = currentMyTimer();
     if (myTimer && myDeadlineMs !== null) {
       const remaining = Math.ceil((myDeadlineMs - now) / 1000);
+      // Match server RPC_GRACE_SECONDS so in-flight responses are not canceled prematurely at 0s.
       if (remaining <= -TIMER_GRACE_SECONDS) {
         playerIo()?.cancelRpc();
         setMyTimerState(null);

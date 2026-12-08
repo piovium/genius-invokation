@@ -95,6 +95,7 @@ async function openConnection(
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 30_000,
     });
+    // Swallow idle disconnect errors on the pool emitter so cloud Postgres resets do not crash Node.
     pool.on("error", (error) => {
       console.error("Unexpected PostgreSQL pool error:", error);
     });

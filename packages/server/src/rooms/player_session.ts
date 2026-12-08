@@ -167,6 +167,7 @@ export class PlayerSession implements PlayerIO {
       ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
       : EMPTY_OPP_RPC_FRAME;
 
+    // Emit the terminal closed frame only on room end so clients stop reconnecting permanently.
     if (roomSignal.aborted || this.isClosed) {
       yield CLOSED_FRAME;
       return;
@@ -194,6 +195,7 @@ export class PlayerSession implements PlayerIO {
     this.listeners.add(push);
     combinedSignal.addEventListener("abort", signalWakeup, { once: true });
 
+    // On queue overflow, close the HTTP stream without CLOSED_FRAME so clients reconnect and resync.
     try {
       while (!clientSignal.aborted && !overflowed) {
         while (head < queue.length) {

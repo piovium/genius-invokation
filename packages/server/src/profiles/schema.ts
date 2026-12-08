@@ -110,6 +110,8 @@ function isJsonValue(value: unknown): value is Json {
   return false;
 }
 
+// Use a runtime predicate instead of a recursive ArkType scope to avoid @ark/schema's
+// cyclic $ref bug in JSON Schema export while blocking non-JSON values from JS/TS files.
 const jsonSchema = type.unknown.narrow(isJsonValue);
 
 // Static keyword IDs may be negative; arbitrary fields must remain JSON data.

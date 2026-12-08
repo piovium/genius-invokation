@@ -81,6 +81,8 @@ const rawEnvSchema = type({
 });
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
+  // Omit empty env vars instead of mapping to undefined: with exactOptionalPropertyTypes,
+  // ArkType rejects explicit `undefined` rather than applying `.default(...)`.
   const normalized = Object.fromEntries(
     Object.entries(source).filter(
       (entry): entry is [string, string] =>
