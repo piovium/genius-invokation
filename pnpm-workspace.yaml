@@ -31,6 +31,7 @@ minimumReleaseAgeExclude:
   - "@solidjs/signals@2.0.1"
   - "@solidjs/web@2.0.1"
   - solid-js@2.0.1
+  - hono@5.0.0
 
 allowBuilds:
   "@bufbuild/buf": true

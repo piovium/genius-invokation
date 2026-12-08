@@ -655,11 +655,11 @@ importers:
         specifier: workspace:*
         version: link:../utils
       '@hono/node-server':
-        specifier: ^2.0.2
-        version: 2.0.2(hono@4.12.18)
+        specifier: ^2.1.11
+        version: 2.1.11(hono@5.0.0)
       '@hono/standard-validator':
-        specifier: ^0.4.0
-        version: 0.4.0(@standard-schema/spec@1.1.0)(hono@4.12.18)
+        specifier: ^0.4.1
+        version: 0.4.1(@standard-schema/spec@1.1.0)(hono@5.0.0)
       '@paralleldrive/cuid2':
         specifier: ^2.2.2
         version: 2.2.2
@@ -676,8 +676,8 @@ importers:
         specifier: 1.0.0-rc.4
         version: 1.0.0-rc.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.0)(@sinclair/typebox@0.34.49)(@types/pg@8.20.0)(arktype@2.2.0)(bun-types@1.3.14)(mysql2@3.15.3)(pg@8.16.3)(postgres@3.4.7)(valibot@1.2.0(typescript@6.0.3))(zod@4.6.7)
       hono:
-        specifier: ^4.12.18
-        version: 4.12.18
+        specifier: ^5.0.0
+        version: 5.0.0
       ioredis:
         specifier: ^5.10.1
         version: 5.10.1(supports-color@8.1.1)
@@ -1062,14 +1062,14 @@ importers:
         specifier: workspace:*
         version: link:../typings
       '@hono/node-server':
-        specifier: ^2.0.2
-        version: 2.0.2(hono@4.12.18)
+        specifier: ^2.1.11
+        version: 2.1.11(hono@5.0.0)
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
         version: 3.0.1(@babel/core@7.24.7(supports-color@8.1.1))(@solidjs/web@2.0.1(solid-js@2.0.1))(solid-js@2.0.1)(vite@8.0.8(@types/node@26.6.6)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))
       hono:
-        specifier: ^4.12.18
-        version: 4.12.18
+        specifier: ^5.0.0
+        version: 5.0.0
       puppeteer-core:
         specifier: ^25.0.4
         version: 25.0.4(supports-color@8.1.1)
@@ -2678,14 +2678,14 @@ packages:
     resolution: {integrity: sha512-q84rznuYlNLkYnic8IvbxOnszLcK/H8UsDS9hWIA1j+VrngAodRrHAf0e2W+ySJWTJnVwMZqVvQbDWXppwk/sg==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
-  '@hono/node-server@2.0.2':
-    resolution: {integrity: sha512-tXlTi1h/4V7sDe7i97IVP+9re9ZU7wXZZggnR5ucCRclf1+AX6YhGStrR5w8bLj+3Mlyl0pKfBh9gqTqqnGKfQ==}
+  '@hono/node-server@2.1.11':
+    resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
     engines: {node: '>=20'}
     peerDependencies:
-      hono: ^4
+      hono: ^4 || ^5.0.0-0
 
-  '@hono/standard-validator@0.4.0':
-    resolution: {integrity: sha512-MxOm1asDh9j7c1D0KiWwppSbFgAQxTRO4YEhjMrJn3lF1BIcXenPdgjSGKDRfQmZdaTaMA8slQLETgVOKyJxFw==}
+  '@hono/standard-validator@0.4.1':
+    resolution: {integrity: sha512-Q0+1dgMKAXEvsmJ5FNoamwnfrf/I5JNnKn7WzfynH8nJlNe1lNOW1+vlKpEQZbrBLEgmxIeys6HjRotDvZzq+A==}
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
       hono: '>=4.11.2'
@@ -5023,9 +5023,9 @@ packages:
     resolution: {integrity: sha512-0hJU9SCPvmMzIBdZFqNPXWa6dqh7WdH0cII9y+CyS8rG3nL48Bclra9HmKhVVUHyPWNH5Y7xDwAB7bfgSjkUMQ==}
     engines: {node: '>= 0.4'}
 
-  hono@4.12.18:
-    resolution: {integrity: sha512-RWzP96k/yv0PQfyXnWjs6zot20TqfpfsNXhOnev8d1InAxubW93L11/oNUc3tQqn2G0bSdAOBpX+2uDFHV7kdQ==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.0:
+    resolution: {integrity: sha512-+EP4+PFiq78pifh+iQKBQFkavoP37i+ZAPaV1cVdU+fpBRe25Sp1M2pwZb01Ixt5d3GL5Hndtv9V9pGHgw7hxw==}
+    engines: {node: '>=22.12.0'}
 
   hookable@6.1.0:
     resolution: {integrity: sha512-ZoKZSJgu8voGK2geJS+6YtYjvIzu9AOM/KZXsBxr83uhLL++e9pEv/dlgwgy3dvHg06kTz6JOh1hk3C8Ceiymw==}
@@ -8366,14 +8366,14 @@ snapshots:
       pify: 6.1.0
       webpack-virtual-modules: 0.6.2
 
-  '@hono/node-server@2.0.2(hono@4.12.18)':
+  '@hono/node-server@2.1.11(hono@5.0.0)':
     dependencies:
-      hono: 4.12.18
+      hono: 5.0.0
 
-  '@hono/standard-validator@0.4.0(@standard-schema/spec@1.1.0)(hono@4.12.18)':
+  '@hono/standard-validator@0.4.1(@standard-schema/spec@1.1.0)(hono@5.0.0)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      hono: 4.12.18
+      hono: 5.0.0
 
   '@humanfs/core@0.19.1': {}
 
@@ -10816,7 +10816,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.12.18: {}
+  hono@5.0.0: {}
 
   hookable@6.1.0: {}
 

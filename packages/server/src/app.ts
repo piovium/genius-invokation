@@ -23,6 +23,7 @@ import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import { methodNotAllowed } from "hono/method-not-allowed";
 import { createAuthMiddleware, createAuthRoutes } from "./auth.ts";
 import { createDecksRoutes } from "./decks/index.ts";
 import type { RailwayMetadata } from "./env.ts";
@@ -130,7 +131,17 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
     return cachedAnalyzerJson;
   };
 
-  const api = new Hono<AppEnv>()
+  const api = new Hono<AppEnv>();
+  const apiRoutes = api
+    .use(
+      methodNotAllowed({
+        app: api,
+        onMethodNotAllowed: (c, methods) =>
+          c.json({ error: "Method Not Allowed" }, 405, {
+            Allow: methods.join(", "),
+          }),
+      }),
+    )
     .use(auth.resolveAuth)
     .get("/version", async (c) =>
       c.json({
@@ -170,9 +181,7 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
     .route("/games", createGamesRoutes({ games, auth }))
     .route("/decks", createDecksRoutes({ decks, profiles, auth }))
     .route("/rooms", createRoomsRoutes({ rooms, auth }))
-    .all("*", () => {
-      throw new DomainError("not_found");
-    });
+    .all("*", (c) => c.json({ error: "Not Found" }, 404));
 
   return new Hono()
     .onError(handleError)
@@ -186,7 +195,7 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
         }),
       ),
     )
-    .route(`${WEB_CLIENT_BASE_PATH}api`, api)
+    .route(`${WEB_CLIENT_BASE_PATH}api`, apiRoutes)
     .route("/", createMetricsRoutes(metrics))
     .route("/", frontendApp);
 }
