@@ -19,7 +19,6 @@ import { CURRENT_VERSION } from "@gi-tcg/core";
 import type { VerifiedDeck } from "../src/decks/verify.ts";
 import { DomainError } from "../src/errors.ts";
 import { asRoomId, asUserId, createGuestId } from "../src/ids.ts";
-import { MetricsCollector } from "../src/metrics.ts";
 import { officialProfile } from "../src/profiles/compiler.ts";
 import { TurnClock } from "../src/rooms/clock.ts";
 import { RoomManager } from "../src/rooms/manager.ts";
@@ -167,7 +166,6 @@ describe("RoomManager lifecycle", () => {
         untrackActiveRoom: async () => {},
         probeHealthz: async () => ({ ok: true }),
       },
-      metrics: new MetricsCollector(),
       archiver: {
         sendDebugLog: () => {},
         archiveFinishedRoom: () => {},

@@ -23,7 +23,6 @@ import { createDecksService } from "./decks/index.ts";
 import { loadEnv, type ServerEnv } from "./env.ts";
 import { createGamesService } from "./games.ts";
 import { createGitHubClient } from "./github.ts";
-import { MetricsCollector } from "./metrics.ts";
 import { ProfileRegistry } from "./profiles/index.ts";
 import { createRoomArchiver } from "./rooms/archive.ts";
 import { RoomManager } from "./rooms/manager.ts";
@@ -49,12 +48,11 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
 
   const tasks = stack.use(new TaskScope());
   const coordinator = createDeployCoordinator(redis);
-  const metrics = new MetricsCollector();
   const github = createGitHubClient(env.github);
 
   const users = createUsersService({ db: dbHandle.db, github });
   const decks = createDecksService({ db: dbHandle.db, profiles });
-  const games = createGamesService({ db: dbHandle.db, metrics });
+  const games = createGamesService({ db: dbHandle.db });
 
   const archiver = createRoomArchiver({
     s3: env.s3,
@@ -69,7 +67,6 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     findUser: users.findById,
     findDeck: decks.getDeck,
     coordinator,
-    metrics,
     archiver,
     tasks,
     signGuestToken: (guestId) => signGuestToken(guestId, env.jwtSecret),
@@ -82,7 +79,6 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     coordinator,
     github,
     profiles,
-    metrics,
     users,
     decks,
     games,

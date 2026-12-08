@@ -30,7 +30,6 @@ import type { RailwayMetadata } from "./env.ts";
 import { DomainError } from "./errors.ts";
 import { createGamesRoutes } from "./games.ts";
 import { type AppEnv, handleError } from "./http.ts";
-import { createMetricsRoutes } from "./metrics.ts";
 import { createProfilesRoutes } from "./profiles/index.ts";
 import { createRoomsRoutes } from "./rooms/routes.ts";
 import type { ServerRuntime } from "./runtime.ts";
@@ -108,7 +107,6 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
     coordinator,
     github,
     profiles,
-    metrics,
     users,
     decks,
     games,
@@ -196,7 +194,6 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
       ),
     )
     .route(`${WEB_CLIENT_BASE_PATH}api`, apiRoutes)
-    .route("/", createMetricsRoutes(metrics))
     .route("/", frontendApp);
 }
 

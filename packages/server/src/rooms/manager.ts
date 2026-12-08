@@ -30,7 +30,6 @@ import {
   type RoomId,
   type UserId,
 } from "../ids.ts";
-import type { MetricsCollector, RoomMetricsSnapshot } from "../metrics.ts";
 import type { ProfileRegistry } from "../profiles/index.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
 import type { UserInfo } from "../users.ts";
@@ -62,13 +61,6 @@ export interface RoomManagerDeps {
     deckId: DeckId,
   ) => Promise<DeckWithDeckModel | null>;
   readonly coordinator: DeployCoordinator;
-  readonly metrics: Pick<
-    MetricsCollector,
-    | "setRoomMetricsProvider"
-    | "incrementCreatedRooms"
-    | "incrementStartedRooms"
-    | "incrementFinishedRooms"
-  >;
   readonly archiver: RoomArchiver;
   readonly tasks: TaskScope;
   readonly signGuestToken: (guestId: GuestId) => Promise<string>;
@@ -97,7 +89,6 @@ export class RoomManager implements AsyncDisposable {
 
   constructor(deps: RoomManagerDeps) {
     this.deps = deps;
-    deps.metrics.setRoomMetricsProvider(() => this.getMetricsSnapshot());
   }
 
   async waitForShutdown() {
@@ -111,22 +102,6 @@ export class RoomManager implements AsyncDisposable {
 
   [Symbol.asyncDispose]() {
     return this.waitForShutdown();
-  }
-
-  getMetricsSnapshot(): RoomMetricsSnapshot {
-    const snapshot: RoomMetricsSnapshot = {
-      activeRooms: 0,
-      roomPlayers: 0,
-      roomsByStatus: { waiting: 0, playing: 0, finished: 0 },
-    };
-    for (const room of this.rooms.values()) {
-      snapshot.roomsByStatus[room.status]++;
-      if (room.status !== "finished") {
-        snapshot.activeRooms++;
-        snapshot.roomPlayers += room.getPlayers().length;
-      }
-    }
-    return snapshot;
   }
 
   private requireRoom(roomId: RoomId): Room {
@@ -304,7 +279,6 @@ export class RoomManager implements AsyncDisposable {
     this.roomIdPool.pop();
     this.rooms.set(roomId, room);
     this.activePlayerRooms.set(playerInfo.id, room);
-    this.deps.metrics.incrementCreatedRooms();
     console.log(`Room ${room.id} created, host is ${playerInfo.name}`);
 
     room.onStop(({ game, wasWaiting }) => {
@@ -314,7 +288,6 @@ export class RoomManager implements AsyncDisposable {
         }
       }
       if (game) {
-        this.deps.metrics.incrementFinishedRooms();
         this.deps.archiver.archiveFinishedRoom(room, game);
       }
       this.deps.tasks.spawn(`room-cleanup:${room.id}`, () =>
@@ -435,7 +408,6 @@ export class RoomManager implements AsyncDisposable {
       });
     });
     this.activePlayerRooms.set(playerInfo.id, room);
-    this.deps.metrics.incrementStartedRooms();
     return room;
   }
 

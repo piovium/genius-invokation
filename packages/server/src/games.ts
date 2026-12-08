@@ -29,7 +29,6 @@ import {
   validationHook,
 } from "./http.ts";
 import type { GameId, UserId } from "./ids.ts";
-import type { MetricsCollector } from "./metrics.ts";
 import type { Profile } from "./profiles/types.ts";
 
 export interface AddGameOption {
@@ -44,14 +43,11 @@ export interface AddGameOption {
 const { data: _data, profile: _profile, ...summaryColumns } = getColumns(games);
 const gameParamSchema = type({ gameId: gameIdParam });
 
-export function createGamesService(deps: {
-  db: Database;
-  metrics: Pick<MetricsCollector, "incrementStoredGames">;
-}) {
-  const { db, metrics } = deps;
+export function createGamesService(deps: { db: Database }) {
+  const { db } = deps;
 
   async function addGame({ playerIds, ...data }: AddGameOption) {
-    const game = await db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       const [inserted] = await tx.insert(games).values(data).returning();
       if (playerIds.length > 0) {
         await tx.insert(playersOnGames).values(
@@ -64,8 +60,6 @@ export function createGamesService(deps: {
       }
       return inserted!;
     });
-    metrics.incrementStoredGames();
-    return game;
   }
 
   async function getAllGames({ skip = 0, take = 10 }: PaginationQuery) {

@@ -22,7 +22,6 @@ import { Hono } from "hono";
 import { createApp } from "../src/app.ts";
 import { loadEnv } from "../src/env.ts";
 import { asUserId } from "../src/ids.ts";
-import { MetricsCollector } from "../src/metrics.ts";
 import { loadReference } from "../src/profiles/reference.ts";
 import { presetSchema } from "../src/profiles/schema.ts";
 import type { ServerRuntime } from "../src/runtime.ts";
@@ -30,12 +29,6 @@ import { TaskScope } from "../src/tasks.ts";
 
 function createTestApp() {
   const env = loadEnv({ JWT_SECRET: "test-secret" });
-  const metrics = new MetricsCollector();
-  metrics.setRoomMetricsProvider(() => ({
-    activeRooms: 2,
-    roomPlayers: 3,
-    roomsByStatus: { waiting: 1, playing: 1, finished: 0 },
-  }));
 
   const runtime = {
     env,
@@ -57,7 +50,6 @@ function createTestApp() {
         throw new Error("missing");
       },
     } as unknown as ServerRuntime["profiles"],
-    metrics,
     users: {
       findById: async () => null,
       upsertUser: async () => {},
@@ -120,8 +112,8 @@ function createTestApp() {
   );
 }
 
-describe("Hono v5 app & metrics", () => {
-  it("handles API routing, 405 Method Not Allowed, 404 JSON, validation errors, CORS, and metrics", async () => {
+describe("Hono v5 app", () => {
+  it("handles API routing, 405 Method Not Allowed, 404 JSON, validation errors, and CORS", async () => {
     const app = createTestApp();
     const apiBase = `${WEB_CLIENT_BASE_PATH}api`;
 
@@ -163,13 +155,6 @@ describe("Hono v5 app & metrics", () => {
       },
     });
     assert.equal(preflight.status, 204);
-
-    const metrics = await app.request("/metrics");
-    assert.equal(metrics.status, 200);
-    const body = await metrics.text();
-    assert.match(body, /gi_rooms_active 2/);
-    assert.match(body, /gi_players_in_active_rooms 3/);
-    assert.match(body, /gi_rooms\{status="waiting"\} 1/);
   });
 });
 
