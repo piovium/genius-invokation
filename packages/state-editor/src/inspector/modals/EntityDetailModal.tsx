@@ -118,13 +118,15 @@ export function EntityDetailModal(props: {
                       "overflow-hidden rounded-[8px] border border-[var(--gi-editor-border)]",
                       imageMode() === "icon"
                         ? "w-16 h-16"
-                        : "w-28 aspect-[3/4]",
+                        : props.area === "supports" || props.area === "summons"
+                          ? "w-28 aspect-[28/33]"
+                          : "w-28 aspect-[7/12]",
                     ]}
                   >
                     <img
                       src={getImageUrl(current().definition, imageMode())}
                       alt={name()}
-                      class="w-full h-full object-cover block"
+                      class="w-full h-full object-cover object-center block"
                     />
                   </div>
                   <div class="text-[13px] font-semibold text-[var(--gi-editor-text)]">
@@ -186,7 +188,7 @@ export function EntityDetailModal(props: {
                                 <img
                                   src={getImageUrl(option, "icon")}
                                   alt={option.name}
-                                  class="w-10 h-10 rounded-[6px] object-cover block"
+                                  class="w-10 h-10 rounded-[6px] object-cover object-center block"
                                   loading="lazy"
                                 />
                                 <div class="text-[11px] font-medium text-[var(--gi-editor-text)] truncate w-full">

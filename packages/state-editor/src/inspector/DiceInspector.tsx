@@ -89,7 +89,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
       </GroupedSection>
 
       <GroupedSection title={t("adjustByElementTitle")}>
-        <div class="space-y-1">
+        <div class="gi-dice-adjust-grid flex flex-col gap-1">
           <For each={DICE_OPTIONS}>
             {(diceType) => {
               const count = () => diceCounts().get(diceType)?.length ?? 0;

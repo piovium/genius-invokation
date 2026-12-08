@@ -220,7 +220,7 @@ export function EntityPickerModal(props: {
           </Show>
         </div>
 
-        <div class="h-[min(44dvh,420px)] overflow-y-auto pr-1 gi-editor-scroll">
+        <div class="h-[clamp(260px,48dvh,760px)] overflow-y-auto pr-1 gi-editor-scroll">
           <Show
             when={displayedCards().length > 0}
             fallback={
@@ -234,7 +234,7 @@ export function EntityPickerModal(props: {
               class="grid gap-2.5"
               style={{
                 "grid-template-columns":
-                  "repeat(auto-fill, minmax(88px, 1fr))",
+                  "repeat(auto-fill, minmax(clamp(88px, 6vw, 144px), 1fr))",
               }}
             >
               <For each={displayedCards()}>
@@ -244,6 +244,14 @@ export function EntityPickerModal(props: {
                     card.definition.type === "combatStatus"
                       ? "icon"
                       : "card";
+                  const previewAspectClass =
+                    cardMode === "icon"
+                      ? "aspect-square w-14"
+                      : props.type === "support" ||
+                          props.type === "summon" ||
+                          card.definition.type === "summon"
+                        ? "aspect-[28/33]"
+                        : "aspect-[7/12]";
                   return (
                     <button
                       type="button"
@@ -254,15 +262,13 @@ export function EntityPickerModal(props: {
                       <div
                         class={[
                           "w-full rounded-[7px] overflow-hidden bg-[var(--gi-editor-surface-subtle)]",
-                          cardMode === "icon"
-                            ? "aspect-square w-14"
-                            : "aspect-[3/4]",
+                          previewAspectClass,
                         ]}
                       >
                         <img
                           src={getImageUrl(card.definition, cardMode)}
                           alt={card.name}
-                          class="w-full h-full object-cover block group-hover:scale-105 transition-transform"
+                          class="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform"
                           loading="lazy"
                         />
                       </div>

@@ -42,20 +42,20 @@ const AREA_META: Record<
   PlayerEntityArea,
   {
     readonly titleKey: I18nKey;
-    readonly mode: "card" | "icon";
+    readonly mode: "zone" | "icon";
     readonly entityType: "support" | "summon" | "combatStatus";
     readonly tags: readonly EntityTag[];
   }
 > = {
   supports: {
     titleKey: "supports",
-    mode: "card",
+    mode: "zone",
     entityType: "support",
     tags: SUPPORT_FILTER_TAGS,
   },
   summons: {
     titleKey: "summons",
-    mode: "card",
+    mode: "zone",
     entityType: "summon",
     tags: SUMMON_FILTER_TAGS,
   },
@@ -206,7 +206,7 @@ export function EntityAreaInspector(props: {
 function AreaEntityRow(props: {
   who: PlayerIndex;
   area: PlayerEntityArea;
-  mode: "card" | "icon";
+  mode: "zone" | "icon";
   entity: EntityState;
   index: Accessor<number>;
   total: number;
@@ -272,7 +272,10 @@ function AreaEntityRow(props: {
   return (
     <EntityRow
       variant="row"
-      imageSrc={getImageUrl(props.entity.definition, props.mode)}
+      imageSrc={getImageUrl(
+        props.entity.definition,
+        props.mode === "icon" ? "icon" : "card",
+      )}
       imageMode={props.mode}
       title={getDefinitionName(props.entity.definition, locale())}
       subtitle={getEntityItemDescription(props.entity, t)}

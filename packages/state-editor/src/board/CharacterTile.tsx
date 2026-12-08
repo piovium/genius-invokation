@@ -99,12 +99,12 @@ export function CharacterTile(props: {
           const name = () => getDefinitionName(character().definition, locale());
           return (
             <div class="flex flex-col items-center min-w-0 w-full">
-              <div class="relative w-full max-w-[82px] aspect-[3/4] rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
+              <div class="gi-char-portrait relative w-full aspect-[7/12] rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
                 <img
                   src={getImageUrl(character().definition, "card")}
                   alt={name()}
                   class={[
-                    "w-full h-full object-cover block transition-opacity",
+                    "w-full h-full object-cover object-center block transition-opacity",
                     defeated() ? "grayscale opacity-50" : "",
                   ]}
                   loading="lazy"
@@ -116,7 +116,7 @@ export function CharacterTile(props: {
                         <img
                           src={getImageUrl({ id }, "icon")}
                           alt=""
-                          class="w-3.5 h-3.5 rounded-full object-cover block"
+                          class="gi-aura-icon rounded-full object-cover object-center block"
                           loading="lazy"
                         />
                       )}
@@ -125,12 +125,12 @@ export function CharacterTile(props: {
                 </Show>
               </div>
 
-              <div class="mt-1.5 w-full text-center text-[12px] font-semibold text-[var(--gi-editor-text)] truncate">
+              <div class="gi-char-name mt-1.5 w-full text-center text-[12px] font-semibold text-[var(--gi-editor-text)] truncate">
                 {name()}
               </div>
 
               <div class="mt-1 flex flex-wrap items-center justify-center gap-1 gi-tabular">
-                <span class="px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[var(--gi-editor-hp-soft)] text-[var(--gi-editor-hp-text)] whitespace-nowrap">
+                <span class="gi-char-stat px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[var(--gi-editor-hp-soft)] text-[var(--gi-editor-hp-text)] whitespace-nowrap">
                   {t("hpShort")} {character().variables.health}/
                   {character().variables.maxHealth}
                 </span>
@@ -138,7 +138,7 @@ export function CharacterTile(props: {
                   {(energy) => (
                     <span
                       class={[
-                        "px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold whitespace-nowrap",
+                        "gi-char-stat px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold whitespace-nowrap",
                         energy().isSpecial
                           ? "bg-[var(--gi-editor-special-soft)] text-[var(--gi-editor-special-text)]"
                           : "bg-[var(--gi-editor-energy-soft)] text-[var(--gi-editor-energy-text)]",
@@ -163,7 +163,7 @@ export function CharacterTile(props: {
                           src={getImageUrl(entity.definition, "icon")}
                           alt={entityName()}
                           title={entityName()}
-                          class="w-4 h-4 rounded-[4px] object-cover border border-[var(--gi-editor-border)] block"
+                          class="gi-char-entity-icon rounded-[4px] object-cover object-center border border-[var(--gi-editor-border)] block"
                           loading="lazy"
                         />
                       );

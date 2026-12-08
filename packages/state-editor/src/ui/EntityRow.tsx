@@ -38,7 +38,7 @@ export interface EntityRowAction {
 
 export interface EntityRowProps {
   imageSrc?: string;
-  imageMode?: "card" | "icon";
+  imageMode?: "card" | "zone" | "icon";
   title: JSX.Element;
   subtitle?: JSX.Element;
   tags?: readonly string[];
@@ -91,13 +91,17 @@ export function EntityRow(props: EntityRowProps) {
           <div
             class={[
               "shrink-0 overflow-hidden rounded-[7px] bg-[var(--gi-editor-surface-subtle)] border border-[var(--gi-editor-border)]",
-              props.imageMode === "card" ? "w-10 aspect-[3/4]" : "w-10 h-10",
+              props.imageMode === "card"
+                ? "w-[clamp(36px,7cqi,50px)] aspect-[7/12]"
+                : props.imageMode === "zone"
+                  ? "w-[clamp(40px,8cqi,56px)] aspect-[28/33]"
+                  : "w-10 h-10",
             ]}
           >
             <img
               src={props.imageSrc}
               alt=""
-              class="w-full h-full object-cover block"
+              class="w-full h-full object-cover object-center block"
               loading="lazy"
             />
           </div>

@@ -40,9 +40,9 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
   return (
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-        <span class="text-[13px] font-semibold text-[var(--gi-editor-text)] px-1">
+        <span class="gi-board-title text-[13px] font-semibold text-[var(--gi-editor-text)] px-1">
           {t("playerLabel", { who: props.who })}
-          <span class="ml-1 text-[11px] font-normal text-[var(--gi-editor-text-tertiary)]">
+          <span class="gi-board-meta ml-1 text-[11px] font-normal text-[var(--gi-editor-text-tertiary)]">
             {props.who === 0 ? t("selfSide") : t("opponentSide")}
           </span>
         </span>
@@ -229,24 +229,24 @@ export function BoardCanvas() {
   const globalSelected = () => selectedSection().kind === "global";
 
   return (
-    <div class="gi-board-inner space-y-3.5">
+    <div class="gi-board-inner">
       <PlayerBoardPanel who={1} mirrored />
 
       <button
         type="button"
         onClick={() => setSelectedSection({ kind: "global" })}
         class={[
-          "w-full flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-3.5 py-2 text-left transition-all cursor-pointer",
+          "gi-global-bar w-full flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-3.5 py-2 text-left transition-all cursor-pointer",
           globalSelected()
             ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
             : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
         ]}
       >
-        <span class="text-[13px] font-semibold text-[var(--gi-editor-text)]">
+        <span class="gi-board-title text-[13px] font-semibold text-[var(--gi-editor-text)]">
           {t("globalTitle")}
         </span>
 
-        <span class="text-[12px] font-medium text-[var(--gi-editor-text-secondary)] gi-tabular">
+        <span class="gi-board-meta text-[12px] font-medium text-[var(--gi-editor-text-secondary)] gi-tabular">
           {t("roundBadge", { round: gameState().roundNumber })} ·{" "}
           {getPhaseLabel(gameState().phase, t)} ·{" "}
           {t("currentTurnSummary", { who: gameState().currentTurn })}

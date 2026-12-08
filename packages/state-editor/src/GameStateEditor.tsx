@@ -406,10 +406,10 @@ export function GameStateEditor(props: GameStateEditorProps) {
           onChange={refreshFormValidity}
         >
           {/* Unified Toolbar */}
-          <header class="relative z-20 flex-none border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-3 py-2 sm:px-4 sm:py-2.5">
+          <header class="gi-editor-toolbar relative z-20 flex-none border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-3 py-2 sm:px-4 sm:py-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                <h1 class="text-[15px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap m-0">
+                <h1 class="gi-editor-title text-[15px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap m-0">
                   {t("editorTitle")}
                 </h1>
                 <div class="flex items-center gap-1">

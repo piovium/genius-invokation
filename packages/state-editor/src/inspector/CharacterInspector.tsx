@@ -185,12 +185,12 @@ export function CharacterInspector(props: {
             />
 
             <div class="pt-3 border-t border-[var(--gi-editor-separator)] flex items-center gap-3">
-              <div class="w-14 aspect-[3/4] shrink-0 rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)]">
+              <div class="w-[clamp(52px,10cqi,84px)] aspect-[7/12] shrink-0 rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)]">
                 <img
                   src={getImageUrl(current().definition, "card")}
                   alt={characterName()}
                   class={[
-                    "w-full h-full object-cover block",
+                    "w-full h-full object-cover object-center block",
                     defeated() ? "grayscale opacity-55" : "",
                   ]}
                 />

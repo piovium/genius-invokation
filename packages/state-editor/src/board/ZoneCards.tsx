@@ -36,7 +36,7 @@ function ZoneShell(props: {
       type="button"
       onClick={() => props.onClick()}
       class={[
-        "w-full flex flex-col rounded-[10px] border p-2.5 text-left transition-all cursor-pointer min-w-0",
+        "gi-zone-shell w-full flex flex-col rounded-[10px] border p-2.5 text-left transition-all cursor-pointer min-w-0",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
@@ -44,11 +44,11 @@ function ZoneShell(props: {
       ]}
     >
       <div class="flex items-center justify-between gap-2 w-full min-w-0">
-        <span class="text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
+        <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
           {props.title}
         </span>
         <Show when={props.meta}>
-          <span class="text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
+          <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
             {props.meta}
           </span>
         </Show>
@@ -88,12 +88,12 @@ export function EntityGridZoneCard(props: {
             {(item) => {
               const name = () => getDefinitionName(item.definition, locale());
               return (
-                <div class="aspect-[3/4] rounded-[6px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
+                <div class="aspect-[28/33] rounded-[6px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
                   <img
                     src={getImageUrl(item.definition, "card")}
                     alt={name()}
                     title={name()}
-                    class="w-full h-full object-cover block"
+                    class="w-full h-full object-cover object-center block"
                     loading="lazy"
                   />
                 </div>
@@ -143,7 +143,7 @@ export function CombatStatusZoneCard(props: {
                   src={getImageUrl(item.definition, "icon")}
                   alt={name()}
                   title={name()}
-                  class="w-5 h-5 rounded-[5px] object-cover border border-[var(--gi-editor-border)] block"
+                  class="gi-status-icon rounded-[5px] object-cover object-center border border-[var(--gi-editor-border)] block"
                   loading="lazy"
                 />
               );
@@ -188,12 +188,12 @@ export function HandsZoneCard(props: {
             {(item) => {
               const name = () => getDefinitionName(item.definition, locale());
               return (
-                <div class="w-8 aspect-[3/4] shrink-0 rounded-[5px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
+                <div class="gi-hand-thumb aspect-[7/12] shrink-0 rounded-[5px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
                   <img
                     src={getImageUrl(item.definition, "card")}
                     alt={name()}
                     title={name()}
-                    class="w-full h-full object-cover block"
+                    class="w-full h-full object-cover object-center block"
                     loading="lazy"
                   />
                 </div>
@@ -214,10 +214,10 @@ export function PileZoneCard(props: {
 }) {
   const { locale, t } = useStateEditorContext();
   const display = createMemo(() => {
-    if (props.items.length <= 6) {
+    if (props.items.length <= 8) {
       return { items: props.items, overflow: 0 };
     }
-    return { items: props.items.slice(0, 5), overflow: props.items.length - 5 };
+    return { items: props.items.slice(0, 7), overflow: props.items.length - 7 };
   });
 
   return (
@@ -240,12 +240,12 @@ export function PileZoneCard(props: {
             {(item) => {
               const name = () => getDefinitionName(item.definition, locale());
               return (
-                <div class="w-6 aspect-[3/4] shrink-0 rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
+                <div class="gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
                   <img
                     src={getImageUrl(item.definition, "card")}
                     alt={name()}
                     title={name()}
-                    class="w-full h-full object-cover block"
+                    class="w-full h-full object-cover object-center block"
                     loading="lazy"
                   />
                 </div>
@@ -283,13 +283,15 @@ export function DiceStripCard(props: {
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
       ]}
     >
-      <span class="text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
+      <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
         {t("dice")}
       </span>
       <Show when={sorted().length > 0}>
         <div class="flex items-center -space-x-1 overflow-hidden">
           <For each={sorted().slice(0, 10)}>
-            {(diceType) => <DiceIcon type={diceType} class="w-5 h-5" />}
+            {(diceType) => (
+              <DiceIcon type={diceType} class="gi-dice-strip-icon" />
+            )}
           </For>
           <Show when={sorted().length > 10}>
             <span class="pl-1.5 text-[10px] font-medium text-[var(--gi-editor-text-secondary)] gi-tabular">
@@ -298,7 +300,7 @@ export function DiceStripCard(props: {
           </Show>
         </div>
       </Show>
-      <span class="text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
+      <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
         {props.dice.length}/{props.max}
       </span>
     </button>

@@ -25,7 +25,7 @@ export function InspectorHeader(props: {
   return (
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="text-[17px] font-semibold leading-snug text-[var(--gi-editor-text)] truncate">
+        <h2 class="gi-inspector-title text-[17px] font-semibold leading-snug text-[var(--gi-editor-text)] truncate">
           {props.title}
         </h2>
         <Show when={props.subtitle}>
@@ -59,7 +59,7 @@ export function GroupedSection(props: {
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <Show when={props.title}>
-              <h3 class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
+              <h3 class="gi-inspector-section-title text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
                 {props.title}
               </h3>
             </Show>
@@ -108,7 +108,7 @@ export function DisclosureSection(props: {
               open() ? "rotate-90" : "",
             ]}
           />
-          <span class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)] group-hover:text-[var(--gi-editor-text)] transition-colors">
+          <span class="gi-inspector-section-title text-[12px] font-semibold text-[var(--gi-editor-text-secondary)] group-hover:text-[var(--gi-editor-text)] transition-colors">
             {props.title}
           </span>
         </div>

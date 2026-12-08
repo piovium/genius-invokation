@@ -57,7 +57,7 @@ export function FormRow(props: {
       ]}
     >
       <div class="min-w-0">
-        <div class="text-[13px] font-medium text-[var(--gi-editor-text)] leading-snug">
+        <div class="gi-form-label text-[13px] font-medium text-[var(--gi-editor-text)] leading-snug">
           {props.label}
         </div>
         <Show when={props.hint}>
@@ -416,7 +416,7 @@ export function Button(props: ButtonProps) {
       type="button"
       {...rest}
       class={[
-        "inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+        "gi-editor-control inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
         sizeClass(),
         variantClass(),
         props.class,

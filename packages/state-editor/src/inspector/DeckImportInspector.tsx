@@ -144,17 +144,17 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
             </Show>
 
             <Show when={cardDefinitions().length > 0}>
-              <div class="grid grid-cols-[repeat(auto-fill,minmax(34px,1fr))] gap-1">
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(clamp(34px,7.5cqi,56px),1fr))] gap-1">
                 <For each={cardDefinitions()}>
                   {(card) => {
                     const name = () => getDefinitionName(card, locale());
                     return (
-                      <div class="aspect-[3/4] rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
+                      <div class="aspect-[7/12] rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
                         <img
                           src={getImageUrl(card, "card")}
                           alt={name()}
                           title={name()}
-                          class="w-full h-full object-cover block"
+                          class="w-full h-full object-cover object-center block"
                           loading="lazy"
                         />
                       </div>
