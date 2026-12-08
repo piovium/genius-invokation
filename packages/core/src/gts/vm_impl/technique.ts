@@ -217,7 +217,7 @@ export type TechniqueVMMeta = EntityVMMeta & {
   type: "equipment";
 };
 
-type TechniqueSkillCallbackMeta<Meta extends TechniqueVMMeta> = {
+type TechniqueGtsSkillMeta<Meta extends TechniqueVMMeta> = {
   callerType: Meta["type"];
   callerVars: Meta["variables"];
   callingArea: "onStage";
@@ -241,7 +241,7 @@ export const TechniqueViewModel = EntityViewModel
         this: AR.This<Meta>,
         queryFn: (
           context: TypedSkillContext<
-            ReadonlySkillContextMeta<TechniqueSkillCallbackMeta<Meta>>
+            ReadonlySkillContextMeta<TechniqueGtsSkillMeta<Meta>>
           >,
         ) => Ret[number] extends { type: "character" } ? Ret : never,
       ): AR.Done;

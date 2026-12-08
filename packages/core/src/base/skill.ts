@@ -82,23 +82,23 @@ export interface SkillDefinitionBase<Arg> {
   readonly skillType: SkillType | null;
   readonly id: number;
   readonly action: SkillDescription<Arg>;
-  readonly filter: SkillActionFilter<Arg>;
+  readonly filter: SkillFilter<Arg>;
   readonly usagePerRoundVariableName: UsagePerRoundVariableNames | null;
 }
 
 export type SkillCallback<Arg, Result> = (
-  operations: PrimitiveOperations,
+  ops: PrimitiveOperations,
   skillInfo: SkillInfo,
   arg: Arg,
 ) => Result;
 
 export type SkillDescription<Arg> = SkillCallback<Arg, void>;
-export type SkillActionFilter<Arg> = SkillCallback<Arg, boolean>;
+export type SkillFilter<Arg> = SkillCallback<Arg, boolean>;
 
 export type CommonSkillType = "normal" | "elemental" | "burst" | "technique";
 export type SkillType = CommonSkillType | "playCard";
 
-export type InitiativeSkillFilter = SkillActionFilter<InitiativeSkillEventArg>;
+export type InitiativeSkillFilter = SkillFilter<InitiativeSkillEventArg>;
 
 export interface InitiativeSkillEventArg {
   targets: AnyState[];

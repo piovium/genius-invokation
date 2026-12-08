@@ -107,11 +107,11 @@ export class SkillResolver {
     const callerArea = getEntityArea(this.state, skillInfo.caller.id);
 
     const { draftMutator, commit } = this.stateMutator.beginMutationBatch();
-    const operations = new PrimitiveOperations(draftMutator, this.mode);
+    const ops = new PrimitiveOperations(draftMutator, this.mode);
     let result;
     try {
-      (0, skillDef.action)(operations, skillInfo, arg as any);
-      result = operations.eventBatch.finish();
+      (0, skillDef.action)(ops, skillInfo, arg as any);
+      result = ops.finishEvents();
     } finally {
       const showSkillUsed =
         skillDef.ownerType !== "extension" &&
@@ -141,10 +141,8 @@ export class SkillResolver {
     if (this.hasGameEnded()) {
       return;
     }
-    const { eventsToResolve, causeDefeated: causedDefeat } = this.runSkillAction(
-      skillInfo,
-      arg,
-    );
+    const { eventsToResolve, causeDefeated: causedDefeat } =
+      this.runSkillAction(skillInfo, arg);
     if (this.hasGameEnded()) {
       return;
     }

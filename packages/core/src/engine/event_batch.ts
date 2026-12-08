@@ -54,7 +54,9 @@ interface DamageRecordDraft extends Writable<RecordedDamageSet> {
   readonly damages: RecordedDamage[];
 }
 
-/** Handles inline skills and gathers damage and deferred events. */
+/**
+ * 收集伤害和事件，并按 boundary 处理、重排为完整事件列表
+ */
 export class EventBatch {
   readonly #pendingEvents: EventOrRequest[] = [];
   readonly #damageByTarget = new Map<number, DamageRecordDraft>();
@@ -63,8 +65,8 @@ export class EventBatch {
   #hasMainDamage = false;
   readonly #mutator: StateMutator;
 
-  constructor(private readonly operations: PrimitiveOperations) {
-    this.#mutator = operations.mutator;
+  constructor(private readonly ops: PrimitiveOperations) {
+    this.#mutator = ops.mutator;
   }
 
   recordDamage(damage: DamageInfo, log: string = "") {
@@ -107,7 +109,7 @@ export class EventBatch {
     name: E,
     ...args: EventOrRequestConstructorArgs<E>
   ): void;
-  /** Also accepts an argument already constructed by a primitive operation. */
+  /** @deprecated why we need this? */
   enqueue<E extends QueuedEventNames>(name: E, arg: EventArgOf<E>): void;
   enqueue(name: EventOrRequestNames, ...args: unknown[]) {
     const arg =
@@ -146,50 +148,50 @@ export class EventBatch {
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;
-    if (!filter(this.operations, info, arg)) {
+    if (!filter(this.ops, info, arg)) {
       return;
     }
     using l = this.#mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${definition.id}]`,
     );
-    action(this.operations, info, arg);
+    action(this.ops, info, arg);
   }
 
   settleBoundary() {
-    const eliminatedPlayers = new Set<0 | 1>();
+    const failedPlayers = new Set<0 | 1>();
     const otherEvents: EventOrRequest[] = [];
-    const handCardInsertedEvents: Extract<
+    const hciEvents: Extract<
       EventOrRequest,
       ["onHandCardInserted", unknown]
     >[] = [];
-    const nonDefeatingDamageEvents: EventOrRequest[] = [];
-    const defeatingDamageEvents: EventOrRequest[] = [];
-    for (const [targetId, damageRecord] of this.#damageByTarget) {
+    const safeDamageEvents: EventOrRequest[] = [];
+    const criticalDamageEvents: EventOrRequest[] = [];
+    for (const [targetId, dmgRecord] of this.#damageByTarget) {
       const target = getEntityById(
         this.#mutator.state,
         targetId,
       ) as CharacterState;
-      if (damageRecord.causeDefeated) {
+      if (dmgRecord.causeDefeated) {
         const zeroHealthEvent = new ZeroHealthEventArg(
           this.#mutator.state,
           target,
         );
         this.dispatchInlineEvent("modifyZeroHealth", zeroHealthEvent);
         if (!zeroHealthEvent._immuneInfo) {
-          this.defeatCharacter(target.id, eliminatedPlayers);
+          this.defeatCharacter(target.id, failedPlayers);
           this.#causeDefeated = true;
         } else {
-          damageRecord.causeDefeated = false;
+          dmgRecord.causeDefeated = false;
         }
       }
-      const group = damageRecord.causeDefeated
-        ? defeatingDamageEvents
-        : nonDefeatingDamageEvents;
+      const group = dmgRecord.causeDefeated
+        ? criticalDamageEvents
+        : safeDamageEvents;
       const damageEvent = new DamageEventArg(
         this.#mutator.state,
         target,
-        damageRecord,
+        dmgRecord,
       );
       group.push(["onDamageOrHeal", damageEvent]);
       this.#mutator.mutate({
@@ -206,7 +208,7 @@ export class EventBatch {
             continue;
           }
         }
-        handCardInsertedEvents.push(event);
+        hciEvents.push(event);
       } else {
         otherEvents.push(event);
       }
@@ -218,22 +220,19 @@ export class EventBatch {
         ...players[config.hostWho].hands,
         ...players[flip(config.hostWho)].hands,
       ];
-      const indexOfHandCardInsertedEvent = (e: HandCardInsertedEventArg) => {
+      const indexOfHciEvent = (e: HandCardInsertedEventArg) => {
         const index = cards.findIndex((c) => c.id === e.card.id);
         if (index === -1) {
           return Number.POSITIVE_INFINITY;
         }
         return index;
       };
-      handCardInsertedEvents.sort(
-        ([, a], [, b]) =>
-          indexOfHandCardInsertedEvent(a) - indexOfHandCardInsertedEvent(b),
-      );
+      hciEvents.sort(([, a], [, b]) => indexOfHciEvent(a) - indexOfHciEvent(b));
     }
 
-    if (eliminatedPlayers.size > 0) {
-      const [who] = eliminatedPlayers;
-      const winner = eliminatedPlayers.size === 1 ? flip(who) : null;
+    if (failedPlayers.size > 0) {
+      const [who] = failedPlayers;
+      const winner = failedPlayers.size === 1 ? flip(who) : null;
       this.#mutator.log(
         DetailLogType.Other,
         winner === null
@@ -251,15 +250,14 @@ export class EventBatch {
     }
     this.#eventsToResolve.push(
       ...otherEvents,
-      ...handCardInsertedEvents,
-      ...nonDefeatingDamageEvents,
-      ...defeatingDamageEvents,
+      ...hciEvents,
+      ...safeDamageEvents,
+      ...criticalDamageEvents,
     );
     this.#pendingEvents.length = 0;
   }
 
-  finish() {
-    this.settleBoundary();
+  get result() {
     return {
       eventsToResolve: this.#eventsToResolve,
       causeDefeated: this.#causeDefeated,

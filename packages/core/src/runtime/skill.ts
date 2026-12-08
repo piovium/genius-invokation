@@ -64,15 +64,15 @@ export type InitiativeSkillTargetKind = readonly (
   "character" | "summon" | "support"
 )[];
 
-export type SkillCallbackMeta = Omit<SkillContextMeta, "readonly">;
-export type ReadonlySkillContextMeta<Meta extends SkillCallbackMeta> = {
-  [K in keyof SkillCallbackMeta]: Meta[K];
+export type GtsSkillMeta = Omit<SkillContextMeta, "readonly">;
+export type ReadonlySkillContextMeta<Meta extends GtsSkillMeta> = {
+  [K in keyof GtsSkillMeta]: Meta[K];
 } & { readonly: true };
-export type WritableSkillContextMeta<Meta extends SkillCallbackMeta> = {
-  [K in keyof SkillCallbackMeta]: Meta[K];
+export type WritableSkillContextMeta<Meta extends GtsSkillMeta> = {
+  [K in keyof GtsSkillMeta]: Meta[K];
 } & { readonly: false };
 
-export type SkillOperation<Meta extends SkillCallbackMeta> = (
+export type SkillOperation<Meta extends GtsSkillMeta> = (
   c: TypedSkillContext<WritableSkillContextMeta<Meta>>,
   e: ApplyReactive<
     WritableSkillContextMeta<Meta>,
@@ -80,7 +80,7 @@ export type SkillOperation<Meta extends SkillCallbackMeta> = (
   >,
 ) => void;
 
-export type SkillOperationFilter<Meta extends SkillCallbackMeta> = (
+export type SkillOperationFilter<Meta extends GtsSkillMeta> = (
   c: TypedSkillContext<ReadonlySkillContextMeta<Meta>>,
   e: ApplyReactive<
     ReadonlySkillContextMeta<Meta>,
@@ -648,7 +648,7 @@ export function buildTargetGetter(
   const getters = targetQueries.map((query) =>
     SkillContext.wrapCallback(options, query),
   );
-  return (operations, skillInfo) => {
+  return (ops, skillInfo) => {
     function completeTargets(
       arg: InitiativeSkillEventArg,
     ): InitiativeSkillEventArg[] {
@@ -656,7 +656,7 @@ export function buildTargetGetter(
       if (!getNextTarget) {
         return [arg];
       }
-      return getNextTarget(operations, skillInfo, arg).flatMap((target) =>
+      return getNextTarget(ops, skillInfo, arg).flatMap((target) =>
         completeTargets({ targets: [...arg.targets, target] }),
       );
     }

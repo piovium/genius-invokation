@@ -75,6 +75,9 @@ import {
   type SwitchActiveInfo,
   type EventOrRequest,
   type ResolutionMode,
+  type EventOrRequestNames,
+  type EventOrRequestConstructorArgs,
+  CustomEventEventArg,
 } from "../base/skill";
 import {
   type EntityArea,
@@ -90,6 +93,7 @@ import { exposeHealKind } from "../io";
 import type { AttachmentDefinition } from "../base/attachment";
 import { EventBatch } from "./event_batch";
 import type { StateMutator } from "./state_mutator";
+import type { InlineCustomEvent } from "../data";
 
 /** Variables that trigger modifyChangeVariable and onChangeVariable. */
 const VARIABLES_WITH_CHANGE_EVENTS = ["usage", "nightsoul", "effect"];
@@ -159,13 +163,13 @@ export type InsertPileStrategy =
 
 /** Game operations that share a state mutator and an event batch. */
 export class PrimitiveOperations {
-  readonly eventBatch: EventBatch;
+  readonly #events: EventBatch;
 
   constructor(
     readonly mutator: StateMutator,
     readonly mode: ResolutionMode,
   ) {
-    this.eventBatch = new EventBatch(this);
+    this.#events = new EventBatch(this);
   }
 
   private expose(mutation: ExposedMutation) {
@@ -174,6 +178,28 @@ export class PrimitiveOperations {
 
   private get state() {
     return this.mutator.state;
+  }
+
+  eventBoundary() {
+    this.#events.settleBoundary();
+  }
+  enqueueEvent<E extends EventOrRequestNames>(
+    event: E,
+    ...args: EventOrRequestConstructorArgs<E>
+  ) {
+    this.#events.enqueue(event, ...args);
+  }
+  dispatchCustomEventInline<T>(
+    caller: AnyState,
+    event: InlineCustomEvent<T>,
+    arg?: T,
+  ) {
+    const eventArg = new CustomEventEventArg(this.state, caller, event, arg);
+    this.#events.dispatchInlineEvent("onCustomEventInline", eventArg);
+  }
+  finishEvents() {
+    this.#events.settleBoundary();
+    return this.#events.result;
   }
 
   dispose(
@@ -212,7 +238,7 @@ export class PrimitiveOperations {
       );
       target = getEntityById(this.state, target.id);
     }
-    this.eventBatch.enqueue(
+    this.#events.enqueue(
       "onDispose",
       this.state,
       target as EntityState,
@@ -243,10 +269,7 @@ export class PrimitiveOperations {
         state,
         info,
       );
-      this.eventBatch.dispatchInlineEvent(
-        "modifyChangeVariable",
-        modifyEventArg,
-      );
+      this.#events.dispatchInlineEvent("modifyChangeVariable", modifyEventArg);
       info = modifyEventArg.info;
       if (info.cancelled) {
         return;
@@ -261,13 +284,13 @@ export class PrimitiveOperations {
       direction: info.direction,
     });
     state = getEntityById(this.state, target.id);
-    this.eventBatch.enqueue("onChangeVariable", this.state, state, info);
+    this.#events.enqueue("onChangeVariable", this.state, state, info);
   }
 
   private recordReaction(info: ReactionInfo) {
     const reactionEvent = new ReactionEventArg(this.state, info);
     this.mutator.mutate({ type: "pushPhaseReactionLog", reactionEvent });
-    this.eventBatch.enqueue("onReaction", reactionEvent);
+    this.#events.enqueue("onReaction", reactionEvent);
   }
 
   apply(
@@ -324,10 +347,7 @@ export class PrimitiveOperations {
         this.state,
         reactionInfo,
       );
-      this.eventBatch.dispatchInlineEvent(
-        "modifyReaction",
-        modifyReactionEvent,
-      );
+      this.#events.dispatchInlineEvent("modifyReaction", modifyReactionEvent);
       if (!modifyReactionEvent._cancelApplyAura) {
         applyAura();
       }
@@ -336,7 +356,7 @@ export class PrimitiveOperations {
         !modifyReactionEvent._cancelCoreEffects &&
         (reactionSkill = getReactionSkill(reaction))
       ) {
-        this.eventBatch.runInlineSkill(
+        this.#events.runInlineSkill(
           opt.via.caller,
           reactionSkill,
           modifyReactionEvent,
@@ -363,7 +383,7 @@ export class PrimitiveOperations {
           value: 1,
           direction: "increase",
         });
-        this.eventBatch.enqueue("onRevive", this.state, targetState);
+        this.#events.enqueue("onRevive", this.state, targetState);
       } else {
         // Cannot apply non-revive heal on a dead character
         return;
@@ -398,7 +418,7 @@ export class PrimitiveOperations {
     };
     const modifier = new GenericModifyHealEventArg(this.state, healInfo);
     for (const eventName of ["modifyHeal0", "modifyHeal1"] as const) {
-      this.eventBatch.dispatchInlineEvent(eventName, modifier);
+      this.#events.dispatchInlineEvent(eventName, modifier);
     }
     if (modifier.cancelled) {
       return;
@@ -433,7 +453,7 @@ export class PrimitiveOperations {
       newHealth: targetState.variables.health + healInfo.value,
       healKind: exposeHealKind(healInfo.healKind),
     });
-    this.eventBatch.enqueue("onDamageOrHeal", this.state, healInfo, "HEAL");
+    this.#events.enqueue("onDamageOrHeal", this.state, healInfo, "HEAL");
   }
 
   damage(damageInfo: DamageInfo) {
@@ -465,7 +485,7 @@ export class PrimitiveOperations {
             });
           }
         } else {
-          this.eventBatch.dispatchInlineEvent(eventName, modifier);
+          this.#events.dispatchInlineEvent(eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;
@@ -475,7 +495,7 @@ export class PrimitiveOperations {
       DetailLogType.Other,
       `Damage info: ${damageLog || "(no modification)"}`,
     );
-    const recordedDamage = this.eventBatch.recordDamage(damageInfo, damageLog);
+    const recordedDamage = this.#events.recordDamage(damageInfo, damageLog);
     this.mutator.mutate({
       type: "modifyEntityVar",
       oldValue: 0,
@@ -539,7 +559,7 @@ export class PrimitiveOperations {
       });
       overflowed = true;
     }
-    this.eventBatch.enqueue(
+    this.#events.enqueue(
       "onHandCardInserted",
       this.state,
       who,
@@ -857,7 +877,7 @@ export class PrimitiveOperations {
     }
     const newState = getEntityById(this.state, newStateId) as EntityState;
     if (!moveFrom) {
-      this.eventBatch.enqueue("onEnter", this.state, {
+      this.#events.enqueue("onEnter", this.state, {
         overridden: oldState,
         newState,
       });
@@ -923,7 +943,7 @@ export class PrimitiveOperations {
       newStateId = stateTemplate.id;
     }
     const newState = getEntityById(this.state, newStateId) as AttachmentState;
-    this.eventBatch.enqueue("onEnter", this.state, {
+    this.#events.enqueue("onEnter", this.state, {
       overridden: oldState,
       newState,
     });
@@ -986,7 +1006,7 @@ export class PrimitiveOperations {
       fast: opt.fast ?? null,
     };
     this.postSwitchActive(switchInfo);
-    this.eventBatch.enqueue("onSwitchActive", this.state, switchInfo);
+    this.#events.enqueue("onSwitchActive", this.state, switchInfo);
   }
 
   private postSwitchActive(switchInfo: SwitchActiveInfo) {
@@ -1059,7 +1079,7 @@ export class PrimitiveOperations {
       await Promise.all(players.map((who) => this.switchHandsByPlayer(who)))
     ).flat();
     for (const insertion of insertions) {
-      this.eventBatch.enqueue("onHandCardInserted", ...insertion);
+      this.#events.enqueue("onHandCardInserted", ...insertion);
     }
   }
 
@@ -1177,7 +1197,7 @@ export class PrimitiveOperations {
         const state = this.createHandCard(who, cardDefinition, {
           forImmediatePlay: true,
         });
-        this.eventBatch.enqueue("requestPlayCard", via, who, state, {
+        this.#events.enqueue("requestPlayCard", via, who, state, {
           target: info.target,
           viaSelect: true,
         });
@@ -1268,7 +1288,7 @@ export function createImmediateOperations(
       immediateOperations[name] = async (...args: unknown[]) => {
         const operations = new PrimitiveOperations(stateMutator, mode);
         const result = await Reflect.apply(operation, operations, args);
-        const { eventsToResolve } = operations.eventBatch.finish();
+        const { eventsToResolve } = operations.finishEvents();
         await resolveEvents(eventsToResolve);
         return result;
       };

@@ -29,7 +29,7 @@ import {
   type DetailedEventNames,
   type InitiativeSkillTargetKind,
   type ReadonlySkillContextMeta,
-  type SkillCallbackMeta,
+  type GtsSkillMeta,
   type StrictInitiativeSkillEventArg,
   type TargetGetter,
   type WritableSkillContextMeta,
@@ -68,7 +68,7 @@ import {
   type InitiativeSkillConfig,
   type InitiativeSkillDefinition,
   type LooseSkillOperation,
-  type SkillActionFilter,
+  type SkillFilter,
   type SkillDefinition,
   type SkillDescription,
   type SkillType,
@@ -80,11 +80,11 @@ import { GiTcgDataError } from "../../error";
 import type { Computed } from "../../utils";
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 
-type GtsSkillOperation<Meta extends SkillCallbackMeta> = (
+type GtsSkillOperation<Meta extends GtsSkillMeta> = (
   c: TypedSkillContext<WritableSkillContextMeta<Meta>>,
 ) => void;
 
-type GtsSkillOperationFilter<Meta extends SkillCallbackMeta> = (
+type GtsSkillOperationFilter<Meta extends GtsSkillMeta> = (
   c: TypedSkillContext<ReadonlySkillContextMeta<Meta>>,
 ) => unknown;
 type LooseSkillOperationFilter = LooseSkillOperation<boolean>;
@@ -122,7 +122,7 @@ abstract class SkillModel {
       }
     });
   }
-  protected buildFilter(): SkillActionFilter<any> {
+  protected buildFilter(): SkillFilter<any> {
     const filters = [
       ...this.filters,
       ...this.userFilters,
@@ -546,7 +546,7 @@ export type TargetQueryTypeInfo =
       areaType: "supports";
     };
 
-type InitiativeSkillCallbackMeta<Meta extends InitiativeSkillVMMeta> = {
+type InitiativeGtsSkillMeta<Meta extends InitiativeSkillVMMeta> = {
   callerType: Meta["type"];
   callerVars: Meta["variables"];
   callingArea: Meta["callingArea"];
@@ -556,9 +556,9 @@ type InitiativeSkillCallbackMeta<Meta extends InitiativeSkillVMMeta> = {
 };
 
 type InitiativeSkillOperationOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperation<InitiativeSkillCallbackMeta<Meta>>;
+  GtsSkillOperation<InitiativeGtsSkillMeta<Meta>>;
 type InitiativeSkillFilterOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperationFilter<InitiativeSkillCallbackMeta<Meta>>;
+  GtsSkillOperationFilter<InitiativeGtsSkillMeta<Meta>>;
 
 type NotCharacterPassiveThis<Meta extends InitiativeSkillVMMeta> =
   Meta extends { isInitiativeSkill: false } ? never : AR.This<Meta>;
@@ -660,7 +660,7 @@ export const InitiativeSkillViewModel = defineViewModel(
         this: NotCharacterPassiveThis<Meta>,
         queryFn: (
           context: TypedSkillContext<
-            ReadonlySkillContextMeta<InitiativeSkillCallbackMeta<Meta>>
+            ReadonlySkillContextMeta<InitiativeGtsSkillMeta<Meta>>
           >,
         ) => Ret,
       ): AR.DoneRewriteMeta<

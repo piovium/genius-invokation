@@ -211,8 +211,10 @@ export type SkillContextMeta = {
   gtsSnippets: Record<string, unknown>;
 };
 
-type QueryState<Meta extends SkillContextMeta, Q extends IQuery> =
-  RxEntityState<Meta, InferResult<Q>>;
+type QueryState<
+  Meta extends SkillContextMeta,
+  Q extends IQuery,
+> = RxEntityState<Meta, InferResult<Q>>;
 
 interface PlainSkillInfo {
   readonly definition: SkillDefinition;
@@ -265,11 +267,11 @@ export class SkillContext<Meta extends SkillContextMeta> {
   }
 
   private get stateMutator() {
-    return this.operations.mutator;
+    return this.ops.mutator;
   }
 
   private constructor(
-    private readonly operations: PrimitiveOperations,
+    private readonly ops: PrimitiveOperations,
     public readonly skillInfo: SkillInfo,
     eventArg: Meta["eventArgType"],
     public readonly options: Immutable<SkillContextOptions>,
@@ -294,7 +296,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
 
   static wrapCallback<Meta extends SkillContextMeta, Result = void>(
     options: Immutable<SkillContextOptions>,
-    callback: (context: SkillContext<Meta>) => Result,
+    ctxCb: (context: SkillContext<Meta>) => Result,
   ): SkillCallback<Meta["eventArgType"], Result> {
     return (operations, skillInfo, eventArg) => {
       using context = new SkillContext<Meta>(
@@ -303,7 +305,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
         eventArg,
         options,
       );
-      return callback(context);
+      return ctxCb(context);
     };
   }
 
@@ -319,7 +321,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
   }
 
   get isPreview(): boolean {
-    return this.operations.mode === "preview";
+    return this.ops.mode === "preview";
   }
 
   get state(): ApplyReactive<Meta, GameState> {
@@ -593,14 +595,14 @@ export class SkillContext<Meta extends SkillContextMeta> {
   // MUTATIONS
 
   eventBoundary() {
-    this.operations.eventBatch.settleBoundary();
+    this.ops.eventBoundary();
   }
 
   emitEvent<E extends EventOrRequestNames>(
     event: E,
     ...args: EventOrRequestConstructorArgs<E>
   ) {
-    this.operations.eventBatch.enqueue(event, ...args);
+    this.ops.enqueueEvent(event, ...args);
   }
 
   emitCustomEvent(event: StandaloneCustomEvent<void>): void;
@@ -630,16 +632,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     arg: U,
   ): void;
   handleCustomEventInline<T>(event: InlineCustomEvent<T>, arg?: T) {
-    const eventArg = new CustomEventEventArg(
-      this.rawState,
-      this.self.latest(),
-      event,
-      arg,
-    );
-    this.operations.eventBatch.dispatchInlineEvent(
-      "onCustomEventInline",
-      eventArg,
-    );
+    this.ops.dispatchCustomEventInline(this.self.latest(), event, arg);
   }
 
   abortPreview() {
@@ -681,7 +674,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       );
     }
     const switchToTarget = targets[0];
-    this.operations.switchActive(switchToTarget.who, switchToTarget.latest(), {
+    this.ops.switchActive(switchToTarget.who, switchToTarget.latest(), {
       via: this.skillInfo,
       fromReaction: this.fromReaction,
     });
@@ -716,7 +709,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
   ) {
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
-      this.operations.heal(value, target.latest(), {
+      this.ops.heal(value, target.latest(), {
         via: this.skillInfo,
         kind,
       });
@@ -734,7 +727,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       `Immune character to ${newHealth} health`,
     );
     const target = this.get(this.eventArg.character).latest();
-    this.operations.heal(newHealth, target, {
+    this.ops.heal(newHealth, target, {
       via: this.skillInfo,
       kind: "immuneDefeated",
     });
@@ -766,7 +759,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       });
       if (heal) {
         // t.latest() here for grabbing the new maxHealth
-        this.operations.heal(value, t.latest(), {
+        this.ops.heal(value, t.latest(), {
           via: this.skillInfo,
           kind: "increaseMaxHealth",
         });
@@ -793,7 +786,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const targets = this.queryCoerceToCharacters(target);
     for (const target of targets) {
       const { aura } = target.variables;
-      this.operations.damage({
+      this.ops.damage({
         source: this.skillInfo.caller,
         target: target.latest(),
         targetAura: aura,
@@ -818,7 +811,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
         DetailLogType.Primitive,
         `Apply [damage:${type}] to ${stringifyState(ch)}`,
       );
-      this.operations.apply(ch.latest(), type, {
+      this.ops.apply(ch.latest(), type, {
         fromDamage: null,
         via: this.skillInfo,
         enabledLunarReactions: this.getEnabledLunarReactions(ch.who),
@@ -904,7 +897,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
           );
       }
     }
-    const { newState } = this.operations.insertEntityOnStage(
+    const { newState } = this.ops.insertEntityOnStage(
       { definition: def },
       area,
       this.skillInfo,
@@ -921,7 +914,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     area: EntityArea,
     reason: MoveEntityM["reason"] = "unspecified",
   ) {
-    const { newState } = this.operations.insertEntityOnStage(
+    const { newState } = this.ops.insertEntityOnStage(
       this.get(state).latest(),
       area,
       this.skillInfo,
@@ -1059,11 +1052,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     if (typeof definition === "undefined") {
       throw new GiTcgDataError(`Unknown attachment definition id ${def}`);
     }
-    this.operations.createAttachment(
-      this.get(target).latest(),
-      definition,
-      opt,
-    );
+    this.ops.createAttachment(this.get(target).latest(), definition, opt);
   }
 
   private attachCostChange(
@@ -1143,7 +1132,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       target ?? (this.self.latest() as PlainEntityState),
     );
     for (const t of targets) {
-      this.operations.dispose(t.latest(), { ...opt, via: this.skillInfo });
+      this.ops.dispose(t.latest(), { ...opt, via: this.skillInfo });
     }
   }
 
@@ -1165,7 +1154,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const state = this.get(target ?? this.self).latest();
     value = clampVariable(value, state.definition.varConfigs[prop]);
     const oldValue = state.variables[prop]!;
-    this.operations.setVariable(
+    this.ops.setVariable(
       state,
       {
         varName: prop,
@@ -1424,7 +1413,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       );
       return;
     }
-    const state = this.operations.createHandCard(who, cardDef);
+    const state = this.ops.createHandCard(who, cardDef);
     return this.get(state);
   }
 
@@ -1461,7 +1450,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
           DetailLogType.Primitive,
           `Player ${area.who} draw card ${stringifyState(cardState)}`,
         );
-        this.operations.insertHandCard({
+        this.ops.insertHandCard({
           type: "moveEntity",
           from: { who: area.who, type: "pile", cardId: cardState.id },
           target: { who: area.who, type: "hands", cardId: cardState.id },
@@ -1493,7 +1482,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       withDefinition === null
     ) {
       // 如果没有限定，则从牌堆顶部摸牌
-      const cards = this.operations.drawCards(who, countOrCard);
+      const cards = this.ops.drawCards(who, countOrCard);
       drawnCards.push(...cards);
     } else {
       const check = (card: PlainEntityState) =>
@@ -1513,7 +1502,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
         }
         const chosen = this.random(candidates);
         drawnCards.push(chosen);
-        this.operations.insertHandCard({
+        this.ops.insertHandCard({
           type: "moveEntity",
           from: { who, type: "pile", cardId: chosen.id },
           target: { who, type: "hands", cardId: chosen.id },
@@ -1555,7 +1544,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
           value: { ...cardTemplate },
         }) as const,
     );
-    this.operations.insertPileCards(payloads, strategy, who);
+    this.ops.insertPileCards(payloads, strategy, who);
   }
   undrawCards(
     cards: PlainEntityState[],
@@ -1579,7 +1568,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
           reason: "undraw",
         }) as const,
     );
-    this.operations.insertPileCards(payloads, strategy, who);
+    this.ops.insertPileCards(payloads, strategy, who);
   }
 
   // TODO use stateMutator method
