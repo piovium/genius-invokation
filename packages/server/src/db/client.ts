@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import console from "node:console";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -91,6 +92,11 @@ async function openConnection(
     const pool = new pg.Pool({
       connectionString: env.databaseUrl,
       max: env.databaseConnectionLimit,
+      connectionTimeoutMillis: 10_000,
+      idleTimeoutMillis: 30_000,
+    });
+    pool.on("error", (error) => {
+      console.error("Unexpected PostgreSQL pool error:", error);
     });
     return {
       db: drizzle({ client: pool }),

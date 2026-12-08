@@ -85,7 +85,7 @@ export function createRoomArchiver(deps: {
         return;
       }
 
-      const gameData = JSON.stringify(room.getStateLog());
+      const gameData = room.getSerializedStateLog();
 
       if (s3Client && s3Config) {
         const now = new Date().toISOString();

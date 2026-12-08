@@ -70,6 +70,7 @@ export class Room implements Disposable {
   private readonly stateLog: GameStateLogEntry[] = [];
   private readonly stopHandlers: RoomStopHandler[] = [];
   private state: RoomState;
+  private serializedFinishedLog: string | null = null;
 
   constructor(
     id: RoomId,
@@ -330,7 +331,7 @@ export class Room implements Disposable {
     this.stop();
   }
 
-  getStateLog() {
+  private buildStateLog() {
     const players = ([0, 1] as const).map((who) => {
       const info = this.getPlayer(who)?.info;
       return info && { who, id: info.id, name: info.name };
@@ -351,6 +352,26 @@ export class Room implements Disposable {
         players,
       },
     };
+  }
+
+  getSerializedStateLog(): string {
+    if (this.state.status === "finished") {
+      if (this.serializedFinishedLog === null) {
+        this.serializedFinishedLog = JSON.stringify(this.buildStateLog());
+        this.stateLog.length = 0;
+      }
+      return this.serializedFinishedLog;
+    }
+    return JSON.stringify(this.buildStateLog());
+  }
+
+  getStateLog() {
+    if (this.serializedFinishedLog !== null) {
+      return JSON.parse(this.serializedFinishedLog) as ReturnType<
+        typeof this.buildStateLog
+      >;
+    }
+    return this.buildStateLog();
   }
 
   getRoomInfo(): RoomInfo {

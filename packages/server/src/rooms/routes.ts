@@ -72,6 +72,7 @@ function streamRoomNotification(
   openStream: (clientSignal: AbortSignal) => AsyncIterable<string>,
 ) {
   c.header("X-Accel-Buffering", "no");
+  c.header("Cache-Control", "no-cache, no-transform");
   return streamSSE(c, async (stream) => {
     const clientAbort = new AbortController();
     stream.onAbort(() => {
@@ -83,10 +84,14 @@ function streamRoomNotification(
       if (clientAbort.signal.aborted || stream.aborted) {
         break;
       }
-      await stream.writeSSE({
-        data: frame,
-        id: String(++nextEventId),
-      });
+      try {
+        await stream.writeSSE({
+          data: frame,
+          id: String(++nextEventId),
+        });
+      } catch {
+        break;
+      }
     }
   });
 }
@@ -133,10 +138,12 @@ export function createRoomsRoutes(deps: {
       "/:roomId/gameLog",
       auth.requirePlayer,
       sValidator("param", roomParamSchema, validationHook),
-      (c) =>
-        c.json(
-          rooms.getRoomGameLog(c.var.playerId, c.req.valid("param").roomId),
-        ),
+      (c) => {
+        c.header("Content-Type", "application/json; charset=UTF-8");
+        return c.body(
+          rooms.getRoomGameLogJson(c.var.playerId, c.req.valid("param").roomId),
+        );
+      },
     )
     .delete(
       "/:roomId",

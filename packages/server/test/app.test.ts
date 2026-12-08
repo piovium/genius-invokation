@@ -22,13 +22,15 @@ import { Hono } from "hono";
 import { createApp } from "../src/app.ts";
 import { loadEnv } from "../src/env.ts";
 import { asUserId } from "../src/ids.ts";
+import { ProfileRegistry } from "../src/profiles/index.ts";
 import { loadReference } from "../src/profiles/reference.ts";
 import { presetSchema } from "../src/profiles/schema.ts";
 import type { ServerRuntime } from "../src/runtime.ts";
 import { TaskScope } from "../src/tasks.ts";
 
-function createTestApp() {
+async function createTestApp() {
   const env = loadEnv({ JWT_SECRET: "test-secret" });
+  const profiles = await ProfileRegistry.load();
 
   const runtime = {
     env,
@@ -44,12 +46,7 @@ function createTestApp() {
       exchangeCode: async () => ({ id: asUserId(1), ghToken: "token" }),
       fetchUser: async () => null,
     },
-    profiles: {
-      list: () => ({ defaultProfileId: "official/v7.2.0", profiles: [] }),
-      get: () => {
-        throw new Error("missing");
-      },
-    } as unknown as ServerRuntime["profiles"],
+    profiles,
     users: {
       findById: async () => null,
       upsertUser: async () => {},
@@ -86,6 +83,9 @@ function createTestApp() {
       getRoomGameLog: () => {
         throw new Error("unused");
       },
+      getRoomGameLogJson: () => {
+        throw new Error("unused");
+      },
       deleteRoom: () => {},
       createRoomFromUser: async () => {
         throw new Error("unused");
@@ -113,8 +113,8 @@ function createTestApp() {
 }
 
 describe("Hono v5 app", () => {
-  it("handles API routing, 405 Method Not Allowed, 404 JSON, validation errors, and CORS", async () => {
-    const app = createTestApp();
+  it("handles API routing, 405 Method Not Allowed, 404 JSON, validation errors, CORS, and profile ETags", async () => {
+    const app = await createTestApp();
     const apiBase = `${WEB_CLIENT_BASE_PATH}api`;
 
     const hello = await app.request(`${apiBase}/hello`);
@@ -155,6 +155,19 @@ describe("Hono v5 app", () => {
       },
     });
     assert.equal(preflight.status, 204);
+
+    const profilesRes = await app.request(`${apiBase}/profiles`);
+    assert.equal(profilesRes.status, 200);
+    const etag = profilesRes.headers.get("ETag");
+    assert.ok(etag);
+    assert.equal(
+      profilesRes.headers.get("Cache-Control"),
+      "public, max-age=300",
+    );
+    const profilesNotModified = await app.request(`${apiBase}/profiles`, {
+      headers: { "If-None-Match": etag },
+    });
+    assert.equal(profilesNotModified.status, 304);
   });
 });
 

@@ -139,6 +139,12 @@ export class RoomManager implements AsyncDisposable {
     return room.getStateLog();
   }
 
+  getRoomGameLogJson(playerId: PlayerId, roomId: RoomId): string {
+    const room = this.requireRoom(roomId);
+    room.assertCanReadGameLog(playerId);
+    return room.getSerializedStateLog();
+  }
+
   private async resolveUserPlayer(
     userId: UserId,
     deckId: DeckId,
@@ -418,6 +424,12 @@ export class RoomManager implements AsyncDisposable {
   ): (clientSignal: AbortSignal) => AsyncIterable<string> {
     const room = this.requireRoom(roomId);
     const target = room.assertCanWatch(visitorPlayerId, watchingPlayerId);
+    if (!target.hasListenerCapacity()) {
+      throw new DomainError(
+        "service_unavailable",
+        "Too many listeners for this room",
+      );
+    }
 
     return (clientSignal) => {
       if (visitorPlayerId === watchingPlayerId && room.status !== "finished") {

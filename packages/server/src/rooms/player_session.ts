@@ -46,9 +46,11 @@ import type {
 const KEEPALIVE_PING_INTERVAL_MS = 10 * 1000;
 const RPC_GRACE_SECONDS = 2;
 const MAX_SSE_QUEUE_SIZE = 256;
+const MAX_LISTENERS_PER_SESSION = 256;
 
 const WAITING_FRAME = JSON.stringify({ type: "waiting" } satisfies SSEPayload);
 const PING_FRAME = JSON.stringify({ type: "ping" } satisfies SSEPayload);
+const CLOSED_FRAME = JSON.stringify({ type: "closed" } satisfies SSEPayload);
 const EMPTY_RPC_FRAME = JSON.stringify({
   type: "rpc",
   data: null,
@@ -114,6 +116,10 @@ export class PlayerSession implements PlayerIO {
     return this.timerOf(this.state.activeRpc);
   }
 
+  hasListenerCapacity(): boolean {
+    return this.listeners.size < MAX_LISTENERS_PER_SESSION;
+  }
+
   private encodeActiveRpc(active: ActiveRpc, timer = this.timerOf(active)): string {
     return JSON.stringify({
       type: "rpc",
@@ -162,6 +168,7 @@ export class PlayerSession implements PlayerIO {
       : EMPTY_OPP_RPC_FRAME;
 
     if (roomSignal.aborted || this.isClosed) {
+      yield CLOSED_FRAME;
       return;
     }
 
@@ -199,6 +206,7 @@ export class PlayerSession implements PlayerIO {
         head = 0;
 
         if (roomSignal.aborted || this.isClosed) {
+          yield CLOSED_FRAME;
           return;
         }
         const timedOut = await new Promise<boolean>((resolve) => {

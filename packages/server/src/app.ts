@@ -24,6 +24,7 @@ import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { methodNotAllowed } from "hono/method-not-allowed";
+import { timeout } from "hono/timeout";
 import { createAuthMiddleware, createAuthRoutes } from "./auth.ts";
 import { createDecksRoutes } from "./decks/index.ts";
 import type { RailwayMetadata } from "./env.ts";
@@ -139,6 +140,9 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
             Allow: methods.join(", "),
           }),
       }),
+    )
+    .use(
+      except((c) => c.req.path.endsWith("/notification"), timeout(30_000)),
     )
     .use(auth.resolveAuth)
     .get("/version", async (c) =>

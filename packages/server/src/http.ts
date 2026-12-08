@@ -137,6 +137,20 @@ export type PlayerEnv = {
   };
 };
 
+export function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) {
+    return false;
+  }
+  const trimmed = header.trim();
+  if (trimmed === "*") {
+    return true;
+  }
+  return trimmed.split(",").some((candidate) => {
+    const tag = candidate.trim();
+    return tag === etag || tag === `W/${etag}`;
+  });
+}
+
 export function parseJsonBody<T>(
   schema: (data: unknown) => T | InstanceType<typeof type.errors>,
   payload: unknown,

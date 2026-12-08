@@ -126,6 +126,10 @@ export interface SSEError {
   message: string;
 }
 
+export interface SSEClosed {
+  type: "closed";
+}
+
 export interface SSERpc {
   type: "rpc";
   /** The current RPC request. `null` means that the previous RPC has ended. */
@@ -148,7 +152,8 @@ export type SSEPayload =
   | SSEInitialized
   | SSENotification
   | SSEOppRpc
-  | SSEError;
+  | SSEError
+  | SSEClosed;
 
 export type RoomStatus = "waiting" | "playing" | "finished";
 

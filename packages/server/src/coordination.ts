@@ -47,7 +47,12 @@ export function createDeployCoordinator(
 
   return {
     async isDeploying() {
-      return (await redis.get(DEPLOYING_KEY)) !== null;
+      try {
+        return (await redis.get(DEPLOYING_KEY)) !== null;
+      } catch (error) {
+        console.warn(`Failed to read ${DEPLOYING_KEY}: ${error}`);
+        return false;
+      }
     },
 
     async trackActiveRoom(roomId, config) {
@@ -82,13 +87,18 @@ export function createDeployCoordinator(
     },
 
     async probeHealthz() {
-      const activeRooms = await redis.hlen(ACTIVE_ROOMS_KEY);
-      if (activeRooms > 0) {
-        await redis.set(DEPLOYING_KEY, Date.now(), "EX", KEY_TTL_SECONDS);
-        return { ok: false, activeRooms };
+      try {
+        const activeRooms = await redis.hlen(ACTIVE_ROOMS_KEY);
+        if (activeRooms > 0) {
+          await redis.set(DEPLOYING_KEY, Date.now(), "EX", KEY_TTL_SECONDS);
+          return { ok: false, activeRooms };
+        }
+        await redis.del(DEPLOYING_KEY);
+        return { ok: true };
+      } catch (error) {
+        console.warn(`Failed to probe Redis healthz: ${error}`);
+        return { ok: true };
       }
-      await redis.del(DEPLOYING_KEY);
-      return { ok: true };
     },
   };
 }

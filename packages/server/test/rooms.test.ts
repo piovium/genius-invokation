@@ -93,7 +93,30 @@ describe("Room & PlayerSession typestate", () => {
     }
 
     assert.equal(room.status, "finished");
-    assert.deepEqual(frames, ["waiting", "rpc", "oppRpc"]);
+    assert.deepEqual(frames, ["waiting", "rpc", "oppRpc", "closed"]);
+  });
+
+  it("caches serialized stateLog once finished", () => {
+    const hostId = asUserId(1);
+    const host = new PlayerSession({
+      isGuest: false,
+      id: hostId,
+      name: "Host",
+      deck: dummyDeck,
+    });
+    const room = new Room(
+      asRoomId(102),
+      { ...roomConfig, hostWho: 0 },
+      profile,
+      host,
+    );
+    room.stop();
+
+    const first = room.getSerializedStateLog();
+    const second = room.getSerializedStateLog();
+    assert.equal(first, second);
+    assert.deepEqual(room.getStateLog(), JSON.parse(first));
+    assert.equal(host.hasListenerCapacity(), true);
   });
 
   it("enforces watch and gameLog visibility rules", () => {

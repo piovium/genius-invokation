@@ -36,6 +36,7 @@ export async function startServer() {
       hostname: "::",
       serverOptions: {
         keepAliveTimeout: 65000,
+        headersTimeout: 15_000,
         requestTimeout: 0,
       },
     },

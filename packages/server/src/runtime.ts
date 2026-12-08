@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import console from "node:console";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { setAsyncContext } from "@gi-tcg/core";
 import Redis from "ioredis";
@@ -39,10 +40,21 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     connectDatabase(env).then((handle) => stack.use(handle)),
     ProfileRegistry.load(),
   ]);
-  const redis = env.redisUrl ? new Redis(env.redisUrl) : null;
+  const redis = env.redisUrl
+    ? new Redis(env.redisUrl, {
+        commandTimeout: 2_000,
+        enableOfflineQueue: false,
+        maxRetriesPerRequest: 1,
+      })
+    : null;
   if (redis) {
+    redis.on("error", (error) => {
+      console.error("Redis client error:", error);
+    });
     stack.defer(async () => {
-      await redis.quit();
+      await redis.quit().catch(() => {
+        redis.disconnect();
+      });
     });
   }
 

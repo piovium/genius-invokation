@@ -13,19 +13,48 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { createHash } from "node:crypto";
 import { IS_BETA } from "@gi-tcg/config";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { DomainError } from "../errors.ts";
+import { etagMatches } from "../http.ts";
 import { loadPresets, officialProfile } from "./compiler.ts";
 import type { CompiledProfile } from "./types.ts";
+
+interface CachedJsonPayload {
+  readonly json: string;
+  readonly etag: string;
+}
 
 export class ProfileRegistry {
   readonly defaultProfileId = `official/${CURRENT_VERSION}`;
   private readonly profiles: ReadonlyMap<string, CompiledProfile>;
+  private readonly serializedList: CachedJsonPayload;
+  private readonly serializedDetails: ReadonlyMap<string, CachedJsonPayload>;
 
   private constructor(profiles: ReadonlyMap<string, CompiledProfile>) {
     this.profiles = profiles;
+    const listJson = JSON.stringify({
+      defaultProfileId: this.defaultProfileId,
+      profiles: profiles
+        .values()
+        .map(({ summary }) => summary)
+        .toArray(),
+    });
+    this.serializedList = {
+      json: listJson,
+      etag: `"${createHash("sha1").update(listJson).digest("hex")}"`,
+    };
+    this.serializedDetails = new Map(
+      profiles.entries().map(([id, { profile: { assets }, summary }]) => [
+        id,
+        {
+          json: JSON.stringify({ ...summary, assets }),
+          etag: `"${summary.profileHash}"`,
+        },
+      ]),
+    );
   }
 
   static async load(): Promise<ProfileRegistry> {
@@ -54,6 +83,18 @@ export class ProfileRegistry {
     return profile;
   }
 
+  getSerializedList(): CachedJsonPayload {
+    return this.serializedList;
+  }
+
+  getSerializedDetail(id = this.defaultProfileId): CachedJsonPayload {
+    const cached = this.serializedDetails.get(id);
+    if (!cached) {
+      throw new DomainError("not_found", `Profile ${id} not found`);
+    }
+    return cached;
+  }
+
   list() {
     return {
       defaultProfileId: this.defaultProfileId,
@@ -65,14 +106,20 @@ export class ProfileRegistry {
   }
 }
 
+function respondCachedJson(c: Context, payload: CachedJsonPayload) {
+  c.header("ETag", payload.etag);
+  c.header("Cache-Control", "public, max-age=300");
+  if (etagMatches(c.req.header("if-none-match"), payload.etag)) {
+    return c.body(null, 304);
+  }
+  c.header("Content-Type", "application/json; charset=UTF-8");
+  return c.body(payload.json);
+}
+
 export function createProfilesRoutes(profiles: ProfileRegistry) {
   return new Hono()
-    .get("/", (c) => c.json(profiles.list()))
-    .get("/:id", (c) => {
-      const {
-        profile: { assets },
-        summary,
-      } = profiles.get(c.req.param("id"));
-      return c.json({ ...summary, assets });
-    });
+    .get("/", (c) => respondCachedJson(c, profiles.getSerializedList()))
+    .get("/:id", (c) =>
+      respondCachedJson(c, profiles.getSerializedDetail(c.req.param("id"))),
+    );
 }

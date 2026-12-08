@@ -21,6 +21,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { Hono, type Context } from "hono";
 import { getMimeType } from "hono/utils/mime";
+import { etagMatches } from "./http.ts";
 
 const HTML_INJECTION_PLACEHOLDERS = {
   head: "<!-- server:head -->",
@@ -84,20 +85,6 @@ function prepareAsset(
       ? compressIfSmaller(rawBuffer, gzipSync(rawBuffer, { level: 6 }))
       : null,
   };
-}
-
-function etagMatches(header: string | undefined, etag: string): boolean {
-  if (!header) {
-    return false;
-  }
-  const trimmed = header.trim();
-  if (trimmed === "*") {
-    return true;
-  }
-  return trimmed.split(",").some((candidate) => {
-    const tag = candidate.trim();
-    return tag === etag || tag === `W/${etag}`;
-  });
 }
 
 function serveAsset(c: Context, asset: PreparedAsset) {
