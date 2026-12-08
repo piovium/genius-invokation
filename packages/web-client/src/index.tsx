@@ -44,11 +44,14 @@ async function prepareServiceWorker() {
 }
 
 async function main() {
-  await prepareServiceWorker();
+  void prepareServiceWorker().catch((error) => {
+    console.warn("Service worker registration failed:", error);
+  });
   if (import.meta.env.PROD) {
     await import("core-js");
   }
   axios.defaults.baseURL = BACKEND_BASE_URL;
+  axios.defaults.timeout = 15_000;
   axios.interceptors.request.use((config) => {
     if (config.url?.includes("https://")) {
       // non-backend request

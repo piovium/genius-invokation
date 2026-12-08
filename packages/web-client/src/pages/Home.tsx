@@ -73,12 +73,32 @@ export default function Home() {
   };
   const ROOM_REFRESH_INTERVAL_MS = 10000;
   onSettled(() => {
-    const interval = window.setInterval(() => {
-      if (status().type !== "notLogin") {
+    const refreshRooms = () => {
+      if (
+        status().type !== "notLogin" &&
+        document.visibilityState === "visible"
+      ) {
+        affects(rooms);
         void refresh(rooms);
       }
-    }, ROOM_REFRESH_INTERVAL_MS);
-    return () => clearInterval(interval);
+    };
+    const interval = window.setInterval(refreshRooms, ROOM_REFRESH_INTERVAL_MS);
+    const onVisibilityChange = () => {
+      if (
+        status().type !== "notLogin" &&
+        document.visibilityState === "visible"
+      ) {
+        affects(currentRoom);
+        void refresh(currentRoom);
+        affects(rooms);
+        void refresh(rooms);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   });
 
   const isLogin = () => {
