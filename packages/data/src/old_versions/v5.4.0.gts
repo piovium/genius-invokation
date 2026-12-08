@@ -91,7 +91,7 @@ define combatStatus {
   oneDuration;
   once useSkill {
     when :(
-      :hasPhaseDamage("my", (e) => e.type === DamageType.Geo) &&
+      :hasPhaseDamage("opp", (e) => e.types.includes(DamageType.Geo)) &&
         :query($.my.combatStatus.tag("shield"))
     );
     :query($.my.combatStatus.tag("shield"))?.addVariable("shield", 3);

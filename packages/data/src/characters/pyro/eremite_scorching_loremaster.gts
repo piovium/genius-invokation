@@ -188,7 +188,7 @@ define card {
       :useSkill(BlazingStrike);
     };
     on defeated {
-      when :( !:e.target.isMine() && :e.via.definition.id === 1230311 );
+      when :( !:e.target.isMine() && :e.damages[0].via.definition.id === 1230311 );
       listenTo all;
       :createHandCard(SpiritOfOmenPyroScorpion);
     };

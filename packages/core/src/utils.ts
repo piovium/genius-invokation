@@ -49,8 +49,6 @@ import {
   type WeaponTag,
 } from "./base/character";
 import {
-  defineSkillInfo,
-  type PlayerEventArg,
   type EventNames,
   type InitiativeSkillEventArg,
   type InitiativeSkillDefinition,
@@ -66,8 +64,9 @@ import {
   GiTcgCoreInternalEntityNotFoundError,
   GiTcgCoreInternalError,
 } from "./error";
-import type { ActionInfoWithModification } from "./preview";
-import type { PlayerConfig } from "./player";
+import type { ModifiedActionInfo } from "./game/preview";
+import type { PlayerConfig } from "./game/player";
+import type { PrimitiveOperations } from "./engine/primitive_operations";
 import type { MoveEntityM } from "./base/mutation";
 import type { ExEntityType } from "./data/type";
 
@@ -588,27 +587,6 @@ export interface CheckPreparingResult {
   skillId: number;
 }
 
-export function findReplaceAction(
-  state: GameState,
-  eventArg: PlayerEventArg,
-): SkillInfo | null {
-  const skills = allSkills(state, "replaceAction");
-  for (const { caller, skill } of skills) {
-    const area = getEntityArea(state, caller.id);
-    if (area.type !== "characters") {
-      continue;
-    }
-    const skillInfo = defineSkillInfo({
-      caller,
-      definition: skill,
-    });
-    if (skill.filter(state, skillInfo, eventArg)) {
-      return skillInfo;
-    }
-  }
-  return null;
-}
-
 export function isSkillDisabled(character: CharacterState): boolean {
   return character.entities.some((st) =>
     st.definition.tags.includes("disableSkill"),
@@ -756,10 +734,10 @@ export function isChargedPlunging(
 }
 
 export function applyAutoSelectedDiceToAction(
-  actionInfo: ActionInfoWithModification,
+  actionInfo: ModifiedActionInfo,
   player: PlayerState,
   config: PlayerConfig,
-): ActionInfoWithModification {
+): ModifiedActionInfo {
   if (actionInfo.validity !== ActionValidity.VALID) {
     return actionInfo;
   }
@@ -823,20 +801,20 @@ export function playSkillOfCard(
 
 /** Get target candidates for playing a card, including support replacement. */
 export function getPlayCardTargetCandidates(
-  state: GameState,
+  ops: PrimitiveOperations,
   who: 0 | 1,
-  card: EntityState,
   skillInfo: PlayCardSkillInfo,
 ): InitiativeSkillEventArg[] {
+  const { state } = ops.mutator;
   const player = state.players[who];
   if (
-    card.definition.type === "support" &&
+    skillInfo.caller.definition.type === "support" &&
     player.supports.length === state.config.maxSupportsCount
   ) {
     return player.supports.map((support) => ({ targets: [support] }));
   }
   return (0, skillInfo.definition.initiativeSkillConfig.getTarget)(
-    state,
+    ops,
     skillInfo,
   );
 }

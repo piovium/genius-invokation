@@ -48,8 +48,10 @@ define card {
       when :(
         !:e.target.isMine() &&
           :hasPhaseDamage(
-            "my",
-            (e) => ([DamageType.Physical, DamageType.Cryo] as DamageType[]).includes(e.type),
+            "opp",
+            (e) =>
+              e.types.includes(DamageType.Physical) ||
+              e.types.includes(DamageType.Cryo),
           )
       );
       listenTo all;
@@ -356,7 +358,8 @@ define card {
     on damaged {
       when :(
         !:e.target.isMine() &&
-          ([DamageType.Pyro, DamageType.Geo] as DamageType[]).includes(:e.type)
+          (:e.types.includes(DamageType.Pyro) ||
+            :e.types.includes(DamageType.Geo))
       );
       listenTo all;
       usage perRound, 1;

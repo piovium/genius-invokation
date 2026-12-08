@@ -205,7 +205,7 @@ define card {
       :callSnippet.attachCostReductionToSeedsOfDeceit();
     };
     on skillDamage {
-      when :( :e.via.definition.id === PhantasmPerformance );
+      when :( :e.damages[0].via.definition.id === PhantasmPerformance );
       usage perRound, 2;
       :drawCards(1);
       :callSnippet.attachCostReductionToSeedsOfDeceit();

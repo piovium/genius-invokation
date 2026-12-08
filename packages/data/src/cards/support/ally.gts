@@ -277,7 +277,8 @@ define card {
         :hasPhaseDamage(
           "all",
           (e) =>
-            e.type === DamageType.Piercing || e.type === DamageType.Physical,
+            e.types.includes(DamageType.Piercing) ||
+            e.types.includes(DamageType.Physical),
         ) || :hasPhaseReaction("all")
       );
       listenTo all;
@@ -672,13 +673,15 @@ define extension {
   description "记录本场对局中双方角色受到过的元素伤害种类";
   mutateWhen onDamageOrHeal,
     ((st, e) => {
-      if (
-        e.isDamage() &&
-        e.type !== DamageType.Physical &&
-        e.type !== DamageType.Piercing
-      ) {
-        if (!st.damages[e.targetWho].includes(e.type)) {
-          st.damages[e.targetWho].push(e.type);
+      if (e.isDamage()) {
+        for (const type of e.types) {
+          if (
+            type !== DamageType.Physical &&
+            type !== DamageType.Piercing &&
+            !st.damages[e.targetWho].includes(type)
+          ) {
+            st.damages[e.targetWho].push(type);
+          }
         }
       }
     });

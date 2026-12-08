@@ -54,7 +54,7 @@ define status {
     :e.decreaseDamage(1);
   };
   on damaged {
-    when :( :e.type === DamageType.Geo);
+    when :( :e.types.includes(DamageType.Geo) );
     :consumeUsage(1);
   }
 };
@@ -157,7 +157,7 @@ define card {
       :useSkill(UpaShato);
     };
     on defeated {
-      when :( :e.source.id === :self.master.id );
+      when :( :e.firstSource.id === :self.master.id );
       listenTo all;
       :characterStatus(Stonehide, :self.master);
       :characterStatus(StoneForce, :self.master);

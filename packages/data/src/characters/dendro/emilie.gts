@@ -65,7 +65,7 @@ define summon {
     }
   };
   on dealDamage {
-    when :( :e.getReaction() === Reaction.Burning );
+    when :( :e.hasReaction(Reaction.Burning) );
     listenTo samePlayer;
     :transformDefinition(:self, LumidouceCaseLevel2);
   };
