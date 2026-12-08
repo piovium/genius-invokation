@@ -41,7 +41,9 @@ export function EntityPickerModal(props: {
   const { catalog, t } = useStateEditorContext();
   const [query, setQuery] = createSignal("");
   const [selectedType, setSelectedType] = createSignal<EntityType | null>(null);
-  const [selectedTags, setSelectedTags] = createSignal<EntityTag[]>([]);
+  const [selectedTags, setSelectedTags] = createSignal<ReadonlySet<EntityTag>>(
+    new Set(),
+  );
   const [selectedOther, setSelectedOther] = createSignal(false);
 
   const availableTypes = createMemo<EntityType[]>(() => {
@@ -61,7 +63,9 @@ export function EntityPickerModal(props: {
     return ALL_ENTITY_FILTER_TAGS;
   });
 
-  const isTagFiltering = () => selectedTags().length > 0 || selectedOther();
+  const availableTagSet = createMemo(() => new Set(availableTags()));
+
+  const isTagFiltering = () => selectedTags().size > 0 || selectedOther();
   const maxResults = () => props.maxResults ?? DEFAULT_MAX_RESULTS;
 
   const filteredCards = createMemo(() => {
@@ -69,28 +73,23 @@ export function EntityPickerModal(props: {
     const type = selectedType();
     const tags = selectedTags();
     const otherSelected = selectedOther();
-    const currentAvailableTags = availableTags();
+    const known = availableTagSet();
+    const cards = catalog().entitiesByType[props.type] ?? [];
 
-    let results = [...(catalog().entitiesByType[props.type] ?? [])];
-    if (q) {
-      results = results.filter((card) => matchesSearch(card, q));
-    }
-    if (type) {
-      results = results.filter((card) => card.definition.type === type);
-    }
-    if (otherSelected) {
-      results = results.filter(
-        (card) =>
-          !currentAvailableTags.some((tag) =>
-            card.definition.tags.includes(tag),
-          ),
-      );
-    } else if (tags.length > 0) {
-      results = results.filter((card) =>
-        tags.some((tag) => card.definition.tags.includes(tag)),
-      );
-    }
-    return results;
+    return cards
+      .values()
+      .filter((card) => !q || matchesSearch(card, q))
+      .filter((card) => !type || card.definition.type === type)
+      .filter((card) => {
+        if (otherSelected) {
+          return known.isDisjointFrom(new Set(card.definition.tags));
+        }
+        if (tags.size > 0) {
+          return !tags.isDisjointFrom(new Set(card.definition.tags));
+        }
+        return true;
+      })
+      .toArray();
   });
 
   const displayedCards = createMemo(() => {
@@ -107,11 +106,7 @@ export function EntityPickerModal(props: {
     filteredCards().length > maxResults();
 
   const toggleTag = (tag: EntityTag) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag)
-        ? prev.filter((item) => item !== tag)
-        : [...prev, tag],
-    );
+    setSelectedTags((prev) => prev.symmetricDifference(new Set([tag])));
   };
 
   return (
@@ -185,7 +180,7 @@ export function EntityPickerModal(props: {
                       }}
                       class={[
                         "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
-                        selectedTags().includes(tag)
+                        selectedTags().has(tag)
                           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
                           : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
                       ]}
@@ -198,7 +193,7 @@ export function EntityPickerModal(props: {
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedTags([]);
+                      setSelectedTags(new Set<EntityTag>());
                       setSelectedOther((prev) => !prev);
                     }}
                     class={[

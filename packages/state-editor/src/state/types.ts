@@ -19,9 +19,11 @@ import type {
   CharacterState,
   EntityDefinition,
   EntityType,
+  GameState,
   PlayerState,
 } from "@gi-tcg/core";
 import type { I18nKey } from "../i18n";
+import type { EditorCommand } from "./commands";
 
 export type PlayerIndex = 0 | 1;
 
@@ -40,6 +42,19 @@ export type EditorEntityArea =
 export type PlayerEntityArea = "combatStatuses" | "supports" | "summons";
 
 export type CardCollectionArea = "hands" | "pile";
+
+export type EntityListTarget =
+  | { readonly kind: "characterEntities"; readonly characterId: number }
+  | {
+      readonly kind: "area";
+      readonly who: PlayerIndex;
+      readonly area: PlayerEntityArea;
+    }
+  | {
+      readonly kind: "collection";
+      readonly who: PlayerIndex;
+      readonly area: CardCollectionArea;
+    };
 
 export type EquipmentCategory =
   | "weapon"
@@ -121,9 +136,20 @@ export type ValidationMessage =
       readonly expected: "object" | "array" | "number" | "boolean";
     };
 
+declare const ValidatedStateBrand: unique symbol;
+
+export type ValidatedGameState = GameState & {
+  readonly [ValidatedStateBrand]: "ValidatedGameState";
+};
+
+export type Validation<E, A> =
+  | { readonly ok: true; readonly value: A }
+  | { readonly ok: false; readonly errors: readonly E[] };
+
 export interface ValidationIssue {
   readonly message: ValidationMessage;
   readonly section?: EditorSection;
+  readonly repair?: EditorCommand;
 }
 
 export type EquipFailureReason =
@@ -142,7 +168,7 @@ export type DeckImportError =
   | { readonly kind: "unknownCard"; readonly id: number };
 
 export interface ParsedDeckCode {
-  readonly characters: readonly number[];
+  readonly characters: readonly [number, number, number];
   readonly cards: readonly number[];
 }
 

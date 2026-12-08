@@ -14,14 +14,19 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type { EntityState, GameState } from "@gi-tcg/core";
+import { Aura } from "@gi-tcg/typings";
 import type { ExpressiveJSONSchema } from "ya-json-schema-types";
 import type { I18nKey } from "../i18n";
+import type { EditorCommand } from "./commands";
 import { AURA_OPTIONS, DICE_OPTIONS, type EditableAura } from "./constants";
+import { walkGameStates } from "./lookup";
 import type {
   EditorCatalog,
   EditorSection,
   PlayerIndex,
   SafeIntegerTarget,
+  ValidatedGameState,
+  Validation,
   ValidationIssue,
 } from "./types";
 
@@ -30,18 +35,13 @@ function pushSimpleIssue(
   key: I18nKey,
   params?: Readonly<Record<string, string | number>>,
   section?: EditorSection,
+  repair?: EditorCommand,
 ) {
   issues.push({
     message: { kind: "simple", key, params },
     section,
+    repair,
   });
-}
-
-function collectEntityIds(entity: EntityState, ids: number[]) {
-  ids.push(entity.id);
-  for (const attachment of entity.attachments) {
-    ids.push(attachment.id);
-  }
 }
 
 function validateSafeInteger(
@@ -58,6 +58,23 @@ function validateSafeInteger(
   }
 }
 
+function pushExtensionTypeIssue(
+  issues: ValidationIssue[],
+  extensionId: number,
+  path: string,
+  expected: "object" | "array" | "number" | "boolean",
+) {
+  issues.push({
+    message: {
+      kind: "extensionType",
+      extensionId,
+      path,
+      expected,
+    },
+    section: { kind: "global" },
+  });
+}
+
 function validateExtensionValue(
   schema: ExpressiveJSONSchema,
   value: unknown,
@@ -68,18 +85,9 @@ function validateExtensionValue(
   if (!schema || typeof schema !== "object") {
     return;
   }
-  const section: EditorSection = { kind: "global" };
   if (schema.type === "object") {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      issues.push({
-        message: {
-          kind: "extensionType",
-          extensionId,
-          path,
-          expected: "object",
-        },
-        section,
-      });
+      pushExtensionTypeIssue(issues, extensionId, path, "object");
       return;
     }
     const properties = schema.properties as Record<string, unknown> | undefined;
@@ -99,15 +107,7 @@ function validateExtensionValue(
   }
   if (schema.type === "array") {
     if (!Array.isArray(value)) {
-      issues.push({
-        message: {
-          kind: "extensionType",
-          extensionId,
-          path,
-          expected: "array",
-        },
-        section,
-      });
+      pushExtensionTypeIssue(issues, extensionId, path, "array");
       return;
     }
     if (Array.isArray(schema.prefixItems)) {
@@ -139,62 +139,45 @@ function validateExtensionValue(
   }
   if (schema.type === "number") {
     if (typeof value !== "number" || Number.isNaN(value)) {
-      issues.push({
-        message: {
-          kind: "extensionType",
-          extensionId,
-          path,
-          expected: "number",
-        },
-        section,
-      });
+      pushExtensionTypeIssue(issues, extensionId, path, "number");
     }
     return;
   }
   if (schema.type === "boolean" && typeof value !== "boolean") {
-    issues.push({
-      message: {
-        kind: "extensionType",
-        extensionId,
-        path,
-        expected: "boolean",
-      },
-      section,
-    });
+    pushExtensionTypeIssue(issues, extensionId, path, "boolean");
   }
 }
 
 function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
   const globalSection: EditorSection = { kind: "global" };
-  validateSafeInteger(
-    state.config.randomSeed,
-    { kind: "global", labelKey: "val.randomSeedLabel" },
-    issues,
-    globalSection,
-  );
-  validateSafeInteger(
-    state.iterators.random,
-    { kind: "global", labelKey: "val.randomIterLabel" },
-    issues,
-    globalSection,
-  );
-  validateSafeInteger(
-    state.iterators.id,
-    { kind: "global", labelKey: "val.nextIdLabel" },
-    issues,
-    globalSection,
-  );
-  validateSafeInteger(
-    state.roundNumber,
-    { kind: "global", labelKey: "val.roundNumberLabel" },
-    issues,
-    globalSection,
-  );
+  const globalIntFields: readonly (readonly [number | undefined, I18nKey])[] = [
+    [state.config.randomSeed, "val.randomSeedLabel"],
+    [state.iterators.random, "val.randomIterLabel"],
+    [state.iterators.id, "val.nextIdLabel"],
+    [state.roundNumber, "val.roundNumberLabel"],
+  ];
+  for (const [value, labelKey] of globalIntFields) {
+    validateSafeInteger(
+      value,
+      { kind: "global", labelKey },
+      issues,
+      globalSection,
+    );
+  }
   if (
     state.roundNumber <= 0 ||
     state.roundNumber >= state.config.maxRoundsCount
   ) {
-    pushSimpleIssue(issues, "val.roundOutOfRange", undefined, globalSection);
+    const safeRound = Number.isSafeInteger(state.roundNumber)
+      ? state.roundNumber
+      : 1;
+    pushSimpleIssue(issues, "val.roundOutOfRange", undefined, globalSection, {
+      type: "setRoundNumber",
+      roundNumber: Math.min(
+        Math.max(1, safeRound),
+        Math.max(1, state.config.maxRoundsCount - 1),
+      ),
+    });
   }
   if (
     state.phase === "initActives" ||
@@ -209,7 +192,10 @@ function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
     );
   }
   if (state.currentTurn !== 0 && state.currentTurn !== 1) {
-    pushSimpleIssue(issues, "val.invalidCurrentTurn", undefined, globalSection);
+    pushSimpleIssue(issues, "val.invalidCurrentTurn", undefined, globalSection, {
+      type: "setCurrentTurn",
+      who: 0,
+    });
   }
   if (state.winner !== null) {
     pushSimpleIssue(issues, "val.winnerMustBeNull", undefined, globalSection);
@@ -233,7 +219,6 @@ function validatePlayerState(
   validDiceTypes: ReadonlySet<number>,
   validSkillIds: ReadonlySet<number>,
   validCharacterDefinitionIds: ReadonlySet<number>,
-  allIds: number[],
   issues: ValidationIssue[],
 ) {
   const player = state.players[playerIndex];
@@ -266,57 +251,64 @@ function validatePlayerState(
       "val.activeCharacterMissing",
       { who: playerIndex },
       { kind: "character", who: playerIndex, characterIndex: 0 },
+      characters.length > 0
+        ? {
+            type: "setActiveCharacter",
+            who: playerIndex,
+            characterId: characters[0].id,
+          }
+        : undefined,
     );
   }
-  if (player.hands.length > state.config.maxHandsCount) {
-    pushSimpleIssue(
-      issues,
+  const capacityChecks: readonly (readonly [
+    number,
+    number,
+    I18nKey,
+    EditorSection,
+  ])[] = [
+    [
+      player.hands.length,
+      state.config.maxHandsCount,
       "val.handsLimitExceeded",
-      { who: playerIndex },
       { kind: "hands", who: playerIndex },
-    );
-  }
-  if (player.pile.length > state.config.maxPileCount) {
-    pushSimpleIssue(
-      issues,
+    ],
+    [
+      player.pile.length,
+      state.config.maxPileCount,
       "val.pileLimitExceeded",
-      { who: playerIndex },
       { kind: "pile", who: playerIndex },
-    );
-  }
-  if (player.supports.length > state.config.maxSupportsCount) {
-    pushSimpleIssue(
-      issues,
+    ],
+    [
+      player.supports.length,
+      state.config.maxSupportsCount,
       "val.supportsLimitExceeded",
-      { who: playerIndex },
       { kind: "supports", who: playerIndex },
-    );
-  }
-  if (player.summons.length > state.config.maxSummonsCount) {
-    pushSimpleIssue(
-      issues,
+    ],
+    [
+      player.summons.length,
+      state.config.maxSummonsCount,
       "val.summonsLimitExceeded",
-      { who: playerIndex },
       { kind: "summons", who: playerIndex },
-    );
+    ],
+    [
+      player.dice.length,
+      state.config.maxDiceCount,
+      "val.diceLimitExceeded",
+      { kind: "dice", who: playerIndex },
+    ],
+  ];
+  for (const [count, limit, key, section] of capacityChecks) {
+    if (count > limit) {
+      pushSimpleIssue(issues, key, { who: playerIndex }, section);
+    }
   }
-  if (player.dice.length > state.config.maxDiceCount) {
+  if (!new Set(player.dice).isSubsetOf(validDiceTypes)) {
     pushSimpleIssue(
       issues,
-      "val.diceLimitExceeded",
+      "val.invalidDice",
       { who: playerIndex },
       { kind: "dice", who: playerIndex },
     );
-  }
-  for (const dice of player.dice) {
-    if (!validDiceTypes.has(dice)) {
-      pushSimpleIssue(
-        issues,
-        "val.invalidDice",
-        { who: playerIndex },
-        { kind: "dice", who: playerIndex },
-      );
-    }
   }
   for (const [definitionId, skillIds] of player.roundSkillLog.entries()) {
     if (!validCharacterDefinitionIds.has(definitionId)) {
@@ -327,15 +319,13 @@ function validatePlayerState(
         infoSection,
       );
     }
-    for (const skillId of skillIds) {
-      if (!validSkillIds.has(skillId)) {
-        pushSimpleIssue(
-          issues,
-          "val.invalidRoundSkill",
-          { who: playerIndex },
-          infoSection,
-        );
-      }
+    if (!new Set(skillIds).isSubsetOf(validSkillIds)) {
+      pushSimpleIssue(
+        issues,
+        "val.invalidRoundSkill",
+        { who: playerIndex },
+        infoSection,
+      );
     }
   }
 
@@ -348,7 +338,6 @@ function validatePlayerState(
       who: playerIndex,
       characterIndex,
     };
-    allIds.push(character.id);
     for (const [key, value] of Object.entries(character.variables)) {
       validateSafeInteger(
         value,
@@ -369,10 +358,14 @@ function validatePlayerState(
         "val.invalidAura",
         { who: playerIndex, defId: character.definition.id },
         charSection,
+        {
+          type: "setCharacterAura",
+          characterId: character.id,
+          aura: Aura.None,
+        },
       );
     }
     for (const entity of character.entities) {
-      collectEntityIds(entity, allIds);
       validateEntityVariables(
         entity,
         (key) => ({
@@ -399,7 +392,6 @@ function validatePlayerState(
   ];
   for (const [section, entities] of playerAreas) {
     for (const entity of entities) {
-      collectEntityIds(entity, allIds);
       validateEntityVariables(
         entity,
         (key) => ({
@@ -416,10 +408,10 @@ function validatePlayerState(
   }
 }
 
-export function validateGameState(
+export function validateState(
   state: GameState,
   catalog: EditorCatalog,
-): ValidationIssue[] {
+): Validation<ValidationIssue, ValidatedGameState> {
   const issues: ValidationIssue[] = [];
   const validDiceTypes = new Set<number>(DICE_OPTIONS);
   const validSkillIds = new Set(
@@ -431,7 +423,6 @@ export function validateGameState(
 
   validateGlobalState(state, issues);
 
-  const allIds: number[] = [];
   for (const playerIndex of [0, 1] as const) {
     validatePlayerState(
       state,
@@ -439,11 +430,13 @@ export function validateGameState(
       validDiceTypes,
       validSkillIds,
       validCharacterDefinitionIds,
-      allIds,
       issues,
     );
   }
 
+  const allIds = walkGameStates(state)
+    .map((item) => item.id)
+    .toArray();
   if (new Set(allIds).size !== allIds.length) {
     pushSimpleIssue(issues, "val.duplicateIds", undefined, { kind: "global" });
   }
@@ -458,5 +451,15 @@ export function validateGameState(
     );
   }
 
-  return issues;
+  return issues.length === 0
+    ? { ok: true, value: state as ValidatedGameState }
+    : { ok: false, errors: issues };
+}
+
+export function validateGameState(
+  state: GameState,
+  catalog: EditorCatalog,
+): readonly ValidationIssue[] {
+  const result = validateState(state, catalog);
+  return result.ok ? [] : result.errors;
 }

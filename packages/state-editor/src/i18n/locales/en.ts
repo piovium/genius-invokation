@@ -32,6 +32,7 @@ export default {
   validationFormIncomplete: "Incomplete input",
   validationPopoverTitle: "Validation Issues (click to jump)",
   validationFormInvalidHint: "There are invalid or missing numeric fields.",
+  quickFix: "Fix",
 
   // Board Canvas
   playerLabel: "Player {{who}}",

@@ -39,7 +39,7 @@ function sortOptions<T>(
   options: readonly AssetOption<T>[],
   locale: Locale,
 ): AssetOption<T>[] {
-  return [...options].sort((left, right) => {
+  return options.toSorted((left, right) => {
     const nameCompare = compareLocaleNames(left.name, right.name, locale);
     return nameCompare === 0 ? left.id - right.id : nameCompare;
   });
@@ -74,7 +74,7 @@ function sortEntityOptions(
   characterDefinitionIds: ReadonlySet<number>,
   locale: Locale,
 ): AssetOption<EntityDefinition>[] {
-  return [...options].sort((left, right) => {
+  return options.toSorted((left, right) => {
     const priorityCompare =
       getEntitySortPriority(left.id, characterDefinitionIds) -
       getEntitySortPriority(right.id, characterDefinitionIds);
@@ -152,61 +152,68 @@ export function buildEditorCatalog(
   );
 
   const characters = sortOptions(
-    Array.from(data.characters.values()).map((definition) => {
-      const name = getSafeName(definition.id, locale);
-      return {
-        id: definition.id,
-        name,
-        search: buildSearch(name, definition.id),
-        definition,
-      };
-    }),
+    data.characters
+      .values()
+      .map((definition) => {
+        const name = getSafeName(definition.id, locale);
+        return {
+          id: definition.id,
+          name,
+          search: buildSearch(name, definition.id),
+          definition,
+        };
+      })
+      .toArray(),
     locale,
   );
 
   const attachments = sortOptions(
-    Array.from(data.attachments.values()).map((definition) => {
+    data.attachments
+      .values()
+      .map((definition) => {
+        const name = getSafeName(definition.id, locale);
+        return {
+          id: definition.id,
+          name,
+          search: buildSearch(name, definition.id),
+          definition,
+        };
+      })
+      .toArray(),
+    locale,
+  );
+
+  const entityOptions = data.entities
+    .values()
+    .map((definition) => {
       const name = getSafeName(definition.id, locale);
       return {
         id: definition.id,
         name,
-        search: buildSearch(name, definition.id),
+        search: buildSearch(
+          `${name} ${getEntityTypeLabel(definition.type, t)}`,
+          definition.id,
+        ),
         definition,
       };
-    }),
-    locale,
+    })
+    .toArray();
+
+  const groupedEntities = Object.groupBy(
+    entityOptions,
+    (option) => option.definition.type,
   );
-
-  const entityOptionsByType: Record<
-    EntityType,
-    AssetOption<EntityDefinition>[]
-  > = {
-    combatStatus: [],
-    status: [],
-    equipment: [],
-    support: [],
-    summon: [],
-    eventCard: [],
-  };
-
-  for (const definition of data.entities.values()) {
-    const name = getSafeName(definition.id, locale);
-    entityOptionsByType[definition.type].push({
-      id: definition.id,
-      name,
-      search: buildSearch(
-        `${name} ${getEntityTypeLabel(definition.type, t)}`,
-        definition.id,
-      ),
-      definition,
-    });
-  }
+  const combatStatusOptions = groupedEntities.combatStatus ?? [];
+  const statusOptions = groupedEntities.status ?? [];
+  const equipmentOptions = groupedEntities.equipment ?? [];
+  const supportOptions = groupedEntities.support ?? [];
+  const summonOptions = groupedEntities.summon ?? [];
+  const eventCardOptions = groupedEntities.eventCard ?? [];
 
   const initiativeSkillsByCharacterId = new Map<
     number,
     InitiativeSkillOption[]
   >();
-  const allInitiativeSkills: InitiativeSkillOption[] = [];
 
   for (const definition of data.characters.values()) {
     const skills = definition.skills
@@ -222,67 +229,50 @@ export function buildEditorCatalog(
           search: buildSearch(name, skill.id),
           definition: { id: definition.id },
         };
-      });
+      })
+      .toSorted((left, right) => compareLocaleNames(left.name, right.name, locale));
 
-    initiativeSkillsByCharacterId.set(
-      definition.id,
-      [...skills].sort((left, right) =>
-        compareLocaleNames(left.name, right.name, locale),
-      ),
-    );
-    allInitiativeSkills.push(...skills);
+    initiativeSkillsByCharacterId.set(definition.id, skills);
   }
 
-  allInitiativeSkills.sort((left, right) => {
-    const nameCompare = compareLocaleNames(left.name, right.name, locale);
-    return nameCompare === 0 ? left.id - right.id : nameCompare;
-  });
+  const allInitiativeSkills = initiativeSkillsByCharacterId
+    .values()
+    .flatMap((skills) => skills)
+    .toArray()
+    .toSorted((left, right) => {
+      const nameCompare = compareLocaleNames(left.name, right.name, locale);
+      return nameCompare === 0 ? left.id - right.id : nameCompare;
+    });
 
   return {
     characters,
     attachments,
     entitiesByType: {
       combatStatus: sortEntityOptions(
-        entityOptionsByType.combatStatus,
+        combatStatusOptions,
         characterDefinitionIds,
         locale,
       ),
-      status: sortEntityOptions(
-        entityOptionsByType.status,
-        characterDefinitionIds,
-        locale,
-      ),
+      status: sortEntityOptions(statusOptions, characterDefinitionIds, locale),
       equipment: sortEntityOptions(
-        entityOptionsByType.equipment,
+        equipmentOptions,
         characterDefinitionIds,
         locale,
       ),
-      support: sortEntityOptions(
-        entityOptionsByType.support,
-        characterDefinitionIds,
-        locale,
-      ),
-      summon: sortEntityOptions(
-        entityOptionsByType.summon,
-        characterDefinitionIds,
-        locale,
-      ),
+      support: sortEntityOptions(supportOptions, characterDefinitionIds, locale),
+      summon: sortEntityOptions(summonOptions, characterDefinitionIds, locale),
       eventCard: sortEntityOptions(
-        entityOptionsByType.eventCard,
+        eventCardOptions,
         characterDefinitionIds,
         locale,
       ),
       cardEntities: sortEntityOptions(
-        [
-          ...entityOptionsByType.support,
-          ...entityOptionsByType.equipment,
-          ...entityOptionsByType.eventCard,
-        ],
+        [...supportOptions, ...equipmentOptions, ...eventCardOptions],
         characterDefinitionIds,
         locale,
       ),
       characterEntities: sortEntityOptions(
-        [...entityOptionsByType.status, ...entityOptionsByType.equipment],
+        [...statusOptions, ...equipmentOptions],
         characterDefinitionIds,
         locale,
       ),

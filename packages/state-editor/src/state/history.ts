@@ -13,63 +13,113 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+const DEFAULT_COALESCE_WINDOW_MS = 800;
+
 export interface EditorHistory<T> {
   readonly past: readonly T[];
+  readonly present: T;
   readonly future: readonly T[];
   readonly limit: number;
+  readonly lastCoalesceKey: string | null;
+  readonly lastCommitAt: number | null;
 }
 
-export function createEditorHistory<T>(limit = 50): EditorHistory<T> {
+export interface CommitHistoryOptions {
+  readonly coalesceKey?: string | null;
+  readonly now?: number;
+  readonly windowMs?: number;
+}
+
+export function createEditorHistory<T>(
+  initial: T,
+  limit = 50,
+): EditorHistory<T> {
   return {
     past: [],
+    present: initial,
     future: [],
     limit: Math.max(1, limit),
+    lastCoalesceKey: null,
+    lastCommitAt: null,
   };
 }
 
-export function pushHistory<T>(
+export function canUndoHistory<T>(history: EditorHistory<T>): boolean {
+  return history.past.length > 0;
+}
+
+export function canRedoHistory<T>(history: EditorHistory<T>): boolean {
+  return history.future.length > 0;
+}
+
+export function commitHistory<T>(
   history: EditorHistory<T>,
-  snapshotValue: T,
+  next: NoInfer<T>,
+  options?: CommitHistoryOptions,
 ): EditorHistory<T> {
+  const coalesceKey = options?.coalesceKey ?? null;
+  const now = options?.now;
+  const windowMs = options?.windowMs ?? DEFAULT_COALESCE_WINDOW_MS;
+
+  const canCoalesce =
+    coalesceKey !== null &&
+    coalesceKey === history.lastCoalesceKey &&
+    history.past.length > 0 &&
+    now !== undefined &&
+    history.lastCommitAt !== null &&
+    now - history.lastCommitAt <= windowMs;
+
+  if (canCoalesce) {
+    return {
+      past: history.past,
+      present: next,
+      future: [],
+      limit: history.limit,
+      lastCoalesceKey: coalesceKey,
+      lastCommitAt: now,
+    };
+  }
+
   return {
-    past: [...history.past.slice(-(history.limit - 1)), snapshotValue],
+    past: [...history.past, history.present].slice(-history.limit),
+    present: next,
     future: [],
     limit: history.limit,
+    lastCoalesceKey: coalesceKey,
+    lastCommitAt: now ?? null,
   };
 }
 
 export function undoHistory<T>(
   history: EditorHistory<T>,
-  current: T,
-): { readonly history: EditorHistory<T>; readonly state: T } | null {
+): EditorHistory<T> | null {
   if (history.past.length === 0) {
     return null;
   }
   const previous = history.past[history.past.length - 1];
   return {
-    state: previous,
-    history: {
-      past: history.past.slice(0, -1),
-      future: [...history.future.slice(-(history.limit - 1)), current],
-      limit: history.limit,
-    },
+    past: history.past.slice(0, -1),
+    present: previous,
+    future: [...history.future, history.present].slice(-history.limit),
+    limit: history.limit,
+    lastCoalesceKey: null,
+    lastCommitAt: null,
   };
 }
 
 export function redoHistory<T>(
   history: EditorHistory<T>,
-  current: T,
-): { readonly history: EditorHistory<T>; readonly state: T } | null {
+): EditorHistory<T> | null {
   if (history.future.length === 0) {
     return null;
   }
   const next = history.future[history.future.length - 1];
   return {
-    state: next,
-    history: {
-      past: [...history.past.slice(-(history.limit - 1)), current],
-      future: history.future.slice(0, -1),
-      limit: history.limit,
-    },
+    past: [...history.past, history.present].slice(-history.limit),
+    present: next,
+    future: history.future.slice(0, -1),
+    limit: history.limit,
+    lastCoalesceKey: null,
+    lastCommitAt: null,
   };
 }

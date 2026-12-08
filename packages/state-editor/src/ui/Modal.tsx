@@ -70,14 +70,16 @@ export function Modal(props: ModalProps) {
   };
 
   onSettled(() => {
+    const stack = new DisposableStack();
     dialogRef.addEventListener("click", handleClick);
+    stack.defer(() => dialogRef.removeEventListener("click", handleClick));
     dialogRef.showModal();
-    return () => {
+    stack.defer(() => {
       if (dialogRef.open) {
         dialogRef.close();
       }
-      dialogRef.removeEventListener("click", handleClick);
-    };
+    });
+    return () => stack.dispose();
   });
 
   return (

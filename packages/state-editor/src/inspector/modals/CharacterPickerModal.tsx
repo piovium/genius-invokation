@@ -25,11 +25,11 @@ import {
 import { Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
 
-function TagFilterRow<T extends CharacterTag>(props: {
+function TagFilterRow<const T extends CharacterTag>(props: {
   title: string;
   tags: readonly T[];
-  selectedTags: readonly T[];
-  onToggle: (tag: T) => void;
+  selectedTags: ReadonlySet<CharacterTag>;
+  onToggle: (tag: NoInfer<T>) => void;
 }) {
   const { t } = useStateEditorContext();
   return (
@@ -39,7 +39,7 @@ function TagFilterRow<T extends CharacterTag>(props: {
       </span>
       <For each={props.tags}>
         {(tag) => {
-          const active = () => props.selectedTags.includes(tag);
+          const active = () => props.selectedTags.has(tag);
           return (
             <button
               type="button"
@@ -67,14 +67,12 @@ export function CharacterPickerModal(props: {
 }) {
   const { catalog, t } = useStateEditorContext();
   const [query, setQuery] = createSignal("");
-  const [selectedTags, setSelectedTags] = createSignal<CharacterTag[]>([]);
+  const [selectedTags, setSelectedTags] = createSignal<ReadonlySet<CharacterTag>>(
+    new Set(),
+  );
 
   const toggleTag = (tag: CharacterTag) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag)
-        ? prev.filter((item) => item !== tag)
-        : [...prev, tag],
-    );
+    setSelectedTags((prev) => prev.symmetricDifference(new Set([tag])));
   };
 
   const filteredCharacters = createMemo(() => {
@@ -90,10 +88,10 @@ export function CharacterPickerModal(props: {
       if (!matchesSearch(char, q)) {
         return false;
       }
-      if (tags.length === 0) {
+      if (tags.size === 0) {
         return true;
       }
-      return tags.every((tag) => char.definition.tags.includes(tag));
+      return tags.isSubsetOf(new Set(char.definition.tags));
     });
   });
 
@@ -126,15 +124,15 @@ export function CharacterPickerModal(props: {
             onToggle={toggleTag}
           />
 
-          <Show when={selectedTags().length > 0}>
+          <Show when={selectedTags().size > 0}>
             <div class="flex items-center justify-between pt-2 border-t border-[var(--gi-editor-separator)]">
               <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
-                {t("selectedTagsCount", { count: selectedTags().length })}
+                {t("selectedTagsCount", { count: selectedTags().size })}
               </span>
               <Button
                 size="sm"
                 variant="subtle"
-                onClick={() => setSelectedTags([])}
+                onClick={() => setSelectedTags(new Set<CharacterTag>())}
               >
                 {t("clearFilters")}
               </Button>

@@ -149,8 +149,8 @@ export function EntityDetailModal(props: {
                       entries={Object.entries(current().variables)}
                       onChange={(key, value) =>
                         dispatch({
-                          type: "setEntityVariable",
-                          entityId: current().id,
+                          type: "setStateVariable",
+                          targetId: current().id,
                           key,
                           value,
                         })

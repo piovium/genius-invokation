@@ -44,40 +44,45 @@ export function getPlayer(
   return state.players[who];
 }
 
-function findInEntities(
-  entities: readonly AnyState[],
-  id: number,
-): AnyState | null {
-  for (const entity of entities) {
-    if (entity.id === id) {
-      return entity;
-    }
-    if ("attachments" in entity) {
-      for (const attachment of entity.attachments) {
-        if (attachment.id === id) {
-          return attachment;
-        }
-      }
-    }
-  }
-  return null;
+export function* walkEntityTree(
+  entity: EntityState,
+): Generator<EntityState | AttachmentState> {
+  yield entity;
+  yield* entity.attachments;
 }
 
-export function findEntityById(
+function* walkRemovedState(item: AnyState): Generator<AnyState> {
+  switch (item[StateSymbol]) {
+    case "character": {
+      yield item;
+      for (const entity of item.entities) {
+        yield* walkEntityTree(entity);
+      }
+      return;
+    }
+    case "entity": {
+      yield* walkEntityTree(item);
+      return;
+    }
+    case "attachment": {
+      yield item;
+      return;
+    }
+  }
+}
+
+export function* walkGameStates(
   state: GameState,
-  id: number,
-): AnyState | null {
+  options?: { readonly includeRemoved?: boolean },
+): Generator<AnyState> {
   for (const player of state.players) {
     for (const character of player.characters) {
       if (!character) {
         continue;
       }
-      if (character.id === id) {
-        return character;
-      }
-      const inCharEntities = findInEntities(character.entities, id);
-      if (inCharEntities) {
-        return inCharEntities;
+      yield character;
+      for (const entity of character.entities) {
+        yield* walkEntityTree(entity);
       }
     }
     for (const area of [
@@ -86,15 +91,28 @@ export function findEntityById(
       player.supports,
       player.hands,
       player.pile,
-      player.removedEntities,
     ]) {
-      const found = findInEntities(area, id);
-      if (found) {
-        return found;
+      for (const entity of area) {
+        yield* walkEntityTree(entity);
+      }
+    }
+    if (options?.includeRemoved) {
+      for (const removed of player.removedEntities) {
+        yield* walkRemovedState(removed);
       }
     }
   }
-  return null;
+}
+
+export function findEntityById(
+  state: GameState,
+  id: number,
+): AnyState | null {
+  return (
+    walkGameStates(state, { includeRemoved: true }).find(
+      (item) => item.id === id,
+    ) ?? null
+  );
 }
 
 export function getCharacter(

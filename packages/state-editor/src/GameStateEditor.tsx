@@ -15,9 +15,7 @@
 
 import {
   For,
-  Match,
   Show,
-  Switch,
   createMemo,
   createSignal,
   omit,
@@ -50,17 +48,20 @@ import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
 import { buildEditorCatalog } from "./state/catalog";
 import {
   applyEditorCommand,
+  getCommandCoalesceKey,
   type DispatchEditorCommand,
 } from "./state/commands";
 import { cloneGameState, createDefaultGameState } from "./state/factory";
 import {
+  canRedoHistory,
+  canUndoHistory,
+  commitHistory,
   createEditorHistory,
-  pushHistory,
   redoHistory,
   undoHistory,
 } from "./state/history";
 import type { EditorSection, EditorThemeMode } from "./state/types";
-import { validateGameState } from "./state/validator";
+import { validateState } from "./state/validator";
 import { Button, SegmentedControl } from "./ui/Controls";
 import { RedoIcon, UndoIcon } from "./ui/Icons";
 import { ModalContextProvider } from "./ui/Modal";
@@ -86,14 +87,47 @@ function readStoredTheme(): EditorThemeMode {
   return "system";
 }
 
-function narrowSection<K extends EditorSection["kind"]>(
+function renderInspector(
   section: EditorSection,
-  kind: K,
-): Extract<EditorSection, { kind: K }> | undefined {
-  if (section.kind === kind) {
-    return section as Extract<EditorSection, { kind: K }>;
+  hasInitialValue: boolean,
+  onSelectSection: (section: EditorSection) => void,
+): JSX.Element {
+  switch (section.kind) {
+    case "global":
+      return <GlobalInspector hasInitialValue={hasInitialValue} />;
+    case "pile":
+      return <CardCollectionInspector who={section.who} area="pile" />;
+    case "hands":
+      return <CardCollectionInspector who={section.who} area="hands" />;
+    case "character":
+      return (
+        <CharacterInspector
+          who={section.who}
+          characterIndex={section.characterIndex}
+          onSelectSection={onSelectSection}
+        />
+      );
+    case "supports":
+      return <EntityAreaInspector who={section.who} area="supports" />;
+    case "summons":
+      return <EntityAreaInspector who={section.who} area="summons" />;
+    case "combatStatuses":
+      return <EntityAreaInspector who={section.who} area="combatStatuses" />;
+    case "dice":
+      return <DiceInspector who={section.who} />;
+    case "playerInfo":
+      return <PlayerInfoInspector who={section.who} />;
+    case "deckImport":
+      return <DeckImportInspector who={section.who} />;
   }
-  return undefined;
+}
+
+function registerKeydownDisposable(
+  stack: DisposableStack,
+  handler: (event: KeyboardEvent) => void,
+) {
+  window.addEventListener("keydown", handler);
+  stack.defer(() => window.removeEventListener("keydown", handler));
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -143,11 +177,15 @@ export function GameStateEditor(props: GameStateEditorProps) {
     readStoredTheme(),
   );
   const [history, setHistory] = createSignal(
-    createEditorHistory<GameState>(MAX_HISTORY_SIZE),
+    createEditorHistory(cloneGameState(initialState), MAX_HISTORY_SIZE),
   );
   const [showIssuesPopover, setShowIssuesPopover] = createSignal(false);
 
-  const issues = createMemo(() => validateGameState(state, catalog()));
+  const validation = createMemo(() => validateState(state, catalog()));
+  const issues = createMemo(() => {
+    const result = validation();
+    return result.ok ? [] : result.errors;
+  });
   const [formValid, setFormValid] = createSignal(true);
   let formRef!: HTMLFormElement;
 
@@ -167,23 +205,29 @@ export function GameStateEditor(props: GameStateEditorProps) {
   onSettled(() => queueMicrotask(refreshFormValidity));
 
   const dispatch: DispatchEditorCommand = (command) => {
-    setHistory((prev) => pushHistory(prev, cloneGameState(snapshot(state))));
     setState((draft) => {
       applyEditorCommand(draft as Draft<GameState>, command);
     });
+    const nextPresent = cloneGameState(snapshot(state));
+    setHistory((prev) =>
+      commitHistory(prev, nextPresent, {
+        coalesceKey: getCommandCoalesceKey(command),
+        now: Date.now(),
+      }),
+    );
     queueMicrotask(refreshFormValidity);
   };
 
-  const canUndo = () => history().past.length > 0;
-  const canRedo = () => history().future.length > 0;
+  const canUndo = () => canUndoHistory(history());
+  const canRedo = () => canRedoHistory(history());
 
   const undo = () => {
-    const result = undoHistory(history(), cloneGameState(snapshot(state)));
+    const result = undoHistory(history());
     if (!result) {
       return;
     }
-    setHistory(result.history);
-    const restored = cloneGameState(result.state);
+    setHistory(result);
+    const restored = cloneGameState(result.present);
     setState((draft) => {
       reconcile(restored)(draft);
     });
@@ -191,12 +235,12 @@ export function GameStateEditor(props: GameStateEditorProps) {
   };
 
   const redo = () => {
-    const result = redoHistory(history(), cloneGameState(snapshot(state)));
+    const result = redoHistory(history());
     if (!result) {
       return;
     }
-    setHistory(result.history);
-    const restored = cloneGameState(result.state);
+    setHistory(result);
+    const restored = cloneGameState(result.present);
     setState((draft) => {
       reconcile(restored)(draft);
     });
@@ -204,6 +248,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   };
 
   onSettled(() => {
+    const stack = new DisposableStack();
     const onKeyDown = (event: KeyboardEvent) => {
       if (isEditableTarget(event.target)) {
         return;
@@ -220,8 +265,8 @@ export function GameStateEditor(props: GameStateEditorProps) {
         redo();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    registerKeydownDisposable(stack, onKeyDown);
+    return () => stack.dispose();
   });
 
   const openModal = (modalCode: () => JSX.Element) => {
@@ -243,11 +288,12 @@ export function GameStateEditor(props: GameStateEditorProps) {
   };
 
   const submit = () => {
-    if (!formValid() || issues().length > 0) {
+    const result = validation();
+    if (!formValid() || !result.ok) {
       setShowIssuesPopover(true);
       return;
     }
-    props.onSubmit(cloneGameState(snapshot(state)));
+    props.onSubmit(cloneGameState(result.value));
   };
 
   const themeOptions = createMemo(() => [
@@ -366,18 +412,31 @@ export function GameStateEditor(props: GameStateEditorProps) {
                         </Show>
                         <For each={issues()}>
                           {(issue) => (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (issue.section) {
-                                  setSelectedSection(issue.section);
-                                }
-                                setShowIssuesPopover(false);
-                              }}
-                              class="w-full text-left px-2.5 py-1.5 rounded-[8px] text-[12px] text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)] transition cursor-pointer"
-                            >
-                              {formatValidationIssue(issue, t)}
-                            </button>
+                            <div class="flex items-center gap-1 rounded-[8px] hover:bg-[var(--gi-editor-danger-soft)] transition pr-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (issue.section) {
+                                    setSelectedSection(issue.section);
+                                  }
+                                  setShowIssuesPopover(false);
+                                }}
+                                class="flex-1 min-w-0 text-left px-2.5 py-1.5 text-[12px] text-[var(--gi-editor-danger-text)] cursor-pointer"
+                              >
+                                {formatValidationIssue(issue, t)}
+                              </button>
+                              <Show when={issue.repair}>
+                                {(repair) => (
+                                  <button
+                                    type="button"
+                                    onClick={() => dispatch(repair())}
+                                    class="shrink-0 px-2 py-0.5 rounded-[6px] border border-[var(--gi-editor-accent)]/35 bg-[var(--gi-editor-accent-soft)] text-[11px] font-medium text-[var(--gi-editor-accent-text)] hover:opacity-90 cursor-pointer transition"
+                                  >
+                                    {t("quickFix")}
+                                  </button>
+                                )}
+                              </Show>
+                            </div>
                           )}
                         </For>
                       </div>
@@ -406,57 +465,11 @@ export function GameStateEditor(props: GameStateEditorProps) {
             </main>
 
             <aside class="gi-editor-inspector w-[430px] lg:w-[460px] xl:w-[500px] shrink-0 border-l border-[var(--gi-editor-separator)] bg-[var(--gi-editor-bg)] overflow-y-auto p-4 sm:p-5 box-border gi-editor-scroll @container">
-              <Switch>
-                <Match when={selectedSection().kind === "global"}>
-                  <GlobalInspector hasInitialValue={hasInitialValue} />
-                </Match>
-                <Match when={narrowSection(selectedSection(), "pile")}>
-                  {(sect) => (
-                    <CardCollectionInspector who={sect().who} area="pile" />
-                  )}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "hands")}>
-                  {(sect) => (
-                    <CardCollectionInspector who={sect().who} area="hands" />
-                  )}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "character")}>
-                  {(sect) => (
-                    <CharacterInspector
-                      who={sect().who}
-                      characterIndex={sect().characterIndex}
-                      onSelectSection={setSelectedSection}
-                    />
-                  )}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "supports")}>
-                  {(sect) => (
-                    <EntityAreaInspector who={sect().who} area="supports" />
-                  )}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "summons")}>
-                  {(sect) => (
-                    <EntityAreaInspector who={sect().who} area="summons" />
-                  )}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "combatStatuses")}>
-                  {(sect) => (
-                    <EntityAreaInspector
-                      who={sect().who}
-                      area="combatStatuses"
-                    />
-                  )}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "dice")}>
-                  {(sect) => <DiceInspector who={sect().who} />}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "playerInfo")}>
-                  {(sect) => <PlayerInfoInspector who={sect().who} />}
-                </Match>
-                <Match when={narrowSection(selectedSection(), "deckImport")}>
-                  {(sect) => <DeckImportInspector who={sect().who} />}
-                </Match>
-              </Switch>
+              {renderInspector(
+                selectedSection(),
+                hasInitialValue,
+                setSelectedSection,
+              )}
             </aside>
           </div>
         </form>

@@ -24,12 +24,13 @@ import enDict from "../src/i18n/locales/en";
 import zhCnDict from "../src/i18n/locales/zh-CN";
 import { getSafeName } from "../src/state/assets";
 import { buildEditorCatalog } from "../src/state/catalog";
+import { executeEditorCommands } from "../src/state/commands";
 import {
   allocateId,
   createDefaultGameState,
   createEntityState,
 } from "../src/state/factory";
-import { validateGameState } from "../src/state/validator";
+import { validateGameState, validateState } from "../src/state/validator";
 
 enableMapSet();
 
@@ -88,6 +89,40 @@ describe("state-editor validator, catalog, and i18n", () => {
     expect(formattedEn).toContain("Round number is out of range");
     expect(formattedEn).toContain("Winner must be null");
     expect(formattedZh.some((msg) => msg.includes("回合数"))).toBe(true);
+
+    const validation = validateState(invalid, catalog);
+    expect(validation.ok).toBe(false);
+    if (!validation.ok) {
+      const roundIssue = validation.errors.find(
+        (issue) =>
+          issue.message.kind === "simple" &&
+          issue.message.key === "val.roundOutOfRange",
+      );
+      const activeIssue = validation.errors.find(
+        (issue) =>
+          issue.message.kind === "simple" &&
+          issue.message.key === "val.activeCharacterMissing",
+      );
+      expect(roundIssue?.repair).toBeDefined();
+      expect(activeIssue?.repair).toBeDefined();
+      const fixed = executeEditorCommands(invalid, [
+        roundIssue!.repair!,
+        activeIssue!.repair!,
+      ]);
+      const nextIssues = validateGameState(fixed, catalog);
+      expect(
+        nextIssues.some(
+          (i) => i.message.kind === "simple" && i.message.key === "val.roundOutOfRange",
+        ),
+      ).toBe(false);
+      expect(
+        nextIssues.some(
+          (i) =>
+            i.message.kind === "simple" &&
+            i.message.key === "val.activeCharacterMissing",
+        ),
+      ).toBe(false);
+    }
   });
 
   test("buildEditorCatalog prioritizes active character entities and builds localized search index", () => {
@@ -105,7 +140,11 @@ describe("state-editor validator, catalog, and i18n", () => {
   });
 
   test("zh-CN and en dictionaries share exact keys and resolve asset names", () => {
-    expect(Object.keys(enDict).sort()).toEqual(Object.keys(zhCnDict).sort());
+    expect(
+      new Set(Object.keys(enDict)).symmetricDifference(
+        new Set(Object.keys(zhCnDict)),
+      ).size,
+    ).toBe(0);
 
     const tEn = createTranslator("en");
     const tZh = createTranslator("zh-CN");

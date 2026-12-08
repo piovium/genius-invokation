@@ -31,10 +31,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
   const sortedDice = createMemo(() => sortDiceList(player().dice));
 
   const diceCounts = createMemo(() =>
-    player().dice.reduce((counts, dice) => {
-      counts.set(dice, (counts.get(dice) ?? 0) + 1);
-      return counts;
-    }, new Map<number, number>()),
+    Map.groupBy(player().dice, (dice) => dice),
   );
 
   return (
@@ -65,7 +62,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
           <div class="py-1 flex flex-wrap gap-1.5">
             <For each={sortedDice()}>
               {(diceType) => {
-                const count = () => diceCounts().get(diceType) ?? 0;
+                const count = () => diceCounts().get(diceType)?.length ?? 0;
                 return (
                   <button
                     type="button"
@@ -95,7 +92,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
         <div class="space-y-1">
           <For each={DICE_OPTIONS}>
             {(diceType) => {
-              const count = () => diceCounts().get(diceType) ?? 0;
+              const count = () => diceCounts().get(diceType)?.length ?? 0;
               const remaining = () => maxDice() - player().dice.length;
               const label = () => getDiceText(diceType, t);
               return (

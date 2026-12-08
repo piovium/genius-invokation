@@ -78,8 +78,8 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
                     entries={Object.entries(current().variables)}
                     onChange={(key, value) =>
                       dispatch({
-                        type: "setAttachmentVariable",
-                        attachmentId: current().id,
+                        type: "setStateVariable",
+                        targetId: current().id,
                         key,
                         value,
                       })

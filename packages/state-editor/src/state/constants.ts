@@ -30,27 +30,24 @@ export const EDITABLE_PHASES: readonly EditablePhase[] = [
   "end",
 ] as const;
 
-const PHASE_KEYS: Record<EditablePhase, I18nKey> = {
-  roll: "phase.roll",
-  action: "phase.action",
-  end: "phase.end",
-};
-
-const PHASE_SHORT_KEYS: Record<EditablePhase, I18nKey> = {
-  roll: "phaseShort.roll",
-  action: "phaseShort.action",
-  end: "phaseShort.end",
-};
+const PHASE_META = {
+  roll: { labelKey: "phase.roll", shortKey: "phaseShort.roll" },
+  action: { labelKey: "phase.action", shortKey: "phaseShort.action" },
+  end: { labelKey: "phase.end", shortKey: "phaseShort.end" },
+} as const satisfies Record<
+  EditablePhase,
+  { readonly labelKey: I18nKey; readonly shortKey: I18nKey }
+>;
 
 export function getPhaseLabel(phase: EditablePhase, t: Translator): string {
-  return t(PHASE_KEYS[phase]);
+  return t(PHASE_META[phase].labelKey);
 }
 
 export function getPhaseShortLabel(
   phase: EditablePhase,
   t: Translator,
 ): string {
-  return t(PHASE_SHORT_KEYS[phase]);
+  return t(PHASE_META[phase].shortKey);
 }
 
 export function getPlungingStatusOptions(t: Translator): readonly {
@@ -88,32 +85,28 @@ export const DICE_OPTIONS = [
 
 export type EditableDiceType = (typeof DICE_OPTIONS)[number];
 
-const DICE_KEYS: Record<EditableDiceType, I18nKey> = {
-  [DiceType.Cryo]: "dice.cryo",
-  [DiceType.Hydro]: "dice.hydro",
-  [DiceType.Pyro]: "dice.pyro",
-  [DiceType.Electro]: "dice.electro",
-  [DiceType.Anemo]: "dice.anemo",
-  [DiceType.Geo]: "dice.geo",
-  [DiceType.Dendro]: "dice.dendro",
-  [DiceType.Omni]: "dice.omni",
-};
+const DICE_META = {
+  [DiceType.Omni]: { labelKey: "dice.omni", colorName: "Omni" },
+  [DiceType.Cryo]: { labelKey: "dice.cryo", colorName: "Cryo" },
+  [DiceType.Hydro]: { labelKey: "dice.hydro", colorName: "Hydro" },
+  [DiceType.Pyro]: { labelKey: "dice.pyro", colorName: "Pyro" },
+  [DiceType.Electro]: { labelKey: "dice.electro", colorName: "Electro" },
+  [DiceType.Geo]: { labelKey: "dice.geo", colorName: "Geo" },
+  [DiceType.Dendro]: { labelKey: "dice.dendro", colorName: "Dendro" },
+  [DiceType.Anemo]: { labelKey: "dice.anemo", colorName: "Anemo" },
+} as const satisfies Record<
+  EditableDiceType,
+  { readonly labelKey: I18nKey; readonly colorName: string }
+>;
 
 export function getDiceLabel(type: number, t: Translator): string {
-  const key = DICE_KEYS[type as EditableDiceType];
-  return key ? t(key) : t("dice.unknown");
+  const meta = DICE_META[type as EditableDiceType];
+  return meta ? t(meta.labelKey) : t("dice.unknown");
 }
 
-export const DICE_COLOR_NAMES: Record<EditableDiceType, string> = {
-  [DiceType.Cryo]: "Cryo",
-  [DiceType.Hydro]: "Hydro",
-  [DiceType.Pyro]: "Pyro",
-  [DiceType.Electro]: "Electro",
-  [DiceType.Anemo]: "Anemo",
-  [DiceType.Geo]: "Geo",
-  [DiceType.Dendro]: "Dendro",
-  [DiceType.Omni]: "Omni",
-};
+export function getDiceColorName(type: number): string | undefined {
+  return DICE_META[type as EditableDiceType]?.colorName;
+}
 
 export const AURA_OPTIONS = [
   Aura.None,
@@ -127,38 +120,35 @@ export const AURA_OPTIONS = [
 
 export type EditableAura = (typeof AURA_OPTIONS)[number];
 
-const AURA_KEYS: Record<EditableAura, I18nKey> = {
-  [Aura.None]: "aura.none",
-  [Aura.Cryo]: "aura.cryo",
-  [Aura.Hydro]: "aura.hydro",
-  [Aura.Pyro]: "aura.pyro",
-  [Aura.Electro]: "aura.electro",
-  [Aura.Dendro]: "aura.dendro",
-  [Aura.CryoDendro]: "aura.cryoDendro",
-};
+const AURA_META = {
+  [Aura.None]: { labelKey: "aura.none", iconIds: [] },
+  [Aura.Cryo]: { labelKey: "aura.cryo", iconIds: [1] },
+  [Aura.Hydro]: { labelKey: "aura.hydro", iconIds: [2] },
+  [Aura.Pyro]: { labelKey: "aura.pyro", iconIds: [3] },
+  [Aura.Electro]: { labelKey: "aura.electro", iconIds: [4] },
+  [Aura.Dendro]: { labelKey: "aura.dendro", iconIds: [7] },
+  [Aura.CryoDendro]: { labelKey: "aura.cryoDendro", iconIds: [1, 7] },
+} as const satisfies Record<
+  EditableAura,
+  { readonly labelKey: I18nKey; readonly iconIds: readonly number[] }
+>;
 
 export function getAuraLabel(aura: EditableAura, t: Translator): string {
-  return t(AURA_KEYS[aura]);
+  return t(AURA_META[aura].labelKey);
 }
 
-export const AURA_ICON_IDS: Record<EditableAura, readonly number[]> = {
-  [Aura.None]: [],
-  [Aura.Cryo]: [1],
-  [Aura.Hydro]: [2],
-  [Aura.Pyro]: [3],
-  [Aura.Electro]: [4],
-  [Aura.Dendro]: [7],
-  [Aura.CryoDendro]: [1, 7],
-};
+export function getAuraIconIds(aura: number): readonly number[] {
+  return AURA_META[aura as EditableAura]?.iconIds ?? [];
+}
 
-const ENTITY_TYPE_KEYS: Record<EntityType, I18nKey> = {
+const ENTITY_TYPE_KEYS = {
   combatStatus: "entityType.combatStatus",
   status: "entityType.status",
   equipment: "entityType.equipment",
   support: "entityType.support",
   summon: "entityType.summon",
   eventCard: "entityType.eventCard",
-};
+} as const satisfies Record<EntityType, I18nKey>;
 
 export function getEntityTypeLabel(type: EntityType, t: Translator): string {
   return t(ENTITY_TYPE_KEYS[type]);
@@ -172,11 +162,11 @@ export const WEAPON_TAGS = [
   "bow",
 ] as const;
 
-const EQUIPMENT_CATEGORY_KEYS: Record<ConflictEquipmentCategory, I18nKey> = {
+const EQUIPMENT_CATEGORY_KEYS = {
   weapon: "equipCategory.weapon",
   artifact: "equipCategory.artifact",
   technique: "equipCategory.technique",
-};
+} as const satisfies Record<ConflictEquipmentCategory, I18nKey>;
 
 export function getEquipmentCategoryLabel(
   category: ConflictEquipmentCategory,
@@ -185,12 +175,12 @@ export function getEquipmentCategoryLabel(
   return t(EQUIPMENT_CATEGORY_KEYS[category]);
 }
 
-export const SPECIAL_ENERGY_KEYS: Record<string, I18nKey> = {
+export const SPECIAL_ENERGY_KEYS: Readonly<Record<string, I18nKey>> = {
   fightingSpirit: "energy.fightingSpirit",
   serpentsSubtlety: "energy.serpentsSubtlety",
-};
+} as const satisfies Record<string, I18nKey>;
 
-const TAG_KEYS: Record<EntityTag, I18nKey> = {
+const TAG_KEYS = {
   legend: "tag.legend",
   action: "tag.action",
   food: "tag.food",
@@ -220,7 +210,7 @@ const TAG_KEYS: Record<EntityTag, I18nKey> = {
   item: "tag.item",
   blessing: "tag.blessing",
   adventureSpot: "tag.adventureSpot",
-};
+} as const satisfies Record<EntityTag, I18nKey>;
 
 export function getTagLabel(tag: EntityTag, t: Translator): string {
   return t(TAG_KEYS[tag]);
@@ -246,7 +236,7 @@ export const CHARACTER_TAG_CATEGORIES = {
   ],
 } as const satisfies Record<string, readonly CharacterTag[]>;
 
-const CHARACTER_TAG_KEYS: Record<CharacterTag, I18nKey> = {
+const CHARACTER_TAG_KEYS = {
   cryo: "charTag.cryo",
   hydro: "charTag.hydro",
   pyro: "charTag.pyro",
@@ -275,7 +265,7 @@ const CHARACTER_TAG_KEYS: Record<CharacterTag, I18nKey> = {
   calamity: "charTag.calamity",
   pneuma: "charTag.pneuma",
   ousia: "charTag.ousia",
-};
+} as const satisfies Record<CharacterTag, I18nKey>;
 
 export function getCharacterTagLabel(
   tag: CharacterTag,

@@ -69,9 +69,8 @@ export function CardCollectionInspector(props: {
         availableTags={CARD_ENTITY_FILTER_TAGS}
         onSelect={(definition) =>
           dispatch({
-            type: "addCardToCollection",
-            who,
-            area,
+            type: "addEntity",
+            target: { kind: "collection", who, area },
             definition,
             position,
           })
@@ -222,6 +221,7 @@ function CollectionCardRow(props: {
   const actions = (): EntityRowAction[] => {
     const who = props.who;
     const area = props.area;
+    const target = { kind: "collection", who, area } as const;
     const index = props.index;
     return [
       {
@@ -230,9 +230,8 @@ function CollectionCardRow(props: {
         disabled: index === 0,
         onClick: () =>
           dispatch({
-            type: "moveCardInCollection",
-            who,
-            area,
+            type: "moveEntity",
+            target,
             index,
             delta: -1,
           }),
@@ -243,9 +242,8 @@ function CollectionCardRow(props: {
         disabled: index >= props.total - 1,
         onClick: () =>
           dispatch({
-            type: "moveCardInCollection",
-            who,
-            area,
+            type: "moveEntity",
+            target,
             index,
             delta: 1,
           }),
@@ -255,10 +253,9 @@ function CollectionCardRow(props: {
         title: isPile() ? t("toHandsTitle") : t("toPileTitle"),
         onClick: () =>
           dispatch({
-            type: "transferCard",
-            who,
-            from: area,
-            to: isPile() ? "hands" : "pile",
+            type: "transferEntity",
+            from: target,
+            to: { kind: "collection", who, area: isPile() ? "hands" : "pile" },
             index,
           }),
       },
@@ -279,9 +276,8 @@ function CollectionCardRow(props: {
         tone: "danger",
         onClick: () =>
           dispatch({
-            type: "removeCardFromCollection",
-            who,
-            area,
+            type: "removeEntity",
+            target,
             index,
           }),
       },
@@ -303,8 +299,9 @@ function CollectionCardRow(props: {
                 gameState().config.maxSupportsCount,
               onClick: () =>
                 dispatch({
-                  type: "moveHandCardToSupports",
-                  who: props.who,
+                  type: "transferEntity",
+                  from: { kind: "collection", who: props.who, area: "hands" },
+                  to: { kind: "area", who: props.who, area: "supports" },
                   index: props.index,
                 }),
             },

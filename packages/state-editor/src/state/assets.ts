@@ -21,9 +21,8 @@ import {
   type Locale,
 } from "../i18n";
 import {
-  DICE_COLOR_NAMES,
+  getDiceColorName,
   getDiceLabel as getDiceLabelByTranslator,
-  type EditableDiceType,
 } from "./constants";
 import type { AssetOption, DeckParseResult } from "./types";
 
@@ -64,7 +63,7 @@ export function getImageUrl(
 }
 
 export function getDiceIconUrl(type: number): string | undefined {
-  const colorName = DICE_COLOR_NAMES[type as EditableDiceType];
+  const colorName = getDiceColorName(type);
   if (!colorName) {
     return undefined;
   }
@@ -88,6 +87,7 @@ export function parseDeckShareCode(
     if (decoded.characters.length !== 3) {
       return { ok: false, error: { kind: "invalidCharacterCount" } };
     }
+    const [c0, c1, c2] = decoded.characters;
     const unknownCharacter = decoded.characters.find(
       (id) => !data.characters.has(id),
     );
@@ -104,7 +104,7 @@ export function parseDeckShareCode(
     return {
       ok: true,
       value: {
-        characters: decoded.characters,
+        characters: [c0, c1, c2],
         cards: decoded.cards,
       },
     };
@@ -113,7 +113,7 @@ export function parseDeckShareCode(
       ok: false,
       error: {
         kind: "invalidShareCode",
-        message: error instanceof Error ? error.message : String(error),
+        message: Error.isError(error) ? error.message : String(error),
       },
     };
   }

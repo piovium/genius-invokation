@@ -99,9 +99,10 @@ export function EntityAreaInspector(props: {
   ) => {
     const who = props.who;
     const area = props.area;
+    const target = { kind: "area", who, area } as const;
     const currentLocale = locale();
     if (area === "supports") {
-      dispatch({ type: "addAreaEntity", who, area, definition });
+      dispatch({ type: "addEntity", target, definition });
       closePicker();
       return;
     }
@@ -117,9 +118,8 @@ export function EntityAreaInspector(props: {
           confirmText={t("confirmOverride")}
           onConfirm={() => {
             dispatch({
-              type: "replaceAreaEntity",
-              who,
-              area,
+              type: "replaceEntity",
+              target,
               index: duplicateIndex,
               definition,
             });
@@ -130,7 +130,7 @@ export function EntityAreaInspector(props: {
       return;
     }
 
-    dispatch({ type: "addAreaEntity", who, area, definition });
+    dispatch({ type: "addEntity", target, definition });
     closePicker();
   };
 
@@ -216,6 +216,7 @@ function AreaEntityRow(props: {
   const actions = (): EntityRowAction[] => {
     const who = props.who;
     const area = props.area;
+    const target = { kind: "area", who, area } as const;
     const index = props.index();
     const list: EntityRowAction[] = [
       {
@@ -223,14 +224,14 @@ function AreaEntityRow(props: {
         title: t("moveUpTitle"),
         disabled: index === 0,
         onClick: () =>
-          dispatch({ type: "moveAreaEntity", who, area, index, delta: -1 }),
+          dispatch({ type: "moveEntity", target, index, delta: -1 }),
       },
       {
         label: t("moveDown"),
         title: t("moveDownTitle"),
         disabled: index >= props.total - 1,
         onClick: () =>
-          dispatch({ type: "moveAreaEntity", who, area, index, delta: 1 }),
+          dispatch({ type: "moveEntity", target, index, delta: 1 }),
       },
       {
         label: t("detail"),
@@ -247,7 +248,7 @@ function AreaEntityRow(props: {
       {
         label: t("remove"),
         tone: "danger",
-        onClick: () => dispatch({ type: "removeAreaEntity", who, area, index }),
+        onClick: () => dispatch({ type: "removeEntity", target, index }),
       },
     ];
 
@@ -256,7 +257,12 @@ function AreaEntityRow(props: {
         label: t("returnToHands"),
         title: t("returnToHandsTitle"),
         onClick: () =>
-          dispatch({ type: "returnSupportToHands", who, index }),
+          dispatch({
+            type: "transferEntity",
+            from: target,
+            to: { kind: "collection", who, area: "hands" },
+            index,
+          }),
       });
     }
 

@@ -15,52 +15,110 @@
 
 import { describe, expect, test } from "vitest";
 import {
+  canRedoHistory,
+  canUndoHistory,
+  commitHistory,
   createEditorHistory,
-  pushHistory,
   redoHistory,
   undoHistory,
 } from "../src/state/history";
 
-describe("state-editor pure EditorHistory", () => {
-  test("supports multi-step undo and redo round-trips while resetting redo on new edits", () => {
-    let history = createEditorHistory<number>();
-    expect(undoHistory(history, 1)).toBeNull();
-    expect(redoHistory(history, 1)).toBeNull();
+describe("state-editor temporal zipper EditorHistory", () => {
+  test("supports multi-step undo and redo round-trips while pruning future on branch", () => {
+    const initial = createEditorHistory(1);
+    expect(canUndoHistory(initial)).toBe(false);
+    expect(canRedoHistory(initial)).toBe(false);
+    expect(undoHistory(initial)).toBeNull();
+    expect(redoHistory(initial)).toBeNull();
 
-    history = pushHistory(history, 1);
-    history = pushHistory(history, 2);
-    expect(history.past).toEqual([1, 2]);
-    expect(history.future).toEqual([]);
+    const h2 = commitHistory(initial, 2);
+    const h3 = commitHistory(h2, 3);
+    expect(h3.past).toEqual([1, 2]);
+    expect(h3.present).toBe(3);
+    expect(h3.future).toEqual([]);
+    expect(canUndoHistory(h3)).toBe(true);
 
-    const stepBack1 = undoHistory(history, 3);
-    expect(stepBack1).not.toBeNull();
-    expect(stepBack1?.state).toBe(2);
-    expect(stepBack1?.history.past).toEqual([1]);
-    expect(stepBack1?.history.future).toEqual([3]);
+    const back1 = undoHistory(h3);
+    expect(back1?.present).toBe(2);
+    expect(back1?.past).toEqual([1]);
+    expect(back1?.future).toEqual([3]);
 
-    const stepBack2 = undoHistory(stepBack1!.history, stepBack1!.state);
-    expect(stepBack2?.state).toBe(1);
-    expect(stepBack2?.history.past).toEqual([]);
-    expect(stepBack2?.history.future).toEqual([3, 2]);
+    const back2 = undoHistory(back1!);
+    expect(back2?.present).toBe(1);
+    expect(back2?.past).toEqual([]);
+    expect(back2?.future).toEqual([3, 2]);
+    expect(undoHistory(back2!)).toBeNull();
 
-    const stepForward = redoHistory(stepBack2!.history, stepBack2!.state);
-    expect(stepForward?.state).toBe(2);
-    expect(stepForward?.history.past).toEqual([1]);
-    expect(stepForward?.history.future).toEqual([3]);
+    const forward1 = redoHistory(back2!);
+    expect(forward1?.present).toBe(2);
+    expect(forward1?.past).toEqual([1]);
+    expect(forward1?.future).toEqual([3]);
 
-    const branched = pushHistory(stepForward!.history, 2);
+    const branched = commitHistory(forward1!, 99);
+    expect(branched.past).toEqual([1, 2]);
+    expect(branched.present).toBe(99);
     expect(branched.future).toEqual([]);
-    expect(redoHistory(branched, 99)).toBeNull();
+    expect(canRedoHistory(branched)).toBe(false);
   });
 
-  test("caps past snapshots to configured capacity", () => {
-    let history = createEditorHistory<number>(3);
-    history = pushHistory(history, 1);
-    history = pushHistory(history, 2);
-    history = pushHistory(history, 3);
-    history = pushHistory(history, 4);
+  test("caps past snapshots to configured limit", () => {
+    let history = createEditorHistory(0, 3);
+    history = commitHistory(history, 1);
+    history = commitHistory(history, 2);
+    history = commitHistory(history, 3);
+    history = commitHistory(history, 4);
 
-    expect(history.past).toEqual([2, 3, 4]);
+    expect(history.past).toEqual([1, 2, 3]);
+    expect(history.present).toBe(4);
     expect(history.limit).toBe(3);
+  });
+
+  test("coalesces rapid commits with matching key inside windowMs and separates outside window or across barriers", () => {
+    const base = createEditorHistory(1);
+    const edit1 = commitHistory(base, 2, {
+      coalesceKey: "global:roundNumber",
+      now: 1000,
+    });
+    const edit2 = commitHistory(edit1, 3, {
+      coalesceKey: "global:roundNumber",
+      now: 1200,
+    });
+    const edit3 = commitHistory(edit2, 4, {
+      coalesceKey: "global:roundNumber",
+      now: 1500,
+    });
+
+    // All three scalar edits within 800ms fuse into one undo step back to 1.
+    expect(edit3.past).toEqual([1]);
+    expect(edit3.present).toBe(4);
+
+    // Beyond default 800ms opens a new snapshot.
+    const lateEdit = commitHistory(edit3, 5, {
+      coalesceKey: "global:roundNumber",
+      now: 2500,
+    });
+    expect(lateEdit.past).toEqual([1, 4]);
+    expect(lateEdit.present).toBe(5);
+
+    // Non-coalescable (null key) acts as a barrier even inside windowMs.
+    const barrier = commitHistory(lateEdit, 6, {
+      coalesceKey: null,
+      now: 2600,
+    });
+    const afterBarrier = commitHistory(barrier, 7, {
+      coalesceKey: "global:roundNumber",
+      now: 2700,
+    });
+    expect(afterBarrier.past).toEqual([1, 4, 5, 6]);
+    expect(afterBarrier.present).toBe(7);
+
+    // Undo clears lastCoalesceKey so resuming doesn't fuse with pre-undo history.
+    const undone = undoHistory(lateEdit)!;
+    const postUndoEdit = commitHistory(undone, 9, {
+      coalesceKey: "global:roundNumber",
+      now: 2600,
+    });
+    expect(postUndoEdit.past).toEqual([1, 4]);
+    expect(postUndoEdit.present).toBe(9);
   });
 });

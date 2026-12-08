@@ -30,6 +30,7 @@ export default {
   validationFormIncomplete: "表单输入未完成",
   validationPopoverTitle: "状态校验问题（点击跳转）",
   validationFormInvalidHint: "当前表单存在无效或未填的数值字段。",
+  quickFix: "修复",
 
   // Board Canvas
   playerLabel: "玩家 {{who}}",

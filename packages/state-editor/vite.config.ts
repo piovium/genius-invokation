@@ -27,11 +27,6 @@ export default defineConfig({
       "@gi-tcg/data": resolve(__dirname, "../data/src/index.ts"),
     },
   },
-  esbuild: {
-    supported: {
-      using: false,
-    },
-  },
   plugins: [
     {
       ...nodeExternals(),

@@ -27,8 +27,10 @@ import type {
   EquipmentCategory,
 } from "./types";
 
-function getWeaponTag(tags: readonly string[]) {
-  return WEAPON_TAGS.find((tag) => tags.includes(tag));
+const WEAPON_TAG_SET: ReadonlySet<string> = new Set(WEAPON_TAGS);
+
+function getWeaponTag(tags: readonly string[]): string | undefined {
+  return WEAPON_TAG_SET.intersection(new Set(tags)).values().next().value;
 }
 
 export function getEquipmentCategory(
@@ -147,10 +149,7 @@ export function moveInArray<T>(
   ) {
     return [...items];
   }
-  const next = [...items];
-  const [value] = next.splice(index, 1);
-  next.splice(nextIndex, 0, value);
-  return next;
+  return items.toSpliced(index, 1).toSpliced(nextIndex, 0, items[index]);
 }
 
 export function shuffleList<T>(
@@ -170,7 +169,7 @@ export function shuffleList<T>(
 export function sortImportedCards<T extends EntityDefinition>(
   definitions: readonly T[],
 ): T[] {
-  return [...definitions].sort((left, right) => {
+  return definitions.toSorted((left, right) => {
     const leftScore = left.tags.includes("legend") ? 0 : 1;
     const rightScore = right.tags.includes("legend") ? 0 : 1;
     return leftScore - rightScore;

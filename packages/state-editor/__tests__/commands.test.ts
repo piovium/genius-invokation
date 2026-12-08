@@ -125,8 +125,16 @@ describe("state-editor command interpreter and deck boundary", () => {
 
     const revivedAndEquipped = runCommands(defeated, [
       { type: "reviveCharacter", characterId: char0.id },
-      { type: "addCharacterEntity", characterId: char0.id, definition: artifactDef },
-      { type: "addCharacterEntity", characterId: char0.id, definition: bowDef },
+      {
+        type: "addEntity",
+        target: { kind: "characterEntities", characterId: char0.id },
+        definition: artifactDef,
+      },
+      {
+        type: "addEntity",
+        target: { kind: "characterEntities", characterId: char0.id },
+        definition: bowDef,
+      },
     ]);
     expect(revivedAndEquipped.players[0].characters[0]!.variables.alive).toBe(1);
     expect(revivedAndEquipped.players[0].characters[0]!.variables.health).toBe(
@@ -180,15 +188,21 @@ describe("state-editor command interpreter and deck boundary", () => {
     }
 
     const dilucChar = base.players[0].characters.find((c) => c?.definition.id === 1301)!;
+    const supportTarget = { kind: "area", who: 0, area: "supports" } as const;
+    const handsTarget = { kind: "collection", who: 0, area: "hands" } as const;
     const overLimitSupports = runCommands(base, [
-      { type: "addAreaEntity", who: 0, area: "supports", definition: supportDef },
-      { type: "addAreaEntity", who: 0, area: "supports", definition: supportDef },
-      { type: "addAreaEntity", who: 0, area: "supports", definition: supportDef },
-      { type: "addAreaEntity", who: 0, area: "supports", definition: supportDef },
-      { type: "addAreaEntity", who: 0, area: "supports", definition: supportDef },
-      { type: "returnSupportToHands", who: 0, index: 0 },
-      { type: "moveHandCardToSupports", who: 0, index: 0 },
-      { type: "addAreaEntity", who: 0, area: "summons", definition: summonDef },
+      { type: "addEntity", target: supportTarget, definition: supportDef },
+      { type: "addEntity", target: supportTarget, definition: supportDef },
+      { type: "addEntity", target: supportTarget, definition: supportDef },
+      { type: "addEntity", target: supportTarget, definition: supportDef },
+      { type: "addEntity", target: supportTarget, definition: supportDef },
+      { type: "transferEntity", from: supportTarget, to: handsTarget, index: 0 },
+      { type: "transferEntity", from: handsTarget, to: supportTarget, index: 0 },
+      {
+        type: "addEntity",
+        target: { kind: "area", who: 0, area: "summons" },
+        definition: summonDef,
+      },
     ]);
     expect(overLimitSupports.players[0].supports.length).toBe(4);
     expect(overLimitSupports.players[0].hands.length).toBe(0);
@@ -201,15 +215,13 @@ describe("state-editor command interpreter and deck boundary", () => {
         definition: attachmentDef,
       },
       {
-        type: "addCardToCollection",
-        who: 0,
-        area: "hands",
+        type: "addEntity",
+        target: handsTarget,
         definition: claymoreDefs[0]!,
       },
       {
-        type: "addCardToCollection",
-        who: 0,
-        area: "hands",
+        type: "addEntity",
+        target: handsTarget,
         definition: claymoreDefs[1]!,
       },
     ]);
@@ -230,8 +242,8 @@ describe("state-editor command interpreter and deck boundary", () => {
 
     const equipped = runCommands(withAttachments, [
       {
-        type: "setAttachmentVariable",
-        attachmentId,
+        type: "setStateVariable",
+        targetId: attachmentId,
         key: "usage",
         value: 5,
       },
@@ -280,15 +292,23 @@ describe("state-editor command interpreter and deck boundary", () => {
         value: PlungingStatus.ELIGIBLE,
       },
       { type: "setRoundSkillRows", who: 0, rows: [[1, [13011]]] },
-      { type: "addCardToCollection", who: 0, area: "pile", definition: cardA },
       {
-        type: "addCardToCollection",
-        who: 0,
-        area: "pile",
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "pile" },
+        definition: cardA,
+      },
+      {
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "pile" },
         definition: cardB,
         position: "start",
       },
-      { type: "transferCard", who: 0, from: "pile", to: "hands", index: 0 },
+      {
+        type: "transferEntity",
+        from: { kind: "collection", who: 0, area: "pile" },
+        to: { kind: "collection", who: 0, area: "hands" },
+        index: 0,
+      },
     ]);
 
     expect(next.players[0].dice).toEqual([
@@ -352,5 +372,53 @@ describe("state-editor command interpreter and deck boundary", () => {
       "9999",
     );
     expect(formatEquipFailureReason("weaponMismatch", tEn).length).toBeGreaterThan(0);
+  });
+
+  test("equipHandCardToCharacter with replaceExisting never removes weapon when equipping non-conflicting talent", () => {
+    const base = createDefaultGameState();
+    const dilucChar = base.players[0].characters.find(
+      (c) => c?.definition.id === 1301,
+    )!;
+    const claymoreDef = Array.from(base.data.entities.values()).find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("claymore"),
+    );
+    const dilucTalent = Array.from(base.data.entities.values()).find(
+      (def) =>
+        def.tags.includes("talent") &&
+        Number(def.id.toString().slice(1, -1)) === 1301,
+    );
+    expect(claymoreDef).toBeDefined();
+    expect(dilucTalent).toBeDefined();
+    if (!claymoreDef || !dilucTalent) {
+      return;
+    }
+
+    const next = runCommands(base, [
+      {
+        type: "addEntity",
+        target: { kind: "characterEntities", characterId: dilucChar.id },
+        definition: claymoreDef,
+      },
+      {
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "hands" },
+        definition: dilucTalent,
+      },
+      {
+        type: "equipHandCardToCharacter",
+        who: 0,
+        cardIndex: 0,
+        characterId: dilucChar.id,
+        replaceExisting: true,
+      },
+    ]);
+
+    const updatedDiluc = next.players[0].characters.find(
+      (c) => c?.id === dilucChar.id,
+    )!;
+    expect(updatedDiluc.entities.map((e) => e.definition.id)).toEqual([
+      claymoreDef.id,
+      dilucTalent.id,
+    ]);
   });
 });

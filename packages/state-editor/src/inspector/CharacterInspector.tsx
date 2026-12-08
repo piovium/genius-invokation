@@ -24,9 +24,9 @@ import {
   getEntityVisibleVarBadges,
 } from "../state/catalog";
 import {
-  AURA_ICON_IDS,
   AURA_OPTIONS,
   CHARACTER_ENTITY_FILTER_TAGS,
+  getAuraIconIds,
   getAuraLabel,
   getEquipmentCategoryLabel,
 } from "../state/constants";
@@ -275,8 +275,8 @@ export function CharacterInspector(props: {
                   disabled={defeated()}
                   onChange={(value) =>
                     dispatch({
-                      type: "setCharacterVariable",
-                      characterId: current().id,
+                      type: "setStateVariable",
+                      targetId: current().id,
                       key: "health",
                       value,
                     })
@@ -291,8 +291,8 @@ export function CharacterInspector(props: {
                   disabled={defeated()}
                   onChange={(value) =>
                     dispatch({
-                      type: "setCharacterVariable",
-                      characterId: current().id,
+                      type: "setStateVariable",
+                      targetId: current().id,
                       key: "maxHealth",
                       value,
                     })
@@ -328,7 +328,7 @@ export function CharacterInspector(props: {
                   <For each={AURA_OPTIONS}>
                     {(aura) => {
                       const selected = () => current().variables.aura === aura;
-                      const icons = () => AURA_ICON_IDS[aura];
+                      const icons = () => getAuraIconIds(aura);
                       return (
                         <button
                           type="button"
@@ -375,8 +375,8 @@ export function CharacterInspector(props: {
                   disabled={defeated()}
                   onChange={(key, value) =>
                     dispatch({
-                      type: "setCharacterVariable",
-                      characterId: current().id,
+                      type: "setStateVariable",
+                      targetId: current().id,
                       key,
                       value,
                     })
@@ -453,8 +453,8 @@ function CharacterEntitiesSection(props: {
           confirmText={t("confirmOverride")}
           onConfirm={() => {
             dispatch({
-              type: "replaceCharacterEntity",
-              characterId: chId,
+              type: "replaceEntity",
+              target: { kind: "characterEntities", characterId: chId },
               index: duplicateIndex,
               definition,
             });
@@ -485,8 +485,8 @@ function CharacterEntitiesSection(props: {
           confirmText={t("confirmReplace")}
           onConfirm={() => {
             dispatch({
-              type: "replaceCharacterEntity",
-              characterId: chId,
+              type: "replaceEntity",
+              target: { kind: "characterEntities", characterId: chId },
               index: conflict.index,
               definition,
             });
@@ -498,8 +498,8 @@ function CharacterEntitiesSection(props: {
     }
 
     dispatch({
-      type: "addCharacterEntity",
-      characterId: chId,
+      type: "addEntity",
+      target: { kind: "characterEntities", characterId: chId },
       definition,
     });
     closePicker();
@@ -556,8 +556,11 @@ function CharacterEntitiesSection(props: {
                       disabled: index() === 0,
                       onClick: () =>
                         dispatch({
-                          type: "moveCharacterEntity",
-                          characterId: props.character.id,
+                          type: "moveEntity",
+                          target: {
+                            kind: "characterEntities",
+                            characterId: props.character.id,
+                          },
                           index: index(),
                           delta: -1,
                         }),
@@ -568,8 +571,11 @@ function CharacterEntitiesSection(props: {
                       disabled: index() >= props.character.entities.length - 1,
                       onClick: () =>
                         dispatch({
-                          type: "moveCharacterEntity",
-                          characterId: props.character.id,
+                          type: "moveEntity",
+                          target: {
+                            kind: "characterEntities",
+                            characterId: props.character.id,
+                          },
                           index: index(),
                           delta: 1,
                         }),
@@ -593,8 +599,11 @@ function CharacterEntitiesSection(props: {
                       tone: "danger",
                       onClick: () =>
                         dispatch({
-                          type: "removeCharacterEntity",
-                          characterId: props.character.id,
+                          type: "removeEntity",
+                          target: {
+                            kind: "characterEntities",
+                            characterId: props.character.id,
+                          },
                           index: index(),
                         }),
                     },

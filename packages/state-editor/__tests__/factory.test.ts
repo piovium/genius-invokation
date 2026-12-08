@@ -36,6 +36,8 @@ import {
   getCharacterEnergy,
   getEntity,
   getExtraCharacterVariables,
+  walkEntityTree,
+  walkGameStates,
 } from "../src/state/lookup";
 import { buildEditorCatalog } from "../src/state/catalog";
 import { validateGameState } from "../src/state/validator";
@@ -191,6 +193,21 @@ describe("state-editor factory and lookup", () => {
     );
     expect(getEntity(state, removedEntityId)?.id).toBe(removedEntityId);
     expect(findEntityById(state, -999999)).toBeNull();
+
+    const activeIds = new Set(walkGameStates(state).map((item) => item.id));
+    expect(activeIds.has(charEntityId)).toBe(true);
+    expect(activeIds.has(charAttachmentId)).toBe(true);
+    expect(activeIds.has(removedEntityId)).toBe(false);
+
+    const allIds = new Set(
+      walkGameStates(state, { includeRemoved: true }).map((item) => item.id),
+    );
+    expect(allIds.has(removedEntityId)).toBe(true);
+    expect(
+      walkEntityTree(state.players[1].summons[0]!)
+        .map((item) => item.id)
+        .toArray(),
+    ).toEqual([summonId, summonAttachmentId]);
   });
 
   test("getCharacterEnergy supports standard energy and specialEnergy variables", () => {

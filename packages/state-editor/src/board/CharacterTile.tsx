@@ -19,7 +19,7 @@ import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
 import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
-import { AURA_ICON_IDS, type EditableAura } from "../state/constants";
+import { getAuraIconIds } from "../state/constants";
 import { getCharacterEnergy, isCharacterDefeated } from "../state/lookup";
 import { Badge } from "../ui/Controls";
 
@@ -36,7 +36,7 @@ export function CharacterTile(props: {
     if (!props.character) {
       return [];
     }
-    return AURA_ICON_IDS[props.character.variables.aura as EditableAura] ?? [];
+    return getAuraIconIds(props.character.variables.aura);
   });
 
   const energyInfo = createMemo(() => {
