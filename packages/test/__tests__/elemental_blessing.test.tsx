@@ -13,11 +13,21 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { $, Card, Character, DiceCount, setup, State } from "#test";
-import { ElementalTransfigurationSuperconductBlessing as SuperconductBlessing } from "@gi-tcg/data/internal/cards/support/blessing.gts";
+import { $, Card, Character, DiceCount, setup, State, Status } from "#test";
+import { Paimon } from "@gi-tcg/data/internal/cards/support/ally.gts";
+import {
+  ElementalTransfigurationOverloadBlessing as OverloadBlessing,
+  ElementalTransfigurationSuperconductBlessing as SuperconductBlessing,
+} from "@gi-tcg/data/internal/cards/support/blessing.gts";
 import { Kaeya } from "@gi-tcg/data/internal/characters/cryo/kaeya.gts";
 import { Chongyun } from "@gi-tcg/data/internal/characters/cryo/chongyun.gts";
+import {
+  IcesealedCrimsonWitchOfEmbers,
+  LaSignora,
+} from "@gi-tcg/data/internal/characters/cryo/la_signora.gts";
 import { Fischl } from "@gi-tcg/data/internal/characters/electro/fischl.gts";
+import { Keqing } from "@gi-tcg/data/internal/characters/electro/keqing.gts";
+import { CrimsonWitchOfEmbers } from "@gi-tcg/data/internal/characters/pyro/crimson_witch_of_embers.gts";
 import { DiceType } from "@gi-tcg/typings";
 import { expect, test } from "vitest";
 
@@ -44,4 +54,35 @@ test("elemental blessing: multiple copies in hand resolve as a single activation
   expect(count(dice, D.Cryo)).toBe(2);
   expect(count(dice, D.Electro)).toBe(2);
   c.expect($.my.hand.def(SuperconductBlessing)).toBeCount(0);
+});
+
+test("elemental blessing: Overload Blessing overflows when La Signora transforms with a full hand", async () => {
+  const c = setup(
+    <State phase="action" prevPhase="roll">
+      <Character my active def={LaSignora} health={4}>
+        <Status def={IcesealedCrimsonWitchOfEmbers} />
+      </Character>
+      <Character my def={Fischl} />
+      <Character my def={Keqing} />
+      <Card my pile def={OverloadBlessing} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+      <Card my def={Paimon} />
+    </State>,
+  );
+
+  await c.stepToNextAction();
+
+  c.expect($.my.active).toBeDefinition(CrimsonWitchOfEmbers);
+  c.expect($.my.pile.def(OverloadBlessing)).toNotExist();
+  c.expect($.my.hand.def(OverloadBlessing)).toNotExist();
+  c.expect($.my.hand.def(Paimon)).toBeCount(10);
+  c.expect($.my.support.def(OverloadBlessing)).toNotExist();
 });
