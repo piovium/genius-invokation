@@ -588,8 +588,10 @@ define combatStatus {
     when :( :e.getReaction() );
     :e.increaseDamage(1);
   };
-  on dealDamage {
-    when :( :e.reactions.length > 0 );
+  // 实为敌方受到元素反应伤害后
+  on damaged {
+    listenTo all;
+    when :( !:e.target.isMine() && :e.reactions.length > 0 );
     :heal(1, $.macros.myMostInjured);
   };
 };
