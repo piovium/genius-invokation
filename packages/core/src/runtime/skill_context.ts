@@ -298,9 +298,9 @@ export class SkillContext<Meta extends SkillContextMeta> {
     options: Immutable<SkillContextOptions>,
     ctxCb: (context: SkillContext<Meta>) => Result,
   ): SkillCallback<Meta["eventArgType"], Result> {
-    return (operations, skillInfo, eventArg) => {
+    return (ops, skillInfo, eventArg) => {
       using context = new SkillContext<Meta>(
-        operations,
+        ops,
         skillInfo,
         eventArg,
         options,

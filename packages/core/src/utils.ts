@@ -801,11 +801,11 @@ export function playSkillOfCard(
 
 /** Get target candidates for playing a card, including support replacement. */
 export function getPlayCardTargetCandidates(
-  operations: PrimitiveOperations,
+  ops: PrimitiveOperations,
   who: 0 | 1,
   skillInfo: PlayCardSkillInfo,
 ): InitiativeSkillEventArg[] {
-  const { state } = operations.mutator;
+  const { state } = ops.mutator;
   const player = state.players[who];
   if (
     skillInfo.caller.definition.type === "support" &&
@@ -814,7 +814,7 @@ export function getPlayCardTargetCandidates(
     return player.supports.map((support) => ({ targets: [support] }));
   }
   return (0, skillInfo.definition.initiativeSkillConfig.getTarget)(
-    operations,
+    ops,
     skillInfo,
   );
 }

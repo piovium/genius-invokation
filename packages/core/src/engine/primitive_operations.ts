@@ -1286,9 +1286,9 @@ export function createImmediateOperations(
   )) {
     if (name !== "constructor" && typeof operation === "function") {
       immediateOperations[name] = async (...args: unknown[]) => {
-        const operations = new PrimitiveOperations(stateMutator, mode);
-        const result = await Reflect.apply(operation, operations, args);
-        const { eventsToResolve } = operations.finishEvents();
+        const ops = new PrimitiveOperations(stateMutator, mode);
+        const result = await Reflect.apply(operation, ops, args);
+        const { eventsToResolve } = ops.finishEvents();
         await resolveEvents(eventsToResolve);
         return result;
       };
