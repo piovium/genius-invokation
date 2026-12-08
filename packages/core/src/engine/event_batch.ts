@@ -59,6 +59,8 @@ interface DamageRecordDraft extends Writable<RecordedDamageSet> {
  */
 export class EventBatch {
   readonly #pendingEvents: EventOrRequest[] = [];
+  readonly #pendingDamageTargets = new Set<number>();
+  // 跨 boundary 共享同一目标的伤害记录
   readonly #damageByTarget = new Map<number, DamageRecordDraft>();
   readonly #eventsToResolve: EventOrRequest[] = [];
   #causeDefeated = false;
@@ -102,6 +104,7 @@ export class EventBatch {
     record.damages.push(recordedDamage);
     record.totalValue += damage.value;
     record.causeDefeated ||= oldHealth > 0 && newHealth === 0;
+    this.#pendingDamageTargets.add(target.id);
     return recordedDamage;
   }
 
@@ -167,7 +170,8 @@ export class EventBatch {
     >[] = [];
     const safeDamageEvents: EventOrRequest[] = [];
     const criticalDamageEvents: EventOrRequest[] = [];
-    for (const [targetId, dmgRecord] of this.#damageByTarget) {
+    for (const targetId of this.#pendingDamageTargets) {
+      const dmgRecord = this.#damageByTarget.get(targetId)!;
       const target = getEntityById(
         this.#mutator.state,
         targetId,
@@ -255,6 +259,7 @@ export class EventBatch {
       ...criticalDamageEvents,
     );
     this.#pendingEvents.length = 0;
+    this.#pendingDamageTargets.clear();
   }
 
   get result() {

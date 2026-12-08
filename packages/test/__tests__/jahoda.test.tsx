@@ -18,6 +18,7 @@ import {
   setup,
   Card,
   Character,
+  CombatStatus,
   Equipment,
   State,
   Status,
@@ -40,6 +41,8 @@ import {
   ElectricRebirth,
 } from "@gi-tcg/data/internal/characters/electro/abyss_lector_violet_lightning.gts";
 import { FlamesOfWar } from "@gi-tcg/data/internal/cards/event/legend.gts";
+import { BondOfLife } from "@gi-tcg/data/internal/commons.gts";
+import { Arlecchino, BlooddebtDirective } from "@gi-tcg/data/internal/characters/pyro/arlecchino.gts";
 import {
   JadeplumeTerrorshroom,
   RadicalVitalityStatus,
@@ -174,6 +177,25 @@ test.each([Aura.Hydro, Aura.Cryo])(
     c.expect(vitality).toHaveVariable({ vitality: 2 });
   },
 );
+
+test("treasure flask triggers Blooddebt Directive on the new active character before piercing the previous one", async () => {
+  const c = setup(
+    <State>
+      <Character opp active aura={Aura.Pyro} />
+      <Character opp aura={Aura.Hydro} />
+      <Character opp />
+      <CombatStatus opp def={BlooddebtDirective} usage={2} />
+      <Character my active def={Jahoda} />
+      <Character my def={Arlecchino} />
+      <Card my def={PurrloinedTreasureFlaskElectro} />
+    </State>,
+  );
+
+  await c.me.card(PurrloinedTreasureFlaskElectro);
+
+  c.expect($.typeStatus.def(BondOfLife).at($.opp.active)).toBeExist();
+  c.expect($.typeStatus.def(BondOfLife).at($.opp.standby)).toBeCount(1);
+});
 
 test.each([
   { aura: Aura.Dendro, health: 6, finalAura: Aura.Pyro },
