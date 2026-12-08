@@ -92,7 +92,7 @@ async function loadExternalReference(
     if (isRemote(source)) {
       throw new Error("Remote executable configuration is not supported");
     }
-    const jiti = createJiti(parent.href);
+    const jiti = createJiti(parent.href, { fsCache: false });
     let value = await jiti.import(fileURLToPath(source), { default: true });
     if (typeof value === "function") {
       value = await value(context);
@@ -101,7 +101,9 @@ async function loadExternalReference(
   }
   let text: string;
   if (isRemote(source)) {
-    const response = await fetch(source);
+    const response = await fetch(source, {
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) {
       throw new Error(`Cannot load ${source}: HTTP ${response.status}`);
     }

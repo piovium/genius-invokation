@@ -27,6 +27,7 @@ import { MetricsCollector } from "./metrics.ts";
 import { ProfileRegistry } from "./profiles/index.ts";
 import { createRoomArchiver } from "./rooms/archive.ts";
 import { RoomManager } from "./rooms/manager.ts";
+import { TaskScope } from "./tasks.ts";
 import { createUsersService } from "./users.ts";
 
 export async function createRuntime(env: ServerEnv = loadEnv()) {
@@ -46,6 +47,7 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     });
   }
 
+  const tasks = stack.use(new TaskScope());
   const coordinator = createDeployCoordinator(redis);
   const metrics = new MetricsCollector();
   const github = createGitHubClient(env.github);
@@ -58,6 +60,7 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     s3: env.s3,
     debugLogReceiveUrl: env.debugLogReceiveUrl,
     addGame: games.addGame,
+    tasks,
   });
 
   // Narrow capability injection (POLA): RoomManager only sees required operations.
@@ -68,12 +71,14 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     coordinator,
     metrics,
     archiver,
+    tasks,
     signGuestToken: (guestId) => signGuestToken(guestId, env.jwtSecret),
   });
 
   return {
     env,
     db: dbHandle.db,
+    tasks,
     coordinator,
     github,
     profiles,

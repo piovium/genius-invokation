@@ -45,9 +45,9 @@ export async function startServer() {
   const { address, port } = await promise;
   server.off("error", reject);
 
-  // LIFO disposal: drain active rooms before closing HTTP, Redis, and DB.
+  // LIFO disposal: drain active rooms before closing HTTP, draining tasks, Redis, and DB.
   disposeStack.use(server);
-  disposeStack.defer(() => runtime.rooms.waitForShutdown());
+  disposeStack.use(runtime.rooms);
 
   console.log(`Server listening at http://[${address}]:${port}`);
   return disposeStack.move();

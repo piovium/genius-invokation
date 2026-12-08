@@ -54,24 +54,26 @@ export function signGuestToken(guestId: GuestId, secret: string) {
   return signToken({ user: 0, sub: guestId }, secret);
 }
 
+const jwtPayloadSchema = type({
+  user: "1",
+  sub: "number.integer & number.safe",
+})
+  .pipe(({ sub }): Principal => ({ kind: "user", userId: asUserId(sub) }))
+  .or(
+    type({
+      "user?": "0",
+      sub: type.unknown.narrow(isGuestId),
+    }).pipe(({ sub }): Principal => ({ kind: "guest", guestId: sub })),
+  );
+
 export async function verifyToken(
   token: string,
   secret: string,
 ): Promise<Principal | null> {
   try {
     const payload = await verify(token, secret, { alg: JWT_ALG, iat: false });
-    if (
-      "user" in payload &&
-      payload.user === 1 &&
-      "sub" in payload &&
-      typeof payload.sub === "number"
-    ) {
-      return { kind: "user", userId: asUserId(payload.sub) };
-    }
-    if ("sub" in payload && isGuestId(payload.sub)) {
-      return { kind: "guest", guestId: payload.sub };
-    }
-    return null;
+    const parsed = jwtPayloadSchema(payload);
+    return parsed instanceof type.errors ? null : parsed;
   } catch {
     return null;
   }

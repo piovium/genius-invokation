@@ -32,14 +32,7 @@ export const asRoomId = (id: number) => id as RoomId;
 export const createGuestId = () => `guest-${createCuid()}` as GuestId;
 
 export function isGuestId(id: unknown): id is GuestId {
-  if (typeof id !== "string") {
-    return false;
-  }
-  const [tag, cuid] = id.split("-");
   return (
-    tag === "guest" &&
-    typeof cuid === "string" &&
-    cuid.length > 0 &&
-    isCuid(cuid)
+    typeof id === "string" && id.startsWith("guest-") && isCuid(id.slice(6))
   );
 }

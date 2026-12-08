@@ -159,7 +159,6 @@ export function createDecksService(deps: {
         characters: patch.characters,
         cards: patch.cards,
         requiredVersion: encoded?.requiredVersion,
-        updatedAt: new Date(),
       })
       .where(and(eq(decks.id, deckId), eq(decks.ownerUserId, userId)))
       .returning();

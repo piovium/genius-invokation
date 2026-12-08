@@ -70,16 +70,10 @@ const profileSetsCache = new WeakMap<
 >();
 
 function getProfileSets(profile: CompiledProfile) {
-  let cached = profileSetsCache.get(profile);
-  if (!cached) {
-    const { whitelist, blacklist } = profile.profile.deck ?? {};
-    cached = {
-      whitelist: whitelist ? new Set(whitelist) : null,
-      blacklist: blacklist ? new Set(blacklist) : null,
-    };
-    profileSetsCache.set(profile, cached);
-  }
-  return cached;
+  return profileSetsCache.getOrInsertComputed(profile, ({ profile: cfg }) => ({
+    whitelist: cfg.deck?.whitelist ? new Set(cfg.deck.whitelist) : null,
+    blacklist: cfg.deck?.blacklist ? new Set(cfg.deck.blacklist) : null,
+  }));
 }
 
 function getData<T extends AnyData>(id: number): Promise<T | undefined> {
@@ -146,7 +140,7 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
       );
     }
     for (const tag of character.tags) {
-      characterTagCounts.set(tag, (characterTagCounts.get(tag) ?? 0) + 1);
+      characterTagCounts.set(tag, characterTagCounts.getOrInsert(tag, 0) + 1);
     }
     versions.add(character.sinceVersion);
   }
@@ -225,14 +219,14 @@ export async function verifyDeckForProfile(
     );
   }
   const { whitelist, blacklist } = getProfileSets(profile);
-  const ids = [...deck.characters, ...deck.cards];
-  if (whitelist && ids.some((id) => !whitelist.has(id))) {
+  const deckIds = new Set([...deck.characters, ...deck.cards]);
+  if (whitelist && !deckIds.isSubsetOf(whitelist)) {
     throw new DeckVerificationError(
       DeckVerificationErrorCode.CardRestrictionError,
       "Deck contains cards outside the profile whitelist",
     );
   }
-  if (blacklist && ids.some((id) => blacklist.has(id))) {
+  if (blacklist && !deckIds.isDisjointFrom(blacklist)) {
     throw new DeckVerificationError(
       DeckVerificationErrorCode.CardRestrictionError,
       "Deck contains cards in the profile blacklist",

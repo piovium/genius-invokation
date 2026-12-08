@@ -18,7 +18,6 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import pg from "pg";
-import type { ServerEnv } from "../env.ts";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
 
@@ -26,7 +25,16 @@ export interface DatabaseHandle extends AsyncDisposable {
   readonly db: Database;
 }
 
-export async function connectDatabase(env: ServerEnv): Promise<DatabaseHandle> {
+export interface DatabaseTarget {
+  readonly databaseUrl: string | null;
+  readonly databaseConnectionLimit?: number;
+  readonly isProduction: boolean;
+  readonly pgliteDataDir?: string;
+}
+
+export async function connectDatabase(
+  env: DatabaseTarget,
+): Promise<DatabaseHandle> {
   const { db, close } = await openConnection(env);
   try {
     await db.execute(sql`select 1`);
@@ -40,8 +48,44 @@ export async function connectDatabase(env: ServerEnv): Promise<DatabaseHandle> {
   };
 }
 
+export async function runMigrations(
+  target: DatabaseTarget,
+  migrationsFolder = path.resolve(import.meta.dirname, "../../drizzle"),
+): Promise<void> {
+  if (target.databaseUrl) {
+    const { migrate } = await import("drizzle-orm/node-postgres/migrator");
+    const pool = new pg.Pool({ connectionString: target.databaseUrl, max: 1 });
+    await using stack = new AsyncDisposableStack();
+    stack.defer(() => pool.end());
+    await migrate(drizzle({ client: pool }), { migrationsFolder });
+    return;
+  }
+  if (!target.isProduction) {
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    await using handle = await openPglite(target.pgliteDataDir);
+    await migrate(handle.db, { migrationsFolder });
+    return;
+  }
+  throw new Error(
+    "DATABASE_URL is required (or PGLITE_DATA_DIR for local development)",
+  );
+}
+
+async function openPglite(pgliteDataDir?: string) {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { drizzle } = await import("drizzle-orm/pglite");
+  const client = new PGlite(
+    pgliteDataDir ?? path.resolve(import.meta.dirname, "../../.pglite"),
+  );
+  return {
+    db: drizzle({ client }),
+    close: () => client.close(),
+    [Symbol.asyncDispose]: () => client.close(),
+  };
+}
+
 async function openConnection(
-  env: ServerEnv,
+  env: DatabaseTarget,
 ): Promise<{ db: Database; close: () => Promise<void> }> {
   if (env.databaseUrl) {
     const pool = new pg.Pool({
@@ -54,14 +98,10 @@ async function openConnection(
     };
   }
   if (!env.isProduction) {
-    const { PGlite } = await import("@electric-sql/pglite");
-    const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
-    const client = new PGlite(
-      env.pgliteDataDir ?? path.resolve(import.meta.dirname, "../../.pglite"),
-    );
+    const handle = await openPglite(env.pgliteDataDir);
     return {
-      db: drizzlePglite({ client }),
-      close: () => client.close(),
+      db: handle.db,
+      close: handle.close,
     };
   }
   throw new Error("DATABASE_URL is not set");

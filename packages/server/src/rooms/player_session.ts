@@ -26,13 +26,13 @@ import type {
 import {
   base64Decode,
   base64Encode,
+  dispatchRpc,
   Notification as PbNotification,
   RpcRequest as PbRpcRequest,
   RpcResponse as PbRpcResponse,
 } from "@gi-tcg/typings";
 import { DomainError } from "../errors.ts";
 import { TurnClock } from "./clock.ts";
-import { defaultTimeoutResponse } from "./policy.ts";
 import type {
   PlayerActionResponse,
   PlayerInfo,
@@ -66,34 +66,38 @@ interface ActiveRpc {
   resolve(response: RpcResponse): void;
 }
 
-interface SessionBinding {
-  readonly who: 0 | 1;
-  readonly game: InternalGame;
-  readonly opp: PlayerSession;
-  readonly clock: TurnClock;
-  readonly roomSignal: AbortSignal;
-}
+type SessionState =
+  | { readonly kind: "waiting" }
+  | {
+      readonly kind: "active";
+      readonly who: 0 | 1;
+      readonly game: InternalGame;
+      readonly opp: PlayerSession;
+      readonly clock: TurnClock;
+      readonly roomSignal: AbortSignal;
+      activeRpc: ActiveRpc | null;
+      contiguousTimeouts: number;
+    }
+  | { readonly kind: "closed" };
 
 export class PlayerSession implements PlayerIO {
   readonly info: PlayerInfo;
   private readonly listeners = new Set<(frame: string) => void>();
 
-  private binding: SessionBinding | null = null;
+  private state: SessionState = { kind: "waiting" };
   private initializedFrame = WAITING_FRAME;
   private latestNotificationFrame: string | null = null;
   private latestErrorFrame: string | null = null;
-
   private nextRpcId = 0;
-  private activeRpc: ActiveRpc | null = null;
-  private contiguousTimeouts = 0;
-  private closed = false;
 
   constructor(info: PlayerInfo) {
     this.info = info;
   }
 
   resetRoundClock() {
-    this.binding?.clock.resetRound();
+    if (this.state.kind === "active") {
+      this.state.clock.resetRound();
+    }
   }
 
   private timerOf(active: ActiveRpc): RpcTimer {
@@ -104,7 +108,10 @@ export class PlayerSession implements PlayerIO {
   }
 
   getTimer(): RpcTimer | null {
-    return this.activeRpc ? this.timerOf(this.activeRpc) : null;
+    if (this.state.kind !== "active" || !this.state.activeRpc) {
+      return null;
+    }
+    return this.timerOf(this.state.activeRpc);
   }
 
   private encodeActiveRpc(active: ActiveRpc, timer = this.timerOf(active)): string {
@@ -146,15 +153,15 @@ export class PlayerSession implements PlayerIO {
     if (this.latestErrorFrame) {
       yield this.latestErrorFrame;
     }
-    yield this.activeRpc
-      ? this.encodeActiveRpc(this.activeRpc)
-      : EMPTY_RPC_FRAME;
-    const oppTimer = this.binding?.opp.getTimer() ?? null;
+    const activeRpc = this.state.kind === "active" ? this.state.activeRpc : null;
+    yield activeRpc ? this.encodeActiveRpc(activeRpc) : EMPTY_RPC_FRAME;
+    const oppTimer =
+      this.state.kind === "active" ? this.state.opp.getTimer() : null;
     yield oppTimer
       ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
       : EMPTY_OPP_RPC_FRAME;
 
-    if (roomSignal.aborted || this.closed) {
+    if (roomSignal.aborted || this.isClosed) {
       return;
     }
 
@@ -191,7 +198,7 @@ export class PlayerSession implements PlayerIO {
         queue.length = 0;
         head = 0;
 
-        if (roomSignal.aborted || this.closed) {
+        if (roomSignal.aborted || this.isClosed) {
           return;
         }
         const timedOut = await new Promise<boolean>((resolve) => {
@@ -219,7 +226,9 @@ export class PlayerSession implements PlayerIO {
       type: "notification",
       data: base64Encode(PbNotification.encode(notification).finish()),
     });
-    this.binding?.clock.addMutationBonus(notification.mutation.length);
+    if (this.state.kind === "active") {
+      this.state.clock.addMutationBonus(notification.mutation.length);
+    }
   }
 
   sendOppRpc(oppTimer: RpcTimer | null) {
@@ -231,11 +240,12 @@ export class PlayerSession implements PlayerIO {
   }
 
   receiveResponse(response: PlayerActionResponse) {
-    if (!this.activeRpc) {
+    if (this.state.kind !== "active" || !this.state.activeRpc) {
       throw new DomainError("not_found", "No rpc now");
     }
-    if (this.activeRpc.id !== response.id) {
-      console.error(this.activeRpc, response);
+    const { activeRpc } = this.state;
+    if (activeRpc.id !== response.id) {
+      console.error(activeRpc, response);
       throw new DomainError("not_found", "Rpc id not match");
     }
     let decoded: RpcResponse;
@@ -246,33 +256,32 @@ export class PlayerSession implements PlayerIO {
     }
     if (
       !decoded.response ||
-      decoded.response.$case !== this.activeRpc.request.request?.$case
+      decoded.response.$case !== activeRpc.request.request?.$case
     ) {
       throw new DomainError("bad_request", "Invalid RPC response");
     }
-    this.activeRpc.resolve(decoded);
+    activeRpc.resolve(decoded);
   }
 
   private handleTimeout(
-    binding: SessionBinding,
+    activeState: Extract<SessionState, { readonly kind: "active" }>,
     request: RpcRequest,
   ): Promise<RpcResponse> {
-    this.contiguousTimeouts++;
-    if (this.info.isGuest && this.contiguousTimeouts >= 3) {
-      binding.game.giveUp(binding.who);
+    activeState.contiguousTimeouts++;
+    if (this.info.isGuest && activeState.contiguousTimeouts >= 3) {
+      activeState.game.giveUp(activeState.who);
       throw new Error("Give up actions due to too many timeout of guest");
     }
     return defaultTimeoutResponse(request);
   }
 
   async rpc(request: RpcRequest): Promise<RpcResponse> {
-    const binding = this.binding;
-    if (!binding || binding.roomSignal.aborted) {
+    if (this.state.kind !== "active" || this.state.roomSignal.aborted) {
       throw new Error("Room terminated");
     }
-
+    const activeState = this.state;
     const id = this.nextRpcId++;
-    const turn = binding.clock.beginTurn(request.request?.$case);
+    const turn = activeState.clock.beginTurn(request.request?.$case);
     const deadlineMs = Number.isFinite(turn.timeoutSeconds)
       ? performance.now() + turn.timeoutSeconds * 1000
       : Number.POSITIVE_INFINITY;
@@ -303,22 +312,22 @@ export class PlayerSession implements PlayerIO {
                 ? Math.ceil((deadlineMs - performance.now()) / 1000)
                 : Number.POSITIVE_INFINITY;
               turn.finish(remaining);
-              this.contiguousTimeouts = 0;
+              activeState.contiguousTimeouts = 0;
               resolve(response);
             }),
         };
 
-        this.activeRpc = active;
+        activeState.activeRpc = active;
         const timer = this.timerOf(active);
         this.emitFrame(this.encodeActiveRpc(active, timer));
-        binding.opp.sendOppRpc(timer);
+        activeState.opp.sendOppRpc(timer);
 
         if (Number.isFinite(turn.timeoutSeconds)) {
           timeoutHandle = setTimeout(
             () =>
               settle(() => {
                 turn.finish(0);
-                Promise.try(() => this.handleTimeout(binding, request)).then(
+                Promise.try(() => this.handleTimeout(activeState, request)).then(
                   resolve,
                   reject,
                 );
@@ -327,7 +336,7 @@ export class PlayerSession implements PlayerIO {
           );
         }
 
-        binding.roomSignal.addEventListener(
+        activeState.roomSignal.addEventListener(
           "abort",
           () => settle(() => reject(new Error("Room terminated"))),
           { once: true, signal: rpcAbort.signal },
@@ -335,9 +344,9 @@ export class PlayerSession implements PlayerIO {
       });
     } finally {
       rpcAbort.abort();
-      this.activeRpc = null;
+      activeState.activeRpc = null;
       this.emitFrame(EMPTY_RPC_FRAME);
-      binding.opp.sendOppRpc(null);
+      activeState.opp.sendOppRpc(null);
     }
   }
 
@@ -355,6 +364,9 @@ export class PlayerSession implements PlayerIO {
     config: RoomConfig,
     roomSignal: AbortSignal,
   ) {
+    if (this.state.kind !== "waiting") {
+      return;
+    }
     const initialized: SSEInitialized = {
       type: "initialized",
       profile: config.profile,
@@ -363,19 +375,51 @@ export class PlayerSession implements PlayerIO {
       myPlayerInfo: this.info,
       oppPlayerInfo: opp.info,
     };
-    this.binding = {
+    this.state = {
+      kind: "active",
       who,
       game,
       opp,
       clock: new TurnClock(config),
       roomSignal,
+      activeRpc: null,
+      contiguousTimeouts: 0,
     };
     this.initializedFrame = this.emit(initialized);
   }
 
+  private get isClosed() {
+    return this.state.kind === "closed";
+  }
+
   close() {
-    this.closed = true;
-    this.binding = null;
+    this.state = { kind: "closed" };
     this.listeners.clear();
   }
+}
+
+function defaultTimeoutResponse(request: RpcRequest): Promise<RpcResponse> {
+  return dispatchRpc({
+    action: async ({ action }) => ({
+      chosenActionIndex: action.findIndex(
+        (candidate) => candidate.action?.$case === "declareEnd",
+      ),
+      usedDice: [],
+    }),
+    chooseActive: async ({ candidateIds }) => ({
+      activeCharacterId: candidateIds[0]!,
+    }),
+    rerollDice: async () => ({
+      diceToReroll: [],
+    }),
+    switchHands: async () => ({
+      removedHandIds: [],
+    }),
+    selectOption: async () => ({
+      selectedIndex: 0,
+    }),
+    selectCard: async ({ candidateDefinitionIds }) => ({
+      selectedDefinitionId: candidateDefinitionIds[0]!,
+    }),
+  })(request);
 }

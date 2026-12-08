@@ -27,10 +27,6 @@ export interface RoomMetricsSnapshot {
   };
 }
 
-type RoomMetricsProvider =
-  | (() => RoomMetricsSnapshot)
-  | (() => Promise<RoomMetricsSnapshot>);
-
 const emptyRoomMetricsSnapshot = (): RoomMetricsSnapshot => ({
   activeRooms: 0,
   roomPlayers: 0,
@@ -43,53 +39,39 @@ const emptyRoomMetricsSnapshot = (): RoomMetricsSnapshot => ({
 
 export class MetricsCollector {
   private readonly registry = new Registry();
-  private roomMetricsProvider: RoomMetricsProvider = emptyRoomMetricsSnapshot;
-  private snapshotPromise: Promise<RoomMetricsSnapshot> | null = null;
-  private activeScrapes = 0;
+  private roomMetricsProvider: () => RoomMetricsSnapshot =
+    emptyRoomMetricsSnapshot;
+  private readonly activeRoomsGauge: Gauge<string>;
+  private readonly roomPlayersGauge: Gauge<string>;
+  private readonly roomsByStatusGauge: Gauge<"status">;
   private readonly createdRoomsCounter: Counter<string>;
   private readonly startedRoomsCounter: Counter<string>;
   private readonly finishedRoomsCounter: Counter<string>;
   private readonly storedGamesCounter: Counter<string>;
 
   constructor() {
-    const collector = this;
-
     collectDefaultMetrics({
       prefix: "gi_node_",
       register: this.registry,
     });
 
-    new Gauge({
+    this.activeRoomsGauge = new Gauge({
       name: "gi_rooms_active",
       help: "Number of non-finished rooms in the current server process",
       registers: [this.registry],
-      async collect() {
-        const snapshot = await collector.collectSnapshot();
-        this.set(snapshot.activeRooms);
-      },
     });
 
-    new Gauge({
+    this.roomPlayersGauge = new Gauge({
       name: "gi_players_in_active_rooms",
       help: "Number of players currently in non-finished rooms",
       registers: [this.registry],
-      async collect() {
-        const snapshot = await collector.collectSnapshot();
-        this.set(snapshot.roomPlayers);
-      },
     });
 
-    new Gauge({
+    this.roomsByStatusGauge = new Gauge({
       name: "gi_rooms",
       help: "Number of rooms in memory grouped by status",
       labelNames: ["status"],
       registers: [this.registry],
-      async collect() {
-        const snapshot = await collector.collectSnapshot();
-        this.set({ status: "waiting" }, snapshot.roomsByStatus.waiting);
-        this.set({ status: "playing" }, snapshot.roomsByStatus.playing);
-        this.set({ status: "finished" }, snapshot.roomsByStatus.finished);
-      },
     });
 
     this.createdRoomsCounter = new Counter({
@@ -117,12 +99,7 @@ export class MetricsCollector {
     });
   }
 
-  private collectSnapshot() {
-    this.snapshotPromise ??= Promise.resolve(this.roomMetricsProvider());
-    return this.snapshotPromise;
-  }
-
-  setRoomMetricsProvider(provider: RoomMetricsProvider) {
+  setRoomMetricsProvider(provider: () => RoomMetricsSnapshot) {
     this.roomMetricsProvider = provider;
   }
 
@@ -142,15 +119,23 @@ export class MetricsCollector {
     this.storedGamesCounter.inc(count);
   }
 
-  async getMetrics() {
-    this.activeScrapes++;
-    try {
-      return await this.registry.metrics();
-    } finally {
-      if (--this.activeScrapes === 0) {
-        this.snapshotPromise = null;
-      }
-    }
+  getMetrics() {
+    const snapshot = this.roomMetricsProvider();
+    this.activeRoomsGauge.set(snapshot.activeRooms);
+    this.roomPlayersGauge.set(snapshot.roomPlayers);
+    this.roomsByStatusGauge.set(
+      { status: "waiting" },
+      snapshot.roomsByStatus.waiting,
+    );
+    this.roomsByStatusGauge.set(
+      { status: "playing" },
+      snapshot.roomsByStatus.playing,
+    );
+    this.roomsByStatusGauge.set(
+      { status: "finished" },
+      snapshot.roomsByStatus.finished,
+    );
+    return this.registry.metrics();
   }
 
   get contentType() {

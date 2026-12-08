@@ -14,8 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { setTimeout as sleep } from "node:timers/promises";
 import {
-  CORE_VERSION,
   Game as InternalGame,
   type GameState,
   type GameStateLogEntry,
@@ -44,6 +44,7 @@ type RoomState =
   | {
       readonly status: "waiting";
       readonly host: PlayerSession;
+      readonly idleAbort: AbortController;
     }
   | {
       readonly status: "playing";
@@ -61,8 +62,6 @@ type RoomState =
     };
 
 export class Room implements Disposable {
-  static readonly CORE_VERSION = CORE_VERSION;
-
   readonly id: RoomId;
   readonly compiledProfile: CompiledProfile;
   readonly config: RoomConfig;
@@ -77,13 +76,31 @@ export class Room implements Disposable {
     createRoomConfig: CreateRoomConfig,
     compiledProfile: CompiledProfile,
     host: PlayerSession,
+    waitingTimeoutMs?: number,
   ) {
     const { hostWho, ...config } = createRoomConfig;
+    const idleAbort = new AbortController();
     this.id = id;
     this.compiledProfile = compiledProfile;
     this.hostWho = hostWho;
     this.config = config;
-    this.state = { status: "waiting", host };
+    this.state = { status: "waiting", host, idleAbort };
+
+    if (
+      typeof waitingTimeoutMs === "number" &&
+      Number.isFinite(waitingTimeoutMs) &&
+      waitingTimeoutMs > 0
+    ) {
+      void sleep(waitingTimeoutMs, undefined, {
+        signal: AbortSignal.any([this.abortController.signal, idleAbort.signal]),
+      })
+        .then(() => {
+          if (this.state.status === "waiting") {
+            this.stop();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   get signal(): AbortSignal {
@@ -121,6 +138,52 @@ export class Room implements Disposable {
     );
   }
 
+  assertCanWatch(
+    visitorId: PlayerId | null,
+    targetPlayerId: PlayerId,
+  ): PlayerSession {
+    const players = this.getPlayers();
+    const target = players.find((player) => player.info.id === targetPlayerId);
+    if (!target) {
+      throw new DomainError(
+        "not_found",
+        `Player ${targetPlayerId} not in room`,
+      );
+    }
+    if (!this.config.watchable && visitorId !== targetPlayerId) {
+      throw new DomainError(
+        "unauthorized",
+        `Room ${this.id} cannot be watched by other`,
+      );
+    }
+    if (
+      visitorId !== null &&
+      visitorId !== targetPlayerId &&
+      players.some((player) => player.info.id === visitorId)
+    ) {
+      throw new DomainError(
+        "unauthorized",
+        `You cannot watch ${targetPlayerId}, he is your opponent!`,
+      );
+    }
+    return target;
+  }
+
+  assertCanReadGameLog(playerId: PlayerId): void {
+    if (this.state.status !== "finished") {
+      throw new DomainError("conflict", `Room ${this.id} is not finished`);
+    }
+    const isParticipant = this.getPlayers().some(
+      (player) => player.info.id === playerId,
+    );
+    if (!this.config.watchable && !isParticipant) {
+      throw new DomainError(
+        "unauthorized",
+        `Room ${this.id} is not watchable, and you are not in the room`,
+      );
+    }
+  }
+
   onStop(handler: RoomStopHandler) {
     this.stopHandlers.push(handler);
   }
@@ -132,7 +195,7 @@ export class Room implements Disposable {
     if (this.state.status !== "waiting") {
       throw new DomainError("conflict", `Room ${this.id} is not waiting`);
     }
-    const { host } = this.state;
+    const { host, idleAbort } = this.state;
     if (host.info.id === participant.info.id) {
       throw new DomainError(
         "conflict",
@@ -163,6 +226,7 @@ export class Room implements Disposable {
       );
     }
 
+    idleAbort.abort();
     const game = new InternalGame(initialState);
     const startedAt = new Date();
     this.state = {
@@ -233,6 +297,9 @@ export class Room implements Disposable {
     const prev = this.state;
     const endedAt = new Date();
     const wasWaiting = prev.status === "waiting";
+    if (prev.status === "waiting") {
+      prev.idleAbort.abort();
+    }
     const players: readonly [PlayerSession | null, PlayerSession | null] =
       wasWaiting
         ? this.hostWho === 0

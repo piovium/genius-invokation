@@ -13,7 +13,8 @@
     "debug": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --inspect=127.0.0.1:9229 --watch src/main.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
-    "generate:schemas": "node scripts/generate-schemas.ts"
+    "generate:schemas": "node scripts/generate-schemas.ts",
+    "test": "node --experimental-vm-modules --test test/*.test.ts"
   },
   "dependencies": {
     "@gi-tcg/assets-manager": "workspace:*",

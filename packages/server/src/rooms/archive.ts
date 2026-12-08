@@ -20,7 +20,11 @@ import { AwsClient } from "aws4fetch";
 import type { S3Config } from "../env.ts";
 import type { AddGameOption } from "../games.ts";
 import type { UserId } from "../ids.ts";
+import type { TaskScope } from "../tasks.ts";
 import type { Room } from "./room.ts";
+
+const DEBUG_LOG_TIMEOUT_MS = 10_000;
+const S3_UPLOAD_TIMEOUT_MS = 15_000;
 
 function buildObjectUrl(config: S3Config, key: string) {
   const url = new URL(config.endpoint);
@@ -38,8 +42,9 @@ export function createRoomArchiver(deps: {
   s3: S3Config | null;
   debugLogReceiveUrl: string | null;
   addGame: (option: AddGameOption) => Promise<unknown>;
+  tasks: TaskScope;
 }) {
-  const { debugLogReceiveUrl, addGame, s3: s3Config } = deps;
+  const { debugLogReceiveUrl, addGame, s3: s3Config, tasks } = deps;
   const s3Client = s3Config
     ? new AwsClient({
         accessKeyId: s3Config.accessKeyId,
@@ -54,19 +59,23 @@ export function createRoomArchiver(deps: {
       if (!debugLogReceiveUrl) {
         return;
       }
-      void fetch(debugLogReceiveUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Disposition": `attachment; filename="${name}.json"`,
-        },
-        body: JSON.stringify(payload),
-      })
-        .then(async (response) => {
+      tasks.spawn(`debug-log:${name}`, async () => {
+        try {
+          const response = await fetch(debugLogReceiveUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Content-Disposition": `attachment; filename="${name}.json"`,
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(DEBUG_LOG_TIMEOUT_MS),
+          });
           await response.body?.cancel();
           console.log(`Debug log ${name} sent to ${debugLogReceiveUrl}`);
-        })
-        .catch(() => {});
+        } catch {
+          // Debug webhook forwarding is best-effort.
+        }
+      });
     },
 
     archiveFinishedRoom(room: Room, game: InternalGame) {
@@ -87,24 +96,21 @@ export function createRoomArchiver(deps: {
           s3Config,
           `${keyPrefix}logs/${date}/${time}-${room.id}.json`,
         );
-        void s3Client
-          .fetch(url, {
+        tasks.spawn(`s3-archive:${room.id}`, async () => {
+          const response = await s3Client.fetch(url, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: gameData,
-          })
-          .then(async (response) => {
-            if (!response.ok) {
-              console.warn(
-                `Failed to upload room ${room.id} game log: HTTP ${response.status} ${await response.text()}`,
-              );
-              return;
-            }
-            await response.body?.cancel();
-          })
-          .catch((error) => {
-            console.warn(`Failed to upload room ${room.id} game log: ${error}`);
+            signal: AbortSignal.timeout(S3_UPLOAD_TIMEOUT_MS),
           });
+          if (!response.ok) {
+            console.warn(
+              `Failed to upload room ${room.id} game log: HTTP ${response.status} ${await response.text()}`,
+            );
+            return;
+          }
+          await response.body?.cancel();
+        });
       }
 
       if (!shouldStoreDb) {
@@ -115,15 +121,15 @@ export function createRoomArchiver(deps: {
       const winnerWho = game.state.winner;
       const winnerId = winnerWho === null ? null : playerIds[winnerWho]!;
 
-      addGame({
-        coreVersion: CORE_VERSION,
-        gameVersion: room.compiledProfile.profile.id,
-        profile: room.compiledProfile.profile,
-        data: gameData,
-        winnerId,
-        playerIds,
-      }).catch((error) => {
-        console.error(`Failed to store room ${room.id} game: ${error}`);
+      tasks.spawn(`db-archive:${room.id}`, async () => {
+        await addGame({
+          coreVersion: CORE_VERSION,
+          gameVersion: room.compiledProfile.profile.id,
+          profile: room.compiledProfile.profile,
+          data: gameData,
+          winnerId,
+          playerIds,
+        });
       });
     },
   };

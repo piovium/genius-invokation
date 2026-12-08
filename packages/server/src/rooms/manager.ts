@@ -34,9 +34,9 @@ import type { MetricsCollector, RoomMetricsSnapshot } from "../metrics.ts";
 import type { ProfileRegistry } from "../profiles/index.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
 import type { UserInfo } from "../users.ts";
+import type { TaskScope } from "../tasks.ts";
 import type { RoomArchiver } from "./archive.ts";
 import { PlayerSession } from "./player_session.ts";
-import { assertCanReadGameLog, assertCanWatch } from "./policy.ts";
 import { Room } from "./room.ts";
 import type {
   CreateRoomConfig,
@@ -70,6 +70,7 @@ export interface RoomManagerDeps {
     | "incrementFinishedRooms"
   >;
   readonly archiver: RoomArchiver;
+  readonly tasks: TaskScope;
   readonly signGuestToken: (guestId: GuestId) => Promise<string>;
 }
 
@@ -82,7 +83,7 @@ function toShuffled<T>(array: readonly T[]): T[] {
   return result;
 }
 
-export class RoomManager {
+export class RoomManager implements AsyncDisposable {
   private readonly deps: RoomManagerDeps;
   private readonly roomIdPool = toShuffled(
     Array.from({ length: 10000 }, (_, i) => i)
@@ -91,7 +92,6 @@ export class RoomManager {
   );
   private readonly rooms = new Map<RoomId, Room>();
   private readonly activePlayerRooms = new Map<PlayerId, Room>();
-  private readonly idleAborts = new Map<RoomId, AbortController>();
   private readonly shutdownAbort = new AbortController();
   private shutdownResolvers: PromiseWithResolvers<void> | null = null;
 
@@ -107,6 +107,10 @@ export class RoomManager {
       this.shutdownResolvers = Promise.withResolvers();
     }
     await this.shutdownResolvers?.promise;
+  }
+
+  [Symbol.asyncDispose]() {
+    return this.waitForShutdown();
   }
 
   getMetricsSnapshot(): RoomMetricsSnapshot {
@@ -142,19 +146,21 @@ export class RoomManager {
   }
 
   getAllRooms(guest: boolean): RoomInfo[] {
-    return [...this.rooms.values()]
+    return this.rooms
+      .values()
       .filter(
         (room) =>
           room.status !== "finished" &&
           !room.config.private &&
           (!guest || room.config.allowGuest),
       )
-      .map((room) => room.getRoomInfo());
+      .map((room) => room.getRoomInfo())
+      .toArray();
   }
 
   getRoomGameLog(playerId: PlayerId, roomId: RoomId) {
     const room = this.requireRoom(roomId);
-    assertCanReadGameLog(room, playerId);
+    room.assertCanReadGameLog(playerId);
     return room.getStateLog();
   }
 
@@ -204,7 +210,10 @@ export class RoomManager {
   }
 
   private async assertNotDeploying() {
-    if (await this.deps.coordinator.isDeploying()) {
+    if (
+      this.shutdownAbort.signal.aborted ||
+      (await this.deps.coordinator.isDeploying())
+    ) {
       throw new DomainError(
         "conflict",
         "Creating room is disabled now; we are planning a maintenance",
@@ -245,7 +254,7 @@ export class RoomManager {
     params: CreateRoomParams,
     compiledProfile: CompiledProfile,
   ): RoomInfo {
-    if (this.shutdownResolvers) {
+    if (this.shutdownAbort.signal.aborted) {
       throw new DomainError(
         "conflict",
         "Creating room is disabled now; we are planning a maintenance",
@@ -290,6 +299,7 @@ export class RoomManager {
       roomConfig,
       compiledProfile,
       new PlayerSession(playerInfo),
+      IDLE_ROOM_TIMEOUT_MS,
     );
     this.roomIdPool.pop();
     this.rooms.set(roomId, room);
@@ -298,7 +308,6 @@ export class RoomManager {
     console.log(`Room ${room.id} created, host is ${playerInfo.name}`);
 
     room.onStop(({ game, wasWaiting }) => {
-      this.cancelIdleStop(room.id);
       for (const player of room.getPlayers()) {
         if (this.activePlayerRooms.get(player.info.id) === room) {
           this.activePlayerRooms.delete(player.info.id);
@@ -308,34 +317,12 @@ export class RoomManager {
         this.deps.metrics.incrementFinishedRooms();
         this.deps.archiver.archiveFinishedRoom(room, game);
       }
-      void this.cleanupStoppedRoom(room, game?.state.phase, wasWaiting);
+      this.deps.tasks.spawn(`room-cleanup:${room.id}`, () =>
+        this.cleanupStoppedRoom(room, game?.state.phase, wasWaiting),
+      );
     });
 
-    this.scheduleIdleStop(room);
     return room.getRoomInfo();
-  }
-
-  private scheduleIdleStop(room: Room) {
-    const idleAbort = new AbortController();
-    this.idleAborts.set(room.id, idleAbort);
-    const signal = AbortSignal.any([room.signal, idleAbort.signal]);
-    void sleep(IDLE_ROOM_TIMEOUT_MS, undefined, { signal })
-      .then(() => {
-        if (room.status === "waiting") {
-          room.stop();
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (this.idleAborts.get(room.id) === idleAbort) {
-          this.idleAborts.delete(room.id);
-        }
-      });
-  }
-
-  private cancelIdleStop(roomId: RoomId) {
-    this.idleAborts.get(roomId)?.abort();
-    this.idleAborts.delete(roomId);
   }
 
   private async cleanupStoppedRoom(
@@ -343,29 +330,34 @@ export class RoomManager {
     phase: string | undefined,
     wasWaiting: boolean,
   ) {
-    if (wasWaiting) {
-      console.log(`Room ${room.id} stopped while waiting, removing immediately`);
-    } else if (!this.shutdownAbort.signal.aborted) {
-      const deploying = await this.deps.coordinator.isDeploying();
-      const keepDuration =
-        this.shutdownAbort.signal.aborted || deploying
-          ? DEPLOYING_ROOM_KEEP_MS
-          : FINISHED_ROOM_KEEP_MS;
-      console.log(
-        `Room ${room.id} stopped, status ${room.status}, keep it for ${keepDuration} ms`,
-      );
-      console.log(`Room ${room.id} game phase: ${phase}`);
-      await sleep(keepDuration, undefined, {
-        signal: this.shutdownAbort.signal,
-      }).catch(() => {});
-    }
+    try {
+      if (wasWaiting) {
+        console.log(
+          `Room ${room.id} stopped while waiting, removing immediately`,
+        );
+      } else if (!this.shutdownAbort.signal.aborted) {
+        const deploying = await this.deps.coordinator.isDeploying();
+        const keepDuration =
+          this.shutdownAbort.signal.aborted || deploying
+            ? DEPLOYING_ROOM_KEEP_MS
+            : FINISHED_ROOM_KEEP_MS;
+        console.log(
+          `Room ${room.id} stopped, status ${room.status}, keep it for ${keepDuration} ms`,
+        );
+        console.log(`Room ${room.id} game phase: ${phase}`);
+        await sleep(keepDuration, undefined, {
+          signal: this.shutdownAbort.signal,
+        }).catch(() => {});
+      }
 
-    console.log(`Room ${room.id} removed`);
-    await this.deps.coordinator.untrackActiveRoom(room.id);
-    this.rooms.delete(room.id);
-    this.roomIdPool.push(room.id);
-    if (this.rooms.size === 0) {
-      this.shutdownResolvers?.resolve();
+      console.log(`Room ${room.id} removed`);
+      await this.deps.coordinator.untrackActiveRoom(room.id);
+    } finally {
+      this.rooms.delete(room.id);
+      this.roomIdPool.push(room.id);
+      if (this.rooms.size === 0) {
+        this.shutdownResolvers?.resolve();
+      }
     }
   }
 
@@ -443,7 +435,6 @@ export class RoomManager {
       });
     });
     this.activePlayerRooms.set(playerInfo.id, room);
-    this.cancelIdleStop(roomId);
     this.deps.metrics.incrementStartedRooms();
     return room;
   }
@@ -454,7 +445,7 @@ export class RoomManager {
     watchingPlayerId: PlayerId,
   ): (clientSignal: AbortSignal) => AsyncIterable<string> {
     const room = this.requireRoom(roomId);
-    const target = assertCanWatch(room, visitorPlayerId, watchingPlayerId);
+    const target = room.assertCanWatch(visitorPlayerId, watchingPlayerId);
 
     return (clientSignal) => {
       if (visitorPlayerId === watchingPlayerId && room.status !== "finished") {

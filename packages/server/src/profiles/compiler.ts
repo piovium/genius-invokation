@@ -229,7 +229,9 @@ export async function loadPreset(
     try {
       await stat(source);
     } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code === "ENOENT") continue;
+      if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
+        continue;
+      }
       throw cause;
     }
     try {
@@ -247,11 +249,12 @@ export async function loadPresets(
   { recursive = false } = {},
 ): Promise<CompiledProfile[]> {
   const entries = await readdir(directory, { withFileTypes: true, recursive });
-  const profiles: CompiledProfile[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const profile = await loadPreset(join(entry.parentPath, entry.name));
-    if (profile) profiles.push(profile);
-  }
-  return profiles;
+  const loaded = await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => loadPreset(join(entry.parentPath, entry.name))),
+  );
+  return loaded.filter(
+    (profile): profile is CompiledProfile => profile !== null,
+  );
 }

@@ -57,7 +57,10 @@ export class ProfileRegistry {
   list() {
     return {
       defaultProfileId: this.defaultProfileId,
-      profiles: [...this.profiles.values()].map(({ summary }) => summary),
+      profiles: this.profiles
+        .values()
+        .map(({ summary }) => summary)
+        .toArray(),
     };
   }
 }

@@ -13,35 +13,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import path from "node:path";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
+import { runMigrations } from "../src/db/client.ts";
 
-const migrationsFolder = path.resolve(import.meta.dirname, "../drizzle");
-await using stack = new AsyncDisposableStack();
-
-if (process.env.DATABASE_URL) {
-  const pool = new pg.Pool({
-    connectionString: process.env.DATABASE_URL,
-    max: 1,
-  });
-  stack.defer(() => pool.end());
-  await migrate(drizzle({ client: pool }), { migrationsFolder });
-} else if (process.env.NODE_ENV !== "production") {
-  const dataDir =
-    process.env.PGLITE_DATA_DIR ||
-    path.resolve(import.meta.dirname, "../.pglite");
-  const { PGlite } = await import("@electric-sql/pglite");
-  const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
-  const { migrate: migratePglite } = await import(
-    "drizzle-orm/pglite/migrator"
-  );
-  const client = new PGlite(dataDir);
-  stack.defer(() => client.close());
-  await migratePglite(drizzlePglite({ client }), { migrationsFolder });
-} else {
-  throw new Error(
-    "DATABASE_URL is required (or PGLITE_DATA_DIR for local development)",
-  );
-}
+await runMigrations({
+  databaseUrl: process.env.DATABASE_URL || null,
+  isProduction: process.env.NODE_ENV === "production",
+  pgliteDataDir: process.env.PGLITE_DATA_DIR || undefined,
+});

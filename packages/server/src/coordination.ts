@@ -72,14 +72,19 @@ export function createDeployCoordinator(
     },
 
     async untrackActiveRoom(roomId) {
-      await redis.hdel(ACTIVE_ROOMS_KEY, String(roomId));
+      try {
+        await redis.hdel(ACTIVE_ROOMS_KEY, String(roomId));
+      } catch (error) {
+        console.warn(
+          `Failed to remove ${ACTIVE_ROOMS_KEY} entry for room ${roomId}: ${error}`,
+        );
+      }
     },
 
     async probeHealthz() {
       const activeRooms = await redis.hlen(ACTIVE_ROOMS_KEY);
       if (activeRooms > 0) {
-        await redis.set(DEPLOYING_KEY, Date.now());
-        await redis.expire(DEPLOYING_KEY, KEY_TTL_SECONDS);
+        await redis.set(DEPLOYING_KEY, Date.now(), "EX", KEY_TTL_SECONDS);
         return { ok: false, activeRooms };
       }
       await redis.del(DEPLOYING_KEY);

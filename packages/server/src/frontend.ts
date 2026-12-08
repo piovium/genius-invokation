@@ -157,25 +157,35 @@ export async function createFrontendApp(isProduction: boolean) {
     );
   });
 
-  for await (const entry of glob("**/*", {
-    cwd: PUBLIC_DIR,
-    withFileTypes: true,
-  })) {
-    if (!entry.isFile()) {
-      continue;
-    }
-    const filepath = path.join(entry.parentPath, entry.name);
-    const name = path.relative(PUBLIC_DIR, filepath).replaceAll(path.sep, "/");
-    if (name === "index.html") {
-      continue;
-    }
-    const asset = prepareAsset(
-      await readFile(filepath),
-      getMimeType(name) ?? "application/octet-stream",
-      name === "sw.js"
-        ? "public, no-cache, must-revalidate"
-        : "public, max-age=31536000, immutable",
-    );
+  const entries = await Array.fromAsync(
+    glob("**/*", { cwd: PUBLIC_DIR, withFileTypes: true }),
+  );
+  const preparedAssets = await Promise.all(
+    entries
+      .filter((entry) => entry.isFile())
+      .flatMap((entry) => {
+        const filepath = path.join(entry.parentPath, entry.name);
+        const name = path
+          .relative(PUBLIC_DIR, filepath)
+          .replaceAll(path.sep, "/");
+        if (name === "index.html") {
+          return [];
+        }
+        return [
+          readFile(filepath).then((rawBuffer) => ({
+            name,
+            asset: prepareAsset(
+              rawBuffer,
+              getMimeType(name) ?? "application/octet-stream",
+              name === "sw.js"
+                ? "public, no-cache, must-revalidate"
+                : "public, max-age=31536000, immutable",
+            ),
+          })),
+        ];
+      }),
+  );
+  for (const { name, asset } of preparedAssets) {
     app.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => serveAsset(c, asset));
   }
 

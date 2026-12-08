@@ -14,9 +14,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
+import { type } from "arktype";
 import type { GitHubOAuthConfig } from "./env.ts";
 import { DomainError } from "./errors.ts";
 import { asUserId, type UserId } from "./ids.ts";
+
+const GITHUB_TIMEOUT_MS = 10_000;
 
 export interface GitHubUser {
   readonly id: UserId;
@@ -30,14 +33,26 @@ export interface GitHubExchangeResult {
   readonly ghToken: string;
 }
 
-async function readJsonSafely(
-  response: Response,
-): Promise<Record<string, unknown> | null> {
+const oauthTokenSchema = type({
+  access_token: "string > 0",
+});
+
+const githubErrorSchema = type({
+  "error?": "unknown",
+  "error_description?": "string",
+  "message?": "string",
+});
+
+const githubUserSchema = type({
+  id: "number.integer & number.safe",
+  "login?": "string",
+  "name?": "string | null",
+  "avatar_url?": "string",
+});
+
+async function readJsonSafely(response: Response): Promise<unknown> {
   try {
-    const data = await response.json();
-    return data && typeof data === "object"
-      ? (data as Record<string, unknown>)
-      : null;
+    return await response.json();
   } catch {
     return null;
   }
@@ -51,9 +66,9 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
       },
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
-    const data = await readJsonSafely(response);
-    return { response, data };
+    return { response, data: await readJsonSafely(response) };
   }
 
   return {
@@ -69,45 +84,52 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
           client_secret: config.clientSecret,
           code,
         }),
+        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
       });
-      const data = await readJsonSafely(response);
-      const accessToken =
-        typeof data?.access_token === "string" ? data.access_token : null;
-      if (!response.ok || !accessToken) {
+      const rawToken = await readJsonSafely(response);
+      const token = oauthTokenSchema(rawToken);
+      if (!response.ok || token instanceof type.errors) {
+        const failure = githubErrorSchema(rawToken);
+        const info = failure instanceof type.errors ? undefined : failure;
         console.error("Code exchange failure", response.status, {
-          error: data?.error,
-          error_description: data?.error_description,
+          error: info?.error,
+          error_description: info?.error_description,
         });
         throw new DomainError(
           "unauthorized",
-          `code exchange failure: ${String(data?.error_description ?? "")}`,
+          `code exchange failure: ${info?.error_description ?? ""}`,
         );
       }
 
-      const { response: userRes, data: userData } =
-        await fetchRawUser(accessToken);
-      if (!userRes.ok || typeof userData?.id !== "number") {
-        console.error("Get User detail failure", userRes.status, userData);
+      const { response: userRes, data: rawUser } = await fetchRawUser(
+        token.access_token,
+      );
+      const user = githubUserSchema(rawUser);
+      if (!userRes.ok || user instanceof type.errors) {
+        const failure = githubErrorSchema(rawUser);
+        const info = failure instanceof type.errors ? undefined : failure;
+        console.error("Get User detail failure", userRes.status, rawUser);
         throw new DomainError(
           "unauthorized",
-          `get user detail failure: ${String(userData?.message ?? "")}`,
+          `get user detail failure: ${info?.message ?? ""}`,
         );
       }
 
-      return { id: asUserId(userData.id), ghToken: accessToken };
+      return { id: asUserId(user.id), ghToken: token.access_token };
     },
 
     async fetchUser(ghToken: string): Promise<GitHubUser | null> {
       const { response, data } = await fetchRawUser(ghToken);
-      if (response.status !== 200 || !data || typeof data.id !== "number") {
+      const user = githubUserSchema(data);
+      if (response.status !== 200 || user instanceof type.errors) {
         console.error("Get User detail failure", response.status, data);
         return null;
       }
       return {
-        id: asUserId(data.id),
-        login: String(data.login ?? ""),
-        name: typeof data.name === "string" ? data.name : null,
-        avatarUrl: String(data.avatar_url ?? ""),
+        id: asUserId(user.id),
+        login: user.login ?? "",
+        name: user.name ?? null,
+        avatarUrl: user.avatar_url ?? "",
       };
     },
   };
