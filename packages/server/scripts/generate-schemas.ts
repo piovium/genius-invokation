@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { z } from "zod";
 import {
   modSchema,
   overridesSchema,
@@ -21,7 +20,14 @@ await Promise.all(
   }).map(([name, schema]) =>
     writeFile(
       resolve(directory, `${name}.json`),
-      `${JSON.stringify(z.toJSONSchema(schema, { io: "input", target: "draft-07" }), null, 2)}\n`,
+      `${JSON.stringify(
+        schema.in.toJsonSchema({
+          target: "draft-07",
+          fallback: (ctx) => ctx.base,
+        }),
+        null,
+        2,
+      )}\n`,
     ),
   ),
 );

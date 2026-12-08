@@ -18,7 +18,7 @@ import { sValidator } from "@hono/standard-validator";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { LRUCache } from "lru-cache";
-import { z } from "zod";
+import { type } from "arktype";
 import type { AuthMiddleware } from "./auth.ts";
 import type { Database } from "./db/client.ts";
 import { users } from "./db/schema.ts";
@@ -43,16 +43,12 @@ export interface UserInfo {
   chessboardColor?: string | null;
 }
 
-const updateUserInfoSchema = z.object({
-  chessboardColor: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .nullable()
-    .optional(),
-  name: unicodeLength(1, 64).optional(),
+const updateUserInfoSchema = type({
+  "chessboardColor?": type(/^#[0-9a-fA-F]{6}$/).or("null"),
+  "name?": unicodeLength(1, 64),
 });
 
-const userParamSchema = z.object({ id: userIdParam });
+const userParamSchema = type({ id: userIdParam });
 
 export function createUsersService(deps: {
   db: Database;
@@ -98,7 +94,7 @@ export function createUsersService(deps: {
 
   async function updateUserInfo(
     id: UserId,
-    patch: z.infer<typeof updateUserInfoSchema>,
+    patch: typeof updateUserInfoSchema.infer,
   ) {
     if (
       typeof patch.name === "undefined" &&

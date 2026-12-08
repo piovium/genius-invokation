@@ -20,7 +20,7 @@ import { DrizzleQueryError } from "drizzle-orm";
 import type { Context, ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { z } from "zod";
+import { type } from "arktype";
 import { DomainError, type DomainErrorKind } from "./errors.ts";
 import {
   asDeckId,
@@ -80,34 +80,40 @@ export function validationHook(
   }
 }
 
-export const intParam = z
-  .string()
-  .trim()
-  .min(1, "Expected an integer")
-  .regex(/^-?\d+$/, "Expected an integer")
-  .transform(Number)
-  .pipe(z.number().int().safe());
+export const intParam = type.string.pipe((value, ctx) => {
+  const trimmed = value.trim();
+  if (!/^-?\d+$/.test(trimmed)) {
+    return ctx.error({ message: "Expected an integer" });
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed)) {
+    return ctx.error({ message: "Expected an integer" });
+  }
+  return parsed;
+});
 
-export const userIdParam = intParam.transform(asUserId);
-export const deckIdParam = intParam.transform(asDeckId);
-export const gameIdParam = intParam.transform(asGameId);
-export const roomIdParam = intParam.transform(asRoomId);
+export const userIdParam = intParam.pipe(asUserId);
+export const deckIdParam = intParam.pipe(asDeckId);
+export const gameIdParam = intParam.pipe(asGameId);
+export const roomIdParam = intParam.pipe(asRoomId);
 
 export function unicodeLength(min: number, max: number) {
-  return z.string().refine(
-    (value) => {
-      const length = [...value].length;
-      return length >= min && length <= max;
-    },
-    { message: `Expected a string of ${min}–${max} characters` },
-  );
+  return type.string.narrow((value, ctx) => {
+    const length = [...value].length;
+    if (length < min || length > max) {
+      return ctx.reject({
+        message: `Expected a string of ${min}–${max} characters`,
+      });
+    }
+    return true;
+  });
 }
 
-export const paginationQuery = z.object({
-  skip: intParam.pipe(z.number().int().nonnegative()).optional(),
-  take: intParam.pipe(z.number().int().min(1).max(30)).optional(),
+export const paginationQuery = type({
+  "skip?": intParam.to("number.integer >= 0"),
+  "take?": intParam.to("1 <= number.integer <= 30"),
 });
-export type PaginationQuery = z.infer<typeof paginationQuery>;
+export type PaginationQuery = typeof paginationQuery.infer;
 
 export type Principal =
   | { readonly kind: "user"; readonly userId: UserId }
@@ -131,13 +137,16 @@ export type PlayerEnv = {
   };
 };
 
-export function parseJsonBody<T>(schema: z.ZodType<T>, payload: unknown): T {
-  const result = schema.safeParse(payload);
-  if (!result.success) {
+export function parseJsonBody<T>(
+  schema: (data: unknown) => T | InstanceType<typeof type.errors>,
+  payload: unknown,
+): T {
+  const result = schema(payload);
+  if (result instanceof type.errors) {
     throw new DomainError(
       "bad_request",
-      result.error.issues.map((issue) => issue.message).join("; "),
+      result.map((issue) => issue.message).join("; "),
     );
   }
-  return result.data;
+  return result;
 }

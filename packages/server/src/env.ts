@@ -13,72 +13,81 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { z } from "zod";
+import { type } from "arktype";
 
-const rawEnvSchema = z
-  .object({
-    NODE_ENV: z.string().optional(),
-    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    JWT_SECRET: z.string({
-      error: "JWT_SECRET environment variable is not set.",
-    }),
-    DATABASE_URL: z.string().optional(),
-    DATABASE_CONNECTION_LIMIT: z.coerce
-      .number()
-      .int()
-      .positive()
-      .optional()
-      .catch(undefined),
-    PGLITE_DATA_DIR: z.string().optional(),
-    REDIS_URL: z.string().optional(),
-    HEALTHZ_HOST: z.string().optional(),
-    DEBUG_LOG_RECEIVE_URL: z.string().optional(),
-    GH_CLIENT_ID: z.string().optional(),
-    GH_CLIENT_SECRET: z.string().optional(),
-    GH_CODE_EXCHANGE_URL: z
-      .string()
-      .default("https://github.com/login/oauth/access_token"),
-    GH_GET_USER_API_URL: z.string().default("https://api.github.com/user"),
-    S3_ENDPOINT: z.string().optional(),
-    S3_REGION: z.string().optional(),
-    S3_BUCKET: z.string().optional(),
-    S3_ACCESS_KEY_ID: z.string().optional(),
-    S3_SECRET_ACCESS_KEY: z.string().optional(),
-    S3_PREFIX: z.string().optional(),
-    RAILWAY_SERVICE_NAME: z.string().optional(),
-    RAILWAY_PUBLIC_DOMAIN: z.string().default(""),
-    RAILWAY_GIT_COMMIT_MESSAGE: z.string().default(""),
-    RAILWAY_GIT_COMMIT_SHA: z.string().default("unknown"),
-    RAILWAY_GIT_AUTHOR: z.string().default("unknown"),
-    RAILWAY_GIT_BRANCH: z.string().default(""),
-  })
-  .superRefine((env, ctx) => {
-    if (!env.S3_ENDPOINT) {
-      return;
-    }
+const portSchema = type("string.integer.parse")
+  .to("1 <= number.integer <= 65535")
+  .or("1 <= number.integer <= 65535")
+  .default(3000);
+
+const databaseConnectionLimitSchema = type.unknown.pipe((value) => {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+});
+
+const rawEnvSchema = type({
+  "NODE_ENV?": "string",
+  PORT: portSchema,
+  "JWT_SECRET?": "string",
+  "DATABASE_URL?": "string",
+  "DATABASE_CONNECTION_LIMIT?": databaseConnectionLimitSchema,
+  "PGLITE_DATA_DIR?": "string",
+  "REDIS_URL?": "string",
+  "HEALTHZ_HOST?": "string",
+  "DEBUG_LOG_RECEIVE_URL?": "string",
+  "GH_CLIENT_ID?": "string",
+  "GH_CLIENT_SECRET?": "string",
+  GH_CODE_EXCHANGE_URL: type.string.default(
+    "https://github.com/login/oauth/access_token",
+  ),
+  GH_GET_USER_API_URL: type.string.default("https://api.github.com/user"),
+  "S3_ENDPOINT?": "string",
+  "S3_REGION?": "string",
+  "S3_BUCKET?": "string",
+  "S3_ACCESS_KEY_ID?": "string",
+  "S3_SECRET_ACCESS_KEY?": "string",
+  "S3_PREFIX?": "string",
+  "RAILWAY_SERVICE_NAME?": "string",
+  RAILWAY_PUBLIC_DOMAIN: type.string.default(""),
+  RAILWAY_GIT_COMMIT_MESSAGE: type.string.default(""),
+  RAILWAY_GIT_COMMIT_SHA: type.string.default("unknown"),
+  RAILWAY_GIT_AUTHOR: type.string.default("unknown"),
+  RAILWAY_GIT_BRANCH: type.string.default(""),
+}).pipe((env, ctx) => {
+  if (!env.JWT_SECRET) {
+    ctx.error({
+      path: ["JWT_SECRET"],
+      message: "JWT_SECRET environment variable is not set.",
+    });
+  }
+  if (env.S3_ENDPOINT) {
     for (const key of [
       "S3_BUCKET",
       "S3_ACCESS_KEY_ID",
       "S3_SECRET_ACCESS_KEY",
     ] as const) {
       if (!env[key]) {
-        ctx.addIssue({
-          code: "custom",
+        ctx.error({
           path: [key],
           message: `${key} environment variable is required when S3_ENDPOINT is set.`,
         });
       }
     }
-  });
+  }
+  return {
+    ...env,
+    JWT_SECRET: env.JWT_SECRET ?? "",
+  };
+});
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
   const normalized = Object.fromEntries(
-    Object.entries(source).map(([key, value]) => [
-      key,
-      value && value.length > 0 ? value : undefined,
-    ]),
+    Object.entries(source).filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" && entry[1].length > 0,
+    ),
   );
-  const parsed = rawEnvSchema.parse(normalized);
+  const parsed = rawEnvSchema.assert(normalized);
 
   return {
     isProduction: parsed.NODE_ENV === "production",

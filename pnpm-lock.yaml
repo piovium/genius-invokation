@@ -666,6 +666,9 @@ importers:
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
+      arktype:
+        specifier: ^2.2.0
+        version: 2.2.0
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
@@ -702,9 +705,6 @@ importers:
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
     devDependencies:
       '@electric-sql/pglite':
         specifier: ^0.3.14
@@ -12643,4 +12643,5 @@ snapshots:
 
   zod@3.24.1: {}
 
-  zod@4.6.7: {}
+  zod@4.6.7:
+    optional: true

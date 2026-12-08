@@ -13,105 +13,142 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { z } from "zod";
+import { type, type Type } from "arktype";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import type { ProfileGameConfig } from "./types.ts";
 import type { VersionBehavior } from "@gi-tcg/core";
 
-const versionSchema = z
-  .union([z.enum(VERSIONS), z.literal("latest")])
-  .transform((version) => (version === "latest" ? CURRENT_VERSION : version));
-const nonnegativeInteger = z.number().int().safe().nonnegative();
-const configSchema = z
-  .object({
-    initialHandsCount: nonnegativeInteger,
-    maxHandsCount: nonnegativeInteger,
-    maxPileCount: nonnegativeInteger,
-    maxRoundsCount: nonnegativeInteger,
-    maxSupportsCount: nonnegativeInteger,
-    maxSummonsCount: nonnegativeInteger,
-    adventureSpotCandidatesCount: nonnegativeInteger,
-    initialDiceCount: nonnegativeInteger,
-    maxDiceCount: nonnegativeInteger,
-    randomElementIncludesOmni: z.boolean(),
-    unexpectedInsufficientDice: z.enum(["throw", "skipConsume", "skipAction"]),
-  } satisfies Record<keyof ProfileGameConfig, z.ZodTypeAny>)
-  .strict()
-  .partial();
-const behaviorSchema = z
-  .object({
-    defaultRecreateBehavior: z.enum(["overwrite", "takeMax"]),
-    foodOmitInjuredOnly: z.boolean(),
-    discardMaxCostHandsAbortPreview: z.boolean(),
-    diceCostApplyAttachments: z.boolean(),
-  } satisfies Record<keyof VersionBehavior, z.ZodTypeAny>)
-  .extend({
-    base: versionSchema,
-  })
-  .strict()
-  .partial();
+const versionSchema = type
+  .enumerated(...VERSIONS, "latest")
+  .pipe((version) => (version === "latest" ? CURRENT_VERSION : version));
+const nonnegativeInteger = type("number.integer & number.safe & number >= 0");
+const positiveSafeInteger = type("number.integer & number.safe & number > 0");
+const configFields = {
+  initialHandsCount: nonnegativeInteger,
+  maxHandsCount: nonnegativeInteger,
+  maxPileCount: nonnegativeInteger,
+  maxRoundsCount: nonnegativeInteger,
+  maxSupportsCount: nonnegativeInteger,
+  maxSummonsCount: nonnegativeInteger,
+  adventureSpotCandidatesCount: nonnegativeInteger,
+  initialDiceCount: nonnegativeInteger,
+  maxDiceCount: nonnegativeInteger,
+  randomElementIncludesOmni: type.boolean,
+  unexpectedInsufficientDice: type.enumerated(
+    "throw",
+    "skipConsume",
+    "skipAction",
+  ),
+} satisfies Record<keyof ProfileGameConfig, Type>;
+const configSchema = type({
+  "+": "reject",
+  ...configFields,
+}).partial();
 
-export const versionMapSchema = z.record(
-  z
-    .string()
-    .regex(/^[1-9]\d*$/)
-    .refine((id) => Number.isSafeInteger(Number(id))),
-  versionSchema,
-);
-export const modSchema = z
-  .object({
-    fileUri: z.string().optional(),
-    content: z.string(),
-  })
-  .strict();
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-const jsonSchema: z.ZodType<Json> = z.lazy(() =>
-  z.union([
-    z.null(),
-    z.boolean(),
-    z.number().finite(),
-    z.string(),
-    z.array(jsonSchema),
-    z.record(z.string(), jsonSchema),
-  ]),
-);
-// Static keyword IDs may be negative; arbitrary fields must remain JSON data.
-export const overrideSchema = z
-  .object({ id: z.number().int().safe() })
-  .catchall(jsonSchema);
-export const overridesSchema = z.union([
-  z.array(overrideSchema),
-  overrideSchema.transform((override) => [override]),
-]);
-export const inlinePluginSchema = z
-  .object({
-    $schema_version: z.literal(1).optional(),
-    name: z.string().optional(),
-    version_maps: z.array(z.union([z.string(), versionMapSchema])).optional(),
-    mods: z.array(z.union([z.string(), modSchema])).optional(),
-    static_data_overrides: z
-      .array(z.union([z.string(), overrideSchema, z.array(overrideSchema)]))
-      .optional(),
-  })
-  .strict();
-export const pluginSchema = inlinePluginSchema.extend({
-  $schema_version: z.literal(1),
+const behaviorFields = {
+  defaultRecreateBehavior: type.enumerated("overwrite", "takeMax"),
+  foodOmitInjuredOnly: type.boolean,
+  discardMaxCostHandsAbortPreview: type.boolean,
+  diceCostApplyAttachments: type.boolean,
+} satisfies Record<keyof VersionBehavior, Type>;
+const behaviorSchema = type({
+  "+": "reject",
+  ...behaviorFields,
+  base: versionSchema,
+}).partial();
+
+export const versionMapSchema = type({
+  "+": "reject",
+  "[/^[1-9]\\d*$/]": versionSchema,
+}).narrow((map, ctx) => {
+  for (const key of Object.keys(map)) {
+    if (!Number.isSafeInteger(Number(key))) {
+      return ctx.reject({
+        path: [key],
+        expected: "a safe integer key",
+      });
+    }
+  }
+  return true;
 });
-export const presetSchema = z
-  .object({
-    $schema_version: z.literal(1),
-    id: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-    name: z.string().optional(),
-    version: versionSchema.optional(),
-    deck: z
-      .object({
-        blacklist: z.array(z.number().int().safe().positive()).optional(),
-        whitelist: z.array(z.number().int().safe().positive()).optional(),
-      })
-      .strict()
-      .optional(),
-    version_behavior: behaviorSchema.optional(),
-    config: configSchema.optional(),
-    plugins: z.array(z.union([z.string(), inlinePluginSchema])).optional(),
-  })
-  .strict();
+
+export const modSchema = type({
+  "+": "reject",
+  "fileUri?": "string",
+  content: "string",
+});
+
+type Json =
+  | null
+  | boolean
+  | number
+  | string
+  | Json[]
+  | { [key: string]: Json };
+
+function isJsonValue(value: unknown): value is Json {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "string"
+  ) {
+    return true;
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value);
+  }
+  if (Array.isArray(value)) {
+    return value.every(isJsonValue);
+  }
+  if (typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    return (
+      (proto === Object.prototype || proto === null) &&
+      Object.values(value).every(isJsonValue)
+    );
+  }
+  return false;
+}
+
+const jsonSchema = type.unknown.narrow(isJsonValue);
+
+// Static keyword IDs may be negative; arbitrary fields must remain JSON data.
+export const overrideSchema = type({
+  id: "number.integer & number.safe",
+  "[string]": jsonSchema,
+});
+export const overridesSchema = overrideSchema
+  .array()
+  .or(overrideSchema)
+  .pipe((value) => (Array.isArray(value) ? value : [value]));
+
+export const inlinePluginSchema = type({
+  "+": "reject",
+  "$schema_version?": "1",
+  "name?": "string",
+  "version_maps?": type.string.or(versionMapSchema).array(),
+  "mods?": type.string.or(modSchema).array(),
+  "static_data_overrides?": type.string
+    .or(overrideSchema)
+    .or(overrideSchema.array())
+    .array(),
+});
+export const pluginSchema = inlinePluginSchema.merge({
+  "+": "reject",
+  $schema_version: "1",
+});
+export const presetSchema = type({
+  "+": "reject",
+  $schema_version: "1",
+  id: /^[\w.-]+\/[\w.-]+$/,
+  "name?": "string",
+  "version?": versionSchema,
+  "deck?": {
+    "+": "reject",
+    "blacklist?": positiveSafeInteger.array(),
+    "whitelist?": positiveSafeInteger.array(),
+  },
+  "version_behavior?": behaviorSchema,
+  "config?": configSchema,
+  "plugins?": type.string.or(inlinePluginSchema).array(),
+});

@@ -15,53 +15,54 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { GameConfig } from "@gi-tcg/core";
-import { z } from "zod";
+import { type } from "arktype";
 import { deckSchema, type VerifiedDeck } from "../decks/verify.ts";
 import { unicodeLength } from "../http.ts";
 import { asDeckId, type GuestId, type PlayerId, type RoomId, type UserId } from "../ids.ts";
 import type { ProfileSummary } from "../profiles/types.ts";
 
-export const createRoomSchema = z.object({
-  hostFirst: z.boolean().optional(),
-  profileId: z.string().optional(),
-  initTotalActionTime: z.number().min(0).max(300).optional(),
-  rerollTime: z.number().min(25).max(300).optional(),
-  roundTotalActionTime: z.number().min(0).max(300).optional(),
-  actionTime: z.number().min(25).max(300).optional(),
-  randomSeed: z.number().min(0).max(2147483546).optional(),
-  watchable: z.boolean().optional(),
-  private: z.boolean().optional(),
-  allowGuest: z.boolean().optional(),
+const deckIdField = type("number.integer").pipe(asDeckId);
+
+export const createRoomSchema = type({
+  "hostFirst?": "boolean",
+  "profileId?": "string",
+  "initTotalActionTime?": "0 <= number <= 300",
+  "rerollTime?": "25 <= number <= 300",
+  "roundTotalActionTime?": "0 <= number <= 300",
+  "actionTime?": "25 <= number <= 300",
+  "randomSeed?": "0 <= number <= 2147483546",
+  "watchable?": "boolean",
+  "private?": "boolean",
+  "allowGuest?": "boolean",
 });
 
-export const userCreateRoomSchema = createRoomSchema.extend({
-  hostDeckId: z.number().int().transform(asDeckId),
+export const userCreateRoomSchema = createRoomSchema.merge({
+  hostDeckId: deckIdField,
 });
 
-export const guestJoinRoomSchema = z.object({
+export const guestJoinRoomSchema = type({
   name: unicodeLength(1, 64),
   deck: deckSchema,
-  avatarUrl: unicodeLength(1, 256).nullable().optional(),
+  "avatarUrl?": unicodeLength(1, 256).or("null"),
 });
 
-export const guestCreateRoomSchema = createRoomSchema.extend(
-  guestJoinRoomSchema.shape,
-);
+export const guestCreateRoomSchema =
+  createRoomSchema.merge(guestJoinRoomSchema);
 
-export const userJoinRoomSchema = z.object({
-  deckId: z.number().int().transform(asDeckId),
+export const userJoinRoomSchema = type({
+  deckId: deckIdField,
 });
 
-export const playerActionResponseSchema = z.object({
-  id: z.number().int(),
-  response: z.base64(),
+export const playerActionResponseSchema = type({
+  id: "number.integer",
+  response: "string.base64",
 });
 
-export type CreateRoomParams = z.infer<typeof createRoomSchema>;
-export type UserCreateRoomParams = z.infer<typeof userCreateRoomSchema>;
-export type GuestJoinRoomParams = z.infer<typeof guestJoinRoomSchema>;
-export type GuestCreateRoomParams = z.infer<typeof guestCreateRoomSchema>;
-export type PlayerActionResponse = z.infer<typeof playerActionResponseSchema>;
+export type CreateRoomParams = typeof createRoomSchema.infer;
+export type UserCreateRoomParams = typeof userCreateRoomSchema.infer;
+export type GuestJoinRoomParams = typeof guestJoinRoomSchema.infer;
+export type GuestCreateRoomParams = typeof guestCreateRoomSchema.infer;
+export type PlayerActionResponse = typeof playerActionResponseSchema.infer;
 
 export interface RoomConfig extends Partial<GameConfig> {
   initTotalActionTime: number;

@@ -17,7 +17,7 @@
 import { sValidator } from "@hono/standard-validator";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import { z } from "zod";
+import { type } from "arktype";
 import type { AuthMiddleware } from "../auth.ts";
 import { DomainError } from "../errors.ts";
 import {
@@ -38,29 +38,25 @@ import {
   userJoinRoomSchema,
 } from "./types.ts";
 
-const playerIdParam = z
-  .string()
-  .trim()
-  .min(1, "Expected a non-empty playerId")
-  .transform((value, ctx): PlayerId => {
-    if (/^-?\d+$/.test(value)) {
-      const parsed = Number(value);
-      if (Number.isSafeInteger(parsed)) {
-        return asUserId(parsed);
-      }
+const playerIdParam = type.string.pipe((value, ctx) => {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return ctx.error({ message: "Expected a non-empty playerId" });
+  }
+  if (/^-?\d+$/.test(trimmed)) {
+    const parsed = Number(trimmed);
+    if (Number.isSafeInteger(parsed)) {
+      return asUserId(parsed);
     }
-    if (isGuestId(value)) {
-      return value;
-    }
-    ctx.addIssue({
-      code: "custom",
-      message: `Expected a valid playerId, got ${value}`,
-    });
-    return z.NEVER;
-  });
+  }
+  if (isGuestId(trimmed)) {
+    return trimmed;
+  }
+  return ctx.error({ message: `Expected a valid playerId, got ${trimmed}` });
+});
 
-const roomParamSchema = z.object({ roomId: roomIdParam });
-const playerParamSchema = roomParamSchema.extend({
+const roomParamSchema = type({ roomId: roomIdParam });
+const playerParamSchema = roomParamSchema.merge({
   targetPlayerId: playerIdParam,
 });
 
@@ -103,7 +99,7 @@ export function createRoomsRoutes(deps: {
 
   return new Hono<AppEnv>()
     .get("/", (c) => c.json(rooms.getAllRooms(c.var.principal?.kind !== "user")))
-    .post("/", sValidator("json", z.unknown(), validationHook), async (c) => {
+    .post("/", sValidator("json", type.unknown, validationHook), async (c) => {
       const payload = c.req.valid("json");
       if (c.var.principal?.kind === "user") {
         const dto = parseJsonBody(userCreateRoomSchema, payload);
@@ -154,7 +150,7 @@ export function createRoomsRoutes(deps: {
     .post(
       "/:roomId/players",
       sValidator("param", roomParamSchema, validationHook),
-      sValidator("json", z.unknown(), validationHook),
+      sValidator("json", type.unknown, validationHook),
       async (c) => {
         const { roomId } = c.req.valid("param");
         const payload = c.req.valid("json");

@@ -17,7 +17,7 @@
 import { sValidator } from "@hono/standard-validator";
 import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import { z } from "zod";
+import { type } from "arktype";
 import type { AuthMiddleware } from "./auth.ts";
 import type { Database } from "./db/client.ts";
 import { games, playersOnGames } from "./db/schema.ts";
@@ -42,7 +42,7 @@ export interface AddGameOption {
 }
 
 const { data: _data, profile: _profile, ...summaryColumns } = getColumns(games);
-const gameParamSchema = z.object({ gameId: gameIdParam });
+const gameParamSchema = type({ gameId: gameIdParam });
 
 export function createGamesService(deps: {
   db: Database;

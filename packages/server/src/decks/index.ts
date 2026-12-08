@@ -19,7 +19,7 @@ import type { Deck } from "@gi-tcg/typings";
 import { sValidator } from "@hono/standard-validator";
 import { and, count, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { z } from "zod";
+import { type } from "arktype";
 import type { AuthMiddleware } from "../auth.ts";
 import type { Database } from "../db/client.ts";
 import { decks, type Deck as DeckModel } from "../db/schema.ts";
@@ -43,20 +43,20 @@ import {
 
 export { deckSchema };
 
-export const createDeckSchema = deckSchema.extend({
+export const createDeckSchema = deckSchema.merge({
   name: unicodeLength(1, 64),
 });
 
 export const updateDeckSchema = createDeckSchema.partial();
 
-const queryDeckSchema = paginationQuery.extend({
-  profileId: z.string().optional(),
+const queryDeckSchema = paginationQuery.merge({
+  "profileId?": "string",
 });
 
-const deckParamSchema = z.object({ deckId: deckIdParam });
-const filterDecksSchema = z.object({
-  profileId: z.string(),
-  decks: z.array(deckSchema),
+const deckParamSchema = type({ deckId: deckIdParam });
+const filterDecksSchema = type({
+  profileId: "string",
+  decks: deckSchema.array(),
 });
 
 export interface DeckWithDeckModel extends DeckModel {
@@ -80,7 +80,7 @@ export function createDecksService(deps: {
 
   async function createDeck(
     userId: UserId,
-    deck: z.infer<typeof createDeckSchema>,
+    deck: typeof createDeckSchema.infer,
   ) {
     const { code, requiredVersion } = await deckToCode(deck);
     const [model] = await db
@@ -98,7 +98,7 @@ export function createDecksService(deps: {
 
   async function getAllDecks(
     userId: UserId,
-    { skip = 0, take = 100, profileId }: z.infer<typeof queryDeckSchema>,
+    { skip = 0, take = 100, profileId }: typeof queryDeckSchema.infer,
   ) {
     const where = and(
       eq(decks.ownerUserId, userId),
@@ -137,7 +137,7 @@ export function createDecksService(deps: {
   async function updateDeck(
     userId: UserId,
     deckId: DeckId,
-    patch: z.infer<typeof updateDeckSchema>,
+    patch: typeof updateDeckSchema.infer,
   ) {
     if (Boolean(patch.characters) !== Boolean(patch.cards)) {
       throw new DomainError(

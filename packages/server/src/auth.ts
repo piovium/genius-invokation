@@ -18,7 +18,7 @@ import { sValidator } from "@hono/standard-validator";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { sign, verify } from "hono/jwt";
-import { z } from "zod";
+import { type } from "arktype";
 import type { ServerEnv } from "./env.ts";
 import { DomainError } from "./errors.ts";
 import type { GitHubClient } from "./github.ts";
@@ -130,8 +130,8 @@ export function createAuthMiddleware(jwtSecret: string) {
 
 export type AuthMiddleware = ReturnType<typeof createAuthMiddleware>;
 
-const githubCallbackQuery = z.object({
-  code: z.string().min(1),
+const githubCallbackQuery = type({
+  code: "string >= 1",
 });
 
 export function createAuthRoutes(deps: {

@@ -24,14 +24,16 @@ import { CURRENT_VERSION, VERSIONS, type Version } from "@gi-tcg/core";
 import type { Deck } from "@gi-tcg/typings";
 import { and, lte, sql } from "drizzle-orm";
 import { compare as semverCompare } from "semver";
-import { z } from "zod";
+import { type } from "arktype";
 import { decks } from "../db/schema.ts";
 import { DomainError } from "../errors.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
 
-export const deckSchema = z.object({
-  characters: z.array(z.number().int().positive()).length(3),
-  cards: z.array(z.number().int().positive()).length(30),
+const positiveInteger = type("number.integer > 0");
+
+export const deckSchema = type({
+  characters: positiveInteger.array().exactlyLength(3),
+  cards: positiveInteger.array().exactlyLength(30),
 });
 
 declare const VerifiedDeckBrand: unique symbol;
