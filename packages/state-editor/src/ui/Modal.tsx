@@ -1,0 +1,161 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+import { Show, createContext, onSettled, useContext } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { StateEditorContext } from "../context";
+import { createTranslator } from "../i18n";
+import { Button } from "./Controls";
+
+const fallbackTranslator = createTranslator("zh-CN");
+
+export interface ModalContextValue {
+  removeSelf: () => void;
+}
+
+const ModalContext = createContext<ModalContextValue>({
+  removeSelf: () => {},
+});
+
+export const ModalContextProvider = ModalContext;
+
+export interface ModalProps {
+  ref?: HTMLDialogElement | ((el: HTMLDialogElement) => void);
+  title: string;
+  description?: string;
+  size?: "sm" | "md" | "lg";
+  footer?: JSX.Element;
+  children: JSX.Element;
+  onClose?: () => void;
+}
+
+export function Modal(props: ModalProps) {
+  const { removeSelf } = useContext(ModalContext);
+  const editorCtx = useContext(StateEditorContext);
+  const t = editorCtx ? editorCtx.t : fallbackTranslator;
+  let dialogRef!: HTMLDialogElement;
+
+  const sizeClass = () => {
+    switch (props.size) {
+      case "sm":
+        return "gi-editor-sheet-sm";
+      case "lg":
+        return "gi-editor-sheet-lg";
+      default:
+        return "gi-editor-sheet-md";
+    }
+  };
+
+  const handleClose = () => {
+    props.onClose?.();
+    removeSelf();
+  };
+
+  const handleClick = (event: MouseEvent) => {
+    if ((event.target as HTMLElement)?.closest("[data-close-dialog]")) {
+      dialogRef.close();
+    }
+  };
+
+  onSettled(() => {
+    dialogRef.addEventListener("click", handleClick);
+    dialogRef.showModal();
+    return () => {
+      if (dialogRef.open) {
+        dialogRef.close();
+      }
+      dialogRef.removeEventListener("click", handleClick);
+    };
+  });
+
+  return (
+    <dialog
+      ref={(el) => {
+        dialogRef = el;
+        if (typeof props.ref === "function") {
+          props.ref(el);
+        }
+      }}
+      class={["gi-editor-sheet gi-editor-scroll", sizeClass()]}
+      onClose={handleClose}
+    >
+      <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-5 py-3.5 backdrop-blur-md">
+        <div class="min-w-0">
+          <h2 class="text-[16px] font-semibold text-[var(--gi-editor-text)] truncate">
+            {props.title}
+          </h2>
+          <Show when={props.description}>
+            <p class="mt-0.5 text-[12px] text-[var(--gi-editor-text-secondary)]">
+              {props.description}
+            </p>
+          </Show>
+        </div>
+        <Button size="sm" data-close-dialog>
+          {t("close")}
+        </Button>
+      </div>
+
+      <div class="p-5">{props.children}</div>
+
+      <Show when={props.footer}>
+        <div class="sticky bottom-0 z-10 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-5 py-3 backdrop-blur-md">
+          {props.footer}
+        </div>
+      </Show>
+    </dialog>
+  );
+}
+
+export function ConfirmModal(props: {
+  title: string;
+  message: string;
+  confirmText?: string;
+  cancelText?: string;
+  tone?: "danger" | "primary";
+  showCancel?: boolean;
+  onConfirm?: () => void;
+  onCancel?: () => void;
+}) {
+  const editorCtx = useContext(StateEditorContext);
+  const t = editorCtx ? editorCtx.t : fallbackTranslator;
+
+  return (
+    <Modal
+      size="sm"
+      title={props.title}
+      onClose={() => props.onCancel?.()}
+      footer={
+        <div class="flex justify-end gap-2">
+          <Show when={props.showCancel !== false}>
+            <Button data-close-dialog onClick={() => props.onCancel?.()}>
+              {props.cancelText ?? t("cancel")}
+            </Button>
+          </Show>
+          <Button
+            variant={props.tone === "primary" ? "primary" : "danger"}
+            data-close-dialog
+            onClick={() => props.onConfirm?.()}
+          >
+            {props.confirmText ?? t("confirm")}
+          </Button>
+        </div>
+      }
+    >
+      <p class="text-[13px] leading-relaxed text-[var(--gi-editor-text-secondary)] m-0">
+        {props.message}
+      </p>
+    </Modal>
+  );
+}

@@ -1,0 +1,495 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  omit,
+  useContext,
+} from "solid-js";
+import type { ComponentProps, JSX } from "@solidjs/web";
+import { StateEditorContext } from "../context";
+import { createTranslator } from "../i18n";
+import {
+  ChevronDownIcon,
+  CloseIcon,
+  MinusIcon,
+  PlusIcon,
+  SearchIcon,
+} from "./Icons";
+
+const fallbackTranslator = createTranslator("zh-CN");
+
+function useTranslator() {
+  const ctx = useContext(StateEditorContext);
+  return ctx ? ctx.t : fallbackTranslator;
+}
+
+export function FormRow(props: {
+  label: string;
+  hint?: string;
+  children: JSX.Element;
+  stacked?: boolean;
+  class?: string;
+}) {
+  return (
+    <div
+      class={[
+        props.stacked
+          ? "flex flex-col gap-2 py-2"
+          : "flex items-center justify-between gap-3 py-1.5",
+        props.class,
+      ]}
+    >
+      <div class="min-w-0">
+        <div class="text-[13px] font-medium text-[var(--gi-editor-text)] leading-snug">
+          {props.label}
+        </div>
+        <Show when={props.hint}>
+          <div class="mt-0.5 text-[11px] text-[var(--gi-editor-text-tertiary)] leading-snug">
+            {props.hint}
+          </div>
+        </Show>
+      </div>
+      <div class={props.stacked ? "w-full" : "shrink-0 flex items-center"}>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
+export interface NumberStepperProps {
+  value: number | undefined;
+  onChange: (value: number) => void;
+  mode?: "integer" | "number";
+  min?: number;
+  max?: number;
+  step?: number;
+  disabled?: boolean;
+  readOnly?: boolean;
+  widthClass?: string;
+  ariaLabel?: string;
+}
+
+export function NumberStepper(props: NumberStepperProps) {
+  const t = useTranslator();
+  let inputRef!: HTMLInputElement;
+  const [invalid, setInvalid] = createSignal(() => {
+    void props.value;
+    return false;
+  });
+  const [draftText, setDraftText] = createSignal(() =>
+    String(props.value ?? ""),
+  );
+
+  const currentNumericValue = () =>
+    typeof props.value === "number" && Number.isFinite(props.value)
+      ? props.value
+      : 0;
+
+  const validateAndEmit = (raw: string): boolean => {
+    if (!inputRef) {
+      return false;
+    }
+    if (raw.trim() === "") {
+      inputRef.setCustomValidity(" ");
+      setInvalid(true);
+      return false;
+    }
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) {
+      inputRef.setCustomValidity(" ");
+      setInvalid(true);
+      return false;
+    }
+    if (props.mode !== "number" && !Number.isSafeInteger(parsed)) {
+      inputRef.setCustomValidity(" ");
+      setInvalid(true);
+      return false;
+    }
+    if (typeof props.min === "number" && parsed < props.min) {
+      inputRef.setCustomValidity(" ");
+      setInvalid(true);
+      return false;
+    }
+    if (typeof props.max === "number" && parsed > props.max) {
+      inputRef.setCustomValidity(" ");
+      setInvalid(true);
+      return false;
+    }
+    inputRef.setCustomValidity("");
+    setInvalid(false);
+    if (parsed !== props.value) {
+      props.onChange(parsed);
+    }
+    return true;
+  };
+
+  createEffect(
+    () => invalid(),
+    (isInvalid) => {
+      if (inputRef) {
+        inputRef.setCustomValidity(isInvalid ? " " : "");
+      }
+    },
+  );
+
+  const stepAmount = () => props.step ?? 1;
+
+  const applyDelta = (delta: number) => {
+    if (props.disabled || props.readOnly) {
+      return;
+    }
+    const rawNext = currentNumericValue() + delta;
+    const minClamped =
+      typeof props.min === "number" ? Math.max(props.min, rawNext) : rawNext;
+    const clamped =
+      typeof props.max === "number"
+        ? Math.min(props.max, minClamped)
+        : minClamped;
+    setDraftText(String(clamped));
+    if (inputRef) {
+      inputRef.setCustomValidity("");
+    }
+    setInvalid(false);
+    props.onChange(clamped);
+  };
+
+  const canDecrement = () =>
+    !props.disabled &&
+    !props.readOnly &&
+    (typeof props.min !== "number" || currentNumericValue() > props.min);
+
+  const canIncrement = () =>
+    !props.disabled &&
+    !props.readOnly &&
+    (typeof props.max !== "number" || currentNumericValue() < props.max);
+
+  return (
+    <div
+      class={[
+        "inline-flex items-center h-[28px] rounded-[6px] border bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] overflow-hidden transition",
+        invalid()
+          ? "border-[var(--gi-editor-danger)] ring-[3px] ring-[var(--gi-editor-danger-ring)]"
+          : "border-[var(--gi-editor-border-strong)] focus-within:border-[var(--gi-editor-accent)] focus-within:ring-[3px] focus-within:ring-[var(--gi-editor-accent-ring)]",
+      ]}
+    >
+      <button
+        type="button"
+        tabindex={-1}
+        disabled={!canDecrement()}
+        onClick={() => applyDelta(-stepAmount())}
+        class="w-7 h-full flex items-center justify-center bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors border-r border-[var(--gi-editor-separator)] cursor-pointer"
+        aria-label={t("decrease")}
+      >
+        <MinusIcon class="w-3 h-3" />
+      </button>
+      <input
+        ref={inputRef}
+        aria-label={props.ariaLabel}
+        type="number"
+        step={props.mode === "number" ? "any" : "1"}
+        min={props.min}
+        max={props.max}
+        value={draftText()}
+        disabled={props.disabled}
+        readonly={props.readOnly}
+        required
+        onInput={(event) => {
+          const raw = event.currentTarget.value;
+          setDraftText(raw);
+          validateAndEmit(raw);
+        }}
+        onBlur={(event) => {
+          const raw = event.currentTarget.value;
+          setDraftText(raw);
+          if (validateAndEmit(raw)) {
+            setDraftText(String(props.value ?? ""));
+          }
+        }}
+        class={[
+          "h-full px-1.5 m-0 p-0 border-0 appearance-none text-center text-[13px] font-medium bg-transparent text-[var(--gi-editor-text)] outline-none gi-tabular disabled:opacity-50 disabled:cursor-not-allowed",
+          props.widthClass ?? "w-14",
+        ]}
+      />
+      <button
+        type="button"
+        tabindex={-1}
+        disabled={!canIncrement()}
+        onClick={() => applyDelta(stepAmount())}
+        class="w-7 h-full flex items-center justify-center bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors border-l border-[var(--gi-editor-separator)] cursor-pointer"
+        aria-label={t("increase")}
+      >
+        <PlusIcon class="w-3 h-3" />
+      </button>
+    </div>
+  );
+}
+
+export function Switch(props: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={props.ariaLabel}
+      aria-checked={props.checked ? "true" : "false"}
+      disabled={props.disabled}
+      onClick={() => props.onChange(!props.checked)}
+      class={[
+        "relative inline-flex h-[22px] w-[38px] p-0.5 shrink-0 cursor-pointer rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gi-editor-accent)] disabled:cursor-not-allowed disabled:opacity-45",
+        props.checked
+          ? "bg-[var(--gi-editor-accent)]"
+          : "bg-[var(--gi-editor-switch-off)]",
+      ]}
+    >
+      <span
+        class={[
+          "pointer-events-none inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-150",
+          props.checked ? "translate-x-4" : "translate-x-0",
+        ]}
+      />
+    </button>
+  );
+}
+
+export function SegmentedControl<T extends string | number>(props: {
+  value: T;
+  options: readonly { readonly value: T; readonly label: string }[];
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  size?: "sm" | "md";
+}) {
+  return (
+    <div class="inline-flex items-center rounded-[8px] bg-[var(--gi-editor-control-bg)] p-0.5 border border-[var(--gi-editor-border)]">
+      <For each={props.options} keyed={(option) => option.value}>
+        {(option) => {
+          const active = () => option().value === props.value;
+          return (
+            <button
+              type="button"
+              disabled={props.disabled}
+              onClick={() => props.onChange(option().value)}
+              class={[
+                "rounded-[6px] font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
+                props.size === "sm"
+                  ? "px-2 py-0.5 text-[11px]"
+                  : "px-2.5 py-1 text-[12px]",
+                active()
+                  ? "bg-[var(--gi-editor-surface-elevated)] text-[var(--gi-editor-text)] shadow-xs"
+                  : "text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+              ]}
+            >
+              {option().label}
+            </button>
+          );
+        }}
+      </For>
+    </div>
+  );
+}
+
+export function SelectField(props: {
+  value: string | number;
+  options: readonly {
+    readonly value: string | number;
+    readonly label: string;
+  }[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  class?: string;
+}) {
+  return (
+    <div class="relative inline-flex items-center">
+      <select
+        aria-label={props.ariaLabel}
+        value={String(props.value ?? "")}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+        class={[
+          "appearance-none h-[28px] rounded-[6px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-control-shadow)] pl-2.5 pr-7 text-[13px] text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition disabled:opacity-45 disabled:cursor-not-allowed",
+          props.class,
+        ]}
+      >
+        <For each={props.options} keyed={(option) => option.value}>
+          {(option) => (
+            <option value={String(option().value)}>{option().label}</option>
+          )}
+        </For>
+      </select>
+      <ChevronDownIcon class="w-3.5 h-3.5 pointer-events-none absolute right-2 text-[var(--gi-editor-text-secondary)]" />
+    </div>
+  );
+}
+
+export function SearchInput(props: {
+  value: string;
+  onInput: (value: string) => void;
+  placeholder?: string;
+  class?: string;
+}) {
+  const t = useTranslator();
+  return (
+    <div
+      class={[
+        "flex items-center gap-2 h-[32px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-2.5 focus-within:border-[var(--gi-editor-accent)] focus-within:ring-[3px] focus-within:ring-[var(--gi-editor-accent-ring)] transition",
+        props.class,
+      ]}
+    >
+      <SearchIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-tertiary)]" />
+      <input
+        type="text"
+        value={props.value}
+        placeholder={props.placeholder ?? t("searchPlaceholder")}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
+        class="w-full min-w-0 bg-transparent border-0 p-0 outline-none text-[13px] text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)]"
+      />
+      <Show when={props.value.length > 0}>
+        <button
+          type="button"
+          onClick={() => props.onInput("")}
+          class="w-4 h-4 p-0 shrink-0 flex items-center justify-center rounded-full bg-[var(--gi-editor-control-bg)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] transition cursor-pointer"
+          aria-label={t("clearSearch")}
+        >
+          <CloseIcon class="w-2.5 h-2.5" />
+        </button>
+      </Show>
+    </div>
+  );
+}
+
+export interface ButtonProps extends ComponentProps<"button"> {
+  variant?: "default" | "primary" | "subtle" | "danger" | "accentSoft";
+  size?: "sm" | "md";
+}
+
+export function Button(props: ButtonProps) {
+  const rest = omit(props, "variant", "size", "class", "children");
+  const variantClass = createMemo(() => {
+    switch (props.variant) {
+      case "primary":
+        return "bg-[var(--gi-editor-accent)] text-white hover:bg-[var(--gi-editor-accent-hover)] border border-transparent shadow-xs";
+      case "accentSoft":
+        return "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] hover:opacity-85 border border-transparent";
+      case "danger":
+        return "bg-[var(--gi-editor-danger-soft)] text-[var(--gi-editor-danger-text)] hover:opacity-85 border border-transparent";
+      case "subtle":
+        return "bg-transparent text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)] border border-transparent";
+      default:
+        return "bg-[var(--gi-editor-control-bg)] text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-control-hover)] border border-[var(--gi-editor-border)]";
+    }
+  });
+
+  const sizeClass = () =>
+    props.size === "sm"
+      ? "px-2.5 py-1 text-[12px] rounded-[7px]"
+      : "px-3.5 py-1.5 text-[13px] rounded-[8px]";
+
+  return (
+    <button
+      type="button"
+      {...rest}
+      class={[
+        "inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+        sizeClass(),
+        variantClass(),
+        props.class,
+      ]}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+export function AddRowButton(props: {
+  label: string;
+  disabled?: boolean;
+  variant?: "dashed" | "row";
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={props.disabled}
+      onClick={() => props.onClick()}
+      class={
+        props.variant === "row"
+          ? "w-full flex items-center justify-center gap-1.5 py-2 mt-1 rounded-[7px] text-[13px] font-medium text-[var(--gi-editor-accent-text)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-accent-soft)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          : "w-full flex items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)] px-3 py-2.5 text-[13px] font-medium text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-accent-text)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-accent-soft)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+      }
+    >
+      <PlusIcon class="w-3.5 h-3.5" />
+      <span>{props.label}</span>
+    </button>
+  );
+}
+
+export function EmptyState(props: { title: string; description?: string }) {
+  return (
+    <div class="px-4 py-4 text-center">
+      <div class="text-[13px] font-medium text-[var(--gi-editor-text-secondary)]">
+        {props.title}
+      </div>
+      <Show when={props.description}>
+        <div class="mt-1 text-[12px] text-[var(--gi-editor-text-tertiary)]">
+          {props.description}
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+export function Badge(props: {
+  children: JSX.Element;
+  tone?: "neutral" | "accent" | "success" | "warning" | "danger" | "special";
+  class?: string;
+}) {
+  const toneClass = createMemo(() => {
+    switch (props.tone) {
+      case "accent":
+        return "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]";
+      case "success":
+        return "bg-[var(--gi-editor-success-soft)] text-[var(--gi-editor-success-text)]";
+      case "warning":
+        return "bg-[var(--gi-editor-warning-soft)] text-[var(--gi-editor-warning-text)]";
+      case "danger":
+        return "bg-[var(--gi-editor-danger-soft)] text-[var(--gi-editor-danger-text)]";
+      case "special":
+        return "bg-[var(--gi-editor-special-soft)] text-[var(--gi-editor-special-text)]";
+      default:
+        return "bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] border border-[var(--gi-editor-border)]";
+    }
+  });
+
+  return (
+    <span
+      class={[
+        "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium leading-tight whitespace-nowrap gi-tabular",
+        toneClass(),
+        props.class,
+      ]}
+    >
+      {props.children}
+    </span>
+  );
+}

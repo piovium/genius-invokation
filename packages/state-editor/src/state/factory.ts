@@ -1,8 +1,25 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
 import {
   CURRENT_VERSION,
-  StateSymbol,
   PlungingStatus,
+  StateSymbol,
   getVersionBehavior,
+  mergeGameConfigWithDefault,
+  type AnyState,
   type AttachmentDefinition,
   type AttachmentState,
   type CharacterDefinition,
@@ -12,39 +29,28 @@ import {
   type EntityState,
   type ExtensionState,
   type GameData,
-  type GameConfig,
   type GameState,
   type PlayerState,
   type Variables,
 } from "@gi-tcg/core";
 import getData from "@gi-tcg/data";
 import type { Draft } from "immer";
-import { sortImportedCards } from "../utils";
 import type { ExpressiveJSONSchema } from "ya-json-schema-types";
+import { sortImportedCards } from "./rules";
+import type { PlayerIndex } from "./types";
 
 const DEFAULT_CHARACTER_DEFINITION_IDS: readonly number[] = [1301, 1103, 1501];
-const ID_START = -500000;
+const INITIAL_ID_ITERATOR = -500000;
 
-function buildCharacterVariables(
-  definition: CharacterDefinition,
-): CharacterVariables {
-  return Object.fromEntries(
-    Object.entries(definition.varConfigs).map(([key, value]) => [
-      key,
-      value.initialValue,
-    ]),
-  ) as CharacterVariables;
-}
-
-function buildEntityVariables(
-  definition: EntityDefinition | AttachmentDefinition,
+function buildInitialVariables(
+  varConfigs: Record<string, { readonly initialValue: number }>,
 ): Variables {
   return Object.fromEntries(
-    Object.entries(definition.varConfigs).map(([key, value]) => [
+    Object.entries(varConfigs).map(([key, config]) => [
       key,
-      value.initialValue,
+      config.initialValue,
     ]),
-  ) as Variables;
+  );
 }
 
 export function createCharacterState(
@@ -56,7 +62,9 @@ export function createCharacterState(
     id,
     definition: definition as Draft<CharacterDefinition>,
     entities: [],
-    variables: buildCharacterVariables(definition),
+    variables: buildInitialVariables(
+      definition.varConfigs,
+    ) as CharacterVariables,
   };
 }
 
@@ -68,7 +76,7 @@ export function createEntityState(
     [StateSymbol]: "entity",
     id,
     definition: definition as Draft<EntityDefinition>,
-    variables: buildEntityVariables(definition),
+    variables: buildInitialVariables(definition.varConfigs),
     attachments: [],
   };
 }
@@ -81,18 +89,23 @@ export function createAttachmentState(
     [StateSymbol]: "attachment",
     id,
     definition: definition as Draft<AttachmentDefinition>,
-    variables: buildEntityVariables(definition),
+    variables: buildInitialVariables(definition.varConfigs),
   };
 }
 
-function buildDefaultPlayerState(who: 0 | 1, data: GameData): PlayerState {
+function buildDefaultPlayerState(
+  who: PlayerIndex,
+  data: GameData,
+): PlayerState {
   const definitions = DEFAULT_CHARACTER_DEFINITION_IDS.map((id) => {
     const definition = data.characters.get(id);
-    if (!definition) throw new Error(`Unknown default character id ${id}`);
+    if (!definition) {
+      throw new Error(`Unknown default character id ${id}`);
+    }
     return definition;
   });
   const characters = definitions.map((definition, index) =>
-    createCharacterState(definition, ID_START + 1 + who * 3 + index),
+    createCharacterState(definition, INITIAL_ID_ITERATOR + 1 + who * 3 + index),
   );
   return {
     [StateSymbol]: "player",
@@ -123,22 +136,7 @@ function buildDefaultPlayerState(who: 0 | 1, data: GameData): PlayerState {
 export function createDefaultGameState(): GameState {
   const data = getData(CURRENT_VERSION);
   const randomSeed = 0;
-  const config = {
-    initialDiceCount: 8,
-    initialHandsCount: 5,
-    maxDiceCount: 16,
-    maxHandsCount: 10,
-    maxPileCount: 200,
-    maxRoundsCount: 15,
-    maxSummonsCount: 4,
-    maxSupportsCount: 4,
-    adventureSpotCandidatesCount: 5,
-    randomSeed,
-    unexpectedInsufficientDice: "skipConsume",
-    hostWho: 0,
-    hostRelatedExecution: false,
-    randomElementIncludesOmni: false,
-  } as const satisfies GameConfig;
+  const config = mergeGameConfigWithDefault({ randomSeed });
   const extensions: ExtensionState[] = Array.from(data.extensions.values()).map(
     (definition) => ({
       [StateSymbol]: "extension",
@@ -151,7 +149,7 @@ export function createDefaultGameState(): GameState {
     data,
     config,
     versionBehavior: getVersionBehavior(CURRENT_VERSION),
-    iterators: { random: randomSeed, id: ID_START },
+    iterators: { random: randomSeed, id: INITIAL_ID_ITERATOR },
     phase: "action",
     prevPhase: null,
     roundNumber: 1,
@@ -165,7 +163,103 @@ export function createDefaultGameState(): GameState {
   };
 }
 
-export function allocateId(draft: Draft<GameState>) {
+function cloneAttachmentState(attachment: AttachmentState): AttachmentState {
+  return {
+    [StateSymbol]: attachment[StateSymbol],
+    id: attachment.id,
+    definition: attachment.definition,
+    variables: { ...attachment.variables },
+  };
+}
+
+function cloneEntityState(entity: EntityState): EntityState {
+  return {
+    [StateSymbol]: entity[StateSymbol],
+    id: entity.id,
+    definition: entity.definition,
+    variables: { ...entity.variables },
+    attachments: entity.attachments.map(cloneAttachmentState),
+  };
+}
+
+function cloneCharacterState(character: CharacterState): CharacterState {
+  return {
+    [StateSymbol]: character[StateSymbol],
+    id: character.id,
+    definition: character.definition,
+    entities: character.entities.map(cloneEntityState),
+    variables: { ...character.variables },
+  };
+}
+
+function cloneAnyState(state: AnyState): AnyState {
+  switch (state[StateSymbol]) {
+    case "character":
+      return cloneCharacterState(state);
+    case "entity":
+      return cloneEntityState(state);
+    case "attachment":
+      return cloneAttachmentState(state);
+  }
+}
+
+function clonePlayerState(player: PlayerState): PlayerState {
+  return {
+    [StateSymbol]: player[StateSymbol],
+    who: player.who,
+    initialPile: [...player.initialPile],
+    pile: player.pile.map(cloneEntityState),
+    activeCharacterId: player.activeCharacterId,
+    hands: player.hands.map(cloneEntityState),
+    characters: player.characters.map(cloneCharacterState),
+    combatStatuses: player.combatStatuses.map(cloneEntityState),
+    supports: player.supports.map(cloneEntityState),
+    summons: player.summons.map(cloneEntityState),
+    dice: [...player.dice],
+    declaredEnd: player.declaredEnd,
+    hasDefeated: player.hasDefeated,
+    canCharged: player.canCharged,
+    plungingStatus: player.plungingStatus,
+    legendUsed: player.legendUsed,
+    skipNextTurn: player.skipNextTurn,
+    defeatedSwitching: player.defeatedSwitching,
+    roundSkillLog: new Map(
+      Array.from(player.roundSkillLog.entries()).map(([charId, skillIds]) => [
+        charId,
+        [...skillIds],
+      ]),
+    ),
+    phaseDamageLog: structuredClone(player.phaseDamageLog),
+    phaseReactionLog: structuredClone(player.phaseReactionLog),
+    removedEntities: player.removedEntities.map(cloneAnyState),
+  };
+}
+
+export function cloneGameState(state: GameState): GameState {
+  return {
+    [StateSymbol]: state[StateSymbol],
+    data: state.data,
+    config: { ...state.config },
+    versionBehavior: state.versionBehavior,
+    iterators: { ...state.iterators },
+    phase: state.phase,
+    prevPhase: state.prevPhase,
+    roundNumber: state.roundNumber,
+    currentTurn: state.currentTurn,
+    winner: state.winner,
+    players: [
+      clonePlayerState(state.players[0]),
+      clonePlayerState(state.players[1]),
+    ],
+    extensions: state.extensions.map((ext) => ({
+      [StateSymbol]: ext[StateSymbol],
+      definition: ext.definition,
+      state: structuredClone(ext.state),
+    })),
+  };
+}
+
+export function allocateId(draft: Draft<GameState>): number {
   const id = draft.iterators.id;
   draft.iterators.id -= 1;
   return id;
@@ -176,15 +270,16 @@ export function createSchemaDefault(schema: ExpressiveJSONSchema): unknown {
     return null;
   }
   if (schema.type === "object") {
-    const result: Record<string, unknown> = {};
     const properties = schema.properties as Record<string, unknown> | undefined;
     if (!properties) {
-      return result;
+      return {};
     }
-    for (const [key, childSchema] of Object.entries(properties)) {
-      result[key] = createSchemaDefault(childSchema as ExpressiveJSONSchema);
-    }
-    return result;
+    return Object.fromEntries(
+      Object.entries(properties).map(([key, childSchema]) => [
+        key,
+        createSchemaDefault(childSchema as ExpressiveJSONSchema),
+      ]),
+    );
   }
   if (schema.type === "array") {
     if (Array.isArray(schema.prefixItems)) {
@@ -227,7 +322,7 @@ export function buildImportedPileDefinitions(
     }
     return definition;
   });
-  return sortImportedCards(definitions) as EntityDefinition[];
+  return sortImportedCards(definitions);
 }
 
 export function buildImportedPileStates(

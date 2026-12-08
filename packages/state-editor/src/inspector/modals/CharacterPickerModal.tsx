@@ -1,0 +1,209 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+import { For, Show, createMemo, createSignal } from "solid-js";
+import type { CharacterDefinition, CharacterTag } from "@gi-tcg/core";
+import { useStateEditorContext } from "../../context";
+import { getImageUrl, matchesSearch } from "../../state/assets";
+import { getCharacterTagSummary } from "../../state/catalog";
+import {
+  CHARACTER_TAG_CATEGORIES,
+  getCharacterTagLabel,
+} from "../../state/constants";
+import { Button, EmptyState, SearchInput } from "../../ui/Controls";
+import { Modal } from "../../ui/Modal";
+
+function TagFilterRow<T extends CharacterTag>(props: {
+  title: string;
+  tags: readonly T[];
+  selectedTags: readonly T[];
+  onToggle: (tag: T) => void;
+}) {
+  const { t } = useStateEditorContext();
+  return (
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="w-12 shrink-0 text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)]">
+        {props.title}
+      </span>
+      <For each={props.tags}>
+        {(tag) => {
+          const active = () => props.selectedTags.includes(tag);
+          return (
+            <button
+              type="button"
+              onClick={() => props.onToggle(tag)}
+              class={[
+                "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
+                active()
+                  ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                  : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+              ]}
+            >
+              {getCharacterTagLabel(tag, t)}
+            </button>
+          );
+        }}
+      </For>
+    </div>
+  );
+}
+
+export function CharacterPickerModal(props: {
+  excludedDefinitionIds: ReadonlySet<number>;
+  currentDefinitionId?: number;
+  onSelect: (definition: CharacterDefinition) => void;
+}) {
+  const { catalog, t } = useStateEditorContext();
+  const [query, setQuery] = createSignal("");
+  const [selectedTags, setSelectedTags] = createSignal<CharacterTag[]>([]);
+
+  const toggleTag = (tag: CharacterTag) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag)
+        ? prev.filter((item) => item !== tag)
+        : [...prev, tag],
+    );
+  };
+
+  const filteredCharacters = createMemo(() => {
+    const q = query();
+    const tags = selectedTags();
+    return catalog().characters.filter((char) => {
+      if (
+        props.excludedDefinitionIds.has(char.definition.id) &&
+        char.definition.id !== props.currentDefinitionId
+      ) {
+        return false;
+      }
+      if (!matchesSearch(char, q)) {
+        return false;
+      }
+      if (tags.length === 0) {
+        return true;
+      }
+      return tags.every((tag) => char.definition.tags.includes(tag));
+    });
+  });
+
+  return (
+    <Modal size="lg" title={t("characterPickerTitle")}>
+      <div class="space-y-4">
+        <SearchInput
+          value={query()}
+          onInput={setQuery}
+          placeholder={t("characterSearchPlaceholder")}
+        />
+
+        <div class="space-y-2 rounded-[12px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] p-3">
+          <TagFilterRow
+            title={t("filterElement")}
+            tags={CHARACTER_TAG_CATEGORIES.element}
+            selectedTags={selectedTags()}
+            onToggle={toggleTag}
+          />
+          <TagFilterRow
+            title={t("filterWeapon")}
+            tags={CHARACTER_TAG_CATEGORIES.weapon}
+            selectedTags={selectedTags()}
+            onToggle={toggleTag}
+          />
+          <TagFilterRow
+            title={t("filterNation")}
+            tags={CHARACTER_TAG_CATEGORIES.nation}
+            selectedTags={selectedTags()}
+            onToggle={toggleTag}
+          />
+
+          <Show when={selectedTags().length > 0}>
+            <div class="flex items-center justify-between pt-2 border-t border-[var(--gi-editor-separator)]">
+              <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+                {t("selectedTagsCount", { count: selectedTags().length })}
+              </span>
+              <Button
+                size="sm"
+                variant="subtle"
+                onClick={() => setSelectedTags([])}
+              >
+                {t("clearFilters")}
+              </Button>
+            </div>
+          </Show>
+        </div>
+
+        <div class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+          {t("foundCharactersCount", { count: filteredCharacters().length })}
+        </div>
+
+        <div class="h-[46vh] overflow-y-auto pr-1 gi-editor-scroll">
+          <Show
+            when={filteredCharacters().length > 0}
+            fallback={
+              <EmptyState
+                title={t("noMatchingCharacters")}
+                description={t("noMatchingCharactersDesc")}
+              />
+            }
+          >
+            <div
+              class="grid gap-2.5"
+              style={{
+                "grid-template-columns":
+                  "repeat(auto-fill, minmax(104px, 1fr))",
+              }}
+            >
+              <For each={filteredCharacters()}>
+                {(char) => {
+                  const tagSummary = () =>
+                    getCharacterTagSummary(char.definition, t);
+                  return (
+                    <button
+                      type="button"
+                      data-close-dialog
+                      onClick={() => props.onSelect(char.definition)}
+                      class={[
+                        "group flex flex-col items-center gap-1.5 p-2.5 rounded-[11px] border text-center transition cursor-pointer",
+                        char.id === props.currentDefinitionId
+                          ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+                          : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)]",
+                      ]}
+                    >
+                      <div class="w-14 h-14 rounded-full overflow-hidden border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)]">
+                        <img
+                          src={getImageUrl(char, "icon")}
+                          alt={char.name}
+                          class="w-full h-full object-cover block group-hover:scale-105 transition-transform"
+                          loading="lazy"
+                        />
+                      </div>
+                      <div class="w-full min-w-0">
+                        <div class="text-[12px] font-medium text-[var(--gi-editor-text)] truncate">
+                          {char.name}
+                        </div>
+                        <div class="text-[10px] text-[var(--gi-editor-text-tertiary)] truncate gi-tabular">
+                          #{char.id}
+                          {tagSummary() ? ` · ${tagSummary()}` : ""}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+        </div>
+      </div>
+    </Modal>
+  );
+}

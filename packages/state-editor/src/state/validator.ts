@@ -1,7 +1,36 @@
-import type { GameState, EntityState } from "@gi-tcg/core";
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+import type { EntityState, GameState } from "@gi-tcg/core";
 import type { ExpressiveJSONSchema } from "ya-json-schema-types";
-import { DICE_OPTIONS, AURA_OPTIONS } from "../constants";
-import type { EditorCatalog } from "../types";
+import { createTranslator, type Locale, type Translator } from "../i18n";
+import { AURA_OPTIONS, DICE_OPTIONS, type EditableAura } from "./constants";
+import type {
+  EditorCatalog,
+  EditorSection,
+  PlayerIndex,
+  ValidationIssue,
+} from "./types";
+
+function pushIssue(
+  issues: ValidationIssue[],
+  message: string,
+  section?: EditorSection,
+) {
+  issues.push({ message, section });
+}
 
 function collectEntityIds(entity: EntityState, ids: number[]) {
   ids.push(entity.id);
@@ -13,10 +42,12 @@ function collectEntityIds(entity: EntityState, ids: number[]) {
 function validateSafeInteger(
   value: number | undefined,
   label: string,
-  errors: string[],
+  issues: ValidationIssue[],
+  t: Translator,
+  section?: EditorSection,
 ) {
   if (!Number.isSafeInteger(value)) {
-    errors.push(`${label} 不是安全整数`);
+    pushIssue(issues, t("val.notSafeInteger", { label }), section);
   }
 }
 
@@ -24,14 +55,16 @@ function validateExtensionValue(
   schema: ExpressiveJSONSchema,
   value: unknown,
   label: string,
-  errors: string[],
+  issues: ValidationIssue[],
+  t: Translator,
 ) {
   if (!schema || typeof schema !== "object") {
     return;
   }
+  const section: EditorSection = { kind: "global" };
   if (schema.type === "object") {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      errors.push(`${label} 需要是对象`);
+      pushIssue(issues, t("val.extMustBeObject", { label }), section);
       return;
     }
     const properties = schema.properties as Record<string, unknown> | undefined;
@@ -43,179 +76,341 @@ function validateExtensionValue(
         childSchema as ExpressiveJSONSchema,
         (value as Record<string, unknown>)[key],
         `${label}.${key}`,
-        errors,
+        issues,
+        t,
       );
     }
     return;
   }
   if (schema.type === "array") {
     if (!Array.isArray(value)) {
-      errors.push(`${label} 需要是数组`);
+      pushIssue(issues, t("val.extMustBeArray", { label }), section);
       return;
     }
-    const prefixItems = Array.isArray(schema.prefixItems)
-      ? schema.prefixItems
-      : null;
-    if (prefixItems) {
-      for (const [index, childSchema] of prefixItems.entries()) {
+    if (Array.isArray(schema.prefixItems)) {
+      for (const [index, childSchema] of schema.prefixItems.entries()) {
         validateExtensionValue(
           childSchema,
           value[index],
           `${label}[${index}]`,
-          errors,
+          issues,
+          t,
         );
       }
       return;
     }
-    const items = schema.items as ExpressiveJSONSchema;
+    const items = schema.items as ExpressiveJSONSchema | undefined;
     if (!items) {
       return;
     }
     value.forEach((child, index) => {
-      validateExtensionValue(items, child, `${label}[${index}]`, errors);
+      validateExtensionValue(items, child, `${label}[${index}]`, issues, t);
     });
     return;
   }
   if (schema.type === "number") {
     if (typeof value !== "number" || Number.isNaN(value)) {
-      errors.push(`${label} 需要是数字`);
+      pushIssue(issues, t("val.extMustBeNumber", { label }), section);
     }
     return;
   }
   if (schema.type === "boolean" && typeof value !== "boolean") {
-    errors.push(`${label} 需要是布尔值`);
+    pushIssue(issues, t("val.extMustBeBoolean", { label }), section);
   }
 }
 
-export function validateGameState(state: GameState, catalog: EditorCatalog) {
-  const errors: string[] = [];
-  const validDiceTypes = new Set<number>(DICE_OPTIONS);
-  validateSafeInteger(state.config.randomSeed, "随机种子", errors);
-  validateSafeInteger(state.iterators.random, "随机迭代器", errors);
-  validateSafeInteger(state.iterators.id, "下一个状态 ID", errors);
-  validateSafeInteger(state.roundNumber, "回合数", errors);
+function validateGlobalState(
+  state: GameState,
+  issues: ValidationIssue[],
+  t: Translator,
+) {
+  const globalSection: EditorSection = { kind: "global" };
+  validateSafeInteger(
+    state.config.randomSeed,
+    t("val.randomSeedLabel"),
+    issues,
+    t,
+    globalSection,
+  );
+  validateSafeInteger(
+    state.iterators.random,
+    t("val.randomIterLabel"),
+    issues,
+    t,
+    globalSection,
+  );
+  validateSafeInteger(
+    state.iterators.id,
+    t("val.nextIdLabel"),
+    issues,
+    t,
+    globalSection,
+  );
+  validateSafeInteger(
+    state.roundNumber,
+    t("val.roundNumberLabel"),
+    issues,
+    t,
+    globalSection,
+  );
   if (
     state.roundNumber <= 0 ||
     state.roundNumber >= state.config.maxRoundsCount
   ) {
-    errors.push("回合数超出范围");
+    pushIssue(issues, t("val.roundOutOfRange"), globalSection);
   }
   if (
     state.phase === "initActives" ||
     state.phase === "initHands" ||
     state.phase === "gameEnd"
   ) {
-    errors.push(`不支持阶段 ${state.phase}`);
+    pushIssue(
+      issues,
+      t("val.unsupportedPhase", { phase: state.phase }),
+      globalSection,
+    );
   }
   if (state.currentTurn !== 0 && state.currentTurn !== 1) {
-    errors.push("当前行动方无效");
+    pushIssue(issues, t("val.invalidCurrentTurn"), globalSection);
   }
   if (state.winner !== null) {
-    errors.push("胜者必须为空");
+    pushIssue(issues, t("val.winnerMustBeNull"), globalSection);
   }
-  const allIds: number[] = [];
+}
+
+function validateEntityVariables(
+  entity: EntityState,
+  labelFn: (key: string) => string,
+  issues: ValidationIssue[],
+  t: Translator,
+  section: EditorSection,
+) {
+  for (const [key, value] of Object.entries(entity.variables)) {
+    validateSafeInteger(value, labelFn(key), issues, t, section);
+  }
+}
+
+function validatePlayerState(
+  state: GameState,
+  playerIndex: PlayerIndex,
+  validDiceTypes: ReadonlySet<number>,
+  validSkillIds: ReadonlySet<number>,
+  validCharacterDefinitionIds: ReadonlySet<number>,
+  allIds: number[],
+  issues: ValidationIssue[],
+  t: Translator,
+) {
+  const player = state.players[playerIndex];
+  const infoSection: EditorSection = { kind: "playerInfo", who: playerIndex };
+  const characters = player.characters.filter((character) =>
+    Boolean(character),
+  );
+
+  if (player.who !== playerIndex) {
+    pushIssue(
+      issues,
+      t("val.playerWhoMismatch", { who: playerIndex }),
+      infoSection,
+    );
+  }
+  if (characters.length !== 3) {
+    pushIssue(
+      issues,
+      t("val.characterCountInvalid", { who: playerIndex }),
+      { kind: "character", who: playerIndex, characterIndex: 0 },
+    );
+  }
+  if (
+    !characters.some((character) => character.id === player.activeCharacterId)
+  ) {
+    pushIssue(
+      issues,
+      t("val.activeCharacterMissing", { who: playerIndex }),
+      { kind: "character", who: playerIndex, characterIndex: 0 },
+    );
+  }
+  if (player.hands.length > state.config.maxHandsCount) {
+    pushIssue(issues, t("val.handsLimitExceeded", { who: playerIndex }), {
+      kind: "hands",
+      who: playerIndex,
+    });
+  }
+  if (player.pile.length > state.config.maxPileCount) {
+    pushIssue(issues, t("val.pileLimitExceeded", { who: playerIndex }), {
+      kind: "pile",
+      who: playerIndex,
+    });
+  }
+  if (player.supports.length > state.config.maxSupportsCount) {
+    pushIssue(issues, t("val.supportsLimitExceeded", { who: playerIndex }), {
+      kind: "supports",
+      who: playerIndex,
+    });
+  }
+  if (player.summons.length > state.config.maxSummonsCount) {
+    pushIssue(issues, t("val.summonsLimitExceeded", { who: playerIndex }), {
+      kind: "summons",
+      who: playerIndex,
+    });
+  }
+  if (player.dice.length > state.config.maxDiceCount) {
+    pushIssue(issues, t("val.diceLimitExceeded", { who: playerIndex }), {
+      kind: "dice",
+      who: playerIndex,
+    });
+  }
+  for (const dice of player.dice) {
+    if (!validDiceTypes.has(dice)) {
+      pushIssue(issues, t("val.invalidDice", { who: playerIndex }), {
+        kind: "dice",
+        who: playerIndex,
+      });
+    }
+  }
+  for (const [definitionId, skillIds] of player.roundSkillLog.entries()) {
+    if (!validCharacterDefinitionIds.has(definitionId)) {
+      pushIssue(
+        issues,
+        t("val.invalidRoundSkillChar", { who: playerIndex }),
+        infoSection,
+      );
+    }
+    for (const skillId of skillIds) {
+      if (!validSkillIds.has(skillId)) {
+        pushIssue(
+          issues,
+          t("val.invalidRoundSkill", { who: playerIndex }),
+          infoSection,
+        );
+      }
+    }
+  }
+
+  for (const [characterIndex, character] of player.characters.entries()) {
+    if (!character) {
+      continue;
+    }
+    const charSection: EditorSection = {
+      kind: "character",
+      who: playerIndex,
+      characterIndex,
+    };
+    allIds.push(character.id);
+    for (const [key, value] of Object.entries(character.variables)) {
+      validateSafeInteger(
+        value,
+        t("val.charVarLabel", {
+          who: playerIndex,
+          defId: character.definition.id,
+          id: character.id,
+          key,
+        }),
+        issues,
+        t,
+        charSection,
+      );
+    }
+    if (!AURA_OPTIONS.includes(character.variables.aura as EditableAura)) {
+      pushIssue(
+        issues,
+        t("val.invalidAura", {
+          who: playerIndex,
+          defId: character.definition.id,
+        }),
+        charSection,
+      );
+    }
+    for (const entity of character.entities) {
+      collectEntityIds(entity, allIds);
+      validateEntityVariables(
+        entity,
+        (key) =>
+          t("val.charEntityVarLabel", {
+            who: playerIndex,
+            charDefId: character.definition.id,
+            charId: character.id,
+            defId: entity.definition.id,
+            id: entity.id,
+            key,
+          }),
+        issues,
+        t,
+        charSection,
+      );
+    }
+  }
+
+  const playerAreas: readonly [EditorSection, readonly EntityState[]][] = [
+    [{ kind: "combatStatuses", who: playerIndex }, player.combatStatuses],
+    [{ kind: "supports", who: playerIndex }, player.supports],
+    [{ kind: "summons", who: playerIndex }, player.summons],
+    [{ kind: "hands", who: playerIndex }, player.hands],
+    [{ kind: "pile", who: playerIndex }, player.pile],
+  ];
+  for (const [section, entities] of playerAreas) {
+    for (const entity of entities) {
+      collectEntityIds(entity, allIds);
+      validateEntityVariables(
+        entity,
+        (key) =>
+          t("val.entityVarLabel", {
+            who: playerIndex,
+            defId: entity.definition.id,
+            id: entity.id,
+            key,
+          }),
+        issues,
+        t,
+        section,
+      );
+    }
+  }
+}
+
+export function validateGameState(
+  state: GameState,
+  catalog: EditorCatalog,
+  locale: Locale = "zh-CN",
+): ValidationIssue[] {
+  const t = createTranslator(locale);
+  const issues: ValidationIssue[] = [];
+  const validDiceTypes = new Set<number>(DICE_OPTIONS);
   const validSkillIds = new Set(
-    catalog.allInitiativeSkills.map((skill: { id: number }) => skill.id),
+    catalog.allInitiativeSkills.map((skill) => skill.id),
   );
   const validCharacterDefinitionIds = new Set(
-    catalog.characters.map((character: { id: number }) => character.id),
+    catalog.characters.map((character) => character.id),
   );
-  for (const [playerIndex, player] of state.players.entries()) {
-    const characters = player.characters.filter(Boolean);
-    if (player.who !== playerIndex) {
-      errors.push(`玩家 ${playerIndex} 的 who 不匹配`);
-    }
-    if (characters.length !== 3) {
-      errors.push(`玩家 ${playerIndex} 角色数量不为3`);
-    }
-    if (
-      !characters.some((character) => character.id === player.activeCharacterId)
-    ) {
-      errors.push(`玩家 ${playerIndex} 的出战角色不存在`);
-    }
-    if (player.hands.length > state.config.maxHandsCount) {
-      errors.push(`玩家 ${playerIndex} 手牌超出上限`);
-    }
-    if (player.pile.length > state.config.maxPileCount) {
-      errors.push(`玩家 ${playerIndex} 牌库超出上限`);
-    }
-    if (player.supports.length > state.config.maxSupportsCount) {
-      errors.push(`玩家 ${playerIndex} 支援区超出上限`);
-    }
-    if (player.summons.length > state.config.maxSummonsCount) {
-      errors.push(`玩家 ${playerIndex} 召唤区超出上限`);
-    }
-    if (player.dice.length > state.config.maxDiceCount) {
-      errors.push(`玩家 ${playerIndex} 骰子超出上限`);
-    }
-    for (const dice of player.dice) {
-      if (!validDiceTypes.has(dice)) {
-        errors.push(`玩家 ${playerIndex} 存在无效骰子`);
-      }
-    }
-    for (const [definitionId, skillIds] of player.roundSkillLog.entries()) {
-      if (!validCharacterDefinitionIds.has(definitionId)) {
-        errors.push(`玩家 ${playerIndex} 的回合技能记录角色定义不存在`);
-      }
-      for (const skillId of skillIds) {
-        if (!validSkillIds.has(skillId)) {
-          errors.push(`玩家 ${playerIndex} 的回合技能记录技能不存在`);
-        }
-      }
-    }
-    for (const character of characters) {
-      allIds.push(character.id);
-      for (const [key, value] of Object.entries(character.variables)) {
-        validateSafeInteger(
-          value,
-          `玩家 ${playerIndex} 角色 ${character.definition.id}(#${character.id}) 变量 ${key}`,
-          errors,
-        );
-      }
-      if (!AURA_OPTIONS.includes(character.variables.aura)) {
-        errors.push(
-          `玩家 ${playerIndex} 角色 ${character.definition.id} 的附着无效`,
-        );
-      }
-      for (const entity of character.entities) {
-        collectEntityIds(entity, allIds);
-        for (const [key, value] of Object.entries(entity.variables)) {
-          validateSafeInteger(
-            value,
-            `玩家 ${playerIndex} 角色 ${character.definition.id}(#${character.id}) 实体 ${entity.definition.id}(#${entity.id}) 变量 ${key}`,
-            errors,
-          );
-        }
-      }
-    }
-    for (const entity of [
-      ...player.combatStatuses,
-      ...player.supports,
-      ...player.summons,
-      ...player.hands,
-      ...player.pile,
-    ]) {
-      collectEntityIds(entity, allIds);
-      for (const [key, value] of Object.entries(entity.variables)) {
-        validateSafeInteger(
-          value,
-          `玩家 ${playerIndex} 实体 ${entity.definition.id}(#${entity.id}) 变量 ${key}`,
-          errors,
-        );
-      }
-    }
+
+  validateGlobalState(state, issues, t);
+
+  const allIds: number[] = [];
+  for (const playerIndex of [0, 1] as const) {
+    validatePlayerState(
+      state,
+      playerIndex,
+      validDiceTypes,
+      validSkillIds,
+      validCharacterDefinitionIds,
+      allIds,
+      issues,
+      t,
+    );
   }
-  const uniqueIds = new Set(allIds);
-  if (uniqueIds.size !== allIds.length) {
-    errors.push("状态 ID 出现重复");
+
+  if (new Set(allIds).size !== allIds.length) {
+    pushIssue(issues, t("val.duplicateIds"), { kind: "global" });
   }
-  state.extensions.forEach((extension) => {
+
+  for (const extension of state.extensions) {
     validateExtensionValue(
       extension.definition.schema as ExpressiveJSONSchema,
       extension.state,
-      `扩展 ${extension.definition.id}`,
-      errors,
+      t("val.extPrefix", { id: extension.definition.id }),
+      issues,
+      t,
     );
-  });
-  return errors;
+  }
+
+  return issues;
 }

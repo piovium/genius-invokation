@@ -1,0 +1,292 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+import { For, Show, createMemo, createSignal } from "solid-js";
+import type { EntityDefinition, EntityTag, EntityType } from "@gi-tcg/core";
+import { useStateEditorContext } from "../../context";
+import { getImageUrl, matchesSearch } from "../../state/assets";
+import {
+  ALL_ENTITY_FILTER_TAGS,
+  getEntityTypeLabel,
+  getTagLabel,
+} from "../../state/constants";
+import { EmptyState, SearchInput } from "../../ui/Controls";
+import { Modal } from "../../ui/Modal";
+
+const DEFAULT_MAX_RESULTS = 60;
+
+export function EntityPickerModal(props: {
+  ref?: HTMLDialogElement | ((el: HTMLDialogElement) => void);
+  autoClose?: boolean;
+  type: EntityType | "cardEntities" | "characterEntities";
+  onSelect: (definition: EntityDefinition) => void;
+  showTypeFilter?: boolean;
+  showTagFilter?: boolean;
+  availableTags?: readonly EntityTag[];
+  showOtherTag?: boolean;
+  maxResults?: number;
+}) {
+  const { catalog, t } = useStateEditorContext();
+  const [query, setQuery] = createSignal("");
+  const [selectedType, setSelectedType] = createSignal<EntityType | null>(null);
+  const [selectedTags, setSelectedTags] = createSignal<EntityTag[]>([]);
+  const [selectedOther, setSelectedOther] = createSignal(false);
+
+  const availableTypes = createMemo<EntityType[]>(() => {
+    if (props.type === "cardEntities") {
+      return ["eventCard", "equipment", "support"];
+    }
+    if (props.type === "characterEntities") {
+      return ["status", "equipment"];
+    }
+    return [props.type];
+  });
+
+  const availableTags = createMemo(() => {
+    if (props.availableTags && props.availableTags.length > 0) {
+      return props.availableTags;
+    }
+    return ALL_ENTITY_FILTER_TAGS;
+  });
+
+  const isTagFiltering = () => selectedTags().length > 0 || selectedOther();
+  const maxResults = () => props.maxResults ?? DEFAULT_MAX_RESULTS;
+
+  const filteredCards = createMemo(() => {
+    const q = query().trim();
+    const type = selectedType();
+    const tags = selectedTags();
+    const otherSelected = selectedOther();
+    const currentAvailableTags = availableTags();
+
+    let results = [...(catalog().entitiesByType[props.type] ?? [])];
+    if (q) {
+      results = results.filter((card) => matchesSearch(card, q));
+    }
+    if (type) {
+      results = results.filter((card) => card.definition.type === type);
+    }
+    if (otherSelected) {
+      results = results.filter(
+        (card) =>
+          !currentAvailableTags.some((tag) =>
+            card.definition.tags.includes(tag),
+          ),
+      );
+    } else if (tags.length > 0) {
+      results = results.filter((card) =>
+        tags.some((tag) => card.definition.tags.includes(tag)),
+      );
+    }
+    return results;
+  });
+
+  const displayedCards = createMemo(() => {
+    const results = filteredCards();
+    if (isTagFiltering() || query().trim().length > 0) {
+      return results;
+    }
+    return results.slice(0, maxResults());
+  });
+
+  const hasMoreResults = () =>
+    !isTagFiltering() &&
+    query().trim().length === 0 &&
+    filteredCards().length > maxResults();
+
+  const toggleTag = (tag: EntityTag) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag)
+        ? prev.filter((item) => item !== tag)
+        : [...prev, tag],
+    );
+  };
+
+  return (
+    <Modal ref={props.ref} size="lg" title={t("entityPickerTitle")}>
+      <div class="space-y-4">
+        <SearchInput
+          value={query()}
+          onInput={setQuery}
+          placeholder={t("entitySearchPlaceholder")}
+        />
+
+        <Show
+          when={
+            (props.showTypeFilter !== false && availableTypes().length > 1) ||
+            (props.showTagFilter !== false && availableTags().length > 0)
+          }
+        >
+          <div class="space-y-2.5 rounded-[12px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] p-3">
+            <Show
+              when={props.showTypeFilter !== false && availableTypes().length > 1}
+            >
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="w-12 shrink-0 text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)]">
+                  {t("filterType")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedType(null)}
+                  class={[
+                    "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
+                    selectedType() === null
+                      ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                      : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                  ]}
+                >
+                  {t("all")}
+                </button>
+                <For each={availableTypes()}>
+                  {(type) => (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedType(type)}
+                      class={[
+                        "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
+                        selectedType() === type
+                          ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                          : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                      ]}
+                    >
+                      {getEntityTypeLabel(type, t)}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+
+            <Show
+              when={props.showTagFilter !== false && availableTags().length > 0}
+            >
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="w-12 shrink-0 text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)]">
+                  {t("filterTag")}
+                </span>
+                <For each={availableTags()}>
+                  {(tag) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedOther(false);
+                        toggleTag(tag);
+                      }}
+                      class={[
+                        "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
+                        selectedTags().includes(tag)
+                          ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                          : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                      ]}
+                    >
+                      {getTagLabel(tag, t) || tag}
+                    </button>
+                  )}
+                </For>
+                <Show when={props.showOtherTag !== false}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTags([]);
+                      setSelectedOther((prev) => !prev);
+                    }}
+                    class={[
+                      "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
+                      selectedOther()
+                        ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                        : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                    ]}
+                  >
+                    {t("other")}
+                  </button>
+                </Show>
+              </div>
+            </Show>
+          </div>
+        </Show>
+
+        <div class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+          {t("foundResultsCount", { count: filteredCards().length })}
+          <Show when={hasMoreResults()}>
+            <span class="ml-2 text-[var(--gi-editor-warning-text)]">
+              {t("truncatedResultsHint", { max: maxResults() })}
+            </span>
+          </Show>
+        </div>
+
+        <div class="h-[44vh] overflow-y-auto pr-1 gi-editor-scroll">
+          <Show
+            when={displayedCards().length > 0}
+            fallback={
+              <EmptyState
+                title={t("noMatchingCards")}
+                description={t("noMatchingCardsDesc")}
+              />
+            }
+          >
+            <div
+              class="grid gap-2.5"
+              style={{
+                "grid-template-columns":
+                  "repeat(auto-fill, minmax(100px, 1fr))",
+              }}
+            >
+              <For each={displayedCards()}>
+                {(card) => {
+                  const cardMode =
+                    card.definition.type === "status" ||
+                    card.definition.type === "combatStatus"
+                      ? "icon"
+                      : "card";
+                  return (
+                    <button
+                      type="button"
+                      data-close-dialog={props.autoClose ? "" : undefined}
+                      onClick={() => props.onSelect(card.definition)}
+                      class="group flex flex-col items-center gap-1.5 p-2 rounded-[11px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)] transition cursor-pointer"
+                    >
+                      <div
+                        class={[
+                          "w-full rounded-[7px] overflow-hidden bg-[var(--gi-editor-surface-subtle)]",
+                          cardMode === "icon"
+                            ? "aspect-square w-14"
+                            : "aspect-[3/4]",
+                        ]}
+                      >
+                        <img
+                          src={getImageUrl(card.definition, cardMode)}
+                          alt={card.name}
+                          class="w-full h-full object-cover block group-hover:scale-105 transition-transform"
+                          loading="lazy"
+                        />
+                      </div>
+                      <div class="w-full text-center min-w-0">
+                        <div class="text-[12px] font-medium text-[var(--gi-editor-text)] truncate">
+                          {card.name}
+                        </div>
+                        <div class="text-[10px] text-[var(--gi-editor-text-tertiary)] gi-tabular">
+                          #{card.id}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+        </div>
+      </div>
+    </Modal>
+  );
+}
