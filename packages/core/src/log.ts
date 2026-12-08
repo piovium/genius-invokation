@@ -17,7 +17,7 @@ import type { Draft } from "immer";
 import type { GameState } from "./base/state";
 import type { GameData } from "./data";
 import { CORE_VERSION, StateSymbol } from "./index";
-import type { SkillEnvironment } from "./base/skill";
+import type { ResolutionMode } from "./base/skill";
 
 export interface GameStateLogEntry {
   readonly state: GameState;
@@ -268,7 +268,7 @@ export enum DetailLogType {
 
 export interface DetailLogEntry {
   type: DetailLogType;
-  env: SkillEnvironment;
+  env: ResolutionMode;
   value: string;
   children?: DetailLogEntry[];
 }
@@ -283,7 +283,7 @@ export interface IDetailLogger {
 }
 
 export class DetailLogger implements IDetailLogger {
-  public environment: SkillEnvironment = "normal";
+  public environment: ResolutionMode = "normal";
   private logs: DetailLogEntry[] = [];
   _currentLogs: DetailLogEntry[] = this.logs;
   _parentLogs: DetailLogEntry[][] = [];

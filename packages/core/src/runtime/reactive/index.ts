@@ -16,7 +16,7 @@
 import { StateSymbol, type EntityType, type StateKind } from "../../base/state";
 import { Character, type TypedCharacter } from "./character";
 import { Entity, type TypedEntity } from "./entity";
-import type { ContextMetaBase, SkillContext } from "../skill_context";
+import type { SkillContextMeta, SkillContext } from "../skill_context";
 import {
   LatestStateSymbol,
   RawStateSymbol,
@@ -42,7 +42,7 @@ export const NoReactiveSymbol: unique symbol = Symbol(
 export type NoReactiveSymbol = typeof NoReactiveSymbol;
 
 export type RxEntityState<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Info extends AnyTypingInfo,
 > = {
   [Ty in Info["type"]]: Ty extends "character"
@@ -60,7 +60,7 @@ export type RxEntityState<
 }[Info["type"]];
 
 export type RegularRxEntityState<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Ty extends ExEntityType,
 > = RxEntityState<Meta, RegularTypingInfo<Ty>>;
 
@@ -76,7 +76,7 @@ type AtomicObject =
 type ReadonlyPair<T, U> = readonly [T, U];
 
 export type ApplyReactive<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   A,
 > = A extends AtomicObject
   ? A
@@ -116,7 +116,7 @@ export function getRaw<T>(state: T, getLatest = false): T {
   return state;
 }
 
-export function applyReactive<Meta extends ContextMetaBase, T>(
+export function applyReactive<Meta extends SkillContextMeta, T>(
   skillContext: SkillContext<Meta>,
   value: T,
 ): ApplyReactive<Meta, T> {

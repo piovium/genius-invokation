@@ -18,20 +18,21 @@ import type {
   CharacterInitiativeSkillEntry,
   CharacterPassiveSkillEntry,
 } from "../../data/registry";
-import { type AnyState, type GameState } from "../../base/state";
+import { type AnyState } from "../../base/state";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
 import type { EntityArea, UsagePerRoundVariableNames } from "../../base/entity";
-import { type CustomEvent } from "../../data";
 import {
   ListenTo,
   buildTargetGetter,
+  customEventDescriptor,
   detailedEventDictionary,
   type DetailedEventNames,
   type InitiativeSkillTargetKind,
-  type ReadonlyMetaOf,
-  type RwContextMeta,
+  type ReadonlySkillContextMeta,
+  type GtsSkillMeta,
   type StrictInitiativeSkillEventArg,
-  type WritableMetaOf,
+  type TargetGetter,
+  type WritableSkillContextMeta,
   type DetailedEventArgOf,
 } from "../../runtime/skill";
 import {
@@ -67,24 +68,24 @@ import {
   type InitiativeSkillConfig,
   type InitiativeSkillDefinition,
   type LooseSkillOperation,
-  type SkillActionFilter,
+  type SkillFilter,
   type SkillDefinition,
   type SkillDescription,
   type SkillType,
 } from "../../base/skill";
 import type { DiceRequirement, DiceType } from "@gi-tcg/typings";
 import { UsageVM, type UsageVMMeta } from "./variables";
-import { isCustomEvent } from "../../base/custom_event";
+import { isCustomEvent, type CustomEvent } from "../../base/custom_event";
 import { GiTcgDataError } from "../../error";
 import type { Computed } from "../../utils";
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 
-type GtsSkillOperation<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<WritableMetaOf<Meta>>,
+type GtsSkillOperation<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<WritableSkillContextMeta<Meta>>,
 ) => void;
 
-type GtsSkillOperationFilter<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<ReadonlyMetaOf<Meta>>,
+type GtsSkillOperationFilter<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<ReadonlySkillContextMeta<Meta>>,
 ) => unknown;
 type LooseSkillOperationFilter = LooseSkillOperation<boolean>;
 
@@ -115,18 +116,18 @@ abstract class SkillModel {
       this.action,
       ...this.postOperations,
     ] as LooseSkillOperation[];
-    return SkillContext.encapsulate(this.contextOptions, (context) => {
+    return SkillContext.wrapCallback(this.contextOptions, (context) => {
       for (const action of operations) {
         action(context);
       }
     });
   }
-  protected buildFilter(): SkillActionFilter<any> {
+  protected buildFilter(): SkillFilter<any> {
     const filters = [
       ...this.filters,
       ...this.userFilters,
     ] as LooseSkillOperationFilter[];
-    return SkillContext.encapsulateForRet(this.contextOptions, (context) => {
+    return SkillContext.wrapCallback(this.contextOptions, (context) => {
       for (const filter of filters) {
         if (!filter(context)) {
           return false;
@@ -273,12 +274,9 @@ export class TriggeredSkillModel extends SkillModel {
       });
     }
     // 4. 基于 listenTo 的 filter
-    const [triggerOn, filterDescriptor] =
-      detailedEventDictionary[
-        isCustomEvent(this.detailedEventName)
-          ? "customEvent"
-          : (this.detailedEventName as DetailedEventNames)
-      ];
+    const [triggerOn, filterDescriptor] = isCustomEvent(this.detailedEventName)
+      ? customEventDescriptor(this.detailedEventName)
+      : detailedEventDictionary[this.detailedEventName];
     const listenTo = this.listenTo;
     this.filters.push(function (c) {
       const { area, id } = c.self;
@@ -292,17 +290,8 @@ export class TriggeredSkillModel extends SkillModel {
         c.rawState,
       );
     });
-    // 5. 自定义事件：确保事件名一致
-    if (isCustomEvent(this.detailedEventName)) {
-      const customEvent = this.detailedEventName;
-      this.filters.push(function (c) {
-        return c.eventArg.customEvent === customEvent;
-      });
-    }
-
     // 【构造技能定义并向父级实体添加】
     const filter = this.buildFilter();
-    const action = this.buildAction();
     return {
       type: "skill",
       id: this.id,
@@ -311,7 +300,7 @@ export class TriggeredSkillModel extends SkillModel {
       triggerOn,
       initiativeSkillConfig: null,
       filter,
-      action,
+      action: this.buildAction(),
       usagePerRoundVariableName: this.usagePerRoundOpt?.name ?? null,
     };
   }
@@ -450,8 +439,6 @@ export const DisposeSameVM = defineViewModel(
   DEFAULT_DISPOSE_SAME_VM_META,
 );
 
-export type TargetGetter = (ctx: SkillContext<any>) => AnyState[];
-
 export class InitiativeSkillModel extends SkillModel {
   skillType: SkillType | null = null;
   omitEvents = false;
@@ -484,10 +471,7 @@ export class InitiativeSkillModel extends SkillModel {
       alwaysPlunging: this.alwaysPlunging,
       hidden: this.hidden,
       omitEvents: this.omitEvents,
-      getTarget: buildTargetGetter(
-        this.targetGetters,
-        this.contextOptions.associatedExtensionId,
-      ),
+      getTarget: buildTargetGetter(this.targetGetters, this.contextOptions),
     };
   }
   buildSkillDefinition(
@@ -562,7 +546,7 @@ export type TargetQueryTypeInfo =
       areaType: "supports";
     };
 
-type InitiativeSkillVMToRwContextMeta<Meta extends InitiativeSkillVMMeta> = {
+type InitiativeGtsSkillMeta<Meta extends InitiativeSkillVMMeta> = {
   callerType: Meta["type"];
   callerVars: Meta["variables"];
   callingArea: Meta["callingArea"];
@@ -572,9 +556,9 @@ type InitiativeSkillVMToRwContextMeta<Meta extends InitiativeSkillVMMeta> = {
 };
 
 type InitiativeSkillOperationOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperation<InitiativeSkillVMToRwContextMeta<Meta>>;
+  GtsSkillOperation<InitiativeGtsSkillMeta<Meta>>;
 type InitiativeSkillFilterOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperationFilter<InitiativeSkillVMToRwContextMeta<Meta>>;
+  GtsSkillOperationFilter<InitiativeGtsSkillMeta<Meta>>;
 
 type NotCharacterPassiveThis<Meta extends InitiativeSkillVMMeta> =
   Meta extends { isInitiativeSkill: false } ? never : AR.This<Meta>;
@@ -676,7 +660,7 @@ export const InitiativeSkillViewModel = defineViewModel(
         this: NotCharacterPassiveThis<Meta>,
         queryFn: (
           context: TypedSkillContext<
-            ReadonlyMetaOf<InitiativeSkillVMToRwContextMeta<Meta>>
+            ReadonlySkillContextMeta<InitiativeGtsSkillMeta<Meta>>
           >,
         ) => Ret,
       ): AR.DoneRewriteMeta<

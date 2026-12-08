@@ -47,7 +47,7 @@ define status {
     }
   };
   on damaged {
-    when :( :e.getReaction() === Reaction.Burning && !:e.target.isMine() );
+    when :( :e.hasReaction(Reaction.Burning) && !:e.target.isMine() );
     listenTo all;
     :gainNightsoul(:self.master);
     :callSnippet(:self.master);

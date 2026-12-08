@@ -342,7 +342,7 @@ define card {
     variable spirit, 0;
     on dealDamage {
       if (!:e.target.isMine()) {
-        :variables.spirit += :e.value;
+        :variables.spirit += :e.totalValue;
       }
     };
     on actionPhase {
@@ -589,7 +589,7 @@ define combatStatus {
     :e.increaseDamage(1);
   };
   on dealDamage {
-    when :( :e.getReaction() );
+    when :( :e.reactions.length > 0 );
     :heal(1, $.macros.myMostInjured);
   };
 };

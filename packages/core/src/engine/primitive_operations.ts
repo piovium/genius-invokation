@@ -21,32 +21,25 @@ import {
   PbSwitchActiveFromAction,
   Reaction,
   type ExposedMutation,
+  type LunarReaction,
   type SelectOption,
 } from "@gi-tcg/typings";
+import { DetailLogType } from "../log";
 import type {
-  AnyState,
-  AttachmentState,
-  CharacterState,
-  EntityType,
-  GameState,
-} from "./base/state";
-import { DetailLogType, type IDetailLogger } from "./log";
+  CreateEntityM,
+  MoveEntityM,
+  RemoveEntityM,
+} from "../base/mutation";
 import {
-  type CreateEntityM,
-  type MoveEntityM,
-  type RemoveEntityM,
-  type Mutation,
-  type StepIdM,
-  type StepRandomM,
-  applyMutation,
-  stringifyMutation,
-} from "./base/mutation";
-import {
+  type AnyState,
+  type AttachmentState,
+  type CharacterState,
+  type EntityType,
   type EntityState,
   StateSymbol,
   PlungingStatus,
   stringifyState,
-} from "./base/state";
+} from "../base/state";
 import {
   allEntitiesAtArea,
   assertValidActionCard,
@@ -58,19 +51,17 @@ import {
   sortDice,
   type CreateEntityOptions,
   type InsertEntityOptions,
-} from "./utils";
+} from "../utils";
 import {
   GiTcgCoreInternalError,
   GiTcgDataError,
   GiTcgIoError,
   GiTcgIoNotProvideError,
-} from "./error";
+} from "../error";
 import {
   BeforeVariableEventArg,
   type VariableValueChangeInfo,
   type DamageInfo,
-  DamageEventArg,
-  HealEventArg,
   GenericModifyDamageEventArg,
   GenericModifyHealEventArg,
   HandCardInsertedEventArg,
@@ -81,75 +72,31 @@ import {
   type ReactionInfo,
   type SelectCardInfo,
   type SkillInfo,
-  type StateMutationAndExposedMutation,
   type SwitchActiveInfo,
-  type EventAndRequest,
-} from "./base/skill";
+  type EventOrRequest,
+  type ResolutionMode,
+  type EventOrRequestNames,
+  type EventOrRequestConstructorArgs,
+  CustomEventEventArg,
+} from "../base/skill";
 import {
   type EntityArea,
   type EntityDefinition,
   stringifyEntityArea,
-} from "./base/entity";
-import { getReaction, type NontrivialDamageType } from "./base/reaction";
-import { getReactionDescription, type ReactionDefinition } from "./reaction";
-import { exposeHealKind } from "./io";
-import type { AttachmentDefinition } from "./base/attachment";
-import type { LunarReaction } from "@gi-tcg/typings";
-import { EventQueue } from "./event_queue";
-import { VARIABLE_NAME_CAN_EMIT_EVENTS } from "./runtime/skill";
+} from "../base/entity";
+import { getReaction, type NontrivialDamageType } from "../base/reaction";
+import {
+  getReactionSkill,
+  type ReactionSkillDefinition,
+} from "../runtime/reaction_skills";
+import { exposeHealKind } from "../io";
+import type { AttachmentDefinition } from "../base/attachment";
+import { EventBatch } from "./event_batch";
+import type { StateMutator } from "./state_mutator";
+import type { InlineCustomEvent } from "../data";
 
-export interface NotifyOption {
-  /** 即便没有积攒的 mutations，也执行 `onNotify`。适用于首次通知。 */
-  readonly force?: boolean;
-  readonly canResume?: boolean;
-  readonly mutations?: readonly ExposedMutation[];
-}
-
-export interface InternalPauseOption {
-  readonly state: GameState;
-  readonly canResume: boolean;
-  /** 自上次通知后，对局状态发生的所有变化 */
-  readonly stateMutations: readonly Mutation[];
-}
-export interface InternalNotifyOption extends InternalPauseOption {
-  /** 上层传入的其他变化（可直接输出前端） */
-  readonly exposedMutations: readonly ExposedMutation[];
-}
-
-export interface MutatorConfig {
-  /**
-   * 详细日志输出器。
-   */
-  readonly logger?: IDetailLogger;
-
-  /** Callback after mutation. */
-  readonly onMutation?: (mutation: Mutation) => void;
-  /** Callback after reset state */
-  readonly onResetState?: (newState: GameState) => void;
-
-  /**
-   * `notify` 时调用的接口。
-   */
-  readonly onNotify: (opt: InternalNotifyOption) => void;
-
-  /**
-   * `pause` 时调用的接口。
-   */
-  readonly onPause: (opt: InternalPauseOption) => Promise<void>;
-
-  readonly howToSwitchHands?: (who: 0 | 1) => Promise<number[]>;
-  readonly howToReroll?: (who: 0 | 1) => Promise<number[]>;
-  readonly howToSelectCard?: (who: 0 | 1, cards: number[]) => Promise<number>;
-  readonly howToSelectOption?: (
-    who: 0 | 1,
-    prompt: string,
-    options: readonly Readonly<SelectOption>[],
-  ) => Promise<number>;
-  readonly howToChooseActive?: (
-    who: 0 | 1,
-    candidates: number[],
-  ) => Promise<number>;
-}
+/** Variables that trigger modifyChangeVariable and onChangeVariable. */
+const VARIABLES_WITH_CHANGE_EVENTS = ["usage", "nightsoul", "effect"];
 
 export interface InsertEntityResult {
   /** 若重复入场，给出被覆盖的原实体状态 */
@@ -164,15 +111,13 @@ export interface SwitchActiveOption {
   readonly fromReaction?: Reaction | null;
 }
 
-export interface DamageOption {
+export interface ApplyAuraOptions {
   readonly via: SkillInfo;
   readonly enabledLunarReactions: readonly LunarReaction[];
-}
-export interface ApplyOption extends DamageOption {
   readonly fromDamage: DamageInfo | null;
 }
 
-export interface InternalHealOption {
+export interface PrimitiveHealOptions {
   via: SkillInfo;
   kind: HealKind;
 }
@@ -188,7 +133,7 @@ export interface DisposeOption {
   direct?: boolean;
 }
 
-export interface InternalDisposeOption extends DisposeOption {
+export interface PrimitiveDisposeOptions extends DisposeOption {
   via: SkillInfo;
 }
 
@@ -216,225 +161,50 @@ export type InsertPileStrategy =
   | `topRange${number}`
   | `topIndex${number}`;
 
-type MaybeConsole = {
-  log?: (...data: unknown[]) => void;
-  warn?: (...data: unknown[]) => void;
-  error?: (...data: unknown[]) => void;
-  trace?: () => void;
-};
-
-declare global {
-  var console: MaybeConsole | undefined;
-}
-
-/**
- * 管理一个状态和状态的修改；同时也进行日志管理。
- *
- * - 当状态发生修改时，向日志输出；
- * - `notify` 方法会附加所有的修改信息。
- */
-export class StateMutator {
-  private _state: GameState;
-  private _mutationsToBeNotified: Mutation[] = [];
-  private _mutationsToBePause: Mutation[] = [];
+/** Game operations that share a state mutator and an event batch. */
+export class PrimitiveOperations {
+  readonly #events: EventBatch;
 
   constructor(
-    initialState: GameState,
-    public readonly config: MutatorConfig,
+    readonly mutator: StateMutator,
+    readonly mode: ResolutionMode,
   ) {
-    this._state = initialState;
+    this.#events = new EventBatch(this);
+  }
+
+  private expose(mutation: ExposedMutation) {
+    this.mutator.notify({ exposedMutations: [mutation] });
   }
 
   get state() {
-    return this._state;
-  }
-  get logger() {
-    return this.config.logger;
-  }
-
-  /**
-   * Reset state with `newState`, notify mutations specified in `withMutations`.
-   * @param newState
-   * @param withMutations
-   * @param notifyOpt
-   */
-  resetState(
-    newState: GameState,
-    withMutations: StateMutationAndExposedMutation,
-    notifyOpt?: Omit<NotifyOption, "mutations">,
-  ) {
-    if (this._mutationsToBeNotified.length > 0) {
-      console?.warn?.("Resetting state with pending mutations not notified");
-      console?.warn?.(this._mutationsToBeNotified);
-      console?.trace?.();
-      // debugger;
-    }
-    if (newState !== this._state) {
-      this._state = newState;
-      this._mutationsToBeNotified = [...withMutations.stateMutations];
-      this._mutationsToBePause.push(...withMutations.stateMutations);
-      this.config.onResetState?.(newState);
-    }
-    this.notify({
-      ...notifyOpt,
-      mutations: withMutations.exposedMutations,
-    });
-  }
-
-  log(type: DetailLogType, value: string): void {
-    return this.config.logger?.log(type, value);
-  }
-  subLog(type: DetailLogType, value: string) {
-    return this.config.logger?.subLog(type, value);
-  }
-
-  mutate(mutation: Mutation) {
-    this._state = applyMutation(this.state, mutation);
-    const str = stringifyMutation(mutation);
-    if (str) {
-      this.log(DetailLogType.Mutation, str);
-    }
-    this._mutationsToBeNotified.push(mutation);
-    this._mutationsToBePause.push(mutation);
-    this.config.onMutation?.(mutation);
-  }
-
-  private createNotifyInternalOption(opt: NotifyOption): InternalNotifyOption {
-    const result = {
-      state: this.state,
-      canResume: opt.canResume ?? false,
-      stateMutations: this._mutationsToBeNotified,
-      exposedMutations: opt.mutations ?? [],
-    };
-    this._mutationsToBeNotified = [];
-    return result;
-  }
-  private createPauseInternalOption(opt: NotifyOption): InternalPauseOption {
-    const result = {
-      state: this.state,
-      canResume: opt.canResume ?? false,
-      stateMutations: this._mutationsToBePause,
-      exposedMutations: opt.mutations ?? [],
-    };
-    this._mutationsToBePause = [];
-    return result;
-  }
-
-  notify(opt: NotifyOption = {}) {
-    const internalOpt = this.createNotifyInternalOption(opt);
-    if (
-      opt.force ||
-      internalOpt.stateMutations.length > 0 ||
-      internalOpt.exposedMutations.length > 0
-    ) {
-      this.config.onNotify(internalOpt);
-    }
-  }
-  async notifyAndPause(opt: NotifyOption = {}) {
-    this.notify(opt);
-    const internalPauseOpt = this.createPauseInternalOption(opt);
-    await this.config.onPause(internalPauseOpt);
-  }
-
-  stepRandom(): number {
-    const mut: StepRandomM = {
-      type: "stepRandom",
-      value: 0,
-    };
-    this.mutate(mut);
-    return mut.value;
-  }
-  stepId(): number {
-    const mut: StepIdM = {
-      type: "stepId",
-      value: 0,
-    };
-    this.mutate(mut);
-    return mut.value;
-  }
-
-  random<T>(items: readonly T[]): T {
-    return items[this.stepRandom() % items.length];
-  }
-  private shuffleTail<T>(items: readonly T[], count: number): T[] {
-    const itemsCopy = [...items];
-    const stopIndex = Math.max(0, itemsCopy.length - count);
-    for (let i = itemsCopy.length - 1; i >= stopIndex; i--) {
-      const j = this.stepRandom() % (i + 1);
-      [itemsCopy[i], itemsCopy[j]] = [itemsCopy[j], itemsCopy[i]];
-    }
-    return itemsCopy;
-  }
-  shuffle<T>(items: readonly T[]): T[] {
-    return this.shuffleTail(items, items.length);
-  }
-  randomSubset<T>(items: readonly T[], count: number): T[] {
-    if (count <= 0) return [];
-    const partiallyShuffled = this.shuffleTail(
-      items,
-      Math.min(count, items.length),
-    );
-    return partiallyShuffled.slice(-count);
-  }
-
-  randomDice(count: number, alwaysOmni?: boolean): readonly DiceType[] {
-    if (alwaysOmni) {
-      return new Array<DiceType>(count).fill(DiceType.Omni);
-    }
-    const result: DiceType[] = [];
-    for (let i = 0; i < count; i++) {
-      result.push((this.stepRandom() % 8) + 1);
-    }
-    return result;
-  }
-
-  withImmediatePrimitives(
-    handleEvents: (events: readonly EventAndRequest[]) => void | Promise<void>,
-  ): IImmediatePrimitiveExecutor {
-    const wrap =
-      <Args extends unknown[], Result>(
-        operation: (this: PrimitiveExecutor, ...args: Args) => Result,
-      ) =>
-      async (...args: Args) => {
-        const batch = new PrimitiveExecutor(this);
-        const result = await operation.apply(batch, args);
-        await handleEvents(batch.events.settleBoundary().emittedEvents);
-        return result;
-      };
-    const wrappedOps: any = Object.create(null);
-    for (const [key, { value }] of Object.entries(
-      Object.getOwnPropertyDescriptors(PrimitiveExecutor.prototype),
-    )) {
-      if (key !== "constructor" && typeof value === "function") {
-        wrappedOps[key] = wrap(value as any);
-      }
-    }
-    return wrappedOps;
-  }
-
-  withSessionPrimitives(): ISessionPrimitiveExecutor {
-    return new PrimitiveExecutor(this);
-  }
-}
-
-/**
- * Apply primitive operations (e.g. switchActive etc.)
- * based on an EventQueue and an underlying StateMutator.
- */
-class PrimitiveExecutor {
-  readonly events: EventQueue;
-
-  constructor(private readonly mutator: StateMutator) {
-    this.events = new EventQueue(mutator);
-  }
-
-  private get state() {
     return this.mutator.state;
+  }
+
+  eventBoundary() {
+    this.#events.settleBoundary();
+  }
+  enqueueEvent<E extends EventOrRequestNames>(
+    event: E,
+    ...args: EventOrRequestConstructorArgs<E>
+  ) {
+    this.#events.enqueue(event, ...args);
+  }
+  dispatchCustomEventInline<T>(
+    caller: AnyState,
+    event: InlineCustomEvent<T>,
+    arg?: T,
+  ) {
+    const eventArg = new CustomEventEventArg(this.state, caller, event, arg);
+    this.#events.dispatchInlineEvent("onCustomEventInline", eventArg);
+  }
+  finishEvents() {
+    this.#events.settleBoundary();
+    return this.#events.result;
   }
 
   dispose(
     target: AnyState,
-    { reason = "unspecified", direct, via }: InternalDisposeOption,
+    { reason = "unspecified", direct, via }: PrimitiveDisposeOptions,
   ) {
     target = getEntityById(this.state, target.id);
     if (target.definition.type === "character") {
@@ -468,7 +238,7 @@ class PrimitiveExecutor {
       );
       target = getEntityById(this.state, target.id);
     }
-    this.events.emit(
+    this.#events.enqueue(
       "onDispose",
       this.state,
       target as EntityState,
@@ -493,17 +263,13 @@ class PrimitiveExecutor {
     );
 
     let state = getEntityById(this.state, target.id);
-    if (VARIABLE_NAME_CAN_EMIT_EVENTS.includes(info.varName)) {
+    if (VARIABLES_WITH_CHANGE_EVENTS.includes(info.varName)) {
       const modifyEventArg = new BeforeVariableEventArg(
         this.state,
         state,
         info,
       );
-      this.events.handleInlineEvent(
-        via,
-        "modifyChangeVariable",
-        modifyEventArg,
-      );
+      this.#events.dispatchInlineEvent("modifyChangeVariable", modifyEventArg);
       info = modifyEventArg.info;
       if (info.cancelled) {
         return;
@@ -518,16 +284,20 @@ class PrimitiveExecutor {
       direction: info.direction,
     });
     state = getEntityById(this.state, target.id);
-    this.events.emit("onChangeVariable", this.state, state, info);
+    this.#events.enqueue("onChangeVariable", this.state, state, info);
   }
 
   private recordReaction(info: ReactionInfo) {
     const reactionEvent = new ReactionEventArg(this.state, info);
     this.mutator.mutate({ type: "pushPhaseReactionLog", reactionEvent });
-    this.events.emit("onReaction", reactionEvent);
+    this.#events.enqueue("onReaction", reactionEvent);
   }
 
-  apply(target: CharacterState, type: NontrivialDamageType, opt: ApplyOption) {
+  apply(
+    target: CharacterState,
+    type: NontrivialDamageType,
+    opt: ApplyAuraOptions,
+  ) {
     if (!target.variables.alive) {
       return;
     }
@@ -547,18 +317,14 @@ class PrimitiveExecutor {
         direction: null,
       });
       if (!opt.fromDamage) {
-        this.mutator.notify({
-          mutations: [
-            {
-              $case: "applyAura",
-              elementType: type,
-              targetId: target.id,
-              targetDefinitionId: target.definition.id,
-              reactionType: reaction ?? PbReactionType.UNSPECIFIED,
-              oldAura: aura,
-              newAura,
-            },
-          ],
+        this.expose({
+          $case: "applyAura",
+          elementType: type,
+          targetId: target.id,
+          targetDefinitionId: target.definition.id,
+          reactionType: reaction ?? PbReactionType.UNSPECIFIED,
+          oldAura: aura,
+          newAura,
         });
       }
     };
@@ -581,23 +347,18 @@ class PrimitiveExecutor {
         this.state,
         reactionInfo,
       );
-      this.events.handleInlineEvent(
-        opt.via,
-        "modifyReaction",
-        modifyReactionEvent,
-      );
+      this.#events.dispatchInlineEvent("modifyReaction", modifyReactionEvent);
       if (!modifyReactionEvent._cancelApplyAura) {
         applyAura();
       }
-      let reactionDescription: ReactionDefinition | null;
+      let reactionSkill: ReactionSkillDefinition | null;
       if (
         !modifyReactionEvent._cancelCoreEffects &&
-        (reactionDescription = getReactionDescription(reaction))
+        (reactionSkill = getReactionSkill(reaction))
       ) {
-        this.events.executeInlineSkill(
-          opt.via,
+        this.#events.runInlineSkill(
           opt.via.caller,
-          reactionDescription,
+          reactionSkill,
           modifyReactionEvent,
         );
       }
@@ -606,7 +367,7 @@ class PrimitiveExecutor {
     }
   }
 
-  heal(value: number, targetState: CharacterState, opt: InternalHealOption) {
+  heal(value: number, targetState: CharacterState, opt: PrimitiveHealOptions) {
     const damageType = DamageType.Heal;
     if (!targetState.variables.alive) {
       if (opt.kind === "revive") {
@@ -622,7 +383,7 @@ class PrimitiveExecutor {
           value: 1,
           direction: "increase",
         });
-        this.events.emit("onRevive", this.state, targetState);
+        this.#events.enqueue("onRevive", this.state, targetState);
       } else {
         // Cannot apply non-revive heal on a dead character
         return;
@@ -657,7 +418,7 @@ class PrimitiveExecutor {
     };
     const modifier = new GenericModifyHealEventArg(this.state, healInfo);
     for (const eventName of ["modifyHeal0", "modifyHeal1"] as const) {
-      this.events.handleInlineEvent(opt.via, eventName, modifier);
+      this.#events.dispatchInlineEvent(eventName, modifier);
     }
     if (modifier.cancelled) {
       return;
@@ -675,31 +436,27 @@ class PrimitiveExecutor {
       value: newHealth,
       direction: "increase",
     });
-    this.mutator.notify({
-      mutations: [
-        {
-          $case: "damage",
-          damageType: healInfo.type,
-          sourceId: opt.via.caller.id,
-          sourceDefinitionId: opt.via.caller.definition.id,
-          value: healInfo.value,
-          targetId: targetState.id,
-          targetDefinitionId: targetState.definition.id,
-          isSkillMainDamage: false,
-          reactionType: PbReactionType.UNSPECIFIED,
-          causeDefeated: false,
-          oldAura: targetState.variables.aura,
-          newAura: targetState.variables.aura,
-          oldHealth: targetState.variables.health,
-          newHealth: targetState.variables.health + healInfo.value,
-          healKind: exposeHealKind(healInfo.healKind),
-        },
-      ],
+    this.expose({
+      $case: "damage",
+      damageType: healInfo.type,
+      sourceId: opt.via.caller.id,
+      sourceDefinitionId: opt.via.caller.definition.id,
+      value: healInfo.value,
+      targetId: targetState.id,
+      targetDefinitionId: targetState.definition.id,
+      isSkillMainDamage: false,
+      reactionType: PbReactionType.UNSPECIFIED,
+      causeDefeated: false,
+      oldAura: targetState.variables.aura,
+      newAura: targetState.variables.aura,
+      oldHealth: targetState.variables.health,
+      newHealth: targetState.variables.health + healInfo.value,
+      healKind: exposeHealKind(healInfo.healKind),
     });
-    this.events.emit("onDamageOrHeal", this.state, healInfo, "HEAL");
+    this.#events.enqueue("onDamageOrHeal", this.state, healInfo, "HEAL");
   }
 
-  damage(damageInfo: DamageInfo, opt: DamageOption) {
+  damage(damageInfo: DamageInfo) {
     const target = damageInfo.target;
     using l = this.mutator.subLog(
       DetailLogType.Primitive,
@@ -707,12 +464,9 @@ class PrimitiveExecutor {
         damageInfo.type
       }] damage to ${stringifyState(target)}`,
     );
+    let damageLog = "";
     if (damageInfo.type !== DamageType.Piercing) {
-      const modifier = new GenericModifyDamageEventArg(
-        this.state,
-        damageInfo,
-        opt,
-      );
+      const modifier = new GenericModifyDamageEventArg(this.state, damageInfo);
       for (const eventName of [
         "modifyDamage0",
         "$REACTION",
@@ -726,69 +480,56 @@ class PrimitiveExecutor {
             this.recordReaction({
               type: reaction,
               target,
-              via: opt.via,
+              via: damageInfo.via,
               fromDamage: modifier.damageInfo,
             });
           }
         } else {
-          this.events.handleInlineEvent(opt.via, eventName, modifier);
+          this.#events.dispatchInlineEvent(eventName, modifier);
         }
       }
       damageInfo = modifier.damageInfo;
+      damageLog = modifier.log;
     }
     this.mutator.log(
       DetailLogType.Other,
-      `Damage info: ${damageInfo.log || "(no modification)"}`,
+      `Damage info: ${damageLog || "(no modification)"}`,
     );
-    const finalHealth = Math.max(0, target.variables.health - damageInfo.value);
+    const recordedDamage = this.#events.recordDamage(damageInfo, damageLog);
     this.mutator.mutate({
       type: "modifyEntityVar",
       oldValue: 0,
       state: target,
       varName: "health",
-      value: finalHealth,
+      value: recordedDamage.newHealth,
       direction: "decrease",
     });
-    if (target.variables.alive) {
-      const { newAura, reaction } = getReaction({
-        ...damageInfo,
-        enabledLunarReactions: opt.enabledLunarReactions,
-      });
-      this.mutator.notify({
-        mutations: [
-          {
-            $case: "damage",
-            damageType: damageInfo.type,
-            sourceId: damageInfo.source.id,
-            sourceDefinitionId: damageInfo.source.definition.id,
-            value: damageInfo.value,
-            targetId: target.id,
-            targetDefinitionId: target.definition.id,
-            isSkillMainDamage: damageInfo.isSkillMainDamage,
-            reactionType: reaction ?? PbReactionType.UNSPECIFIED,
-            causeDefeated: damageInfo.causeDefeated,
-            oldAura: damageInfo.targetAura,
-            newAura, // FIX ME: wrong for modifyReaction calls :e.cancelApplyAura()
-            oldHealth: target.variables.health,
-            newHealth: finalHealth,
-            healKind: PbHealKind.NOT_A_HEAL,
-          },
-        ],
-      });
-    }
-    const damageEvent = new DamageEventArg(this.state, damageInfo, opt);
-    this.mutator.mutate({
-      type: "pushPhaseDamageLog",
-      damageEvent,
+    this.expose({
+      $case: "damage",
+      damageType: damageInfo.type,
+      sourceId: damageInfo.source.id,
+      sourceDefinitionId: damageInfo.source.definition.id,
+      value: damageInfo.value,
+      targetId: target.id,
+      targetDefinitionId: target.definition.id,
+      isSkillMainDamage: recordedDamage.isSkillMainDamage,
+      reactionType: recordedDamage.reaction ?? PbReactionType.UNSPECIFIED,
+      // TODO check if we used this
+      causeDefeated: recordedDamage.newHealth === 0,
+      oldAura: damageInfo.targetAura,
+      newAura: recordedDamage.newAura,
+      oldHealth: target.variables.health,
+      newHealth: recordedDamage.newHealth,
+      healKind: PbHealKind.NOT_A_HEAL,
     });
-    this.events.emit("onDamageOrHeal", damageEvent);
     if (
       damageInfo.type !== DamageType.Physical &&
       damageInfo.type !== DamageType.Piercing
     ) {
       this.apply(target, damageInfo.type, {
         fromDamage: damageInfo,
-        ...opt,
+        via: damageInfo.via,
+        enabledLunarReactions: damageInfo.enabledLunarReactions,
       });
     }
     return damageInfo;
@@ -818,7 +559,7 @@ class PrimitiveExecutor {
       });
       overflowed = true;
     }
-    this.events.emit(
+    this.#events.enqueue(
       "onHandCardInserted",
       this.state,
       who,
@@ -1136,7 +877,7 @@ class PrimitiveExecutor {
     }
     const newState = getEntityById(this.state, newStateId) as EntityState;
     if (!moveFrom) {
-      this.events.emit("onEnter", this.state, {
+      this.#events.enqueue("onEnter", this.state, {
         overridden: oldState,
         newState,
       });
@@ -1202,7 +943,7 @@ class PrimitiveExecutor {
       newStateId = stateTemplate.id;
     }
     const newState = getEntityById(this.state, newStateId) as AttachmentState;
-    this.events.emit("onEnter", this.state, {
+    this.#events.enqueue("onEnter", this.state, {
       overridden: oldState,
       newState,
     });
@@ -1265,33 +1006,29 @@ class PrimitiveExecutor {
       fast: opt.fast ?? null,
     };
     this.postSwitchActive(switchInfo);
-    this.events.emit("onSwitchActive", this.state, switchInfo);
+    this.#events.enqueue("onSwitchActive", this.state, switchInfo);
   }
 
   private postSwitchActive(switchInfo: SwitchActiveInfo) {
     // 处理切人时额外的操作：
     // - 通知前端
     // - 设置下落攻击 flag
-    this.mutator.notify({
-      mutations: [
-        {
-          $case: "switchActive",
-          who: switchInfo.who,
-          characterId: switchInfo.to.id,
-          characterDefinitionId: switchInfo.to.definition.id,
-          viaSkillDefinitionId: switchInfo.fromReaction
-            ? Reaction.Overloaded
-            : switchInfo.via
-              ? Math.floor(switchInfo.via.definition.id)
-              : void 0,
-          fromAction:
-            switchInfo.fast === null
-              ? PbSwitchActiveFromAction.NONE
-              : switchInfo.fast
-                ? PbSwitchActiveFromAction.FAST
-                : PbSwitchActiveFromAction.SLOW,
-        },
-      ],
+    this.expose({
+      $case: "switchActive",
+      who: switchInfo.who,
+      characterId: switchInfo.to.id,
+      characterDefinitionId: switchInfo.to.definition.id,
+      viaSkillDefinitionId: switchInfo.fromReaction
+        ? Reaction.Overloaded
+        : switchInfo.via
+          ? Math.floor(switchInfo.via.definition.id)
+          : void 0,
+      fromAction:
+        switchInfo.fast === null
+          ? PbSwitchActiveFromAction.NONE
+          : switchInfo.fast
+            ? PbSwitchActiveFromAction.FAST
+            : PbSwitchActiveFromAction.SLOW,
     });
     this.mutator.mutate({
       type: "setPlungingStatus",
@@ -1342,7 +1079,7 @@ class PrimitiveExecutor {
       await Promise.all(players.map((who) => this.switchHandsByPlayer(who)))
     ).flat();
     for (const insertion of insertions) {
-      this.events.emit("onHandCardInserted", ...insertion);
+      this.#events.enqueue("onHandCardInserted", ...insertion);
     }
   }
 
@@ -1460,7 +1197,7 @@ class PrimitiveExecutor {
         const state = this.createHandCard(who, cardDefinition, {
           forImmediatePlay: true,
         });
-        this.events.emit("requestPlayCard", via, who, state, {
+        this.#events.enqueue("requestPlayCard", via, who, state, {
           target: info.target,
           viaSelect: true,
         });
@@ -1478,15 +1215,11 @@ class PrimitiveExecutor {
       players.map((who) => this.chooseActiveByPlayer(who)),
     );
     for (const [index, character] of choices.entries()) {
-      this.mutator.notify({
-        mutations: [
-          {
-            $case: "chooseActiveDone",
-            who: players[index],
-            characterId: character.id,
-            characterDefinitionId: character.definition.id,
-          },
-        ],
+      this.expose({
+        $case: "chooseActiveDone",
+        who: players[index],
+        characterId: character.id,
+        characterDefinitionId: character.definition.id,
       });
     }
     return choices;
@@ -1513,25 +1246,17 @@ class PrimitiveExecutor {
   }
 }
 
-type Fn = (...args: any[]) => any;
+type Fn = (...args: any[]) => unknown;
 
-type PrimitiveNames = {
-  [K in keyof PrimitiveExecutor]: PrimitiveExecutor[K] extends Fn ? K : never;
-}[keyof PrimitiveExecutor];
+type PrimitiveOperationNames = {
+  [K in keyof PrimitiveOperations]: PrimitiveOperations[K] extends Fn
+    ? K
+    : never;
+}[keyof PrimitiveOperations];
 
-export interface IPrimitiveExecutor extends Pick<
-  PrimitiveExecutor,
-  PrimitiveNames
-> {}
+type WrapPromise<T> = T extends Promise<unknown> ? T : Promise<T>;
 
-export interface ISessionPrimitiveExecutor extends Pick<
-  PrimitiveExecutor,
-  PrimitiveNames | "events"
-> {}
-
-type WrapPromise<T> = T extends Promise<any> ? T : Promise<T>;
-
-type PromisifyFn<F extends Fn> = F extends {
+type PromisifyOperation<F extends Fn> = F extends {
   (...args: infer A1): infer R1;
   (...args: infer A2): infer R2;
   (...args: infer A3): infer R3;
@@ -1545,6 +1270,6 @@ type PromisifyFn<F extends Fn> = F extends {
       ((...args: A5) => WrapPromise<R5>)
   : never;
 
-export type IImmediatePrimitiveExecutor = {
-  [K in keyof IPrimitiveExecutor]: PromisifyFn<IPrimitiveExecutor[K]>;
+export type ImmediateOperations = {
+  [K in PrimitiveOperationNames]: PromisifyOperation<PrimitiveOperations[K]>;
 };

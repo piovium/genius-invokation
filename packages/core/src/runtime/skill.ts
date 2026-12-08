@@ -18,6 +18,7 @@ import { DamageType } from "@gi-tcg/typings";
 import {
   type EventNames,
   type SkillInfo,
+  type InitiativeSkillEventArg,
   type PlayCardInfo,
   type SwitchActiveInfo,
   type UseSkillInfo,
@@ -30,11 +31,10 @@ import {
   type InitiativeSkillTargetGetter,
   ModifyHeal0EventArg,
   ModifyHeal1EventArg,
-  UseSkillEventArg,
   DamageEventArg,
   HealEventArg,
   ModifyAction4EventArg,
-  SkillContextOptions,
+  type SkillContextOptions,
 } from "../base/skill";
 import type {
   AnyState,
@@ -44,7 +44,7 @@ import type {
 } from "../base/state";
 import {
   type CallingAreaType,
-  type ContextMetaBase,
+  type SkillContextMeta,
   SkillContext,
   type TypedSkillContext,
 } from "./skill_context";
@@ -55,46 +55,38 @@ import {
   getEntityArea,
   isCharacterInitiativeSkill,
   isSkillDisabled,
-  normalizeCost,
 } from "../utils";
 import { GiTcgDataError } from "../error";
 import type { ApplyReactive } from "./reactive";
+import type { CustomEvent } from "../base/custom_event";
 
 export type InitiativeSkillTargetKind = readonly (
   "character" | "summon" | "support"
 )[];
 
-export type RwContextMeta = Omit<ContextMetaBase, "readonly">;
-export type ReadonlyMetaOf<BM extends RwContextMeta> = {
-  [K in keyof RwContextMeta]: BM[K];
+export type GtsSkillMeta = Omit<SkillContextMeta, "readonly">;
+export type ReadonlySkillContextMeta<Meta extends GtsSkillMeta> = {
+  [K in keyof GtsSkillMeta]: Meta[K];
 } & { readonly: true };
-export type WritableMetaOf<BM extends RwContextMeta> = {
-  [K in keyof RwContextMeta]: BM[K];
+export type WritableSkillContextMeta<Meta extends GtsSkillMeta> = {
+  [K in keyof GtsSkillMeta]: Meta[K];
 } & { readonly: false };
 
-export type SkillOperation<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<WritableMetaOf<Meta>>,
+export type SkillOperation<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<WritableSkillContextMeta<Meta>>,
   e: ApplyReactive<
-    WritableMetaOf<Meta>,
+    WritableSkillContextMeta<Meta>,
     Omit<Meta["eventArgType"], `_${string}`>
   >,
 ) => void;
 
-export type SkillOperationFilter<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<ReadonlyMetaOf<Meta>>,
+export type SkillOperationFilter<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<ReadonlySkillContextMeta<Meta>>,
   e: ApplyReactive<
-    ReadonlyMetaOf<Meta>,
+    ReadonlySkillContextMeta<Meta>,
     Omit<Meta["eventArgType"], `_${string}`>
   >,
 ) => unknown;
-
-type SkillProjection<Projected, Meta extends RwContextMeta> = (
-  c: TypedSkillContext<ReadonlyMetaOf<Meta>>,
-  e: ApplyReactive<
-    ReadonlyMetaOf<Meta>,
-    Omit<Meta["eventArgType"], `_${string}`>
-  >,
-) => Projected;
 
 type StateOf<TargetKindTs extends InitiativeSkillTargetKind> =
   TargetKindTs extends readonly [
@@ -232,11 +224,6 @@ function isDebuff(state: GameState, damageInfo: DamageInfo): boolean {
     getEntityArea(state, damageInfo.target.id).who
   );
 }
-
-/**
- * 可以触发 modifyChangeVariable / onChangeVariable 事件的变量名列表。
- */
-export const VARIABLE_NAME_CAN_EMIT_EVENTS = ["usage", "nightsoul", "effect"];
 
 /**
  * 定义数据描述中的触发事件名。
@@ -388,7 +375,7 @@ export const detailedEventDictionary = {
   }),
   beforeDefeated: defineDescriptor("modifyZeroHealth", (e, r) => {
     return (
-      checkRelative(e.onTimeState, e.target.id, r) && e._immuneInfo === null
+      checkRelative(e.onTimeState, e.character.id, r) && e._immuneInfo === null
     );
   }),
 
@@ -501,14 +488,14 @@ export const detailedEventDictionary = {
     return r.callerId === e.entity.id && e.isDiscard();
   }),
   dealDamage: defineDescriptor("onDamageOrHeal", (e, r) => {
-    return e.isDamage() && checkRelative(e.onTimeState, e.source.id, r);
+    return e.isDamage() && checkRelative(e.onTimeState, e.firstSource.id, r);
   }),
   skillDamage: defineDescriptor("onDamageOrHeal", (e, r) => {
     return (
       e.isDamage() &&
-      checkRelative(e.onTimeState, e.source.id, r) &&
-      e.source.definition.type === "character" &&
-      e.damageInfo.fromReaction === null
+      checkRelative(e.onTimeState, e.firstSource.id, r) &&
+      e.firstSource.definition.type === "character" &&
+      e.damages.every((damage) => damage.fromReaction === null)
     );
   }),
   damaged: defineDescriptor("onDamageOrHeal", (e, r) => {
@@ -546,7 +533,7 @@ export const detailedEventDictionary = {
   defeated: defineDescriptor("onDamageOrHeal", (e, r) => {
     return (
       e.isDamage() &&
-      e.damageInfo.causeDefeated &&
+      e.causeDefeated &&
       checkRelative(e.onTimeState, e.target.id, r)
     );
   }),
@@ -615,9 +602,6 @@ export const detailedEventDictionary = {
   adventure: defineDescriptor("onAdventure", (e, r) => {
     return checkRelative(e.onTimeState, { who: e.who }, r);
   }),
-  customEvent: defineDescriptor("onCustomEvent", (e, r) => {
-    return checkRelative(e.onTimeState, e.entity.id, r);
-  }),
 } satisfies Record<string, Descriptor<any>>;
 
 type OverrideEventArgType = {
@@ -638,10 +622,15 @@ type OverrideEventArgType = {
   decreaseHealed: Omit<ModifyHeal1EventArg, "value">;
 };
 
-type DetailedEventDictionary = Omit<
-  typeof detailedEventDictionary,
-  "customEvent"
->;
+export function customEventDescriptor(event: CustomEvent) {
+  return defineDescriptor(
+    event.inline ? "onCustomEventInline" : "onCustomEvent",
+    (e, r) =>
+      e.customEvent === event && checkRelative(e.onTimeState, e.entity.id, r),
+  );
+}
+
+type DetailedEventDictionary = typeof detailedEventDictionary;
 export type DetailedEventNames = keyof DetailedEventDictionary;
 export type DetailedEventArgOf<E extends DetailedEventNames> =
   E extends keyof OverrideEventArgType
@@ -650,48 +639,27 @@ export type DetailedEventArgOf<E extends DetailedEventNames> =
 
 export type SkillInfoGetter = () => SkillInfo;
 
-export type TargetGetter = (ctx: SkillContext<any>) => AnyState[];
-
-function generateTargetList(
-  state: GameState,
-  skillInfo: SkillInfo,
-  known: AnyState[],
-  getTarget: TargetGetter[],
-  associatedExtensionId: number | null,
-): AnyState[][] {
-  if (getTarget.length === 0) {
-    return [[]];
-  }
-  const [first, ...rest] = getTarget;
-  const states = SkillContext.encapsulateForRet(
-    SkillContextOptions.fromExtId(associatedExtensionId),
-    first,
-  )(state, skillInfo, {
-    targets: known,
-  });
-  return states.flatMap((st) =>
-    generateTargetList(
-      state,
-      skillInfo,
-      [...known, st],
-      rest,
-      associatedExtensionId,
-    ).map((l) => [st, ...l]),
-  );
-}
+export type TargetGetter = (context: SkillContext<any>) => AnyState[];
 
 export function buildTargetGetter(
-  targetQuery: TargetGetter[],
-  associatedExtensionId: number | null,
+  targetQueries: TargetGetter[],
+  options: SkillContextOptions,
 ): InitiativeSkillTargetGetter {
-  return (state, skillInfo) => {
-    const targetIdsList = generateTargetList(
-      state,
-      skillInfo,
-      [],
-      targetQuery,
-      associatedExtensionId,
-    );
-    return targetIdsList.map((targets) => ({ targets }));
+  const getters = targetQueries.map((query) =>
+    SkillContext.wrapCallback(options, query),
+  );
+  return (ops, skillInfo) => {
+    function completeTargets(
+      arg: InitiativeSkillEventArg,
+    ): InitiativeSkillEventArg[] {
+      const getNextTarget = getters[arg.targets.length];
+      if (!getNextTarget) {
+        return [arg];
+      }
+      return getNextTarget(ops, skillInfo, arg).flatMap((target) =>
+        completeTargets({ targets: [...arg.targets, target] }),
+      );
+    }
+    return completeTargets({ targets: [] });
   };
 }

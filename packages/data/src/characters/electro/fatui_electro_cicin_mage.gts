@@ -59,7 +59,7 @@ define summon {
   on damaged {
     when :(
       :e.target.definition.id === FatuiElectroCicinMage &&
-        :e.getReaction() !== null
+        :e.reactions.length > 0
     );
     :consumeUsage();
   };

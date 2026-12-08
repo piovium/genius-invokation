@@ -371,7 +371,7 @@ define card {
     on damaged {
       when :(
         !:e.target.isMine() &&
-          :e.type === DamageType.Dendro &&
+          :e.types.includes(DamageType.Dendro) &&
           :self.master.isActive()
       );
       listenTo all;
@@ -410,8 +410,8 @@ define card {
       when :(
         :self.master.isActive() &&
           !:e.target.isMine() &&
-          (:e.type === DamageType.Dendro ||
-            :e.isReactionRelatedTo(DamageType.Dendro))
+          (:e.types.includes(DamageType.Dendro) ||
+            :e.hasReactionRelatedTo(DamageType.Dendro))
       );
       listenTo all;
       :variables.crystal += 2;

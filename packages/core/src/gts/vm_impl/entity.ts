@@ -50,7 +50,7 @@ import {
   ListenTo,
   type DetailedEventArgOf,
   type DetailedEventNames,
-  type WritableMetaOf,
+  type WritableSkillContextMeta,
 } from "../../runtime/skill";
 import {
   DEFAULT_VERSION_INFO,
@@ -77,7 +77,7 @@ import {
   TriggeredSkillViewModel,
   type TriggeredSkillVMMeta,
 } from "./skill";
-import { $, DamageType, DiceType, type CustomEvent } from "../../data";
+import { $, DamageType, DiceType } from "../../data";
 import {
   GlobalUsageVM,
   PrepareVM,
@@ -96,6 +96,8 @@ import type {
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 import { DEFAULT_VARIABLE_UPPER_BOUND } from "../../base/mutation";
 import type { AttachmentStateCb } from "./attachment";
+import { getSwirledElement } from "../../base/reaction";
+import type { CustomEvent } from "../../base/custom_event";
 
 export interface EntityStateCb<Meta extends EntityVMMeta> extends EntityState<
   Extract<Meta["type"], EntityType>
@@ -510,7 +512,7 @@ type SnippetOperation<
   Area extends CallingAreaType = CallingAreaType,
 > = (
   c: TypedSkillContext<
-    WritableMetaOf<{
+    WritableSkillContextMeta<{
       callerType: Meta["type"];
       callingArea: Area;
       associatedExtension: Meta["associatedExtension"];
@@ -575,7 +577,7 @@ interface TriggeredSkillVMMetaFromEntityLike<
   readonly eventArgType: [EventName] extends [DetailedEventNames]
     ? DetailedEventArgOf<EventName>
     : EventName extends CustomEvent<infer T>
-      ? CustomEventEventArg<T>
+      ? CustomEventEventArg<T, EventName>
       : never;
   readonly stagedEventArgType: unknown;
 }
@@ -754,7 +756,7 @@ export class EntityViewModel extends defineViewModel(
             options.nextStatusCreateOpt,
           );
         }
-        c.useSkill(skill, { asPrepared: true });
+        c.useSkill(skill);
       };
       const switchActiveSkillModel = new TriggeredSkillModel(
         model,
@@ -965,9 +967,10 @@ export class EntityViewModel extends defineViewModel(
           dealDmgSkill.id = model.getSubId();
           dealDmgSkill.userFilters.push(function (c) {
             const e = c.eventArg as DamageEventArg;
-            return (
-              ["character", "summon"].includes(e.source.definition.type) &&
-              e.isSwirl()
+            return e.damages.find(
+              (dmg) =>
+                getSwirledElement(dmg.reaction) &&
+                ["character", "summon"].includes(dmg.source.definition.type),
             );
           });
           dealDmgSkill.setUsage(1, {
@@ -977,7 +980,12 @@ export class EntityViewModel extends defineViewModel(
           });
           dealDmgSkill.action = function (c) {
             const e = c.eventArg as DamageEventArg;
-            c.setVariable("hintIcon", e.isSwirl()!);
+            const swirledDmg = e.damages.find(
+              (dmg) =>
+                getSwirledElement(dmg.reaction) &&
+                ["character", "summon"].includes(dmg.source.definition.type),
+            )!;
+            c.variables.hintIcon = getSwirledElement(swirledDmg.reaction)!;
           };
           model.skillList.push(dealDmgSkill.buildSkillDefinition());
           break;
@@ -987,12 +995,7 @@ export class EntityViewModel extends defineViewModel(
           onDmgSkill.id = model.getSubId();
           onDmgSkill.userFilters.push(function (c) {
             const e = c.eventArg as DamageEventArg;
-            return [
-              DamageType.Cryo,
-              DamageType.Hydro,
-              DamageType.Pyro,
-              DamageType.Electro,
-            ].some((type) => type === e.type);
+            return !!e.firstSwirlableType();
           });
           onDmgSkill.setUsage(1, {
             name: "chpeDamagedUsage",
@@ -1001,7 +1004,7 @@ export class EntityViewModel extends defineViewModel(
           });
           onDmgSkill.action = function (c) {
             const e = c.eventArg as DamageEventArg;
-            c.setVariable("hintIcon", e.type);
+            c.variables.hintIcon = e.firstSwirlableType()!;
           };
           model.skillList.push(onDmgSkill.buildSkillDefinition());
           break;
@@ -1051,19 +1054,15 @@ export class EntityViewModel extends defineViewModel(
         this: ThisWithType<Meta, "support" | "equipment">,
         eventName: "staged",
       ): AR.With<StagedOperationVM, Meta>;
-      <Meta extends EntityVMMeta, const Event extends DetailedEventNames>(
+      <
+        Meta extends EntityVMMeta,
+        const Event extends DetailedEventNames | CustomEvent,
+      >(
         this: AR.This<Meta>,
         eventName: Event,
       ): AR.With<
         typeof TriggeredSkillViewModel,
         TriggeredSkillVMMetaFromEntity<Meta, Event>
-      >;
-      <Meta extends EntityVMMeta, T = void>(
-        this: AR.This<Meta>,
-        customEvent: CustomEvent<T>,
-      ): AR.With<
-        typeof TriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromEntity<Meta, CustomEvent<T>>
       >;
       mergeMeta<
         Meta extends EntityVMMeta,
@@ -1106,19 +1105,15 @@ export class EntityViewModel extends defineViewModel(
     }),
     /** same as `on` but add `usage 1 { visible false };` */
     once: h.attribute<{
-      <Meta extends EntityVMMeta, const Event extends DetailedEventNames>(
+      <
+        Meta extends EntityVMMeta,
+        const Event extends DetailedEventNames | CustomEvent,
+      >(
         this: AR.This<Meta>,
         eventName: Event,
       ): AR.With<
         typeof TriggeredSkillViewModel,
         TriggeredSkillVMMetaFromEntity<Meta, Event>
-      >;
-      <Meta extends EntityVMMeta, T = void>(
-        this: AR.This<Meta>,
-        customEvent: CustomEvent<T>,
-      ): AR.With<
-        typeof TriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromEntity<Meta, CustomEvent<T>>
       >;
       uniqueKey(): "once";
       mergeMeta<

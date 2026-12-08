@@ -141,10 +141,9 @@ define skill {
     };
     on dealDamage {
       when :(
-        ([DamageType.Electro, DamageType.Hydro] as DamageType[]).includes(
-          :e.type,
-        ) &&
-          Math.floor(:e.via.definition.id) !==
+        (:e.types.includes(DamageType.Electro) ||
+          :e.types.includes(DamageType.Hydro)) &&
+          Math.floor(:e.damages[0].via.definition.id) !==
             Math.floor(:skillInfo.definition.id)
       );
       listenTo samePlayer;

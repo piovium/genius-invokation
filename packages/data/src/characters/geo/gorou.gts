@@ -137,7 +137,7 @@ define card {
     };
     on skillDamage {
       when :(
-        :e.type === DamageType.Geo &&
+        :e.types.includes(DamageType.Geo) &&
           :query($.my.combatStatus.def(GeneralsWarBanner))
       );
       listenTo samePlayer;

@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type { ModifyEntityVarM, Mutation } from "./base/mutation";
+import type { ModifyEntityVarM, Mutation } from "../base/mutation";
 import {
   ActionEventArg,
   DisposeEventArg,
@@ -23,15 +23,19 @@ import {
   UseSkillEventArg,
   type ActionInfo,
   type ActionInfoBase,
-  type EventAndRequest,
+  type EventOrRequest,
   type InitiativeSkillEventArg,
   type InitiativeSkillInfo,
   type WithActionDetail,
-} from "./base/skill";
-import type { GameState } from "./base/state";
-import { SkillExecutor } from "./skill_executor";
-import { getActiveCharacterIndex, getEntityArea, type Writable } from "./utils";
-import { GiTcgIoNotProvideError, GiTcgPreviewAbortedError } from "./error";
+} from "../base/skill";
+import type { GameState } from "../base/state";
+import { SkillResolver } from "../engine/skill_resolver";
+import {
+  getActiveCharacterIndex,
+  getEntityArea,
+  type Writable,
+} from "../utils";
+import { GiTcgIoNotProvideError, GiTcgPreviewAbortedError } from "../error";
 import {
   ActionValidity,
   DiceType,
@@ -40,26 +44,28 @@ import {
   type PreviewData,
   unFlattenOneof,
 } from "@gi-tcg/typings";
-import { exposeMutation } from "./io";
-import { DetailLogger } from "./log";
-import { getAsyncContextValue } from "./async_context";
-import { StateMutator, type IImmediatePrimitiveExecutor } from "./mutator";
+import { exposeMutation } from "../io";
+import { DetailLogger } from "../log";
+import { getAsyncContextValue } from "../async_context";
+import { type ImmediateOperations } from "../engine/primitive_operations";
+import { StateMutator } from "../engine/state_mutator";
 
-export type ActionInfoWithModification = ActionInfo & {
+export type ModifiedActionInfo = ActionInfo & {
+  /** Replayed when the player chooses this action. */
   eventArg: InstanceType<typeof GenericModifyActionEventArg>;
 };
 
-class PreviewContext implements Disposable {
+class PreviewSimulation implements Disposable {
   private readonly logger = new DetailLogger();
-  private readonly _lastCtxPreviewLogger: DetailLogger | undefined;
+  private readonly previousPreviewLogger: DetailLogger | undefined;
 
   private readonly mutator: StateMutator;
-  public readonly prims: IImmediatePrimitiveExecutor;
-  private stateMutations: Mutation[] = [];
-  private exposedMutations: ExposedMutation[] = [];
-  public stopped = false;
+  readonly imOps: ImmediateOperations;
+  private readonly stateMutations: Mutation[] = [];
+  private readonly exposedMutations: ExposedMutation[] = [];
+  private aborted = false;
   constructor(
-    private readonly initialState: GameState,
+    initialState: GameState,
     private readonly skipError: boolean,
   ) {
     this.mutator = new StateMutator(initialState, {
@@ -70,22 +76,22 @@ class PreviewContext implements Disposable {
       onPause: async () => {},
       logger: this.logger,
     });
-    this.prims = this.mutator.withImmediatePrimitives(async (events) => {
+    this.imOps = this.mutator.createImmediateOperations(async (events) => {
       for (const event of events) {
         await this.previewEvent(...event);
       }
-    });
-    const ctx = getAsyncContextValue();
-    if (ctx) {
-      this._lastCtxPreviewLogger = ctx.previewLogger;
-      ctx.previewLogger = this.logger;
+    }, "preview");
+    const asyncContext = getAsyncContextValue();
+    if (asyncContext) {
+      this.previousPreviewLogger = asyncContext.previewLogger;
+      asyncContext.previewLogger = this.logger;
     }
   }
 
   [Symbol.dispose]() {
-    const ctx = getAsyncContextValue();
-    if (ctx && ctx.previewLogger === this.logger) {
-      ctx.previewLogger = this._lastCtxPreviewLogger;
+    const asyncContext = getAsyncContextValue();
+    if (asyncContext && asyncContext.previewLogger === this.logger) {
+      asyncContext.previewLogger = this.previousPreviewLogger;
     }
   }
 
@@ -101,17 +107,17 @@ class PreviewContext implements Disposable {
     skillInfo: InitiativeSkillInfo,
     arg: InitiativeSkillEventArg,
   ) {
-    if (this.stopped) {
+    if (this.aborted) {
       return;
     }
-    const environment = "preview";
-    this.logger.environment = environment;
-    const executor = new SkillExecutor(this.mutator, { environment });
+    const mode = "preview";
+    this.logger.environment = mode;
+    const skillResolver = new SkillResolver(this.mutator, mode);
     try {
-      await executor.finalizeSkill(skillInfo, arg);
+      await skillResolver.resolveSkill(skillInfo, arg);
     } catch (e) {
       if (e instanceof GiTcgPreviewAbortedError) {
-        this.stopped = true;
+        this.aborted = true;
       } else if (this.skipError) {
         // skip.
       } else {
@@ -119,18 +125,18 @@ class PreviewContext implements Disposable {
       }
     }
   }
-  async previewEvent(...event: EventAndRequest) {
-    if (this.stopped) {
+  async previewEvent(...event: EventOrRequest) {
+    if (this.aborted) {
       return;
     }
-    const environment = "preview";
-    this.logger.environment = environment;
-    const executor = new SkillExecutor(this.mutator, { environment });
+    const mode = "preview";
+    this.logger.environment = mode;
+    const skillResolver = new SkillResolver(this.mutator, mode);
     try {
-      await executor.handleEvent(event);
+      await skillResolver.resolveEvents(event);
     } catch (e) {
       if (e instanceof GiTcgPreviewAbortedError) {
-        this.stopped = true;
+        this.aborted = true;
       } else if (this.skipError) {
         // skip.
       } else {
@@ -138,12 +144,12 @@ class PreviewContext implements Disposable {
       }
     }
   }
-  async precalculateEvent(...event: EventAndRequest) {
-    const environment = "precalculate";
-    this.logger.environment = environment;
-    const executor = new SkillExecutor(this.mutator, { environment });
+  async precalculateEvent(...event: EventOrRequest) {
+    const mode = "precalculate";
+    this.logger.environment = mode;
+    const skillResolver = new SkillResolver(this.mutator, mode);
     try {
-      await executor.handleEvent(event);
+      await skillResolver.resolveEvents(event);
     } catch (e) {
       if (this.skipError || e instanceof GiTcgIoNotProvideError) {
         // skip. Precalculation should not be aborted by absence of IO.
@@ -255,131 +261,128 @@ export class ActionPreviewer {
     private readonly skipError: boolean,
   ) {}
 
-  async modifyAndPreview(
-    actionInfo: ActionInfo,
-  ): Promise<ActionInfoWithModification> {
-    // eventArg_PreCalc 为预计算，只应用 ActionInfo 的副作用
-    // eventArg_Real 行动后使用，然后传入 handleEvent 使其真正发生
-    const eventArgPreCalc = new GenericModifyActionEventArg(
+  async modifyAndPreview(actionInfo: ActionInfo): Promise<ModifiedActionInfo> {
+    // 预计算修改行动信息，对局实际执行时会重新结算这些修改事件。
+    const precalcArg = new GenericModifyActionEventArg(
       this.originalState,
       actionInfo,
     );
-    const eventArgReal = new GenericModifyActionEventArg(
+    const actualArg = new GenericModifyActionEventArg(
       this.originalState,
       actionInfo,
     );
     if (actionInfo.validity !== ActionValidity.VALID) {
       return {
         ...actionInfo,
-        eventArg: eventArgReal,
+        eventArg: actualArg,
       };
     }
-    using ctx = new PreviewContext(this.originalState, this.skipError);
-    await ctx.precalculateEvent("modifyAction0", eventArgPreCalc);
-    await ctx.precalculateEvent("modifyAction1", eventArgPreCalc);
-    await ctx.precalculateEvent("modifyAction2", eventArgPreCalc);
-    await ctx.precalculateEvent("modifyAction3", eventArgPreCalc);
-    await ctx.precalculateEvent("modifyAction4", eventArgPreCalc);
-    const newActionInfo: Writable<WithActionDetail<ActionInfoBase>> =
-      eventArgPreCalc.action;
+    using sim = new PreviewSimulation(this.originalState, this.skipError);
+    await sim.precalculateEvent("modifyAction0", precalcArg);
+    await sim.precalculateEvent("modifyAction1", precalcArg);
+    await sim.precalculateEvent("modifyAction2", precalcArg);
+    await sim.precalculateEvent("modifyAction3", precalcArg);
+    await sim.precalculateEvent("modifyAction4", precalcArg);
+    const modifiedAction: Writable<WithActionDetail<ActionInfoBase>> =
+      precalcArg.action;
 
-    const player = () => ctx.state.players[this.who];
+    const player = () => sim.state.players[this.who];
     const activeCh = () =>
       player().characters[getActiveCharacterIndex(player())];
-    switch (newActionInfo.type) {
+    switch (modifiedAction.type) {
       case "useSkill": {
-        const skillInfo = newActionInfo.skill;
-        const callerArea = getEntityArea(ctx.state, activeCh().id);
-        await ctx.previewEvent(
+        const skillInfo = modifiedAction.skill;
+        const callerArea = getEntityArea(sim.state, activeCh().id);
+        await sim.previewEvent(
           "onBeforeUseSkill",
-          new UseSkillEventArg(ctx.state, callerArea, newActionInfo.skill),
+          new UseSkillEventArg(sim.state, callerArea, modifiedAction.skill),
         );
         const skillArg: InitiativeSkillEventArg = {
-          targets: newActionInfo.targets,
+          targets: modifiedAction.targets,
         };
-        await ctx.previewSkill(skillInfo, skillArg);
-        await ctx.previewEvent(
+        await sim.previewSkill(skillInfo, skillArg);
+        await sim.previewEvent(
           "onUseSkill",
-          new UseSkillEventArg(ctx.state, callerArea, newActionInfo.skill),
+          new UseSkillEventArg(sim.state, callerArea, modifiedAction.skill),
         );
-        newActionInfo.mainDamageTargetId = ctx.getMainDamageTargetId();
+        modifiedAction.mainDamageTargetId = sim.getMainDamageTargetId();
         break;
       }
       case "playCard": {
-        const card = newActionInfo.skill.caller;
-        if ((newActionInfo.cost.get(DiceType.Legend) ?? 0) > 0) {
-          ctx.mutate({
+        const card = modifiedAction.skill.caller;
+        if ((modifiedAction.cost.get(DiceType.Legend) ?? 0) > 0) {
+          sim.mutate({
             type: "setPlayerFlag",
             who: this.who,
             flagName: "legendUsed",
             value: true,
           });
         }
-        await ctx.previewEvent(
+        await sim.previewEvent(
           "onBeforePlayCard",
-          new PlayCardEventArg(ctx.state, newActionInfo),
+          new PlayCardEventArg(sim.state, modifiedAction),
         );
-        if (newActionInfo.willBeEffectless) {
-          ctx.mutate({
+        if (modifiedAction.willBeEffectless) {
+          sim.mutate({
             type: "removeEntity",
             from: { who: this.who, type: "hands", cardId: card.id },
             oldState: card,
             reason: "eventCardPlayNoEffect",
           });
         } else {
-          const arg = { targets: newActionInfo.targets };
-          await ctx.previewSkill(newActionInfo.skill, arg);
+          const arg = { targets: modifiedAction.targets };
+          await sim.previewSkill(modifiedAction.skill, arg);
         }
-        await ctx.previewEvent(
+        await sim.previewEvent(
           "onPlayCard",
-          new PlayCardEventArg(ctx.state, newActionInfo),
+          new PlayCardEventArg(sim.state, modifiedAction),
         );
         break;
       }
       case "switchActive": {
-        await ctx.prims.switchActive(this.who, newActionInfo.to);
+        await sim.imOps.switchActive(this.who, modifiedAction.to);
         break;
       }
       case "elementalTuning": {
-        const card = newActionInfo.card;
+        const card = modifiedAction.card;
         const tuneCardEventArg = new DisposeEventArg(
-          ctx.state,
+          sim.state,
           card,
           "elementalTuning",
           { who: this.who, type: "hands", cardId: card.id },
           null,
         );
-        ctx.mutate({
+        sim.mutate({
           type: "removeEntity",
           from: { who: this.who, type: "hands", cardId: card.id },
           oldState: card,
           reason: "elementalTuning",
         });
-        await ctx.previewEvent("onDispose", tuneCardEventArg);
+        await sim.previewEvent("onDispose", tuneCardEventArg);
         break;
       }
       case "declareEnd": {
-        ctx.mutate({
+        sim.mutate({
           type: "setPlayerFlag",
           who: this.who,
           flagName: "declaredEnd",
           value: true,
         });
-        await ctx.previewEvent(
+        await sim.previewEvent(
           "onDeclareEnd",
-          new PlayerEventArg(ctx.state, this.who),
+          new PlayerEventArg(sim.state, this.who),
         );
         break;
       }
     }
-    await ctx.previewEvent(
+    await sim.previewEvent(
       "onAction",
-      new ActionEventArg(ctx.state, newActionInfo),
+      new ActionEventArg(sim.state, modifiedAction),
     );
     return {
-      ...newActionInfo,
-      eventArg: eventArgReal,
-      preview: ctx.getPreviewData(),
+      ...modifiedAction,
+      eventArg: actualArg,
+      preview: sim.getPreviewData(),
     };
   }
 }
