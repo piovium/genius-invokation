@@ -208,7 +208,7 @@ export function EntityDetailModal(props: {
                       count: current().attachments.length,
                     })}
                   >
-                    <div class="h-[284px] overflow-y-auto gi-editor-scroll">
+                    <div class="max-h-[284px] overflow-y-auto gi-editor-scroll">
                       <Show
                         when={current().attachments.length > 0}
                         fallback={<EmptyState title={t("noAttachments")} />}

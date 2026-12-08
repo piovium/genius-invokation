@@ -19,6 +19,7 @@ import {
   type EntityTag,
   type EntityType,
   type InsufficientDiceBehavior,
+  type PhaseType,
 } from "@gi-tcg/core";
 import { Aura, DiceType } from "@gi-tcg/typings";
 import type { I18nKey, Translator } from "../i18n";
@@ -39,15 +40,19 @@ const PHASE_META = {
   { readonly labelKey: I18nKey; readonly shortKey: I18nKey }
 >;
 
-export function getPhaseLabel(phase: EditablePhase, t: Translator): string {
-  return t(PHASE_META[phase].labelKey);
+export function getPhaseLabel(phase: PhaseType, t: Translator): string {
+  return Object.hasOwn(PHASE_META, phase)
+    ? t(PHASE_META[phase as EditablePhase].labelKey)
+    : phase;
 }
 
 export function getPhaseShortLabel(
-  phase: EditablePhase,
+  phase: PhaseType,
   t: Translator,
 ): string {
-  return t(PHASE_META[phase].shortKey);
+  return Object.hasOwn(PHASE_META, phase)
+    ? t(PHASE_META[phase as EditablePhase].shortKey)
+    : phase;
 }
 
 export function getPlungingStatusOptions(t: Translator): readonly {
@@ -133,8 +138,10 @@ const AURA_META = {
   { readonly labelKey: I18nKey; readonly iconIds: readonly number[] }
 >;
 
-export function getAuraLabel(aura: EditableAura, t: Translator): string {
-  return t(AURA_META[aura].labelKey);
+export function getAuraLabel(aura: number, t: Translator): string {
+  return Object.hasOwn(AURA_META, aura)
+    ? t(AURA_META[aura as EditableAura].labelKey)
+    : t("unknown");
 }
 
 export function getAuraIconIds(aura: number): readonly number[] {
@@ -151,7 +158,9 @@ const ENTITY_TYPE_KEYS = {
 } as const satisfies Record<EntityType, I18nKey>;
 
 export function getEntityTypeLabel(type: EntityType, t: Translator): string {
-  return t(ENTITY_TYPE_KEYS[type]);
+  return Object.hasOwn(ENTITY_TYPE_KEYS, type)
+    ? t(ENTITY_TYPE_KEYS[type])
+    : type;
 }
 
 export const WEAPON_TAGS = [
@@ -213,7 +222,7 @@ const TAG_KEYS = {
 } as const satisfies Record<EntityTag, I18nKey>;
 
 export function getTagLabel(tag: EntityTag, t: Translator): string {
-  return t(TAG_KEYS[tag]);
+  return Object.hasOwn(TAG_KEYS, tag) ? t(TAG_KEYS[tag]) : tag;
 }
 
 export const CHARACTER_TAG_CATEGORIES = {
@@ -271,7 +280,9 @@ export function getCharacterTagLabel(
   tag: CharacterTag,
   t: Translator,
 ): string {
-  return t(CHARACTER_TAG_KEYS[tag]);
+  return Object.hasOwn(CHARACTER_TAG_KEYS, tag)
+    ? t(CHARACTER_TAG_KEYS[tag])
+    : tag;
 }
 
 export const CARD_ENTITY_FILTER_TAGS: readonly EntityTag<

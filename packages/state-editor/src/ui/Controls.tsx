@@ -52,7 +52,7 @@ export function FormRow(props: {
       class={[
         props.stacked
           ? "flex flex-col gap-2 py-2"
-          : "flex items-center justify-between gap-3 py-1.5",
+          : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-1.5",
         props.class,
       ]}
     >
@@ -66,7 +66,13 @@ export function FormRow(props: {
           </div>
         </Show>
       </div>
-      <div class={props.stacked ? "w-full" : "shrink-0 flex items-center"}>
+      <div
+        class={
+          props.stacked
+            ? "w-full"
+            : "shrink-0 max-w-full flex items-center"
+        }
+      >
         {props.children}
       </div>
     </div>
@@ -280,7 +286,7 @@ export function SegmentedControl<T extends string | number>(props: {
   size?: "sm" | "md";
 }) {
   return (
-    <div class="inline-flex items-center rounded-[8px] bg-[var(--gi-editor-control-bg)] p-0.5 border border-[var(--gi-editor-border)]">
+    <div class="inline-flex max-w-full flex-wrap items-center rounded-[8px] bg-[var(--gi-editor-control-bg)] p-0.5 border border-[var(--gi-editor-border)]">
       <For each={props.options} keyed={(option) => option.value}>
         {(option) => {
           const active = () => option().value === props.value;
@@ -320,14 +326,14 @@ export function SelectField(props: {
   class?: string;
 }) {
   return (
-    <div class="relative inline-flex items-center">
+    <div class="relative inline-flex max-w-full items-center">
       <select
         aria-label={props.ariaLabel}
         value={String(props.value ?? "")}
         disabled={props.disabled}
         onChange={(event) => props.onChange(event.currentTarget.value)}
         class={[
-          "appearance-none h-[28px] rounded-[6px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-control-shadow)] pl-2.5 pr-7 text-[13px] text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition disabled:opacity-45 disabled:cursor-not-allowed",
+          "appearance-none max-w-full truncate h-[28px] rounded-[6px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-control-shadow)] pl-2.5 pr-7 text-[13px] text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition disabled:opacity-45 disabled:cursor-not-allowed",
           props.class,
         ]}
       >

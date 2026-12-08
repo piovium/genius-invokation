@@ -189,6 +189,7 @@ function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
       "val.unsupportedPhase",
       { phase: state.phase },
       globalSection,
+      { type: "setPhase", phase: "action" },
     );
   }
   if (state.currentTurn !== 0 && state.currentTurn !== 1) {

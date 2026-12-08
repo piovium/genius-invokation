@@ -144,7 +144,7 @@ export function CharacterPickerModal(props: {
           {t("foundCharactersCount", { count: filteredCharacters().length })}
         </div>
 
-        <div class="h-[46vh] overflow-y-auto pr-1 gi-editor-scroll">
+        <div class="h-[min(46dvh,420px)] overflow-y-auto pr-1 gi-editor-scroll">
           <Show
             when={filteredCharacters().length > 0}
             fallback={
@@ -158,7 +158,7 @@ export function CharacterPickerModal(props: {
               class="grid gap-2.5"
               style={{
                 "grid-template-columns":
-                  "repeat(auto-fill, minmax(104px, 1fr))",
+                  "repeat(auto-fill, minmax(88px, 1fr))",
               }}
             >
               <For each={filteredCharacters()}>

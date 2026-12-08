@@ -93,7 +93,7 @@ export function Modal(props: ModalProps) {
       class={["gi-editor-sheet gi-editor-scroll", sizeClass()]}
       onClose={handleClose}
     >
-      <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-5 py-3.5 backdrop-blur-md">
+      <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-3 sm:px-5 sm:py-3.5 backdrop-blur-md">
         <div class="min-w-0">
           <h2 class="text-[16px] font-semibold text-[var(--gi-editor-text)] truncate">
             {props.title}
@@ -109,10 +109,10 @@ export function Modal(props: ModalProps) {
         </Button>
       </div>
 
-      <div class="p-5">{props.children}</div>
+      <div class="p-4 sm:p-5">{props.children}</div>
 
       <Show when={props.footer}>
-        <div class="sticky bottom-0 z-10 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-5 py-3 backdrop-blur-md">
+        <div class="sticky bottom-0 z-10 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-2.5 sm:px-5 sm:py-3 backdrop-blur-md">
           {props.footer}
         </div>
       </Show>

@@ -103,51 +103,56 @@ export function EntityRow(props: EntityRowProps) {
           </div>
         </Show>
 
-        <div class="flex-1 min-w-0">
-          <div class="text-[13px] font-semibold text-[var(--gi-editor-text)] truncate">
-            {props.title}
-          </div>
-          <Show when={props.subtitle}>
-            <div class="mt-0.5 text-[11px] text-[var(--gi-editor-text-tertiary)] truncate gi-tabular">
-              {props.subtitle}
+        <div class="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2">
+          <div class="flex-1 min-w-[132px]">
+            <div class="text-[13px] font-semibold text-[var(--gi-editor-text)] truncate">
+              {props.title}
             </div>
-          </Show>
-          <Show when={allTags().length > 0}>
-            <div class="mt-1.5 flex flex-wrap gap-1">
-              <For each={allTags()}>
-                {(tag) => <Badge>{tag}</Badge>}
+            <Show when={props.subtitle}>
+              <div class="mt-0.5 text-[11px] text-[var(--gi-editor-text-tertiary)] truncate gi-tabular">
+                {props.subtitle}
+              </div>
+            </Show>
+            <Show when={allTags().length > 0}>
+              <div class="mt-1.5 flex flex-wrap gap-1">
+                <For each={allTags()}>
+                  {(tag) => <Badge>{tag}</Badge>}
+                </For>
+              </div>
+            </Show>
+          </div>
+
+          <Show when={props.actions && props.actions.length > 0}>
+            <div class="flex flex-wrap shrink-0 items-center gap-1">
+              <For each={props.actions}>
+                {(action) => (
+                  <button
+                    type="button"
+                    title={action.title ?? action.label}
+                    disabled={action.disabled}
+                    onClick={() => action.onClick()}
+                    class={[
+                      "h-7 px-2 rounded-[6px] text-[11px] font-medium whitespace-nowrap transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed",
+                      actionToneClass(action.tone),
+                    ]}
+                  >
+                    {action.label}
+                  </button>
+                )}
               </For>
             </div>
           </Show>
         </div>
-
-        <Show when={props.actions && props.actions.length > 0}>
-          <div class="flex shrink-0 items-center gap-1">
-            <For each={props.actions}>
-              {(action) => (
-                <button
-                  type="button"
-                  title={action.title ?? action.label}
-                  disabled={action.disabled}
-                  onClick={() => action.onClick()}
-                  class={[
-                    "h-7 px-2 rounded-[6px] text-[11px] font-medium whitespace-nowrap transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed",
-                    actionToneClass(action.tone),
-                  ]}
-                >
-                  {action.label}
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
       </div>
 
       <Show when={props.footerActions && props.footerActions.length > 0}>
         <div
           class={
             isRow()
-              ? "flex flex-wrap items-center gap-1.5 pt-2 pl-[52px]"
+              ? [
+                  "flex flex-wrap items-center gap-1.5 pt-2",
+                  props.imageSrc ? "pl-[52px]" : "",
+                ].join(" ")
               : "flex flex-wrap items-center gap-1.5 px-2.5 py-2 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-surface-subtle)]"
           }
         >

@@ -66,7 +66,7 @@ export function CharacterTile(props: {
       type="button"
       onClick={() => props.onClick()}
       class={[
-        "flex flex-col rounded-[12px] border p-2 text-left transition-all cursor-pointer min-w-0",
+        "gi-char-tile flex flex-col rounded-[12px] border text-left transition-all cursor-pointer min-w-0 overflow-hidden",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-2 ring-[var(--gi-editor-accent)]"
           : props.isActive
@@ -74,7 +74,7 @@ export function CharacterTile(props: {
             : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-border-strong)]",
       ]}
     >
-      <div class="flex items-center justify-between gap-1 mb-1.5 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 mb-1.5 min-w-0">
         <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] whitespace-nowrap">
           {t("characterSlot", { index: props.index + 1 })}
         </span>

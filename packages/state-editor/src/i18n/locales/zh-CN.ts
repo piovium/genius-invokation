@@ -25,6 +25,8 @@ export default {
   themeDark: "深色",
   localeZh: "中",
   localeEn: "EN",
+  paneBoard: "棋盘",
+  paneInspector: "检查器",
   done: "完成",
   validationIssuesCount: "存在 {{count}} 个问题",
   validationFormIncomplete: "表单输入未完成",

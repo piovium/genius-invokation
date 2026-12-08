@@ -36,7 +36,7 @@ function ZoneShell(props: {
       type="button"
       onClick={() => props.onClick()}
       class={[
-        "flex flex-col rounded-[10px] border p-2.5 text-left transition-all cursor-pointer min-w-0",
+        "w-full flex flex-col rounded-[10px] border p-2.5 text-left transition-all cursor-pointer min-w-0",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
@@ -83,7 +83,7 @@ export function EntityGridZoneCard(props: {
           </div>
         }
       >
-        <div class="grid grid-cols-2 gap-1.5">
+        <div class="gi-zone-entity-grid">
           <For each={props.items}>
             {(item) => {
               const name = () => getDefinitionName(item.definition, locale());
@@ -277,7 +277,7 @@ export function DiceStripCard(props: {
       type="button"
       onClick={() => props.onClick()}
       class={[
-        "flex items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-left transition-all cursor-pointer min-w-0",
+        "flex items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-left transition-all cursor-pointer min-w-0 max-w-full",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",

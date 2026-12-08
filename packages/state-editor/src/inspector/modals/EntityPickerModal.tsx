@@ -220,7 +220,7 @@ export function EntityPickerModal(props: {
           </Show>
         </div>
 
-        <div class="h-[44vh] overflow-y-auto pr-1 gi-editor-scroll">
+        <div class="h-[min(44dvh,420px)] overflow-y-auto pr-1 gi-editor-scroll">
           <Show
             when={displayedCards().length > 0}
             fallback={
@@ -234,7 +234,7 @@ export function EntityPickerModal(props: {
               class="grid gap-2.5"
               style={{
                 "grid-template-columns":
-                  "repeat(auto-fill, minmax(100px, 1fr))",
+                  "repeat(auto-fill, minmax(88px, 1fr))",
               }}
             >
               <For each={displayedCards()}>

@@ -45,7 +45,7 @@ import { DiceInspector } from "./inspector/DiceInspector";
 import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
-import { buildEditorCatalog } from "./state/catalog";
+import { buildEditorCatalog, getDefinitionName } from "./state/catalog";
 import {
   applyEditorCommand,
   getCommandCoalesceKey,
@@ -60,6 +60,7 @@ import {
   redoHistory,
   undoHistory,
 } from "./state/history";
+import { getPlayer } from "./state/lookup";
 import type { EditorSection, EditorThemeMode } from "./state/types";
 import { validateState } from "./state/validator";
 import { Button, SegmentedControl } from "./ui/Controls";
@@ -143,6 +144,51 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
+function formatSectionLabel(
+  section: EditorSection,
+  state: GameState,
+  locale: Locale,
+  t: Translator,
+): string {
+  switch (section.kind) {
+    case "global":
+      return t("globalTitle");
+    case "pile":
+      return t("pileInspectorTitle", { who: section.who });
+    case "hands":
+      return t("handsInspectorTitle", { who: section.who });
+    case "supports":
+      return t("areaInspectorTitle", { who: section.who, area: t("supports") });
+    case "summons":
+      return t("areaInspectorTitle", { who: section.who, area: t("summons") });
+    case "combatStatuses":
+      return t("areaInspectorTitle", {
+        who: section.who,
+        area: t("combatStatuses"),
+      });
+    case "dice":
+      return t("diceInspectorTitle", { who: section.who });
+    case "playerInfo":
+      return t("playerInfoTitle", { who: section.who });
+    case "deckImport":
+      return t("deckImportTitle", { who: section.who });
+    case "character": {
+      const character = getPlayer(state, section.who).characters[
+        section.characterIndex
+      ];
+      if (!character) {
+        return t("characterUnselectedTitle", {
+          index: section.characterIndex + 1,
+        });
+      }
+      return t("characterTitle", {
+        index: section.characterIndex + 1,
+        name: getDefinitionName(character.definition, locale),
+      });
+    }
+  }
+}
+
 export function GameStateEditor(props: GameStateEditorProps) {
   const rest = omit(
     props,
@@ -172,6 +218,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [selectedSection, setSelectedSection] = createSignal<EditorSection>({
     kind: "global",
   });
+  const [mobilePane, setMobilePane] = createSignal<"board" | "inspector">(
+    "board",
+  );
   const [modalStack, setModalStack] = createSignal<(() => JSX.Element)[]>([]);
   const [theme, setThemeSignal] = createSignal<EditorThemeMode>(
     readStoredTheme(),
@@ -188,6 +237,15 @@ export function GameStateEditor(props: GameStateEditorProps) {
   });
   const [formValid, setFormValid] = createSignal(true);
   let formRef!: HTMLFormElement;
+  let inspectorRef!: HTMLElement;
+
+  const selectSection = (section: EditorSection) => {
+    setSelectedSection(section);
+    setMobilePane("inspector");
+    if (inspectorRef) {
+      inspectorRef.scrollTop = 0;
+    }
+  };
 
   const setTheme = (next: EditorThemeMode) => {
     setThemeSignal(next);
@@ -307,6 +365,15 @@ export function GameStateEditor(props: GameStateEditorProps) {
     { value: "en" as const, label: t("localeEn") },
   ]);
 
+  const mobilePaneOptions = createMemo(() => [
+    { value: "board" as const, label: t("paneBoard") },
+    { value: "inspector" as const, label: t("paneInspector") },
+  ]);
+
+  const selectedSectionLabel = createMemo(() =>
+    formatSectionLabel(selectedSection(), state, locale(), t),
+  );
+
   return (
     <div
       {...rest}
@@ -319,7 +386,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
           dispatch,
           catalog,
           selectedSection,
-          setSelectedSection,
+          setSelectedSection: selectSection,
           openModal,
           theme,
           setTheme,
@@ -339,9 +406,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
           onChange={refreshFormValidity}
         >
           {/* Unified Toolbar */}
-          <header class="relative z-20 flex-none border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-4 py-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex items-center gap-3 min-w-0">
+          <header class="relative z-20 flex-none border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-3 py-2 sm:px-4 sm:py-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+              <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                 <h1 class="text-[15px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap m-0">
                   {t("editorTitle")}
                 </h1>
@@ -350,24 +417,26 @@ export function GameStateEditor(props: GameStateEditorProps) {
                     size="sm"
                     disabled={!canUndo()}
                     onClick={undo}
+                    aria-label={t("undo")}
                     title={t("undoTooltip")}
                   >
                     <UndoIcon class="w-3.5 h-3.5" />
-                    <span>{t("undo")}</span>
+                    <span class="gi-editor-btn-label">{t("undo")}</span>
                   </Button>
                   <Button
                     size="sm"
                     disabled={!canRedo()}
                     onClick={redo}
+                    aria-label={t("redo")}
                     title={t("redoTooltip")}
                   >
                     <RedoIcon class="w-3.5 h-3.5" />
-                    <span>{t("redo")}</span>
+                    <span class="gi-editor-btn-label">{t("redo")}</span>
                   </Button>
                 </div>
               </div>
 
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <Show when={!props.locale}>
                   <SegmentedControl
                     size="sm"
@@ -385,7 +454,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                 />
 
                 <Show when={issues().length > 0 || !formValid()}>
-                  <div class="relative">
+                  <div class="gi-editor-validation-anchor">
                     <button
                       type="button"
                       onClick={() => setShowIssuesPopover((prev) => !prev)}
@@ -401,7 +470,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                     </button>
 
                     <Show when={showIssuesPopover()}>
-                      <div class="absolute right-0 mt-2 w-80 max-h-80 overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
+                      <div class="gi-editor-validation-popover max-h-80 overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
                         <div class="px-2 py-1 text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
                           {t("validationPopoverTitle")}
                         </div>
@@ -417,7 +486,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                                 type="button"
                                 onClick={() => {
                                   if (issue.section) {
-                                    setSelectedSection(issue.section);
+                                    selectSection(issue.section);
                                   }
                                   setShowIssuesPopover(false);
                                 }}
@@ -458,17 +527,37 @@ export function GameStateEditor(props: GameStateEditorProps) {
             </div>
           </header>
 
+          {/* Compact Pane Switcher (< 960px container) */}
+          <div class="gi-editor-mobile-bar flex-none items-center justify-between gap-2 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-surface)] px-3 py-1.5">
+            <SegmentedControl
+              size="sm"
+              value={mobilePane()}
+              options={mobilePaneOptions()}
+              onChange={setMobilePane}
+            />
+            <button
+              type="button"
+              onClick={() => setMobilePane("inspector")}
+              class="min-w-0 truncate rounded-[7px] bg-[var(--gi-editor-zone-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] cursor-pointer transition"
+            >
+              {selectedSectionLabel()}
+            </button>
+          </div>
+
           {/* Main Split View */}
-          <div class="gi-editor-split">
-            <main class="flex-1 min-w-0 bg-[var(--gi-editor-bg-canvas)] overflow-y-auto gi-editor-scroll">
+          <div class="gi-editor-split" data-mobile-pane={mobilePane()}>
+            <main class="gi-editor-board bg-[var(--gi-editor-bg-canvas)] gi-editor-scroll">
               <BoardCanvas />
             </main>
 
-            <aside class="gi-editor-inspector w-[430px] lg:w-[460px] xl:w-[500px] shrink-0 border-l border-[var(--gi-editor-separator)] bg-[var(--gi-editor-bg)] overflow-y-auto p-4 sm:p-5 box-border gi-editor-scroll @container">
+            <aside
+              ref={inspectorRef}
+              class="gi-editor-inspector border-l border-[var(--gi-editor-separator)] bg-[var(--gi-editor-bg)] p-4 sm:p-5 box-border gi-editor-scroll @container"
+            >
               {renderInspector(
                 selectedSection(),
                 hasInitialValue,
-                setSelectedSection,
+                selectSection,
               )}
             </aside>
           </div>

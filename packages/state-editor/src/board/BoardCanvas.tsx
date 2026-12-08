@@ -18,7 +18,7 @@ import { isShallowEqual } from "remeda";
 import { useStateEditorContext } from "../context";
 import { getPhaseLabel } from "../state/constants";
 import { getPlayer } from "../state/lookup";
-import type { EditablePhase, EditorSection, PlayerIndex } from "../state/types";
+import type { EditorSection, PlayerIndex } from "../state/types";
 import { Badge } from "../ui/Controls";
 import { CharacterTile } from "./CharacterTile";
 import {
@@ -39,7 +39,7 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
 
   return (
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         <span class="text-[13px] font-semibold text-[var(--gi-editor-text)] px-1">
           {t("playerLabel", { who: props.who })}
           <span class="ml-1 text-[11px] font-normal text-[var(--gi-editor-text-tertiary)]">
@@ -113,17 +113,26 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
     isShallowEqual(selectedSection(), section);
 
   const battlefield = () => (
-    <div class="grid grid-cols-[minmax(92px,1fr)_minmax(0,2.7fr)_minmax(92px,1fr)] gap-2.5 items-stretch">
-      <EntityGridZoneCard
-        title={t("supports")}
-        items={player().supports}
-        max={gameState().config.maxSupportsCount}
-        isSelected={isActive({ kind: "supports", who: props.who })}
-        onClick={() => setSelectedSection({ kind: "supports", who: props.who })}
-      />
+    <div
+      class={[
+        "gi-board-battlefield",
+        props.mirrored ? "gi-board-battlefield-mirrored" : "",
+      ]}
+    >
+      <div class="gi-board-supports min-w-0">
+        <EntityGridZoneCard
+          title={t("supports")}
+          items={player().supports}
+          max={gameState().config.maxSupportsCount}
+          isSelected={isActive({ kind: "supports", who: props.who })}
+          onClick={() =>
+            setSelectedSection({ kind: "supports", who: props.who })
+          }
+        />
+      </div>
 
-      <div class="flex flex-col gap-2 min-w-0">
-        <div class="grid grid-cols-3 gap-2">
+      <div class="gi-board-center flex flex-col gap-2 min-w-0">
+        <div class="gi-board-chars-grid">
           <For each={[0, 1, 2]}>
             {(characterIndex) => {
               const character = () =>
@@ -163,18 +172,22 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
         />
       </div>
 
-      <EntityGridZoneCard
-        title={t("summons")}
-        items={player().summons}
-        max={gameState().config.maxSummonsCount}
-        isSelected={isActive({ kind: "summons", who: props.who })}
-        onClick={() => setSelectedSection({ kind: "summons", who: props.who })}
-      />
+      <div class="gi-board-summons min-w-0">
+        <EntityGridZoneCard
+          title={t("summons")}
+          items={player().summons}
+          max={gameState().config.maxSummonsCount}
+          isSelected={isActive({ kind: "summons", who: props.who })}
+          onClick={() =>
+            setSelectedSection({ kind: "summons", who: props.who })
+          }
+        />
+      </div>
     </div>
   );
 
   const cardsRow = () => (
-    <div class="grid grid-cols-[minmax(150px,1fr)_minmax(0,2fr)] gap-2.5 items-stretch">
+    <div class="gi-board-cards-row">
       <PileZoneCard
         items={player().pile}
         max={gameState().config.maxPileCount}
@@ -216,7 +229,7 @@ export function BoardCanvas() {
   const globalSelected = () => selectedSection().kind === "global";
 
   return (
-    <div class="p-4 space-y-3.5 max-w-[1040px] mx-auto">
+    <div class="gi-board-inner space-y-3.5">
       <PlayerBoardPanel who={1} mirrored />
 
       <button
@@ -235,7 +248,7 @@ export function BoardCanvas() {
 
         <span class="text-[12px] font-medium text-[var(--gi-editor-text-secondary)] gi-tabular">
           {t("roundBadge", { round: gameState().roundNumber })} ·{" "}
-          {getPhaseLabel(gameState().phase as EditablePhase, t)} ·{" "}
+          {getPhaseLabel(gameState().phase, t)} ·{" "}
           {t("currentTurnSummary", { who: gameState().currentTurn })}
         </span>
       </button>

@@ -25,6 +25,7 @@ import zhCnDict from "../src/i18n/locales/zh-CN";
 import { getSafeName } from "../src/state/assets";
 import { buildEditorCatalog } from "../src/state/catalog";
 import { executeEditorCommands } from "../src/state/commands";
+import { getPhaseLabel, getPhaseShortLabel } from "../src/state/constants";
 import {
   allocateId,
   createDefaultGameState,
@@ -153,5 +154,30 @@ describe("state-editor validator, catalog, and i18n", () => {
 
     expect(getSafeName(1301, "en")).toBe("Diluc");
     expect(getSafeName(1301, "zh-CN")).toBe("迪卢克");
+  });
+
+  test("handles non-editable initial phases gracefully and provides quick-fix repair", () => {
+    const tEn = createTranslator("en");
+    const tZh = createTranslator("zh-CN");
+    expect(getPhaseLabel("initHands", tEn)).toBe("initHands");
+    expect(getPhaseShortLabel("initHands", tZh)).toBe("initHands");
+
+    const base = createDefaultGameState();
+    const initState = produce(base, (draft) => {
+      draft.phase = "initHands";
+    });
+    const catalog = buildEditorCatalog(initState, "zh-CN");
+    const validation = validateState(initState, catalog);
+    expect(validation.ok).toBe(false);
+    if (!validation.ok) {
+      const phaseIssue = validation.errors.find(
+        (issue) =>
+          issue.message.kind === "simple" &&
+          issue.message.key === "val.unsupportedPhase",
+      );
+      expect(phaseIssue?.repair).toEqual({ type: "setPhase", phase: "action" });
+      const repaired = executeEditorCommands(initState, [phaseIssue!.repair!]);
+      expect(validateState(repaired, catalog).ok).toBe(true);
+    }
   });
 });

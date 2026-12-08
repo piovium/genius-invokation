@@ -27,6 +27,8 @@ export default {
   themeDark: "Dark",
   localeZh: "中",
   localeEn: "EN",
+  paneBoard: "Board",
+  paneInspector: "Inspector",
   done: "Done",
   validationIssuesCount: "{{count}} issue(s)",
   validationFormIncomplete: "Incomplete input",

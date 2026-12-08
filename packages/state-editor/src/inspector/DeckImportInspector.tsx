@@ -144,7 +144,7 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
             </Show>
 
             <Show when={cardDefinitions().length > 0}>
-              <div class="grid grid-cols-10 gap-1">
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(34px,1fr))] gap-1">
                 <For each={cardDefinitions()}>
                   {(card) => {
                     const name = () => getDefinitionName(card, locale());
