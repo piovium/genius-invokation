@@ -126,6 +126,7 @@ export function PileEditor(props: CollectionContentProps) {
       const newCard = createEntityState(
         definition,
         allocateId(draft),
+        false,
       ) as Draft<EntityState>;
       if (insertPos === "start") {
         target.pile.unshift(newCard);
@@ -209,6 +210,7 @@ function PileCardListItem(props: PileCardListItemProps) {
     }
     const [item] = target.pile.splice(props.index, 1);
     if (item) {
+      item.entered = true;
       target.hands.push(item);
     }
   };
@@ -385,6 +387,8 @@ function HandsCardListItem(props: HandsCardListItemProps) {
     }
     const [item] = target.hands.splice(props.index, 1);
     if (item) {
+      item.entered = false;
+      delete item.handEntryReason;
       target.pile.push(item);
     }
   };
@@ -396,6 +400,8 @@ function HandsCardListItem(props: HandsCardListItemProps) {
     }
     const [item] = target.hands.splice(props.index, 1);
     if (item) {
+      item.entered = true;
+      delete item.handEntryReason;
       target.supports.push(item);
     }
   };
@@ -430,6 +436,8 @@ function HandsCardListItem(props: HandsCardListItemProps) {
       }
     }
 
+    item.entered = true;
+    delete item.handEntryReason;
     destination.entities.push(item);
   };
 

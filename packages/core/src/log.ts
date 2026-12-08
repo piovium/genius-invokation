@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type { Draft } from "immer";
-import type { GameState } from "./base/state";
+import type { EntityState, GameState } from "./base/state";
 import type { GameData } from "./data";
 import { CORE_VERSION, StateSymbol } from "./index";
 import type { ResolutionMode } from "./base/skill";
@@ -226,20 +226,24 @@ export function deserializeGameStateLog(
       player[StateSymbol] = "player";
       for (const ch of player.characters) {
         ch[StateSymbol] = "character";
-        for (const e of ch.entities) {
-          e[StateSymbol] = "entity";
+        for (const [index, entity] of ch.entities.entries()) {
+          ch.entities[index] = restoreEntityState(entity, true);
         }
       }
-      for (const e of [
-        ...player.combatStatuses,
-        ...player.supports,
-        ...player.summons,
-        ...player.hands,
-        ...player.pile,
-      ]) {
-        e[StateSymbol] = "entity";
-        for (const att of e.attachments) {
-          att[StateSymbol] = "attachment";
+      for (const area of [
+        "combatStatuses",
+        "supports",
+        "summons",
+        "hands",
+        "pile",
+      ] as const) {
+        for (const [index, entity] of player[area].entries()) {
+          player[area][index] = restoreEntityState(entity, area !== "pile");
+        }
+      }
+      for (const [index, entity] of (player.removedEntities ?? []).entries()) {
+        if ("attachments" in entity) {
+          player.removedEntities[index] = restoreEntityState(entity, true);
         }
       }
     }
@@ -255,6 +259,17 @@ export function deserializeGameStateLog(
     });
   }
   return result;
+}
+
+function restoreEntityState(entity: Draft<EntityState>, entered: boolean) {
+  // Older logs can share a card object between pile and hand snapshots.
+  const restored =
+    typeof entity.entered === "undefined" ? { ...entity, entered } : entity;
+  restored[StateSymbol] = "entity";
+  for (const attachment of restored.attachments) {
+    attachment[StateSymbol] = "attachment";
+  }
+  return restored;
 }
 
 export enum DetailLogType {

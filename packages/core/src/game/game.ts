@@ -185,6 +185,7 @@ function initPlayerState(
       [StateSymbol]: "entity",
       id: idIter.id,
       definition,
+      entered: false,
       variables: Object.fromEntries(
         Object.entries(definition.varConfigs).map(
           ([name, { initialValue }]) => [name, initialValue],

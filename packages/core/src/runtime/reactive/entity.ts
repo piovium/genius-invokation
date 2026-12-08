@@ -69,6 +69,9 @@ class ReadonlyEntity<
   get definition(): EntityDefinition<Info["type"]> {
     return this.state.definition as EntityDefinition<Info["type"]>;
   }
+  get entered(): boolean {
+    return this.state.entered;
+  }
   get attachments(): AttachmentState[] {
     return this.state.attachments;
   }

@@ -1527,6 +1527,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const cardTemplate = {
       id: 0,
       definition: cardDef,
+      entered: false,
       variables: {},
       attachments: [],
     };
@@ -1566,35 +1567,16 @@ export class SkillContext<Meta extends SkillContextMeta> {
     this.ops.insertPileCards(payloads, strategy, who);
   }
 
-  // TODO use StateMutator method
   stealHandCard(card: PlainEntityState) {
     const cardState = this.get(card).latest();
     const who = flip(this.self.who);
-    this.mutate({
+    this.ops.insertHandCard({
       type: "moveEntity",
       from: { who, type: "hands", cardId: card.id },
       target: { who: this.self.who, type: "hands", cardId: card.id },
       value: cardState,
       reason: "steal",
     });
-    let overflowed = false;
-    if (this.player.hands.length > this.state.config.maxHandsCount) {
-      this.mutate({
-        type: "removeEntity",
-        from: { who: this.self.who, type: "hands", cardId: card.id },
-        oldState: cardState,
-        reason: "overflow",
-      });
-      overflowed = true;
-    }
-    this.emitEvent(
-      "onHandCardInserted",
-      this.rawState,
-      this.self.who,
-      cardState,
-      "steal",
-      overflowed,
-    );
   }
 
   swapPlayerHandCards() {
@@ -1612,14 +1594,6 @@ export class SkillContext<Meta extends SkillContextMeta> {
         value: card,
         reason: "swap",
       });
-      this.emitEvent(
-        "onHandCardInserted",
-        this.rawState,
-        this.self.who,
-        card,
-        "steal",
-        false,
-      );
     }
     for (const card of myHands) {
       this.mutate({
@@ -1633,14 +1607,6 @@ export class SkillContext<Meta extends SkillContextMeta> {
         value: card,
         reason: "swap",
       });
-      this.emitEvent(
-        "onHandCardInserted",
-        this.rawState,
-        flip(this.self.who),
-        card,
-        "steal",
-        false,
-      );
     }
   }
 

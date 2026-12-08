@@ -64,7 +64,6 @@ import {
   type DamageInfo,
   GenericModifyDamageEventArg,
   GenericModifyHealEventArg,
-  HandCardInsertedEventArg,
   type HealInfo,
   type HealKind,
   ModifyReactionEventArg,
@@ -537,36 +536,20 @@ export class PrimitiveOperations {
 
   insertHandCard(payload: InsertHandPayload, opt: InsertHandCardOption = {}) {
     const who = payload.target.who;
-    const reason =
-      payload.type === "createEntity" ? ("create" as const) : payload.reason;
     this.mutator.mutate(payload);
     if (opt.forImmediatePlay) {
       return;
     }
-    const state: EntityState = {
-      ...payload.value,
-      [StateSymbol]: "entity",
-    };
-    let overflowed = false;
     if (
       this.state.players[who].hands.length > this.state.config.maxHandsCount
     ) {
       this.mutator.mutate({
         type: "removeEntity",
         from: payload.target,
-        oldState: state,
+        oldState: getEntityById(this.state, payload.value.id),
         reason: "overflow",
       });
-      overflowed = true;
     }
-    this.#events.enqueue(
-      "onHandCardInserted",
-      this.state,
-      who,
-      state,
-      reason,
-      overflowed,
-    );
   }
 
   drawCards(who: 0 | 1, count: number) {
@@ -610,6 +593,7 @@ export class PrimitiveOperations {
       [StateSymbol]: "entity",
       id: 0,
       definition,
+      entered: opt.forImmediatePlay ?? false,
       variables: Object.fromEntries(
         Object.entries(definition.varConfigs).map(
           ([name, { initialValue }]) => [name, initialValue] as const,
@@ -864,6 +848,7 @@ export class PrimitiveOperations {
           [StateSymbol]: "entity",
           id: 0,
           definition,
+          entered: true,
           variables: newVariables,
           attachments: [],
         };
@@ -1074,13 +1059,7 @@ export class PrimitiveOperations {
   }
 
   async switchHands(...players: (0 | 1)[]) {
-    // Both mulligans run concurrently. Dispatch insertions in player order.
-    const insertions = (
-      await Promise.all(players.map((who) => this.switchHandsByPlayer(who)))
-    ).flat();
-    for (const insertion of insertions) {
-      this.#events.enqueue("onHandCardInserted", ...insertion);
-    }
+    await Promise.all(players.map((who) => this.switchHandsByPlayer(who)));
   }
 
   private async switchHandsByPlayer(who: 0 | 1) {
@@ -1114,8 +1093,6 @@ export class PrimitiveOperations {
       });
     }
     // 如果牌堆顶的手牌是刚刚换入的同名牌，那么暂时不选它
-    type Insertion = ConstructorParameters<typeof HandCardInsertedEventArg>;
-    const insertions: Insertion[] = [];
     let topIndex = 0;
     for (let i = 0; i < count; i++) {
       let candidate: EntityState;
@@ -1138,10 +1115,8 @@ export class PrimitiveOperations {
         value: candidate,
         reason: "switch",
       });
-      insertions.push([this.state, who, candidate, "switch", false]);
     }
     this.mutator.notify();
-    return insertions;
   }
 
   async selectOption(

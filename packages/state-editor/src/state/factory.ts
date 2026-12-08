@@ -63,11 +63,13 @@ export function createCharacterState(
 export function createEntityState(
   definition: EntityDefinition,
   id: number,
+  entered = true,
 ): Draft<EntityState> {
   return {
     [StateSymbol]: "entity",
     id,
     definition: definition as Draft<EntityDefinition>,
+    entered,
     variables: buildEntityVariables(definition),
     attachments: [],
   };
@@ -235,6 +237,6 @@ export function buildImportedPileStates(
   cardIds: readonly number[],
 ): Draft<EntityState>[] {
   return buildImportedPileDefinitions(draft.data, cardIds).map((definition) =>
-    createEntityState(definition, allocateId(draft)),
+    createEntityState(definition, allocateId(draft), false),
   );
 }

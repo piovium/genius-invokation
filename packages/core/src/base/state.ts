@@ -80,7 +80,7 @@ export interface GameConfig {
   /**
    * 是否启用房主-房客相关的结算执行顺序。
    * 1. 战斗开始时的事件响应顺序将改为房主 -> 房客，而非默认的 0 -> 1。
-   * 2. HCI 事件的重排顺序将改为 0 -> 1，而非触发先后顺序。
+   * 2. HCI 事件按手牌顺序生成，房主先于房客（默认 0 -> 1）。
    *
    * @defaults `false`
    */
@@ -232,6 +232,9 @@ export interface EntityState<Ty extends EntityType = EntityType> {
   readonly [StateSymbol]: "entity";
   readonly id: number;
   readonly definition: EntityDefinition<Ty>;
+  /** 牌堆中的牌与等待 HCI 结算的牌（含爆牌）为 false。 */
+  readonly entered: boolean;
+  readonly handEntryReason?: "draw" | "switch" | "steal";
   readonly variables: Variables;
   readonly attachments: AttachmentState[];
 }

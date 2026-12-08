@@ -134,6 +134,10 @@ export interface MoveEntityM {
     | "unspecified";
 }
 
+export interface MarkHandCardsEnteredM {
+  readonly type: "markHandCardsEntered";
+}
+
 export interface RemoveEntityM {
   readonly type: "removeEntity";
   /** A display hint, not for applying mutation */
@@ -259,6 +263,7 @@ export type Mutation =
   | CreateEntityM
   | CreateAttachmentM
   | MoveEntityM
+  | MarkHandCardsEnteredM
   | RemoveEntityM
   | ModifyEntityVarM
   | TransformDefinitionM
@@ -418,8 +423,23 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "moveEntity": {
       return produce(state, (draft) => {
-        const latestState = removeEntity(draft, m.value.id);
+        const latestState = removeEntity(
+          draft,
+          m.value.id,
+        ) as Draft<EntityState>;
         const { target: to, targetIndex } = m;
+        const handEntryReason = m.reason === "swap" ? "steal" : m.reason;
+        if (to.type !== "hands") {
+          latestState.entered = to.type !== "pile";
+          delete latestState.handEntryReason;
+        } else if (
+          handEntryReason === "draw" ||
+          handEntryReason === "switch" ||
+          handEntryReason === "steal"
+        ) {
+          latestState.entered = false;
+          latestState.handEntryReason = handEntryReason;
+        }
         let area: Draft<EntityState[]>;
         if (to.type === "characters") {
           const character = draft.players[to.who].characters.find(
@@ -439,18 +459,32 @@ function doMutation(state: GameState, m: Mutation): GameState {
           targetIndex < 0 ||
           targetIndex > area.length
         ) {
-          area.push(latestState as Draft<EntityState>);
+          area.push(latestState);
         } else {
-          area.splice(targetIndex, 0, latestState as Draft<EntityState>);
+          area.splice(targetIndex, 0, latestState);
+        }
+      });
+    }
+    case "markHandCardsEntered": {
+      return produce(state, (draft) => {
+        for (const { hands, removedEntities } of draft.players) {
+          for (const card of [...hands, ...removedEntities]) {
+            if (card[StateSymbol] === "entity" && card.entered === false) {
+              card.entered = true;
+              delete card.handEntryReason;
+            }
+          }
         }
       });
     }
     case "removeEntity": {
       return produce(state, (draft) => {
-        const removed = removeEntity(draft, m.oldState.id);
-        draft.players[m.from.who].removedEntities.push(
-          removed as Draft<AnyState>,
-        );
+        const removed = removeEntity(draft, m.oldState.id) as Draft<AnyState>;
+        if (removed[StateSymbol] === "entity" && m.reason !== "overflow") {
+          removed.entered = true;
+          delete removed.handEntryReason;
+        }
+        draft.players[m.from.who].removedEntities.push(removed);
       });
     }
     case "modifyEntityVar": {
