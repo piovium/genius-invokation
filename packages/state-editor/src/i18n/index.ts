@@ -13,6 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import { SPECIAL_ENERGY_KEYS } from "../state/constants";
+import type {
+  CharacterEnergyInfo,
+  DeckImportError,
+  EquipFailureReason,
+  SafeIntegerTarget,
+  ValidationIssue,
+} from "../state/types";
 import en from "./locales/en";
 import zhCN from "./locales/zh-CN";
 
@@ -64,5 +72,121 @@ export function readStoredOrDefaultLocale(): Locale {
 export function persistLocale(locale: Locale) {
   if (typeof window !== "undefined") {
     window.localStorage?.setItem(LOCALE_STORAGE_KEY, locale);
+  }
+}
+
+function formatSafeIntegerTarget(
+  target: SafeIntegerTarget,
+  t: Translator,
+): string {
+  switch (target.kind) {
+    case "global":
+      return t(target.labelKey);
+    case "characterVariable":
+      return t("val.charVarLabel", {
+        who: target.who,
+        defId: target.defId,
+        id: target.id,
+        key: target.key,
+      });
+    case "characterEntityVariable":
+      return t("val.charEntityVarLabel", {
+        who: target.who,
+        charDefId: target.charDefId,
+        charId: target.charId,
+        defId: target.defId,
+        id: target.id,
+        key: target.key,
+      });
+    case "areaEntityVariable":
+      return t("val.entityVarLabel", {
+        who: target.who,
+        defId: target.defId,
+        id: target.id,
+        key: target.key,
+      });
+  }
+}
+
+export function formatValidationIssue(
+  issue: ValidationIssue,
+  t: Translator,
+): string {
+  const { message } = issue;
+  switch (message.kind) {
+    case "simple":
+      return t(
+        message.key,
+        message.params
+          ? ({ ...message.params } as Record<string, string | number>)
+          : undefined,
+      );
+    case "notSafeInteger":
+      return t("val.notSafeInteger", {
+        label: formatSafeIntegerTarget(message.target, t),
+      });
+    case "extensionType": {
+      const prefix = t("val.extPrefix", { id: message.extensionId });
+      const label = message.path
+        ? message.path.startsWith("[")
+          ? `${prefix}${message.path}`
+          : `${prefix}.${message.path}`
+        : prefix;
+      const keyMap: Record<typeof message.expected, I18nKey> = {
+        object: "val.extMustBeObject",
+        array: "val.extMustBeArray",
+        number: "val.extMustBeNumber",
+        boolean: "val.extMustBeBoolean",
+      };
+      return t(keyMap[message.expected], { label });
+    }
+  }
+}
+
+export function formatCharacterEnergyLabels(
+  info: CharacterEnergyInfo,
+  t: Translator,
+): { readonly label: string; readonly maxLabel: string } {
+  if (!info.isSpecial) {
+    return {
+      label: t("energy.default"),
+      maxLabel: t("energy.defaultMax"),
+    };
+  }
+  const key = SPECIAL_ENERGY_KEYS[info.variableName];
+  const label = key ? t(key) : t("energy.specialFallback");
+  return {
+    label,
+    maxLabel: t("energy.maxPrefix", { label }),
+  };
+}
+
+export function formatEquipFailureReason(
+  reason: EquipFailureReason,
+  t: Translator,
+): string {
+  switch (reason) {
+    case "defeated":
+      return t("ruleCharacterDefeated");
+    case "talentRestricted":
+      return t("ruleTalentRestricted");
+    case "weaponMismatch":
+      return t("ruleWeaponMismatch");
+  }
+}
+
+export function formatDeckImportError(
+  error: DeckImportError,
+  t: Translator,
+): string {
+  switch (error.kind) {
+    case "invalidShareCode":
+      return error.message;
+    case "invalidCharacterCount":
+      return t("errInvalidCharCount");
+    case "unknownCharacter":
+      return t("errUnknownCharacter", { id: error.id });
+    case "unknownCard":
+      return t("errUnknownCard", { id: error.id });
   }
 }

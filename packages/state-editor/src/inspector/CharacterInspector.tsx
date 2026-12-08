@@ -16,6 +16,7 @@
 import { For, Show, createMemo } from "solid-js";
 import type { EntityDefinition, EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
+import { formatCharacterEnergyLabels } from "../i18n";
 import { getImageUrl } from "../state/assets";
 import {
   getDefinitionName,
@@ -35,20 +36,6 @@ import {
   getPlayer,
   isCharacterDefeated,
 } from "../state/lookup";
-import {
-  addCharacterEntity,
-  defeatCharacter,
-  moveCharacter,
-  moveCharacterEntity,
-  removeCharacterEntity,
-  replaceCharacter,
-  replaceCharacterEntity,
-  reviveCharacter,
-  setActiveCharacter,
-  setCharacterAura,
-  setCharacterEnergy,
-  setCharacterVariable,
-} from "../state/mutations";
 import {
   findDuplicateDefinitionIndex,
   findExistingCategoryConflict,
@@ -80,7 +67,7 @@ export function CharacterInspector(props: {
   characterIndex: number;
   onSelectSection: (section: EditorSection) => void;
 }) {
-  const { gameState, updateState, openModal, locale, t } =
+  const { gameState, dispatch, openModal, locale, t } =
     useStateEditorContext();
   const player = () => getPlayer(gameState(), props.who);
   const character = () => player().characters[props.characterIndex] ?? null;
@@ -99,9 +86,12 @@ export function CharacterInspector(props: {
         excludedDefinitionIds={existingIds}
         currentDefinitionId={currentDefId}
         onSelect={(definition) => {
-          updateState((draft) =>
-            replaceCharacter(draft, who, characterIndex, definition),
-          );
+          dispatch({
+            type: "replaceCharacter",
+            who,
+            characterIndex,
+            definition,
+          });
         }}
       />
     ));
@@ -114,7 +104,12 @@ export function CharacterInspector(props: {
     if (nextIndex < 0 || nextIndex >= 3) {
       return;
     }
-    updateState((draft) => moveCharacter(draft, who, characterIndex, delta));
+    dispatch({
+      type: "moveCharacter",
+      who,
+      index: characterIndex,
+      delta,
+    });
     props.onSelectSection({
       kind: "character",
       who,
@@ -143,9 +138,13 @@ export function CharacterInspector(props: {
         const current = () => resolved();
         const defeated = () => isCharacterDefeated(current());
         const isActive = () => player().activeCharacterId === current().id;
-        const energyInfo = createMemo(() =>
-          getCharacterEnergy(current(), locale()),
-        );
+        const energyInfo = createMemo(() => {
+          const info = getCharacterEnergy(current());
+          return {
+            ...info,
+            ...formatCharacterEnergyLabels(info, t),
+          };
+        });
         const extraVariables = createMemo(() =>
           getExtraCharacterVariables(current()),
         );
@@ -161,7 +160,7 @@ export function CharacterInspector(props: {
               message={t("defeatConfirmMessage", { name })}
               confirmText={t("defeatConfirmButton")}
               onConfirm={() => {
-                updateState((draft) => defeatCharacter(draft, targetId));
+                dispatch({ type: "defeatCharacter", characterId: targetId });
               }}
             />
           ));
@@ -228,13 +227,13 @@ export function CharacterInspector(props: {
                     size="sm"
                     variant="accentSoft"
                     disabled={isActive() || defeated()}
-                    onClick={() => {
-                      const who = props.who;
-                      const id = current().id;
-                      updateState((draft) =>
-                        setActiveCharacter(draft, who, id),
-                      );
-                    }}
+                    onClick={() =>
+                      dispatch({
+                        type: "setActiveCharacter",
+                        who: props.who,
+                        characterId: current().id,
+                      })
+                    }
                   >
                     {t("setActive")}
                   </Button>
@@ -253,10 +252,12 @@ export function CharacterInspector(props: {
                     <Button
                       size="sm"
                       variant="accentSoft"
-                      onClick={() => {
-                        const id = current().id;
-                        updateState((draft) => reviveCharacter(draft, id));
-                      }}
+                      onClick={() =>
+                        dispatch({
+                          type: "reviveCharacter",
+                          characterId: current().id,
+                        })
+                      }
                     >
                       {t("reviveCharacter")}
                     </Button>
@@ -272,12 +273,14 @@ export function CharacterInspector(props: {
                   value={current().variables.health}
                   min={0}
                   disabled={defeated()}
-                  onChange={(value) => {
-                    const id = current().id;
-                    updateState((draft) =>
-                      setCharacterVariable(draft, id, "health", value),
-                    );
-                  }}
+                  onChange={(value) =>
+                    dispatch({
+                      type: "setCharacterVariable",
+                      characterId: current().id,
+                      key: "health",
+                      value,
+                    })
+                  }
                 />
               </FormRow>
               <FormRow label={t("maxHealth")}>
@@ -286,12 +289,14 @@ export function CharacterInspector(props: {
                   value={current().variables.maxHealth}
                   min={1}
                   disabled={defeated()}
-                  onChange={(value) => {
-                    const id = current().id;
-                    updateState((draft) =>
-                      setCharacterVariable(draft, id, "maxHealth", value),
-                    );
-                  }}
+                  onChange={(value) =>
+                    dispatch({
+                      type: "setCharacterVariable",
+                      characterId: current().id,
+                      key: "maxHealth",
+                      value,
+                    })
+                  }
                 />
               </FormRow>
               <FormRow
@@ -309,10 +314,13 @@ export function CharacterInspector(props: {
                   value={energyInfo().current}
                   min={0}
                   disabled={defeated()}
-                  onChange={(value) => {
-                    const id = current().id;
-                    updateState((draft) => setCharacterEnergy(draft, id, value));
-                  }}
+                  onChange={(value) =>
+                    dispatch({
+                      type: "setCharacterEnergy",
+                      characterId: current().id,
+                      value,
+                    })
+                  }
                 />
               </FormRow>
               <FormRow label={t("elementAura")} stacked>
@@ -325,12 +333,13 @@ export function CharacterInspector(props: {
                         <button
                           type="button"
                           disabled={defeated()}
-                          onClick={() => {
-                            const id = current().id;
-                            updateState((draft) =>
-                              setCharacterAura(draft, id, aura),
-                            );
-                          }}
+                          onClick={() =>
+                            dispatch({
+                              type: "setCharacterAura",
+                              characterId: current().id,
+                              aura,
+                            })
+                          }
                           class={[
                             "inline-flex items-center gap-1 rounded-[8px] border px-2 py-1 text-[12px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
                             selected()
@@ -364,12 +373,14 @@ export function CharacterInspector(props: {
                 <VariableGrid
                   entries={extraVariables()}
                   disabled={defeated()}
-                  onChange={(key, value) => {
-                    const id = current().id;
-                    updateState((draft) =>
-                      setCharacterVariable(draft, id, key, value),
-                    );
-                  }}
+                  onChange={(key, value) =>
+                    dispatch({
+                      type: "setCharacterVariable",
+                      characterId: current().id,
+                      key,
+                      value,
+                    })
+                  }
                 />
               </DisclosureSection>
             </Show>
@@ -398,7 +409,7 @@ function CharacterEntitiesSection(props: {
   };
   defeated: boolean;
 }) {
-  const { updateState, openModal, locale, t } = useStateEditorContext();
+  const { dispatch, openModal, locale, t } = useStateEditorContext();
 
   const handleSelectDefinition = (
     definition: EntityDefinition,
@@ -441,9 +452,12 @@ function CharacterEntitiesSection(props: {
           })}
           confirmText={t("confirmOverride")}
           onConfirm={() => {
-            updateState((draft) =>
-              replaceCharacterEntity(draft, chId, duplicateIndex, definition),
-            );
+            dispatch({
+              type: "replaceCharacterEntity",
+              characterId: chId,
+              index: duplicateIndex,
+              definition,
+            });
             closePicker();
           }}
         />
@@ -470,9 +484,12 @@ function CharacterEntitiesSection(props: {
           })}
           confirmText={t("confirmReplace")}
           onConfirm={() => {
-            updateState((draft) =>
-              replaceCharacterEntity(draft, chId, conflict.index, definition),
-            );
+            dispatch({
+              type: "replaceCharacterEntity",
+              characterId: chId,
+              index: conflict.index,
+              definition,
+            });
             closePicker();
           }}
         />
@@ -480,7 +497,11 @@ function CharacterEntitiesSection(props: {
       return;
     }
 
-    updateState((draft) => addCharacterEntity(draft, chId, definition));
+    dispatch({
+      type: "addCharacterEntity",
+      characterId: chId,
+      definition,
+    });
     closePicker();
   };
 
@@ -533,25 +554,25 @@ function CharacterEntitiesSection(props: {
                       label: t("moveUp"),
                       title: t("moveUpTitle"),
                       disabled: index() === 0,
-                      onClick: () => {
-                        const chId = props.character.id;
-                        const idx = index();
-                        updateState((draft) =>
-                          moveCharacterEntity(draft, chId, idx, -1),
-                        );
-                      },
+                      onClick: () =>
+                        dispatch({
+                          type: "moveCharacterEntity",
+                          characterId: props.character.id,
+                          index: index(),
+                          delta: -1,
+                        }),
                     },
                     {
                       label: t("moveDown"),
                       title: t("moveDownTitle"),
                       disabled: index() >= props.character.entities.length - 1,
-                      onClick: () => {
-                        const chId = props.character.id;
-                        const idx = index();
-                        updateState((draft) =>
-                          moveCharacterEntity(draft, chId, idx, 1),
-                        );
-                      },
+                      onClick: () =>
+                        dispatch({
+                          type: "moveCharacterEntity",
+                          characterId: props.character.id,
+                          index: index(),
+                          delta: 1,
+                        }),
                     },
                     {
                       label: t("detail"),
@@ -570,13 +591,12 @@ function CharacterEntitiesSection(props: {
                     {
                       label: t("remove"),
                       tone: "danger",
-                      onClick: () => {
-                        const chId = props.character.id;
-                        const idx = index();
-                        updateState((draft) =>
-                          removeCharacterEntity(draft, chId, idx),
-                        );
-                      },
+                      onClick: () =>
+                        dispatch({
+                          type: "removeCharacterEntity",
+                          characterId: props.character.id,
+                          index: index(),
+                        }),
                     },
                   ]}
                 />

@@ -19,10 +19,9 @@ import type {
   CharacterState,
   EntityDefinition,
   EntityType,
-  GameState,
   PlayerState,
 } from "@gi-tcg/core";
-import type { Draft } from "immer";
+import type { I18nKey } from "../i18n";
 
 export type PlayerIndex = 0 | 1;
 
@@ -51,6 +50,18 @@ export type EquipmentCategory =
 
 export type ConflictEquipmentCategory = "weapon" | "artifact" | "technique";
 
+export type PlayerFlagMap = Pick<
+  PlayerState,
+  | "declaredEnd"
+  | "hasDefeated"
+  | "canCharged"
+  | "plungingStatus"
+  | "legendUsed"
+  | "skipNextTurn"
+>;
+
+export type PlayerFlagKey = keyof PlayerFlagMap;
+
 export type EditorSection =
   | { readonly kind: "global" }
   | { readonly kind: "pile"; readonly who: PlayerIndex }
@@ -67,14 +78,77 @@ export type EditorSection =
   | { readonly kind: "playerInfo"; readonly who: PlayerIndex }
   | { readonly kind: "deckImport"; readonly who: PlayerIndex };
 
+export type SafeIntegerTarget =
+  | { readonly kind: "global"; readonly labelKey: I18nKey }
+  | {
+      readonly kind: "characterVariable";
+      readonly who: PlayerIndex;
+      readonly defId: number;
+      readonly id: number;
+      readonly key: string;
+    }
+  | {
+      readonly kind: "characterEntityVariable";
+      readonly who: PlayerIndex;
+      readonly charDefId: number;
+      readonly charId: number;
+      readonly defId: number;
+      readonly id: number;
+      readonly key: string;
+    }
+  | {
+      readonly kind: "areaEntityVariable";
+      readonly who: PlayerIndex;
+      readonly defId: number;
+      readonly id: number;
+      readonly key: string;
+    };
+
+export type ValidationMessage =
+  | {
+      readonly kind: "simple";
+      readonly key: I18nKey;
+      readonly params?: Readonly<Record<string, string | number>>;
+    }
+  | {
+      readonly kind: "notSafeInteger";
+      readonly target: SafeIntegerTarget;
+    }
+  | {
+      readonly kind: "extensionType";
+      readonly extensionId: number;
+      readonly path: string;
+      readonly expected: "object" | "array" | "number" | "boolean";
+    };
+
 export interface ValidationIssue {
-  readonly message: string;
+  readonly message: ValidationMessage;
   readonly section?: EditorSection;
 }
 
-export type UpdateGameState = (
-  updater: (draft: Draft<GameState>) => void,
-) => void;
+export type EquipFailureReason =
+  | "defeated"
+  | "weaponMismatch"
+  | "talentRestricted";
+
+export type EquipCheckResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: EquipFailureReason };
+
+export type DeckImportError =
+  | { readonly kind: "invalidShareCode"; readonly message: string }
+  | { readonly kind: "invalidCharacterCount" }
+  | { readonly kind: "unknownCharacter"; readonly id: number }
+  | { readonly kind: "unknownCard"; readonly id: number };
+
+export interface ParsedDeckCode {
+  readonly characters: readonly number[];
+  readonly cards: readonly number[];
+}
+
+export type DeckParseResult =
+  | { readonly ok: true; readonly value: ParsedDeckCode }
+  | { readonly ok: false; readonly error: DeckImportError };
 
 export interface AssetOption<TDefinition> {
   readonly id: number;
@@ -108,8 +182,6 @@ export interface LoosePlayerState extends Omit<PlayerState, "characters"> {
 
 export interface CharacterEnergyInfo {
   readonly variableName: string;
-  readonly label: string;
-  readonly maxLabel: string;
   readonly current: number;
   readonly max: number;
   readonly isSpecial: boolean;

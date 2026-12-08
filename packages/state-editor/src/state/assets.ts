@@ -14,6 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { DEFAULT_ASSETS_MANAGER, getNameSync } from "@gi-tcg/assets-manager";
+import type { GameData } from "@gi-tcg/core";
 import {
   createTranslator,
   localeToAssetLanguage,
@@ -24,7 +25,7 @@ import {
   getDiceLabel as getDiceLabelByTranslator,
   type EditableDiceType,
 } from "./constants";
-import type { AssetOption } from "./types";
+import type { AssetOption, DeckParseResult } from "./types";
 
 const UI_ASSET_URL_BASE = "https://ui-assets.piovium.org/";
 
@@ -76,4 +77,44 @@ export function getDiceLabel(type: number, locale: Locale = "zh-CN"): string {
 
 export function decodeDeckShareCode(code: string) {
   return DEFAULT_ASSETS_MANAGER.decode(code.trim());
+}
+
+export function parseDeckShareCode(
+  code: string,
+  data: GameData,
+): DeckParseResult {
+  try {
+    const decoded = decodeDeckShareCode(code);
+    if (decoded.characters.length !== 3) {
+      return { ok: false, error: { kind: "invalidCharacterCount" } };
+    }
+    const unknownCharacter = decoded.characters.find(
+      (id) => !data.characters.has(id),
+    );
+    if (unknownCharacter !== undefined) {
+      return {
+        ok: false,
+        error: { kind: "unknownCharacter", id: unknownCharacter },
+      };
+    }
+    const unknownCard = decoded.cards.find((id) => !data.entities.has(id));
+    if (unknownCard !== undefined) {
+      return { ok: false, error: { kind: "unknownCard", id: unknownCard } };
+    }
+    return {
+      ok: true,
+      value: {
+        characters: decoded.characters,
+        cards: decoded.cards,
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        kind: "invalidShareCode",
+        message: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
 }

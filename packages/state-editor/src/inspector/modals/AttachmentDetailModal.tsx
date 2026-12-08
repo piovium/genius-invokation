@@ -21,14 +21,13 @@ import {
   getEntityVisibleVarBadges,
 } from "../../state/catalog";
 import { getAttachment } from "../../state/lookup";
-import { setAttachmentVariable } from "../../state/mutations";
 import { Badge, EmptyState } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
 import { VariableGrid } from "../VariableGrid";
 
 export function AttachmentDetailModal(props: { attachmentId: number }) {
-  const { gameState, updateState, locale, t } = useStateEditorContext();
+  const { gameState, dispatch, locale, t } = useStateEditorContext();
   const attachment = createMemo(() =>
     getAttachment(gameState(), props.attachmentId),
   );
@@ -51,8 +50,8 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
           const name = () =>
             getDefinitionName(current().definition, locale());
           return (
-            <div class="flex flex-col sm:flex-row gap-4 items-start">
-              <div class="w-full sm:w-40 shrink-0 rounded-[12px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] p-3 flex flex-col items-center text-center gap-2">
+            <div class="flex flex-col sm:flex-row gap-5 items-start">
+              <div class="w-full sm:w-40 shrink-0 rounded-[10px] bg-[var(--gi-editor-zone-bg)] p-3 flex flex-col items-center text-center gap-2">
                 <img
                   src={getImageUrl(current().definition, "icon")}
                   alt={name()}
@@ -74,15 +73,17 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
               </div>
 
               <div class="flex-1 min-w-0 w-full">
-                <GroupedSection title={t("variableEdit")}>
+                <GroupedSection title={t("variableEdit")} class="pt-0 border-t-0">
                   <VariableGrid
                     entries={Object.entries(current().variables)}
-                    onChange={(key, value) => {
-                      const id = current().id;
-                      updateState((draft) =>
-                        setAttachmentVariable(draft, id, key, value),
-                      );
-                    }}
+                    onChange={(key, value) =>
+                      dispatch({
+                        type: "setAttachmentVariable",
+                        attachmentId: current().id,
+                        key,
+                        value,
+                      })
+                    }
                   />
                 </GroupedSection>
               </div>

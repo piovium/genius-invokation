@@ -17,16 +17,16 @@ import { createContext, useContext, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { GameState } from "@gi-tcg/core";
 import type { Locale, Translator } from "./i18n";
+import type { DispatchEditorCommand } from "./state/commands";
 import type {
   EditorCatalog,
   EditorSection,
   EditorThemeMode,
-  UpdateGameState,
 } from "./state/types";
 
 export interface StateEditorContextValue {
   readonly gameState: Accessor<GameState>;
-  readonly updateState: UpdateGameState;
+  readonly dispatch: DispatchEditorCommand;
   readonly catalog: Accessor<EditorCatalog>;
   readonly selectedSection: Accessor<EditorSection>;
   readonly setSelectedSection: (section: EditorSection) => void;

@@ -29,13 +29,6 @@ import {
   SUMMON_FILTER_TAGS,
 } from "../state/constants";
 import { getPlayer } from "../state/lookup";
-import {
-  addAreaEntity,
-  moveAreaEntity,
-  removeAreaEntity,
-  replaceAreaEntity,
-  returnSupportToHands,
-} from "../state/mutations";
 import { findDuplicateDefinitionIndex } from "../state/rules";
 import type { PlayerEntityArea, PlayerIndex } from "../state/types";
 import { AddRowButton, EmptyState } from "../ui/Controls";
@@ -78,7 +71,7 @@ export function EntityAreaInspector(props: {
   who: PlayerIndex;
   area: PlayerEntityArea;
 }) {
-  const { gameState, updateState, openModal, locale, t } =
+  const { gameState, dispatch, openModal, locale, t } =
     useStateEditorContext();
   const meta = () => AREA_META[props.area];
   const areaTitle = () => t(meta().titleKey);
@@ -108,7 +101,7 @@ export function EntityAreaInspector(props: {
     const area = props.area;
     const currentLocale = locale();
     if (area === "supports") {
-      updateState((draft) => addAreaEntity(draft, who, area, definition));
+      dispatch({ type: "addAreaEntity", who, area, definition });
       closePicker();
       return;
     }
@@ -123,9 +116,13 @@ export function EntityAreaInspector(props: {
           })}
           confirmText={t("confirmOverride")}
           onConfirm={() => {
-            updateState((draft) =>
-              replaceAreaEntity(draft, who, area, duplicateIndex, definition),
-            );
+            dispatch({
+              type: "replaceAreaEntity",
+              who,
+              area,
+              index: duplicateIndex,
+              definition,
+            });
             closePicker();
           }}
         />
@@ -133,7 +130,7 @@ export function EntityAreaInspector(props: {
       return;
     }
 
-    updateState((draft) => addAreaEntity(draft, who, area, definition));
+    dispatch({ type: "addAreaEntity", who, area, definition });
     closePicker();
   };
 
@@ -214,7 +211,7 @@ function AreaEntityRow(props: {
   index: Accessor<number>;
   total: number;
 }) {
-  const { updateState, openModal, locale, t } = useStateEditorContext();
+  const { dispatch, openModal, locale, t } = useStateEditorContext();
 
   const actions = (): EntityRowAction[] => {
     const who = props.who;
@@ -226,14 +223,14 @@ function AreaEntityRow(props: {
         title: t("moveUpTitle"),
         disabled: index === 0,
         onClick: () =>
-          updateState((draft) => moveAreaEntity(draft, who, area, index, -1)),
+          dispatch({ type: "moveAreaEntity", who, area, index, delta: -1 }),
       },
       {
         label: t("moveDown"),
         title: t("moveDownTitle"),
         disabled: index >= props.total - 1,
         onClick: () =>
-          updateState((draft) => moveAreaEntity(draft, who, area, index, 1)),
+          dispatch({ type: "moveAreaEntity", who, area, index, delta: 1 }),
       },
       {
         label: t("detail"),
@@ -250,8 +247,7 @@ function AreaEntityRow(props: {
       {
         label: t("remove"),
         tone: "danger",
-        onClick: () =>
-          updateState((draft) => removeAreaEntity(draft, who, area, index)),
+        onClick: () => dispatch({ type: "removeAreaEntity", who, area, index }),
       },
     ];
 
@@ -260,7 +256,7 @@ function AreaEntityRow(props: {
         label: t("returnToHands"),
         title: t("returnToHandsTitle"),
         onClick: () =>
-          updateState((draft) => returnSupportToHands(draft, who, index)),
+          dispatch({ type: "returnSupportToHands", who, index }),
       });
     }
 

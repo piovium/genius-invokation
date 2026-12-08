@@ -20,9 +20,12 @@ import type {
 } from "@gi-tcg/core";
 import type { DiceType } from "@gi-tcg/typings";
 import { diceIndex, toSortedBy } from "@gi-tcg/utils";
-import { createTranslator, type Locale } from "../i18n";
 import { WEAPON_TAGS } from "./constants";
-import type { ConflictEquipmentCategory, EquipmentCategory } from "./types";
+import type {
+  ConflictEquipmentCategory,
+  EquipCheckResult,
+  EquipmentCategory,
+} from "./types";
 
 function getWeaponTag(tags: readonly string[]) {
   return WEAPON_TAGS.find((tag) => tags.includes(tag));
@@ -80,23 +83,21 @@ export function getEquipmentInvalidity(
 export function canEquipToCharacter(
   equipment: EntityState,
   character: CharacterState,
-  locale: Locale = "zh-CN",
-): { readonly canEquip: boolean; readonly reason?: string } {
-  const t = createTranslator(locale);
+): EquipCheckResult {
   if (character.variables.alive === 0) {
-    return { canEquip: false, reason: t("ruleCharacterDefeated") };
+    return { ok: false, reason: "defeated" };
   }
   const invalidity = getEquipmentInvalidity(
     equipment.definition,
     character.definition,
   );
   if (invalidity === "talent") {
-    return { canEquip: false, reason: t("ruleTalentRestricted") };
+    return { ok: false, reason: "talentRestricted" };
   }
   if (invalidity === "weapon") {
-    return { canEquip: false, reason: t("ruleWeaponMismatch") };
+    return { ok: false, reason: "weaponMismatch" };
   }
-  return { canEquip: true };
+  return { ok: true };
 }
 
 export function findExistingCategoryConflict(
@@ -137,7 +138,13 @@ export function moveInArray<T>(
   delta: number,
 ): T[] {
   const nextIndex = index + delta;
-  if (nextIndex < 0 || nextIndex >= items.length) {
+  if (
+    index < 0 ||
+    index >= items.length ||
+    nextIndex < 0 ||
+    nextIndex >= items.length ||
+    nextIndex === index
+  ) {
     return [...items];
   }
   const next = [...items];
@@ -146,10 +153,13 @@ export function moveInArray<T>(
   return next;
 }
 
-export function shuffleList<T>(items: readonly T[]): T[] {
+export function shuffleList<T>(
+  items: readonly T[],
+  rng: () => number = Math.random,
+): T[] {
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
+    const swapIndex = Math.floor(rng() * (index + 1));
     const current = result[index];
     result[index] = result[swapIndex];
     result[swapIndex] = current;

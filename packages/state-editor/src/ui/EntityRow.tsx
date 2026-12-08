@@ -58,17 +58,10 @@ export function EntityRow(props: EntityRowProps) {
     if (!def) {
       return extra;
     }
-    const auto: string[] = [];
-    const typeLabel = getEntityTypeLabel(def.type, t);
-    if (typeLabel) {
-      auto.push(typeLabel);
-    }
-    for (const tag of def.tags) {
-      const tagLabel = getTagLabel(tag, t);
-      if (tagLabel && tagLabel.trim() !== "") {
-        auto.push(tagLabel);
-      }
-    }
+    const auto = [
+      getEntityTypeLabel(def.type, t),
+      ...def.tags.map((tag) => getTagLabel(tag, t)),
+    ].filter((label) => label.trim() !== "");
     return [...auto, ...extra];
   });
 

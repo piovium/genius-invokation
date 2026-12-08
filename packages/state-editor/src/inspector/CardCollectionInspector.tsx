@@ -26,15 +26,6 @@ import {
 import { CARD_ENTITY_FILTER_TAGS } from "../state/constants";
 import { getCharacter, getPlayer } from "../state/lookup";
 import {
-  addCardToCollection,
-  equipHandCardToCharacter,
-  moveCardInCollection,
-  moveHandCardToSupports,
-  removeCardFromCollection,
-  shufflePile,
-  transferCard,
-} from "../state/mutations";
-import {
   canEquipToCharacter,
   findExistingCategoryConflict,
 } from "../state/rules";
@@ -58,7 +49,7 @@ export function CardCollectionInspector(props: {
   who: PlayerIndex;
   area: CardCollectionArea;
 }) {
-  const { gameState, updateState, openModal, t } = useStateEditorContext();
+  const { gameState, dispatch, openModal, t } = useStateEditorContext();
   const player = () => getPlayer(gameState(), props.who);
   const items = () => player()[props.area];
   const isPile = () => props.area === "pile";
@@ -76,11 +67,15 @@ export function CardCollectionInspector(props: {
         autoClose
         type="cardEntities"
         availableTags={CARD_ENTITY_FILTER_TAGS}
-        onSelect={(definition) => {
-          updateState((draft) =>
-            addCardToCollection(draft, who, area, definition, position),
-          );
-        }}
+        onSelect={(definition) =>
+          dispatch({
+            type: "addCardToCollection",
+            who,
+            area,
+            definition,
+            position,
+          })
+        }
       />
     ));
   };
@@ -104,10 +99,7 @@ export function CardCollectionInspector(props: {
               size="sm"
               variant="accentSoft"
               disabled={items().length < 2}
-              onClick={() => {
-                const who = props.who;
-                updateState((draft) => shufflePile(draft, who));
-              }}
+              onClick={() => dispatch({ type: "shufflePile", who: props.who })}
             >
               {t("shufflePile")}
             </Button>
@@ -164,7 +156,7 @@ function CollectionCardRow(props: {
   index: number;
   total: number;
 }) {
-  const { gameState, updateState, openModal, locale, t } =
+  const { gameState, dispatch, openModal, locale, t } =
     useStateEditorContext();
   const player = () => getPlayer(gameState(), props.who);
   const isPile = () => props.area === "pile";
@@ -173,14 +165,12 @@ function CollectionCardRow(props: {
     if (isPile() || props.card.definition.type !== "equipment") {
       return [] as CharacterState[];
     }
-    const currentLocale = locale();
     return player()
       .characters.filter(
         (character): character is CharacterState => Boolean(character),
       )
       .filter(
-        (character) =>
-          canEquipToCharacter(props.card, character, currentLocale).canEquip,
+        (character) => canEquipToCharacter(props.card, character).ok,
       );
   });
 
@@ -207,24 +197,26 @@ function CollectionCardRow(props: {
               : "",
           })}
           confirmText={t("confirmOverride")}
-          onConfirm={() => {
-            updateState((draft) =>
-              equipHandCardToCharacter(
-                draft,
-                who,
-                cardIndex,
-                characterId,
-                true,
-              ),
-            );
-          }}
+          onConfirm={() =>
+            dispatch({
+              type: "equipHandCardToCharacter",
+              who,
+              cardIndex,
+              characterId,
+              replaceExisting: true,
+            })
+          }
         />
       ));
       return;
     }
-    updateState((draft) =>
-      equipHandCardToCharacter(draft, who, cardIndex, characterId, false),
-    );
+    dispatch({
+      type: "equipHandCardToCharacter",
+      who,
+      cardIndex,
+      characterId,
+      replaceExisting: false,
+    });
   };
 
   const actions = (): EntityRowAction[] => {
@@ -237,28 +229,38 @@ function CollectionCardRow(props: {
         title: t("moveUpTitle"),
         disabled: index === 0,
         onClick: () =>
-          updateState((draft) =>
-            moveCardInCollection(draft, who, area, index, -1),
-          ),
+          dispatch({
+            type: "moveCardInCollection",
+            who,
+            area,
+            index,
+            delta: -1,
+          }),
       },
       {
         label: t("moveDown"),
         title: t("moveDownTitle"),
         disabled: index >= props.total - 1,
         onClick: () =>
-          updateState((draft) =>
-            moveCardInCollection(draft, who, area, index, 1),
-          ),
+          dispatch({
+            type: "moveCardInCollection",
+            who,
+            area,
+            index,
+            delta: 1,
+          }),
       },
       {
         label: isPile() ? t("toHands") : t("toPile"),
         title: isPile() ? t("toHandsTitle") : t("toPileTitle"),
-        onClick: () => {
-          const targetArea = isPile() ? "hands" : "pile";
-          updateState((draft) =>
-            transferCard(draft, who, area, targetArea, index),
-          );
-        },
+        onClick: () =>
+          dispatch({
+            type: "transferCard",
+            who,
+            from: area,
+            to: isPile() ? "hands" : "pile",
+            index,
+          }),
       },
       {
         label: t("detail"),
@@ -276,9 +278,12 @@ function CollectionCardRow(props: {
         label: t("remove"),
         tone: "danger",
         onClick: () =>
-          updateState((draft) =>
-            removeCardFromCollection(draft, who, area, index),
-          ),
+          dispatch({
+            type: "removeCardFromCollection",
+            who,
+            area,
+            index,
+          }),
       },
     ];
   };
@@ -288,28 +293,30 @@ function CollectionCardRow(props: {
       return [];
     }
     const currentLocale = locale();
-    const list: EntityRowAction[] = [];
-    if (props.card.definition.type === "support") {
-      list.push({
-        label: t("moveToSupports"),
-        disabled:
-          player().supports.length >= gameState().config.maxSupportsCount,
-        onClick: () => {
-          const who = props.who;
-          const index = props.index;
-          updateState((draft) => moveHandCardToSupports(draft, who, index));
-        },
-      });
-    }
-    for (const character of equipTargets()) {
-      list.push({
-        label: t("equipTo", {
-          name: getDefinitionName(character.definition, currentLocale),
-        }),
-        onClick: () => handleEquip(character.id),
-      });
-    }
-    return list;
+    const supportActions: EntityRowAction[] =
+      props.card.definition.type === "support"
+        ? [
+            {
+              label: t("moveToSupports"),
+              disabled:
+                player().supports.length >=
+                gameState().config.maxSupportsCount,
+              onClick: () =>
+                dispatch({
+                  type: "moveHandCardToSupports",
+                  who: props.who,
+                  index: props.index,
+                }),
+            },
+          ]
+        : [];
+    const equipActions: EntityRowAction[] = equipTargets().map((character) => ({
+      label: t("equipTo", {
+        name: getDefinitionName(character.definition, currentLocale),
+      }),
+      onClick: () => handleEquip(character.id),
+    }));
+    return [...supportActions, ...equipActions];
   });
 
   return (

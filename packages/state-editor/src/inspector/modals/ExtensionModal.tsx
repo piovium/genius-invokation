@@ -16,14 +16,13 @@
 import { Show } from "solid-js";
 import type { ExpressiveJSONSchema } from "ya-json-schema-types";
 import { useStateEditorContext } from "../../context";
-import { setExtensionState } from "../../state/mutations";
 import { EmptyState, FormRow } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
 import { JsonSchemaEditor } from "../JsonSchemaEditor";
 
 export function ExtensionModal(props: { index: number }) {
-  const { gameState, updateState, t } = useStateEditorContext();
+  const { gameState, dispatch, t } = useStateEditorContext();
   const extension = () => gameState().extensions[props.index];
 
   return (
@@ -36,7 +35,7 @@ export function ExtensionModal(props: { index: number }) {
           const current = () => resolved();
           return (
             <div class="space-y-4">
-              <GroupedSection title={t("basicInfo")}>
+              <GroupedSection title={t("basicInfo")} class="pt-0 border-t-0">
                 <FormRow label={t("extensionId")}>
                   <span class="text-[13px] text-[var(--gi-editor-text-secondary)] gi-tabular">
                     #{current().definition.id}
@@ -52,12 +51,13 @@ export function ExtensionModal(props: { index: number }) {
               <JsonSchemaEditor
                 schema={current().definition.schema as ExpressiveJSONSchema}
                 value={current().state}
-                onChange={(value) => {
-                  const index = props.index;
-                  updateState((draft) =>
-                    setExtensionState(draft, index, value),
-                  );
-                }}
+                onChange={(value) =>
+                  dispatch({
+                    type: "setExtensionState",
+                    index: props.index,
+                    nextState: value,
+                  })
+                }
               />
             </div>
           );

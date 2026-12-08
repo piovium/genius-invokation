@@ -24,13 +24,6 @@ import {
   getEntityVisibleVarBadges,
 } from "../../state/catalog";
 import { getEntity } from "../../state/lookup";
-import {
-  addAttachment,
-  moveAttachment,
-  removeAttachment,
-  replaceAttachment,
-  setEntityVariable,
-} from "../../state/mutations";
 import { findDuplicateDefinitionIndex } from "../../state/rules";
 import type { EditorEntityArea, PlayerIndex } from "../../state/types";
 import { Badge, EmptyState, SearchInput } from "../../ui/Controls";
@@ -45,7 +38,7 @@ export function EntityDetailModal(props: {
   area: EditorEntityArea;
   entityId: number;
 }) {
-  const { gameState, updateState, openModal, catalog, locale, t } =
+  const { gameState, dispatch, openModal, catalog, locale, t } =
     useStateEditorContext();
   const [query, setQuery] = createSignal("");
 
@@ -74,16 +67,23 @@ export function EntityDetailModal(props: {
             name: getDefinitionName(definition, currentLocale),
           })}
           confirmText={t("confirmOverride")}
-          onConfirm={() => {
-            updateState((draft) =>
-              replaceAttachment(draft, current.id, duplicateIndex, definition),
-            );
-          }}
+          onConfirm={() =>
+            dispatch({
+              type: "replaceAttachment",
+              entityId: current.id,
+              index: duplicateIndex,
+              definition,
+            })
+          }
         />
       ));
       return;
     }
-    updateState((draft) => addAttachment(draft, current.id, definition));
+    dispatch({
+      type: "addAttachment",
+      entityId: current.id,
+      definition,
+    });
   };
 
   return (
@@ -147,12 +147,14 @@ export function EntityDetailModal(props: {
                   <GroupedSection title={t("variableEdit")} class="pt-0 border-t-0">
                     <VariableGrid
                       entries={Object.entries(current().variables)}
-                      onChange={(key, value) => {
-                        const id = current().id;
-                        updateState((draft) =>
-                          setEntityVariable(draft, id, key, value),
-                        );
-                      }}
+                      onChange={(key, value) =>
+                        dispatch({
+                          type: "setEntityVariable",
+                          entityId: current().id,
+                          key,
+                          value,
+                        })
+                      }
                     />
                   </GroupedSection>
                 </div>
@@ -231,13 +233,13 @@ export function EntityDetailModal(props: {
                                   label: t("moveUp"),
                                   title: t("moveUpTitle"),
                                   disabled: index() === 0,
-                                  onClick: () => {
-                                    const id = current().id;
-                                    const idx = index();
-                                    updateState((draft) =>
-                                      moveAttachment(draft, id, idx, -1),
-                                    );
-                                  },
+                                  onClick: () =>
+                                    dispatch({
+                                      type: "moveAttachment",
+                                      entityId: current().id,
+                                      index: index(),
+                                      delta: -1,
+                                    }),
                                 },
                                 {
                                   label: t("moveDown"),
@@ -245,13 +247,13 @@ export function EntityDetailModal(props: {
                                   disabled:
                                     index() >=
                                     current().attachments.length - 1,
-                                  onClick: () => {
-                                    const id = current().id;
-                                    const idx = index();
-                                    updateState((draft) =>
-                                      moveAttachment(draft, id, idx, 1),
-                                    );
-                                  },
+                                  onClick: () =>
+                                    dispatch({
+                                      type: "moveAttachment",
+                                      entityId: current().id,
+                                      index: index(),
+                                      delta: 1,
+                                    }),
                                 },
                                 {
                                   label: t("edit"),
@@ -266,13 +268,12 @@ export function EntityDetailModal(props: {
                                 {
                                   label: t("remove"),
                                   tone: "danger",
-                                  onClick: () => {
-                                    const id = current().id;
-                                    const idx = index();
-                                    updateState((draft) =>
-                                      removeAttachment(draft, id, idx),
-                                    );
-                                  },
+                                  onClick: () =>
+                                    dispatch({
+                                      type: "removeAttachment",
+                                      entityId: current().id,
+                                      index: index(),
+                                    }),
                                 },
                               ]}
                             />

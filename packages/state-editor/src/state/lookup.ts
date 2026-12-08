@@ -13,16 +13,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type {
-  AnyState,
-  AttachmentState,
-  CharacterState,
-  EntityState,
-  GameState,
+import {
+  StateSymbol,
+  type AnyState,
+  type AttachmentState,
+  type CharacterState,
+  type EntityState,
+  type GameState,
 } from "@gi-tcg/core";
 import type { Draft } from "immer";
-import { createTranslator, type Locale } from "../i18n";
-import { SPECIAL_ENERGY_KEYS } from "./constants";
 import type {
   CharacterEnergyInfo,
   LoosePlayerState,
@@ -45,6 +44,25 @@ export function getPlayer(
   return state.players[who];
 }
 
+function findInEntities(
+  entities: readonly AnyState[],
+  id: number,
+): AnyState | null {
+  for (const entity of entities) {
+    if (entity.id === id) {
+      return entity;
+    }
+    if ("attachments" in entity) {
+      for (const attachment of entity.attachments) {
+        if (attachment.id === id) {
+          return attachment;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export function findEntityById(
   state: GameState,
   id: number,
@@ -57,10 +75,9 @@ export function findEntityById(
       if (character.id === id) {
         return character;
       }
-      for (const entity of character.entities) {
-        if (entity.id === id) {
-          return entity;
-        }
+      const inCharEntities = findInEntities(character.entities, id);
+      if (inCharEntities) {
+        return inCharEntities;
       }
     }
     for (const area of [
@@ -71,17 +88,9 @@ export function findEntityById(
       player.pile,
       player.removedEntities,
     ]) {
-      for (const entity of area) {
-        if (entity.id === id) {
-          return entity;
-        }
-        if ("attachments" in entity) {
-          for (const attachment of entity.attachments) {
-            if (attachment.id === id) {
-              return attachment;
-            }
-          }
-        }
+      const found = findInEntities(area, id);
+      if (found) {
+        return found;
       }
     }
   }
@@ -96,12 +105,12 @@ export function getCharacter(
   state: GameState,
   id: number,
 ): CharacterState | null;
-export function getCharacter(state: GameState, id: number): unknown {
+export function getCharacter(
+  state: GameState,
+  id: number,
+): CharacterState | null {
   const target = findEntityById(state, id);
-  if (target?.definition.type !== "character") {
-    return null;
-  }
-  return target;
+  return target && target[StateSymbol] === "character" ? target : null;
 }
 
 export function getEntity(
@@ -109,16 +118,9 @@ export function getEntity(
   id: number,
 ): Draft<EntityState> | null;
 export function getEntity(state: GameState, id: number): EntityState | null;
-export function getEntity(state: GameState, id: number): unknown {
+export function getEntity(state: GameState, id: number): EntityState | null {
   const target = findEntityById(state, id);
-  if (
-    !target ||
-    target.definition.type === "character" ||
-    target.definition.type === "attachment"
-  ) {
-    return null;
-  }
-  return target;
+  return target && target[StateSymbol] === "entity" ? target : null;
 }
 
 export function getAttachment(
@@ -129,27 +131,21 @@ export function getAttachment(
   state: GameState,
   id: number,
 ): AttachmentState | null;
-export function getAttachment(state: GameState, id: number): unknown {
+export function getAttachment(
+  state: GameState,
+  id: number,
+): AttachmentState | null {
   const target = findEntityById(state, id);
-  if (target?.definition.type !== "attachment") {
-    return null;
-  }
-  return target;
+  return target && target[StateSymbol] === "attachment" ? target : null;
 }
 
 export function getCharacterEnergy(
   character: CharacterState,
-  locale: Locale = "zh-CN",
 ): CharacterEnergyInfo {
-  const t = createTranslator(locale);
   const special = character.definition.specialEnergy;
   if (special) {
-    const labelKey = SPECIAL_ENERGY_KEYS[special.variableName];
-    const label = labelKey ? t(labelKey) : t("energy.specialFallback");
     return {
       variableName: special.variableName,
-      label,
-      maxLabel: t("energy.maxPrefix", { label }),
       current: character.variables[special.variableName] ?? 0,
       max: special.slotSize,
       isSpecial: true,
@@ -157,8 +153,6 @@ export function getCharacterEnergy(
   }
   return {
     variableName: "energy",
-    label: t("energy.default"),
-    maxLabel: t("energy.defaultMax"),
     current: character.variables.energy,
     max: character.variables.maxEnergy,
     isSpecial: false,

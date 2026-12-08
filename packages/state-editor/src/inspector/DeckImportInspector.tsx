@@ -16,15 +16,15 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { CharacterDefinition, EntityDefinition } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
-import { decodeDeckShareCode, getImageUrl } from "../state/assets";
+import { formatDeckImportError } from "../i18n";
+import { getImageUrl, parseDeckShareCode } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
-import { importDeckToPlayer } from "../state/mutations";
 import type { PlayerIndex } from "../state/types";
 import { Button, FormRow, Switch } from "../ui/Controls";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
 export function DeckImportInspector(props: { who: PlayerIndex }) {
-  const { gameState, updateState, locale, t } = useStateEditorContext();
+  const { gameState, dispatch, locale, t } = useStateEditorContext();
   const [shareCode, setShareCode] = createSignal("");
   const [importCharacters, setImportCharacters] = createSignal(true);
   const [importInitialPile, setImportInitialPile] = createSignal(true);
@@ -32,16 +32,14 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
   const [importError, setImportError] = createSignal<string | null>(null);
   const [importSuccess, setImportSuccess] = createSignal(false);
 
-  const parsedDeck = createMemo(() => {
+  const parsedResult = createMemo(() => {
     const code = shareCode().trim();
-    if (!code) {
-      return null;
-    }
-    try {
-      return decodeDeckShareCode(code);
-    } catch {
-      return null;
-    }
+    return code ? parseDeckShareCode(code, gameState().data) : null;
+  });
+
+  const parsedDeck = createMemo(() => {
+    const result = parsedResult();
+    return result?.ok ? result.value : null;
   });
 
   const characterDefinitions = createMemo(() => {
@@ -66,34 +64,23 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
 
   const handleImport = () => {
     setImportSuccess(false);
-    try {
-      const deck = decodeDeckShareCode(shareCode());
-      if (deck.characters.length !== 3) {
-        throw new Error(t("errInvalidCharCount"));
-      }
-      const data = gameState().data;
-      for (const id of deck.characters) {
-        if (!data.characters.get(id)) {
-          throw new Error(t("errUnknownCharacter", { id }));
-        }
-      }
-      for (const id of deck.cards) {
-        if (!data.entities.get(id)) {
-          throw new Error(t("errUnknownCard", { id }));
-        }
-      }
-      const who = props.who;
-      const options = {
+    const result = parseDeckShareCode(shareCode(), gameState().data);
+    if (!result.ok) {
+      setImportError(formatDeckImportError(result.error, t));
+      return;
+    }
+    dispatch({
+      type: "importDeck",
+      who: props.who,
+      deck: result.value,
+      options: {
         importCharacters: importCharacters(),
         importInitialPile: importInitialPile(),
         importPile: importPile(),
-      };
-      updateState((draft) => importDeckToPlayer(draft, who, deck, options));
-      setImportError(null);
-      setImportSuccess(true);
-    } catch (error) {
-      setImportError(error instanceof Error ? error.message : String(error));
-    }
+      },
+    });
+    setImportError(null);
+    setImportSuccess(true);
   };
 
   return (

@@ -18,7 +18,6 @@ import { useStateEditorContext } from "../context";
 import { getDiceLabel } from "../state/assets";
 import { DICE_OPTIONS, getDiceLabel as getDiceText } from "../state/constants";
 import { getPlayer } from "../state/lookup";
-import { clearDice, fillDiceType, setDiceCount } from "../state/mutations";
 import { sortDiceList } from "../state/rules";
 import type { PlayerIndex } from "../state/types";
 import { Button, EmptyState, NumberStepper } from "../ui/Controls";
@@ -26,18 +25,17 @@ import { DiceIcon } from "../ui/DiceIcon";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
 export function DiceInspector(props: { who: PlayerIndex }) {
-  const { gameState, updateState, locale, t } = useStateEditorContext();
+  const { gameState, dispatch, locale, t } = useStateEditorContext();
   const player = () => getPlayer(gameState(), props.who);
   const maxDice = () => gameState().config.maxDiceCount;
   const sortedDice = createMemo(() => sortDiceList(player().dice));
 
-  const diceCounts = createMemo(() => {
-    const counts = new Map<number, number>();
-    for (const dice of player().dice) {
+  const diceCounts = createMemo(() =>
+    player().dice.reduce((counts, dice) => {
       counts.set(dice, (counts.get(dice) ?? 0) + 1);
-    }
-    return counts;
-  });
+      return counts;
+    }, new Map<number, number>()),
+  );
 
   return (
     <div class="space-y-5">
@@ -52,10 +50,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
             size="sm"
             variant="danger"
             disabled={player().dice.length === 0}
-            onClick={() => {
-              const who = props.who;
-              updateState((draft) => clearDice(draft, who));
-            }}
+            onClick={() => dispatch({ type: "clearDice", who: props.who })}
           >
             {t("clear")}
           </Button>
@@ -77,13 +72,14 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                     title={t("removeDieTitle", {
                       label: getDiceLabel(diceType, locale()),
                     })}
-                    onClick={() => {
-                      const who = props.who;
-                      const nextCount = count() - 1;
-                      updateState((draft) =>
-                        setDiceCount(draft, who, diceType, nextCount),
-                      );
-                    }}
+                    onClick={() =>
+                      dispatch({
+                        type: "setDiceCount",
+                        who: props.who,
+                        diceType,
+                        nextCount: count() - 1,
+                      })
+                    }
                     class="p-1 rounded-[7px] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-danger-soft)] transition cursor-pointer"
                   >
                     <DiceIcon type={diceType} class="w-7 h-7" />
@@ -118,23 +114,26 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                       min={0}
                       max={count() + remaining()}
                       value={count()}
-                      onChange={(nextValue) => {
-                        const who = props.who;
-                        updateState((draft) =>
-                          setDiceCount(draft, who, diceType, nextValue),
-                        );
-                      }}
+                      onChange={(nextValue) =>
+                        dispatch({
+                          type: "setDiceCount",
+                          who: props.who,
+                          diceType,
+                          nextCount: nextValue,
+                        })
+                      }
                     />
                     <Button
                       size="sm"
                       variant="accentSoft"
                       disabled={remaining() <= 0}
-                      onClick={() => {
-                        const who = props.who;
-                        updateState((draft) =>
-                          fillDiceType(draft, who, diceType),
-                        );
-                      }}
+                      onClick={() =>
+                        dispatch({
+                          type: "fillDiceType",
+                          who: props.who,
+                          diceType,
+                        })
+                      }
                     >
                       {t("fill")}
                     </Button>

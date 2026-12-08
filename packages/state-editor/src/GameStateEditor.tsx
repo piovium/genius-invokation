@@ -34,6 +34,7 @@ import { BoardCanvas } from "./board/BoardCanvas";
 import { StateEditorContext } from "./context";
 import {
   createTranslator,
+  formatValidationIssue,
   persistLocale,
   readStoredOrDefaultLocale,
   type Locale,
@@ -47,12 +48,18 @@ import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
 import { buildEditorCatalog } from "./state/catalog";
+import {
+  applyEditorCommand,
+  type DispatchEditorCommand,
+} from "./state/commands";
 import { cloneGameState, createDefaultGameState } from "./state/factory";
-import type {
-  EditorSection,
-  EditorThemeMode,
-  UpdateGameState,
-} from "./state/types";
+import {
+  createEditorHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+} from "./state/history";
+import type { EditorSection, EditorThemeMode } from "./state/types";
 import { validateGameState } from "./state/validator";
 import { Button, SegmentedControl } from "./ui/Controls";
 import { RedoIcon, UndoIcon } from "./ui/Icons";
@@ -135,13 +142,12 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [theme, setThemeSignal] = createSignal<EditorThemeMode>(
     readStoredTheme(),
   );
-  const [undoStack, setUndoStack] = createSignal<GameState[]>([]);
-  const [redoStack, setRedoStack] = createSignal<GameState[]>([]);
+  const [history, setHistory] = createSignal(
+    createEditorHistory<GameState>(MAX_HISTORY_SIZE),
+  );
   const [showIssuesPopover, setShowIssuesPopover] = createSignal(false);
 
-  const issues = createMemo(() =>
-    validateGameState(state, catalog(), locale()),
-  );
+  const issues = createMemo(() => validateGameState(state, catalog()));
   const [formValid, setFormValid] = createSignal(true);
   let formRef!: HTMLFormElement;
 
@@ -160,45 +166,39 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
   onSettled(() => queueMicrotask(refreshFormValidity));
 
-  const updateState: UpdateGameState = (updater) => {
-    const previous = cloneGameState(snapshot(state));
-    setUndoStack((prev) => [...prev.slice(-(MAX_HISTORY_SIZE - 1)), previous]);
-    setRedoStack([]);
+  const dispatch: DispatchEditorCommand = (command) => {
+    setHistory((prev) => pushHistory(prev, cloneGameState(snapshot(state))));
     setState((draft) => {
-      updater(draft as Draft<GameState>);
+      applyEditorCommand(draft as Draft<GameState>, command);
     });
     queueMicrotask(refreshFormValidity);
   };
 
-  const canUndo = () => undoStack().length > 0;
-  const canRedo = () => redoStack().length > 0;
+  const canUndo = () => history().past.length > 0;
+  const canRedo = () => history().future.length > 0;
 
   const undo = () => {
-    const stack = undoStack();
-    if (stack.length === 0) {
+    const result = undoHistory(history(), cloneGameState(snapshot(state)));
+    if (!result) {
       return;
     }
-    const previous = cloneGameState(stack[stack.length - 1]);
-    const current = cloneGameState(snapshot(state));
-    setUndoStack(stack.slice(0, -1));
-    setRedoStack((prev) => [...prev.slice(-(MAX_HISTORY_SIZE - 1)), current]);
+    setHistory(result.history);
+    const restored = cloneGameState(result.state);
     setState((draft) => {
-      reconcile(previous)(draft);
+      reconcile(restored)(draft);
     });
     queueMicrotask(refreshFormValidity);
   };
 
   const redo = () => {
-    const stack = redoStack();
-    if (stack.length === 0) {
+    const result = redoHistory(history(), cloneGameState(snapshot(state)));
+    if (!result) {
       return;
     }
-    const next = cloneGameState(stack[stack.length - 1]);
-    const current = cloneGameState(snapshot(state));
-    setRedoStack(stack.slice(0, -1));
-    setUndoStack((prev) => [...prev.slice(-(MAX_HISTORY_SIZE - 1)), current]);
+    setHistory(result.history);
+    const restored = cloneGameState(result.state);
     setState((draft) => {
-      reconcile(next)(draft);
+      reconcile(restored)(draft);
     });
     queueMicrotask(refreshFormValidity);
   };
@@ -270,7 +270,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
       <StateEditorContext
         value={{
           gameState: () => state,
-          updateState,
+          dispatch,
           catalog,
           selectedSection,
           setSelectedSection,
@@ -376,7 +376,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                               }}
                               class="w-full text-left px-2.5 py-1.5 rounded-[8px] text-[12px] text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)] transition cursor-pointer"
                             >
-                              {issue.message}
+                              {formatValidationIssue(issue, t)}
                             </button>
                           )}
                         </For>

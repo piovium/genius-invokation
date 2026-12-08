@@ -15,21 +15,26 @@
 
 import type { EntityState, GameState } from "@gi-tcg/core";
 import type { ExpressiveJSONSchema } from "ya-json-schema-types";
-import { createTranslator, type Locale, type Translator } from "../i18n";
+import type { I18nKey } from "../i18n";
 import { AURA_OPTIONS, DICE_OPTIONS, type EditableAura } from "./constants";
 import type {
   EditorCatalog,
   EditorSection,
   PlayerIndex,
+  SafeIntegerTarget,
   ValidationIssue,
 } from "./types";
 
-function pushIssue(
+function pushSimpleIssue(
   issues: ValidationIssue[],
-  message: string,
+  key: I18nKey,
+  params?: Readonly<Record<string, string | number>>,
   section?: EditorSection,
 ) {
-  issues.push({ message, section });
+  issues.push({
+    message: { kind: "simple", key, params },
+    section,
+  });
 }
 
 function collectEntityIds(entity: EntityState, ids: number[]) {
@@ -41,22 +46,24 @@ function collectEntityIds(entity: EntityState, ids: number[]) {
 
 function validateSafeInteger(
   value: number | undefined,
-  label: string,
+  target: SafeIntegerTarget,
   issues: ValidationIssue[],
-  t: Translator,
   section?: EditorSection,
 ) {
   if (!Number.isSafeInteger(value)) {
-    pushIssue(issues, t("val.notSafeInteger", { label }), section);
+    issues.push({
+      message: { kind: "notSafeInteger", target },
+      section,
+    });
   }
 }
 
 function validateExtensionValue(
   schema: ExpressiveJSONSchema,
   value: unknown,
-  label: string,
+  extensionId: number,
+  path: string,
   issues: ValidationIssue[],
-  t: Translator,
 ) {
   if (!schema || typeof schema !== "object") {
     return;
@@ -64,7 +71,15 @@ function validateExtensionValue(
   const section: EditorSection = { kind: "global" };
   if (schema.type === "object") {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      pushIssue(issues, t("val.extMustBeObject", { label }), section);
+      issues.push({
+        message: {
+          kind: "extensionType",
+          extensionId,
+          path,
+          expected: "object",
+        },
+        section,
+      });
       return;
     }
     const properties = schema.properties as Record<string, unknown> | undefined;
@@ -75,16 +90,24 @@ function validateExtensionValue(
       validateExtensionValue(
         childSchema as ExpressiveJSONSchema,
         (value as Record<string, unknown>)[key],
-        `${label}.${key}`,
+        extensionId,
+        path ? `${path}.${key}` : key,
         issues,
-        t,
       );
     }
     return;
   }
   if (schema.type === "array") {
     if (!Array.isArray(value)) {
-      pushIssue(issues, t("val.extMustBeArray", { label }), section);
+      issues.push({
+        message: {
+          kind: "extensionType",
+          extensionId,
+          path,
+          expected: "array",
+        },
+        section,
+      });
       return;
     }
     if (Array.isArray(schema.prefixItems)) {
@@ -92,9 +115,9 @@ function validateExtensionValue(
         validateExtensionValue(
           childSchema,
           value[index],
-          `${label}[${index}]`,
+          extensionId,
+          `${path}[${index}]`,
           issues,
-          t,
         );
       }
       return;
@@ -104,89 +127,103 @@ function validateExtensionValue(
       return;
     }
     value.forEach((child, index) => {
-      validateExtensionValue(items, child, `${label}[${index}]`, issues, t);
+      validateExtensionValue(
+        items,
+        child,
+        extensionId,
+        `${path}[${index}]`,
+        issues,
+      );
     });
     return;
   }
   if (schema.type === "number") {
     if (typeof value !== "number" || Number.isNaN(value)) {
-      pushIssue(issues, t("val.extMustBeNumber", { label }), section);
+      issues.push({
+        message: {
+          kind: "extensionType",
+          extensionId,
+          path,
+          expected: "number",
+        },
+        section,
+      });
     }
     return;
   }
   if (schema.type === "boolean" && typeof value !== "boolean") {
-    pushIssue(issues, t("val.extMustBeBoolean", { label }), section);
+    issues.push({
+      message: {
+        kind: "extensionType",
+        extensionId,
+        path,
+        expected: "boolean",
+      },
+      section,
+    });
   }
 }
 
-function validateGlobalState(
-  state: GameState,
-  issues: ValidationIssue[],
-  t: Translator,
-) {
+function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
   const globalSection: EditorSection = { kind: "global" };
   validateSafeInteger(
     state.config.randomSeed,
-    t("val.randomSeedLabel"),
+    { kind: "global", labelKey: "val.randomSeedLabel" },
     issues,
-    t,
     globalSection,
   );
   validateSafeInteger(
     state.iterators.random,
-    t("val.randomIterLabel"),
+    { kind: "global", labelKey: "val.randomIterLabel" },
     issues,
-    t,
     globalSection,
   );
   validateSafeInteger(
     state.iterators.id,
-    t("val.nextIdLabel"),
+    { kind: "global", labelKey: "val.nextIdLabel" },
     issues,
-    t,
     globalSection,
   );
   validateSafeInteger(
     state.roundNumber,
-    t("val.roundNumberLabel"),
+    { kind: "global", labelKey: "val.roundNumberLabel" },
     issues,
-    t,
     globalSection,
   );
   if (
     state.roundNumber <= 0 ||
     state.roundNumber >= state.config.maxRoundsCount
   ) {
-    pushIssue(issues, t("val.roundOutOfRange"), globalSection);
+    pushSimpleIssue(issues, "val.roundOutOfRange", undefined, globalSection);
   }
   if (
     state.phase === "initActives" ||
     state.phase === "initHands" ||
     state.phase === "gameEnd"
   ) {
-    pushIssue(
+    pushSimpleIssue(
       issues,
-      t("val.unsupportedPhase", { phase: state.phase }),
+      "val.unsupportedPhase",
+      { phase: state.phase },
       globalSection,
     );
   }
   if (state.currentTurn !== 0 && state.currentTurn !== 1) {
-    pushIssue(issues, t("val.invalidCurrentTurn"), globalSection);
+    pushSimpleIssue(issues, "val.invalidCurrentTurn", undefined, globalSection);
   }
   if (state.winner !== null) {
-    pushIssue(issues, t("val.winnerMustBeNull"), globalSection);
+    pushSimpleIssue(issues, "val.winnerMustBeNull", undefined, globalSection);
   }
 }
 
 function validateEntityVariables(
   entity: EntityState,
-  labelFn: (key: string) => string,
+  createTarget: (key: string) => SafeIntegerTarget,
   issues: ValidationIssue[],
-  t: Translator,
   section: EditorSection,
 ) {
   for (const [key, value] of Object.entries(entity.variables)) {
-    validateSafeInteger(value, labelFn(key), issues, t, section);
+    validateSafeInteger(value, createTarget(key), issues, section);
   }
 }
 
@@ -198,7 +235,6 @@ function validatePlayerState(
   validCharacterDefinitionIds: ReadonlySet<number>,
   allIds: number[],
   issues: ValidationIssue[],
-  t: Translator,
 ) {
   const player = state.players[playerIndex];
   const infoSection: EditorSection = { kind: "playerInfo", who: playerIndex };
@@ -207,79 +243,96 @@ function validatePlayerState(
   );
 
   if (player.who !== playerIndex) {
-    pushIssue(
+    pushSimpleIssue(
       issues,
-      t("val.playerWhoMismatch", { who: playerIndex }),
+      "val.playerWhoMismatch",
+      { who: playerIndex },
       infoSection,
     );
   }
   if (characters.length !== 3) {
-    pushIssue(
+    pushSimpleIssue(
       issues,
-      t("val.characterCountInvalid", { who: playerIndex }),
+      "val.characterCountInvalid",
+      { who: playerIndex },
       { kind: "character", who: playerIndex, characterIndex: 0 },
     );
   }
   if (
     !characters.some((character) => character.id === player.activeCharacterId)
   ) {
-    pushIssue(
+    pushSimpleIssue(
       issues,
-      t("val.activeCharacterMissing", { who: playerIndex }),
+      "val.activeCharacterMissing",
+      { who: playerIndex },
       { kind: "character", who: playerIndex, characterIndex: 0 },
     );
   }
   if (player.hands.length > state.config.maxHandsCount) {
-    pushIssue(issues, t("val.handsLimitExceeded", { who: playerIndex }), {
-      kind: "hands",
-      who: playerIndex,
-    });
+    pushSimpleIssue(
+      issues,
+      "val.handsLimitExceeded",
+      { who: playerIndex },
+      { kind: "hands", who: playerIndex },
+    );
   }
   if (player.pile.length > state.config.maxPileCount) {
-    pushIssue(issues, t("val.pileLimitExceeded", { who: playerIndex }), {
-      kind: "pile",
-      who: playerIndex,
-    });
+    pushSimpleIssue(
+      issues,
+      "val.pileLimitExceeded",
+      { who: playerIndex },
+      { kind: "pile", who: playerIndex },
+    );
   }
   if (player.supports.length > state.config.maxSupportsCount) {
-    pushIssue(issues, t("val.supportsLimitExceeded", { who: playerIndex }), {
-      kind: "supports",
-      who: playerIndex,
-    });
+    pushSimpleIssue(
+      issues,
+      "val.supportsLimitExceeded",
+      { who: playerIndex },
+      { kind: "supports", who: playerIndex },
+    );
   }
   if (player.summons.length > state.config.maxSummonsCount) {
-    pushIssue(issues, t("val.summonsLimitExceeded", { who: playerIndex }), {
-      kind: "summons",
-      who: playerIndex,
-    });
+    pushSimpleIssue(
+      issues,
+      "val.summonsLimitExceeded",
+      { who: playerIndex },
+      { kind: "summons", who: playerIndex },
+    );
   }
   if (player.dice.length > state.config.maxDiceCount) {
-    pushIssue(issues, t("val.diceLimitExceeded", { who: playerIndex }), {
-      kind: "dice",
-      who: playerIndex,
-    });
+    pushSimpleIssue(
+      issues,
+      "val.diceLimitExceeded",
+      { who: playerIndex },
+      { kind: "dice", who: playerIndex },
+    );
   }
   for (const dice of player.dice) {
     if (!validDiceTypes.has(dice)) {
-      pushIssue(issues, t("val.invalidDice", { who: playerIndex }), {
-        kind: "dice",
-        who: playerIndex,
-      });
+      pushSimpleIssue(
+        issues,
+        "val.invalidDice",
+        { who: playerIndex },
+        { kind: "dice", who: playerIndex },
+      );
     }
   }
   for (const [definitionId, skillIds] of player.roundSkillLog.entries()) {
     if (!validCharacterDefinitionIds.has(definitionId)) {
-      pushIssue(
+      pushSimpleIssue(
         issues,
-        t("val.invalidRoundSkillChar", { who: playerIndex }),
+        "val.invalidRoundSkillChar",
+        { who: playerIndex },
         infoSection,
       );
     }
     for (const skillId of skillIds) {
       if (!validSkillIds.has(skillId)) {
-        pushIssue(
+        pushSimpleIssue(
           issues,
-          t("val.invalidRoundSkill", { who: playerIndex }),
+          "val.invalidRoundSkill",
+          { who: playerIndex },
           infoSection,
         );
       }
@@ -299,24 +352,22 @@ function validatePlayerState(
     for (const [key, value] of Object.entries(character.variables)) {
       validateSafeInteger(
         value,
-        t("val.charVarLabel", {
+        {
+          kind: "characterVariable",
           who: playerIndex,
           defId: character.definition.id,
           id: character.id,
           key,
-        }),
+        },
         issues,
-        t,
         charSection,
       );
     }
     if (!AURA_OPTIONS.includes(character.variables.aura as EditableAura)) {
-      pushIssue(
+      pushSimpleIssue(
         issues,
-        t("val.invalidAura", {
-          who: playerIndex,
-          defId: character.definition.id,
-        }),
+        "val.invalidAura",
+        { who: playerIndex, defId: character.definition.id },
         charSection,
       );
     }
@@ -324,17 +375,16 @@ function validatePlayerState(
       collectEntityIds(entity, allIds);
       validateEntityVariables(
         entity,
-        (key) =>
-          t("val.charEntityVarLabel", {
-            who: playerIndex,
-            charDefId: character.definition.id,
-            charId: character.id,
-            defId: entity.definition.id,
-            id: entity.id,
-            key,
-          }),
+        (key) => ({
+          kind: "characterEntityVariable",
+          who: playerIndex,
+          charDefId: character.definition.id,
+          charId: character.id,
+          defId: entity.definition.id,
+          id: entity.id,
+          key,
+        }),
         issues,
-        t,
         charSection,
       );
     }
@@ -352,15 +402,14 @@ function validatePlayerState(
       collectEntityIds(entity, allIds);
       validateEntityVariables(
         entity,
-        (key) =>
-          t("val.entityVarLabel", {
-            who: playerIndex,
-            defId: entity.definition.id,
-            id: entity.id,
-            key,
-          }),
+        (key) => ({
+          kind: "areaEntityVariable",
+          who: playerIndex,
+          defId: entity.definition.id,
+          id: entity.id,
+          key,
+        }),
         issues,
-        t,
         section,
       );
     }
@@ -370,9 +419,7 @@ function validatePlayerState(
 export function validateGameState(
   state: GameState,
   catalog: EditorCatalog,
-  locale: Locale = "zh-CN",
 ): ValidationIssue[] {
-  const t = createTranslator(locale);
   const issues: ValidationIssue[] = [];
   const validDiceTypes = new Set<number>(DICE_OPTIONS);
   const validSkillIds = new Set(
@@ -382,7 +429,7 @@ export function validateGameState(
     catalog.characters.map((character) => character.id),
   );
 
-  validateGlobalState(state, issues, t);
+  validateGlobalState(state, issues);
 
   const allIds: number[] = [];
   for (const playerIndex of [0, 1] as const) {
@@ -394,21 +441,20 @@ export function validateGameState(
       validCharacterDefinitionIds,
       allIds,
       issues,
-      t,
     );
   }
 
   if (new Set(allIds).size !== allIds.length) {
-    pushIssue(issues, t("val.duplicateIds"), { kind: "global" });
+    pushSimpleIssue(issues, "val.duplicateIds", undefined, { kind: "global" });
   }
 
   for (const extension of state.extensions) {
     validateExtensionValue(
       extension.definition.schema as ExpressiveJSONSchema,
       extension.state,
-      t("val.extPrefix", { id: extension.definition.id }),
+      extension.definition.id,
+      "",
       issues,
-      t,
     );
   }
 

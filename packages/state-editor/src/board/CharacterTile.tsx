@@ -16,6 +16,7 @@
 import { For, Show, createMemo } from "solid-js";
 import type { CharacterState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
+import { formatCharacterEnergyLabels } from "../i18n";
 import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
 import { AURA_ICON_IDS, type EditableAura } from "../state/constants";
@@ -38,9 +39,16 @@ export function CharacterTile(props: {
     return AURA_ICON_IDS[props.character.variables.aura as EditableAura] ?? [];
   });
 
-  const energyInfo = createMemo(() =>
-    props.character ? getCharacterEnergy(props.character, locale()) : null,
-  );
+  const energyInfo = createMemo(() => {
+    if (!props.character) {
+      return null;
+    }
+    const info = getCharacterEnergy(props.character);
+    return {
+      ...info,
+      ...formatCharacterEnergyLabels(info, t),
+    };
+  });
 
   const defeated = () =>
     props.character ? isCharacterDefeated(props.character) : false;

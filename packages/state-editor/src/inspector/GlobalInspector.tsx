@@ -22,15 +22,6 @@ import {
   getPhaseShortLabel,
 } from "../state/constants";
 import {
-  setCurrentTurn,
-  setHostRelatedExecution,
-  setHostWho,
-  setInsufficientDiceBehavior,
-  setPhase,
-  setRandomSeed,
-  setRoundNumber,
-} from "../state/mutations";
-import {
   FormRow,
   NumberStepper,
   SegmentedControl,
@@ -46,7 +37,7 @@ import {
 import { ExtensionModal } from "./modals/ExtensionModal";
 
 export function GlobalInspector(props: { hasInitialValue: boolean }) {
-  const { gameState, updateState, openModal, t } = useStateEditorContext();
+  const { gameState, dispatch, openModal, t } = useStateEditorContext();
 
   const phaseOptions = createMemo(() =>
     EDITABLE_PHASES.map((phase) => ({
@@ -73,9 +64,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <SegmentedControl
             value={gameState().phase}
             options={phaseOptions()}
-            onChange={(phase) =>
-              updateState((draft) => setPhase(draft, phase))
-            }
+            onChange={(phase) => dispatch({ type: "setPhase", phase })}
           />
         </FormRow>
 
@@ -83,9 +72,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <SegmentedControl
             value={gameState().currentTurn}
             options={playerOptions()}
-            onChange={(who) =>
-              updateState((draft) => setCurrentTurn(draft, who))
-            }
+            onChange={(who) => dispatch({ type: "setCurrentTurn", who })}
           />
         </FormRow>
 
@@ -95,8 +82,8 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             value={gameState().roundNumber}
             min={1}
             max={gameState().config.maxRoundsCount - 1}
-            onChange={(value) =>
-              updateState((draft) => setRoundNumber(draft, value))
+            onChange={(roundNumber) =>
+              dispatch({ type: "setRoundNumber", roundNumber })
             }
           />
         </FormRow>
@@ -106,9 +93,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             ariaLabel={t("randomSeed")}
             widthClass="w-24"
             value={gameState().config.randomSeed}
-            onChange={(value) =>
-              updateState((draft) => setRandomSeed(draft, value))
-            }
+            onChange={(seed) => dispatch({ type: "setRandomSeed", seed })}
           />
         </FormRow>
       </GroupedSection>
@@ -120,12 +105,10 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             value={gameState().config.unexpectedInsufficientDice}
             options={insufficientDiceOptions()}
             onChange={(value) =>
-              updateState((draft) =>
-                setInsufficientDiceBehavior(
-                  draft,
-                  value as InsufficientDiceBehavior,
-                ),
-              )
+              dispatch({
+                type: "setInsufficientDiceBehavior",
+                behavior: value as InsufficientDiceBehavior,
+              })
             }
           />
         </FormRow>
@@ -134,8 +117,8 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <Switch
             ariaLabel={t("hostRelatedExecution")}
             checked={gameState().config.hostRelatedExecution}
-            onChange={(value) =>
-              updateState((draft) => setHostRelatedExecution(draft, value))
+            onChange={(enabled) =>
+              dispatch({ type: "setHostRelatedExecution", enabled })
             }
           />
         </FormRow>
@@ -145,9 +128,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             <SegmentedControl
               value={gameState().config.hostWho}
               options={playerOptions()}
-              onChange={(who) =>
-                updateState((draft) => setHostWho(draft, who))
-              }
+              onChange={(who) => dispatch({ type: "setHostWho", who })}
             />
           </FormRow>
         </Show>

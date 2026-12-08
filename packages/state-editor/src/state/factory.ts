@@ -305,7 +305,7 @@ export function buildImportedCharacterStates(
   return characterIds.map((id) => {
     const definition = draft.data.characters.get(id);
     if (!definition) {
-      throw new Error(`角色 ${id} 不存在`);
+      throw new Error(`Unknown character definition ${id}`);
     }
     return createCharacterState(definition, allocateId(draft));
   });
@@ -318,7 +318,7 @@ export function buildImportedPileDefinitions(
   const definitions = cardIds.map((id) => {
     const definition = data.entities.get(id);
     if (!definition) {
-      throw new Error(`卡牌 ${id} 不存在`);
+      throw new Error(`Unknown entity definition ${id}`);
     }
     return definition;
   });

@@ -19,8 +19,7 @@ import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
 import { getPlungingStatusOptions } from "../state/constants";
 import { getPlayer } from "../state/lookup";
-import { setPlayerField, setRoundSkillRows } from "../state/mutations";
-import type { LoosePlayerState, PlayerIndex } from "../state/types";
+import type { PlayerFlagKey, PlayerIndex } from "../state/types";
 import {
   AddRowButton,
   EmptyState,
@@ -33,16 +32,15 @@ import { GroupedSection, InspectorHeader } from "../ui/Surface";
 import { RoundSkillModal } from "./modals/RoundSkillModal";
 
 export function PlayerInfoInspector(props: { who: PlayerIndex }) {
-  const { gameState, updateState, openModal, catalog, t } =
+  const { gameState, dispatch, openModal, catalog, t } =
     useStateEditorContext();
   const player = () => getPlayer(gameState(), props.who);
 
-  const updateField = <K extends keyof LoosePlayerState>(
-    field: K,
-    value: LoosePlayerState[K],
+  const updateBoolFlag = (
+    flag: Exclude<PlayerFlagKey, "plungingStatus">,
+    value: boolean,
   ) => {
-    const who = props.who;
-    updateState((draft) => setPlayerField(draft, who, field, value));
+    dispatch({ type: "setPlayerFlag", who: props.who, flag, value });
   };
 
   const plungingOptions = createMemo(() => getPlungingStatusOptions(t));
@@ -56,8 +54,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
   );
 
   const commitRows = (rows: readonly (readonly [number, number[]])[]) => {
-    const who = props.who;
-    updateState((draft) => setRoundSkillRows(draft, who, rows));
+    dispatch({ type: "setRoundSkillRows", who: props.who, rows });
   };
 
   const openAddSkillModal = () => {
@@ -107,35 +104,35 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
           <Switch
             ariaLabel={t("declaredEndFlag")}
             checked={player().declaredEnd}
-            onChange={(value) => updateField("declaredEnd", value)}
+            onChange={(value) => updateBoolFlag("declaredEnd", value)}
           />
         </FormRow>
         <FormRow label={t("hasDefeatedFlag")}>
           <Switch
             ariaLabel={t("hasDefeatedFlag")}
             checked={player().hasDefeated}
-            onChange={(value) => updateField("hasDefeated", value)}
+            onChange={(value) => updateBoolFlag("hasDefeated", value)}
           />
         </FormRow>
         <FormRow label={t("canChargedFlag")}>
           <Switch
             ariaLabel={t("canChargedFlag")}
             checked={player().canCharged}
-            onChange={(value) => updateField("canCharged", value)}
+            onChange={(value) => updateBoolFlag("canCharged", value)}
           />
         </FormRow>
         <FormRow label={t("legendUsedFlag")}>
           <Switch
             ariaLabel={t("legendUsedFlag")}
             checked={player().legendUsed}
-            onChange={(value) => updateField("legendUsed", value)}
+            onChange={(value) => updateBoolFlag("legendUsed", value)}
           />
         </FormRow>
         <FormRow label={t("skipNextTurnFlag")}>
           <Switch
             ariaLabel={t("skipNextTurnFlag")}
             checked={player().skipNextTurn}
-            onChange={(value) => updateField("skipNextTurn", value)}
+            onChange={(value) => updateBoolFlag("skipNextTurn", value)}
           />
         </FormRow>
         <FormRow label={t("plungingStatus")}>
@@ -144,7 +141,12 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
             value={player().plungingStatus}
             options={plungingOptions()}
             onChange={(value) =>
-              updateField("plungingStatus", value as PlungingStatus)
+              dispatch({
+                type: "setPlayerFlag",
+                who: props.who,
+                flag: "plungingStatus",
+                value: value as PlungingStatus,
+              })
             }
           />
         </FormRow>
