@@ -110,7 +110,7 @@ import {
   type StateUpdate,
   StateMutator,
 } from "../engine/state_mutator";
-import { type PreparedAction, ActionPreviewer } from "./action_previewer";
+import { type PreparedAction, ActionPreviewer } from "./preview";
 import { Player } from "./player";
 import type { CharacterDefinition } from "../base/character";
 import { $, runQuery, toExpression, type QueryFn } from "../query";

@@ -64,7 +64,7 @@ import {
   GiTcgCoreInternalEntityNotFoundError,
   GiTcgCoreInternalError,
 } from "./error";
-import type { PreparedAction } from "./game/action_previewer";
+import type { PreparedAction } from "./game/preview";
 import type { PlayerConfig } from "./game/player";
 import type { PrimitiveOperations } from "./engine/primitive_operations";
 import type { MoveEntityM } from "./base/mutation";
@@ -805,7 +805,7 @@ export function getPlayCardTargetCandidates(
   who: 0 | 1,
   skillInfo: PlayCardSkillInfo,
 ): InitiativeSkillEventArg[] {
-  const { state } = operations.stateMutator;
+  const { state } = operations.mutator;
   const player = state.players[who];
   if (
     skillInfo.caller.definition.type === "support" &&

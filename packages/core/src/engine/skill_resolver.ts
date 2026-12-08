@@ -141,7 +141,7 @@ export class SkillResolver {
     if (this.hasGameEnded()) {
       return;
     }
-    const { eventsToResolve, causedDefeat } = this.runSkillAction(
+    const { eventsToResolve, causeDefeated: causedDefeat } = this.runSkillAction(
       skillInfo,
       arg,
     );

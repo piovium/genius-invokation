@@ -40,9 +40,9 @@ test("option selection stops previews without interaction IO", async () => {
     onNotify: () => {},
     onPause: async () => {},
   });
-  const immediateOperations = createImmediateOperations(stateMutator, () => {});
+  const ops = createImmediateOperations(stateMutator, () => {});
   await expect(
-    immediateOperations.selectOption(0, "Choose", [
+    ops.selectOption(0, "Choose", [
       { key: "one", text: "One" },
     ]),
   ).rejects.toBeInstanceOf(GiTcgIoNotProvideError);

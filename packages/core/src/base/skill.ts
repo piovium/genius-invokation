@@ -204,7 +204,7 @@ export interface RecordedDamage extends DamageInfo {
   readonly log: string;
 }
 
-export interface DamageRecord {
+export interface RecordedDamageSet {
   readonly damages: readonly RecordedDamage[];
   readonly totalValue: number;
   readonly causeDefeated: boolean;
@@ -728,7 +728,7 @@ export class CharacterEventArg extends EventArg {
 export class DamageOrHealEventArg extends CharacterEventArg {
   constructor(
     state: GameState,
-    ...[info, payload]: [CharacterState, DamageRecord] | [HealInfo, "HEAL"]
+    ...[info, payload]: [CharacterState, RecordedDamageSet] | [HealInfo, "HEAL"]
   ) {
     // The event map constructs the base directly. Subclasses only initialize the target.
     if (new.target === DamageOrHealEventArg) {
@@ -750,15 +750,15 @@ export class DamageEventArg extends DamageOrHealEventArg {
   constructor(
     state: GameState,
     target: CharacterState,
-    public readonly damagedRecord: DamageRecord,
+    public readonly damageSet: RecordedDamageSet,
   ) {
-    super(state, target, damagedRecord);
+    super(state, target, damageSet);
   }
   get targetWho() {
     return this.who;
   }
   get damages() {
-    return this.damagedRecord.damages;
+    return this.damageSet.damages;
   }
   override toString() {
     return this.damages.map(stringifyDamageInfo).join(", ");
@@ -793,10 +793,10 @@ export class DamageEventArg extends DamageOrHealEventArg {
     );
   }
   get totalValue() {
-    return this.damagedRecord.totalValue;
+    return this.damageSet.totalValue;
   }
   get causeDefeated() {
-    return this.damagedRecord.causeDefeated;
+    return this.damageSet.causeDefeated;
   }
   get reactions(): Reaction[] {
     return this.damages.map((dmg) => dmg.reaction).filter((r) => r !== null);
@@ -810,7 +810,7 @@ export class DamageEventArg extends DamageOrHealEventArg {
     );
   }
   get log() {
-    return this.damagedRecord.damages
+    return this.damageSet.damages
       .map((damage) => damage.log ?? "")
       .join("");
   }

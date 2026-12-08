@@ -265,7 +265,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
   }
 
   private get stateMutator() {
-    return this.operations.stateMutator;
+    return this.operations.mutator;
   }
 
   private constructor(
