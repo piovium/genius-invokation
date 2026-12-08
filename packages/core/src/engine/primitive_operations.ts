@@ -1246,17 +1246,17 @@ export class PrimitiveOperations {
   }
 }
 
-type Operation = (...args: never[]) => unknown;
+type Fn = (...args: any[]) => unknown;
 
 type PrimitiveOperationNames = {
-  [K in keyof PrimitiveOperations]: PrimitiveOperations[K] extends Operation
+  [K in keyof PrimitiveOperations]: PrimitiveOperations[K] extends Fn
     ? K
     : never;
 }[keyof PrimitiveOperations];
 
 type WrapPromise<T> = T extends Promise<unknown> ? T : Promise<T>;
 
-type PromisifyOperation<F extends Operation> = F extends {
+type PromisifyOperation<F extends Fn> = F extends {
   (...args: infer A1): infer R1;
   (...args: infer A2): infer R2;
   (...args: infer A3): infer R3;

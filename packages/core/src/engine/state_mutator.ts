@@ -270,6 +270,7 @@ export class StateMutator {
     this.pendingPauseMutations.push(...mutations);
   }
 
+  /** Fork the mutator, and batch inner mutations with a post-commit callback. */
   createBatchOperation(mode: ResolutionMode) {
     this.notify();
     const stateMutations: Mutation[] = [];
@@ -288,6 +289,11 @@ export class StateMutator {
         this.notify({ exposedMutations });
       },
     };
+  }
+
+  /** Run filters and target queries on their own state fork. */
+  createQueryOperations(mode: ResolutionMode = "normal") {
+    return new PrimitiveOperations(this.forkForSkill(), mode);
   }
 
   /** Resolve each operation's event batch before returning. */
@@ -310,10 +316,5 @@ export class StateMutator {
       }
     }
     return immediateOperations as ImmediateOperations;
-  }
-
-  /** Run filters and target queries on their own state fork. */
-  createQueryOperations(mode: ResolutionMode = "normal") {
-    return new PrimitiveOperations(this.forkForSkill(), mode);
   }
 }

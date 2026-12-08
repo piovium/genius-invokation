@@ -106,7 +106,7 @@ import {
   type StateUpdate,
   StateMutator,
 } from "../engine/state_mutator";
-import { type PreparedAction, ActionPreviewer } from "./preview";
+import { type ModifiedActionInfo, ActionPreviewer } from "./preview";
 import { Player } from "./player";
 import type { CharacterDefinition } from "../base/character";
 import { $, runQuery, toExpression, type QueryFn } from "../query";
@@ -992,7 +992,7 @@ export class Game {
     }
   }
 
-  async availableActions(): Promise<PreparedAction[]> {
+  async availableActions(): Promise<ModifiedActionInfo[]> {
     const who = this.state.currentTurn;
     const player = this.state.players[who];
     const activeCh = player.characters[getActiveCharacterIndex(player)];

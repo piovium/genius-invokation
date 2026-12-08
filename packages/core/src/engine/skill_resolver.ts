@@ -88,7 +88,7 @@ export class SkillResolver {
     this.mutator.mutate(mutation);
   }
 
-  private runSkillAction(skillInfo: SkillInfo, arg: SkillInvocationArg) {
+  private invokeSkill(skillInfo: SkillInfo, arg: SkillInvocationArg) {
     using l = this.mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${skillInfo.definition.id}]`,
@@ -131,12 +131,14 @@ export class SkillResolver {
     skillInfo: SkillInfo,
     arg: SkillInvocationArg,
   ): Promise<void> {
-    if (this.hasGameEnded()) {
+    if (this.gameEnded()) {
       return;
     }
-    const { eventsToResolve, causeDefeated: causedDefeat } =
-      this.runSkillAction(skillInfo, arg);
-    if (this.hasGameEnded()) {
+    const { eventsToResolve, causeDefeated: causedDefeat } = this.invokeSkill(
+      skillInfo,
+      arg,
+    );
+    if (this.gameEnded()) {
       return;
     }
     if (
@@ -181,7 +183,7 @@ export class SkillResolver {
 
     // 接下来处理出战角色倒下后的切人
     // 仅当**本次**技能的使用造成倒下时才会处理
-    if (this.hasGameEnded() || !causedDefeat) {
+    if (this.gameEnded() || !causedDefeat) {
       return;
     }
 
@@ -299,7 +301,7 @@ export class SkillResolver {
    */
   async resolveEvents(...events: readonly EventOrRequest[]) {
     for (const event of events) {
-      if (this.hasGameEnded()) {
+      if (this.gameEnded()) {
         return;
       }
       const [name, arg] = event;
@@ -585,7 +587,7 @@ export class SkillResolver {
     }
   }
 
-  private hasGameEnded() {
+  private gameEnded() {
     return this.state.phase === "gameEnd";
   }
 

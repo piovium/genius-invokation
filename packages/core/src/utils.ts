@@ -64,7 +64,7 @@ import {
   GiTcgCoreInternalEntityNotFoundError,
   GiTcgCoreInternalError,
 } from "./error";
-import type { PreparedAction } from "./game/preview";
+import type { ModifiedActionInfo } from "./game/preview";
 import type { PlayerConfig } from "./game/player";
 import type { PrimitiveOperations } from "./engine/primitive_operations";
 import type { MoveEntityM } from "./base/mutation";
@@ -734,10 +734,10 @@ export function isChargedPlunging(
 }
 
 export function applyAutoSelectedDiceToAction(
-  actionInfo: PreparedAction,
+  actionInfo: ModifiedActionInfo,
   player: PlayerState,
   config: PlayerConfig,
-): PreparedAction {
+): ModifiedActionInfo {
   if (actionInfo.validity !== ActionValidity.VALID) {
     return actionInfo;
   }
