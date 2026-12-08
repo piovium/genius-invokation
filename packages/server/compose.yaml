@@ -46,7 +46,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    command: ["scripts/migrate.ts"]
+    command: ["node", "scripts/migrate.ts"]
 
   server:
     image: genius-invokation-server

@@ -11,8 +11,9 @@ RUN PUPPETEER_SKIP_DOWNLOAD=true pnpm install --frozen-lockfile && \
 
 FROM gcr.io/distroless/nodejs26-debian13:nonroot AS deploy
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production PATH="/nodejs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 COPY --from=build --chown=65532:65532 /deploy/ ./
 COPY --from=build --chown=65532:65532 /app/packages/web-client/dist/ ./public/
 EXPOSE 3000
-CMD ["--experimental-vm-modules", "src/main.ts"]
+ENTRYPOINT []
+CMD ["node", "--experimental-vm-modules", "src/main.ts"]
