@@ -76,7 +76,7 @@ define card {
     };
     on dealDamage {
       when :(
-        ([DamageType.Pyro, DamageType.Geo] as DamageType[]).includes(:e.type)
+        :e.types.includes(DamageType.Pyro) || :e.types.includes(DamageType.Geo)
       );
       usage perRound, 1;
       :combatStatus(Shield, "my", {

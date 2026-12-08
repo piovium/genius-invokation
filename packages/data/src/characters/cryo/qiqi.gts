@@ -114,7 +114,7 @@ define extension {
       if (
         e.isDamage() &&
         e.target.definition.id === Qiqi &&
-        e.damageInfo.causeDefeated
+        e.causeDefeated
       ) {
         st.count[e.targetWho] = 0;
       }

@@ -168,7 +168,7 @@ define skill {
     on BondOfLifeOnDamaged {
       bypassDefeatedFilter;
       listenTo all;
-      when :( !:e.entity.isMine() && :e.arg.via.definition.id === InvitationToABeheading )
+      when :( !:e.entity.isMine() && :e.arg.damages[0].via.definition.id === InvitationToABeheading )
       :consumeUsage(3, :e.entity.cast<"status">());
     }
   };

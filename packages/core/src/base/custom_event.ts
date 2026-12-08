@@ -15,21 +15,39 @@
 
 import { NoReactiveSymbol } from "../runtime/reactive";
 
-class CustomEvent<T = unknown> {
-  [NoReactiveSymbol] = true;
-  _typeGuard!: T;
-  name: string;
-  constructor(name?: string) {
-    this.name = name ?? "";
-  }
+class CustomEventDefinition<T, Inline extends boolean> {
+  readonly [NoReactiveSymbol] = true;
+  declare readonly _typeGuard: T;
+
+  constructor(
+    readonly name: string,
+    readonly inline: Inline,
+  ) {}
 }
 
-export { type CustomEvent };
+export type StandaloneCustomEvent<T = unknown> = CustomEventDefinition<
+  T,
+  false
+>;
+export type InlineCustomEvent<T = unknown> = CustomEventDefinition<T, true>;
+export type CustomEvent<T = unknown> =
+  StandaloneCustomEvent<T> | InlineCustomEvent<T>;
 
-export function createCustomEvent<T = void>(name?: string) {
-  return new CustomEvent<T>(name);
+export function createCustomEvent<T = void>(
+  name?: string,
+  options?: { inline: false },
+): StandaloneCustomEvent<T>;
+export function createCustomEvent<T = void>(
+  name: string | undefined,
+  options: { inline: true },
+): InlineCustomEvent<T>;
+export function createCustomEvent<T = void>(
+  name = "",
+  { inline = false }: { inline?: boolean } = {},
+) {
+  return Object.freeze(new CustomEventDefinition<T, boolean>(name, inline));
 }
 
 export function isCustomEvent(value: unknown): value is CustomEvent {
-  return value instanceof CustomEvent;
+  return value instanceof CustomEventDefinition;
 }

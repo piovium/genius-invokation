@@ -39,7 +39,7 @@ import {
 } from "./entity";
 import type { CharacterDefinition } from "./character";
 import { GiTcgCoreInternalError } from "../error";
-import { nextRandom } from "../random";
+import { nextRandom } from "./random";
 import type {
   DamageEventArg,
   ReactionEventArg,
@@ -571,7 +571,7 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "pushPhaseDamageLog": {
       return produce(state, (draft) => {
-        draft.players[m.damageEvent.sourceWho].phaseDamageLog.push(
+        draft.players[m.damageEvent.targetWho].phaseDamageLog.push(
           m.damageEvent,
         );
       });

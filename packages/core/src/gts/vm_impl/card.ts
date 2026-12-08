@@ -47,6 +47,7 @@ import type {
   DetailedEventNames,
   InitiativeSkillTargetKind,
   StrictInitiativeSkillEventArg,
+  TargetGetter,
 } from "../../runtime/skill";
 import { CombatFoodVM, FoodVM } from "./entity_auxilary";
 import { $ } from "../../query";
@@ -58,7 +59,6 @@ import {
   TriggeredSkillViewModel,
   type DefaultDisposeSameVMMeta,
   type InitiativeSkillVMMeta,
-  type TargetGetter,
   type TriggeredSkillVMMeta,
 } from "./skill";
 import type { SkillContext } from "../../runtime/skill_context";
@@ -67,17 +67,17 @@ import {
   type DefaultTechniqueVMMeta,
   type TechniqueVMMeta,
 } from "./technique";
-import type { CharacterState, CustomEvent } from "../../data";
+import type { CharacterState } from "../../data";
 import type { IUnorderedQuery } from "../../query/utils";
 import type { Computed } from "../../utils";
 import { getSubId } from "./sub_id";
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 import type {
-  CustomEventEventArg,
   InitiativeSkillEventArg,
 } from "../../base/skill";
 import type { Writable } from "../../utils";
 import type { Character } from "../../runtime/reactive/character";
+import type { CustomEvent } from "../../base/custom_event";
 
 const SATIATED_ID = 303300 as StatusHandle;
 

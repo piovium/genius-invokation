@@ -204,7 +204,7 @@ define card {
     on dealDamage {
       when :(
         ([HydroHypostasis, WaterDroplet] as number[]).includes(
-          :e.source.definition.id,
+          :e.firstSource.definition.id,
         )
       );
       listenTo samePlayer;

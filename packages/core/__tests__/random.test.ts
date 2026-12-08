@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { test, expect } from "vitest";
-import { nextRandom, randomSeed } from "../src/random";
+import { nextRandom, randomSeed } from "../src/base/random";
 
 test("random seed", () => {
   const x = randomSeed();

@@ -25,7 +25,7 @@ import {
   getEntityById,
   type PlainEntityState,
 } from "./utils";
-import type { ContextMetaBase, SkillContext } from "../skill_context";
+import type { SkillContextMeta, SkillContext } from "../skill_context";
 import {
   LatestStateSymbol,
   RawStateSymbol,
@@ -38,7 +38,7 @@ import type { RxEntityState } from ".";
 import type { ReactiveVariables } from "./variable";
 
 class ReadonlyEntity<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Info extends AnyTypingInfo<EntityType>,
 >
   extends ReactiveStateBase<Info>
@@ -115,7 +115,7 @@ class ReadonlyEntity<
 }
 
 export class Entity<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Ty extends AnyTypingInfo<EntityType>,
 > extends ReadonlyEntity<Meta, Ty> {
   declare variables: ReactiveVariables<Ty>;
@@ -141,17 +141,17 @@ export class Entity<
 }
 
 export interface ReadonlyEntityWithoutMaster<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Info extends AnyTypingInfo<EntityType>,
 > extends Omit<ReadonlyEntity<Meta, Info>, "master"> {}
 
 export interface EntityWithoutMaster<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Info extends AnyTypingInfo<EntityType>,
 > extends Omit<Entity<Meta, Info>, "master"> {}
 
 export type TypedEntity<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Info extends AnyTypingInfo<EntityType>,
 > = Info["areaType"] extends "characters"
   ? Meta["readonly"] extends true

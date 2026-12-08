@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { PbPlayerStatus } from "@gi-tcg/typings";
-import type { PlayerIO } from "./io";
+import type { PlayerIO } from "../io";
 
 export interface PlayerConfig {
   alwaysOmni: boolean;

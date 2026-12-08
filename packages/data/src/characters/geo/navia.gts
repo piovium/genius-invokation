@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { $, DamageType, DiceType, Reaction } from "@gi-tcg/core/data";
+import { $, DamageType, DiceType } from "@gi-tcg/core/data";
 
 /**
  * @id 116081
@@ -130,17 +130,7 @@ define skill {
   id 16084 as MutualAssistanceNetwork;
   skillType passive {
     on damaged {
-      when :(
-        (
-          [
-            Reaction.CrystallizeCryo,
-            Reaction.CrystallizeElectro,
-            Reaction.CrystallizeHydro,
-            Reaction.CrystallizePyro,
-            Reaction.LunarCrystallizeHydro,
-          ] as Reaction[]
-        ).includes(:e.getReaction()!) && !:e.target.isMine()
-      );
+      when :( :e.hasReactionRelatedTo(DamageType.Geo) && !:e.target.isMine() );
       listenTo all;
       :createPileCards(CrystalShrapnel, 3, "random");
     };

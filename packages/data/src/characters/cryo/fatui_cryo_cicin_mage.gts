@@ -44,7 +44,7 @@ define summon {
   };
   on damaged {
     when :(
-      :e.target.definition.id === FatuiCryoCicinMage && :e.getReaction()
+      :e.target.definition.id === FatuiCryoCicinMage && :e.reactions.length > 0
     );
     :consumeUsage();
   };

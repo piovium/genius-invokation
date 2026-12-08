@@ -24,7 +24,7 @@ define card {
     };
     on damaged {
       when :(
-        !:e.target.isMine() && :self.master.isActive() && :e.getReaction()
+        !:e.target.isMine() && :self.master.isActive() && :e.reactions.length > 0
       );
       listenTo all;
       usage perRound, 2;
