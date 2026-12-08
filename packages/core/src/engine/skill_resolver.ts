@@ -61,12 +61,7 @@ import {
 } from "../utils";
 import { flip } from "@gi-tcg/utils";
 import { DetailLogType } from "../log";
-import {
-  createImmediateOperations,
-  createQueryOperations,
-  type ImmediateOperations,
-  PrimitiveOperations,
-} from "./primitive_operations";
+import { type ImmediateOperations } from "./primitive_operations";
 import type { StateMutator } from "./state_mutator";
 import type { Mutation } from "../base/mutation";
 import type { EntityArea } from "../base/entity";
@@ -74,40 +69,38 @@ import type { EntityArea } from "../base/entity";
 export type SkillInvocationArg = EventArg | InitiativeSkillEventArg;
 
 export class SkillResolver {
-  private readonly immediateOperations: ImmediateOperations;
+  private readonly imOps: ImmediateOperations;
   constructor(
-    private readonly stateMutator: StateMutator,
+    private readonly mutator: StateMutator,
     private readonly mode: ResolutionMode = "normal",
   ) {
-    this.immediateOperations = createImmediateOperations(
-      stateMutator,
+    this.imOps = mutator.createImmediateOperations(
       (events) => this.resolveEvents(...events),
       mode,
     );
   }
 
   private get state() {
-    return this.stateMutator.state;
+    return this.mutator.state;
   }
 
   private mutate(mutation: Mutation) {
-    this.stateMutator.mutate(mutation);
+    this.mutator.mutate(mutation);
   }
 
   private runSkillAction(skillInfo: SkillInfo, arg: SkillInvocationArg) {
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${skillInfo.definition.id}]`,
     );
-    this.stateMutator.log(
+    this.mutator.log(
       DetailLogType.Other,
       `skill caller: ${stringifyState(skillInfo.caller)}`,
     );
     const skillDef = skillInfo.definition;
     const callerArea = getEntityArea(this.state, skillInfo.caller.id);
 
-    const { draftMutator, commit } = this.stateMutator.beginMutationBatch();
-    const ops = new PrimitiveOperations(draftMutator, this.mode);
+    const { ops, commit } = this.mutator.createBatchOperation(this.mode);
     let result;
     try {
       (0, skillDef.action)(ops, skillInfo, arg as any);
@@ -116,7 +109,7 @@ export class SkillResolver {
       const showSkillUsed =
         skillDef.ownerType !== "extension" &&
         skillDef.skillType !== "playCard" &&
-        (skillDef.initiativeSkillConfig || draftMutator.state !== this.state);
+        (skillDef.initiativeSkillConfig || ops.state !== this.state);
       commit(showSkillUsed ? [skillUsedMutation(skillInfo, callerArea)] : []);
     }
     if (isCharacterInitiativeSkill(skillInfo)) {
@@ -165,7 +158,7 @@ export class SkillResolver {
       // 增加充能
       if (skillInfo.definition.initiativeSkillConfig.gainEnergy) {
         if (ch.variables.alive && !ch.definition.specialEnergy) {
-          this.stateMutator.log(
+          this.mutator.log(
             DetailLogType.Other,
             `using skill gain 1 energy for ${stringifyState(ch)}`,
           );
@@ -179,7 +172,7 @@ export class SkillResolver {
             value: newEnergy,
             direction: "increase",
           });
-          await this.stateMutator.notifyAndPause();
+          await this.mutator.notifyAndPause();
         }
       }
     }
@@ -202,34 +195,32 @@ export class SkillResolver {
       (who) => !activeCharacters[who].variables.alive,
     );
     for (const who of defeatedPlayers) {
-      this.stateMutator.log(
+      this.mutator.log(
         DetailLogType.Other,
         `Active character of player ${who} is defeated. Waiting user choice`,
       );
-      this.stateMutator.mutate({
+      this.mutator.mutate({
         type: "setPlayerFlag",
         who,
         flagName: "defeatedSwitching",
         value: true,
       });
     }
-    const choices = await this.immediateOperations.chooseActive(
-      ...defeatedPlayers,
-    );
+    const choices = await this.imOps.chooseActive(...defeatedPlayers);
     const currentTurn = this.state.currentTurn;
     for (const who of [currentTurn, flip(currentTurn)]) {
       const to = choices[defeatedPlayers.indexOf(who)];
       if (!to) {
         continue;
       }
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Primitive,
         `Player ${who} switch active from ${stringifyState(activeCharacters[who])} to ${stringifyState(to)}`,
       );
-      await this.immediateOperations.switchActive(who, to);
+      await this.imOps.switchActive(who, to);
     }
     for (const who of [0, 1] as const) {
-      this.stateMutator.mutate({
+      this.mutator.mutate({
         type: "setPlayerFlag",
         who,
         flagName: "defeatedSwitching",
@@ -248,7 +239,7 @@ export class SkillResolver {
       };
       if (
         skill.filter(
-          createQueryOperations(this.stateMutator, this.mode),
+          this.mutator.createQueryOperations(this.mode),
           skillInfo,
           eventArg,
         )
@@ -278,7 +269,7 @@ export class SkillResolver {
   }
 
   private openEventNotification(name: string) {
-    this.stateMutator.notify({
+    this.mutator.notify({
       exposedMutations: [
         {
           $case: "handleEvent",
@@ -289,7 +280,7 @@ export class SkillResolver {
     });
     return {
       [Symbol.dispose]: () => {
-        this.stateMutator.notify({
+        this.mutator.notify({
           exposedMutations: [
             {
               $case: "handleEvent",
@@ -314,19 +305,19 @@ export class SkillResolver {
       const [name, arg] = event;
       using guard = this.openEventNotification(name);
       if (name === "requestReroll") {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to reroll`,
         );
-        await this.immediateOperations.reroll(arg.who, arg.times);
+        await this.imOps.reroll(arg.who, arg.times);
       } else if (name === "requestSwitchHands") {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to switch hands`,
         );
-        await this.immediateOperations.switchHands(arg.who);
+        await this.imOps.switchHands(arg.who);
       } else if (name === "requestSelectOption") {
-        const selectedIndex = await this.immediateOperations.selectOption(
+        const selectedIndex = await this.imOps.selectOption(
           arg.who,
           arg.prompt,
           arg.options,
@@ -343,17 +334,17 @@ export class SkillResolver {
           ),
         ]);
       } else if (name === "requestSelectCard") {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to select card`,
         );
-        await this.immediateOperations.selectCard(arg.who, arg.via, arg.info);
+        await this.imOps.selectCard(arg.who, arg.via, arg.info);
         await this.resolveEvents([
           "onSelectCard",
           new SelectCardEventArg(this.state, arg.who, arg.info),
         ]);
       } else if (name === "requestUseSkill") {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `another skill [skill:${arg.requestingSkillId}] is requested:`,
         );
@@ -362,7 +353,7 @@ export class SkillResolver {
         const activeCh = player.characters[getActiveCharacterIndex(player)];
         const skillDisabled = isSkillDisabled(activeCh);
         if (skillDisabled) {
-          this.stateMutator.log(
+          this.mutator.log(
             DetailLogType.Other,
             `Skill [skill:${
               arg.requestingSkillId
@@ -378,7 +369,7 @@ export class SkillResolver {
           ({ skill }) => skill.id === arg.requestingSkillId,
         );
         if (!skillAndCaller) {
-          this.stateMutator.log(
+          this.mutator.log(
             DetailLogType.Other,
             `Skill [skill:${
               arg.requestingSkillId
@@ -407,7 +398,7 @@ export class SkillResolver {
           new UseSkillEventArg(this.state, callerArea, skillInfo),
         ]);
       } else if (name === "requestPlayCard") {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to play card ${stringifyState(arg.card)}`,
         );
@@ -428,7 +419,7 @@ export class SkillResolver {
 
         const skillDef = playSkillOfCard(arg.card.definition);
         if (!skillDef) {
-          this.stateMutator.log(
+          this.mutator.log(
             DetailLogType.Other,
             `Card ${stringifyState(arg.card)} has no play skill, skip playing`,
           );
@@ -445,7 +436,7 @@ export class SkillResolver {
           arg.requestOption.target,
         );
         if (!targets) {
-          this.stateMutator.log(
+          this.mutator.log(
             DetailLogType.Other,
             `Card ${stringifyState(arg.card)} has no valid requested targets, skip playing`,
           );
@@ -490,7 +481,7 @@ export class SkillResolver {
           ]);
         }
       } else if (name === "requestAdventure") {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to adventure`,
         );
@@ -518,24 +509,20 @@ export class SkillResolver {
             .toArray();
           const selectCardInfo: SelectCardInfo = {
             type: "requestPlayCard",
-            cards: this.stateMutator.randomSubset(
+            cards: this.mutator.randomSubset(
               spots,
               this.state.config.adventureSpotCandidatesCount,
             ),
             target: "skipIfRequired",
           };
-          await this.immediateOperations.selectCard(
-            arg.who,
-            arg.via,
-            selectCardInfo,
-          );
+          await this.imOps.selectCard(arg.who, arg.via, selectCardInfo);
           await this.resolveEvents([
             "onSelectCard",
             new SelectCardEventArg(this.state, arg.who, selectCardInfo),
           ]);
         }
       } else if (name === "requestTriggerEndPhaseSkill") {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `Triggering end phase skills of ${arg.requestedEntity}`,
         );
@@ -551,7 +538,7 @@ export class SkillResolver {
           const eventArg = new EventArg(this.state);
           if (
             !(0, skill.filter)(
-              createQueryOperations(this.stateMutator, this.mode),
+              this.mutator.createQueryOperations(this.mode),
               skillInfo,
               eventArg,
             )
@@ -561,7 +548,7 @@ export class SkillResolver {
           await this.resolveSkill(skillInfo, eventArg);
         }
       } else {
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Event,
           `Handling event ${name} (${arg.toString()}):`,
         );
@@ -575,7 +562,7 @@ export class SkillResolver {
           arg._currentSkillInfo = skillInfo;
           if (
             !(0, skill.filter)(
-              createQueryOperations(this.stateMutator, this.mode),
+              this.mutator.createQueryOperations(this.mode),
               skillInfo,
               arg,
             )
@@ -610,7 +597,7 @@ export class SkillResolver {
     const skill = skillInfo.definition;
     const matchesFilter = (arg: InitiativeSkillEventArg) =>
       (0, skill.filter)(
-        createQueryOperations(this.stateMutator, this.mode),
+        this.mutator.createQueryOperations(this.mode),
         skillInfo,
         arg,
       );
@@ -620,7 +607,7 @@ export class SkillResolver {
     }
 
     const candidates = getPlayCardTargetCandidates(
-      createQueryOperations(this.stateMutator, this.mode),
+      this.mutator.createQueryOperations(this.mode),
       who,
       skillInfo,
     ).filter(matchesFilter);
@@ -633,7 +620,7 @@ export class SkillResolver {
     if (target === "first") {
       return candidates[0];
     }
-    const randomValue = this.stateMutator.stepRandom();
+    const randomValue = this.mutator.stepRandom();
     return candidates[randomValue % candidates.length];
   }
 }

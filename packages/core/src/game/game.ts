@@ -100,11 +100,7 @@ import {
   type SkillInvocationArg,
   SkillResolver,
 } from "../engine/skill_resolver";
-import {
-  createImmediateOperations,
-  createQueryOperations,
-  type ImmediateOperations,
-} from "../engine/primitive_operations";
+import { type ImmediateOperations } from "../engine/primitive_operations";
 import {
   type StateNotification,
   type StateUpdate,
@@ -257,9 +253,9 @@ export class Game {
   private _terminated = false;
   private finishResolvers: PromiseWithResolvers<0 | 1 | null> | null = null;
 
-  private readonly stateMutator: StateMutator;
+  private readonly mutator: StateMutator;
   private readonly skillResolver: SkillResolver;
-  private readonly immediateOperations: ImmediateOperations;
+  private readonly imOps: ImmediateOperations;
   readonly players: readonly [Player, Player];
 
   public onPause: PauseHandler | null = null;
@@ -271,7 +267,7 @@ export class Game {
       errorLevel: "strict",
       ...option,
     };
-    this.stateMutator = new StateMutator(initialState, {
+    this.mutator = new StateMutator(initialState, {
       logger: this.logger,
       onNotify: (notification) => this.handleStateNotification(notification),
       onPause: (update) => this.handleStatePause(update),
@@ -282,14 +278,11 @@ export class Game {
       howToSelectOption: (who, prompt, options) =>
         this.rpcSelectOption(who, prompt, options),
     });
-    this.skillResolver = new SkillResolver(this.stateMutator);
-    this.immediateOperations = createImmediateOperations(
-      this.stateMutator,
-      async (events) => {
-        await this.skillResolver.resolveEvents(...events);
-        this.interruptIfGameEnded();
-      },
-    );
+    this.skillResolver = new SkillResolver(this.mutator);
+    this.imOps = this.mutator.createImmediateOperations(async (events) => {
+      await this.skillResolver.resolveEvents(...events);
+      this.interruptIfGameEnded();
+    });
     this.players = [new Player(), new Player()];
     // this.initPlayerCards(0);
     // this.initPlayerCards(1);
@@ -348,12 +341,12 @@ export class Game {
   }
 
   get state() {
-    return this.stateMutator.state;
+    return this.mutator.state;
   }
 
   mutate(mutation: Mutation) {
     if (!this._terminated) {
-      this.stateMutator.mutate(mutation);
+      this.mutator.mutate(mutation);
     }
   }
 
@@ -441,7 +434,7 @@ export class Game {
       },
       async () => {
         try {
-          await this.stateMutator.notifyAndPause({
+          await this.mutator.notifyAndPause({
             force: true,
             canResume: true,
           });
@@ -468,7 +461,7 @@ export class Game {
             });
             this.mutate({ type: "clearRemovedEntities" });
             this.mutate({ type: "clearPhaseLogs" });
-            await this.stateMutator.notifyAndPause({ canResume: true });
+            await this.mutator.notifyAndPause({ canResume: true });
           }
         } catch (e) {
           if (e instanceof GameEndInterrupt) {
@@ -509,7 +502,7 @@ export class Game {
           winner,
         });
       }
-      await this.stateMutator.notifyAndPause();
+      await this.mutator.notifyAndPause();
     }
     this.finishResolvers?.resolve(winner);
     if (!this._terminated) {
@@ -554,7 +547,7 @@ export class Game {
     }
     // @ts-expect-error writing private props
     this.players[who]._status = status;
-    this.stateMutator.notify({
+    this.mutator.notify({
       exposedMutations: [
         {
           $case: "playerStatusChange",
@@ -611,26 +604,17 @@ export class Game {
   }
 
   private async initHands(): Promise<PhaseType> {
-    using l = this.stateMutator.subLog(
-      DetailLogType.Phase,
-      `In initHands phase:`,
-    );
+    using l = this.mutator.subLog(DetailLogType.Phase, `In initHands phase:`);
     for (const who of [0, 1] as const) {
-      await this.immediateOperations.drawCards(
-        who,
-        this.config.initialHandsCount,
-      );
+      await this.imOps.drawCards(who, this.config.initialHandsCount);
     }
-    await this.stateMutator.notifyAndPause();
-    await this.immediateOperations.switchHands(0, 1);
+    await this.mutator.notifyAndPause();
+    await this.imOps.switchHands(0, 1);
     return "initActives";
   }
   private async initActives(): Promise<PhaseType> {
-    using l = this.stateMutator.subLog(
-      DetailLogType.Phase,
-      `In initActive phase:`,
-    );
-    const [a0, a1] = await this.immediateOperations.chooseActive(0, 1);
+    using l = this.mutator.subLog(DetailLogType.Phase, `In initActive phase:`);
+    const [a0, a1] = await this.imOps.chooseActive(0, 1);
     await this.switchActive(0, a0, null);
     await this.switchActive(1, a1, null);
     await this.resolveEvent("onBattleBegin", new EventArg(this.state));
@@ -640,7 +624,7 @@ export class Game {
     return "roll";
   }
   private async rollPhase(): Promise<PhaseType> {
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Phase,
       `In roll phase (round ${this.state.roundNumber}):`,
     );
@@ -665,7 +649,7 @@ export class Game {
         const { fixed, count } = rollParams[who];
         const initDice = sortDice(this.state.players[who], [
           ...fixed,
-          ...this.stateMutator.randomDice(
+          ...this.mutator.randomDice(
             Math.max(0, this.config.initialDiceCount - fixed.length),
             this.players[who].config.alwaysOmni,
           ),
@@ -677,7 +661,7 @@ export class Game {
           reason: "roll",
         });
         this.notifyOne(who);
-        await this.immediateOperations.reroll(who, count);
+        await this.imOps.reroll(who, count);
       }),
     );
     return "action";
@@ -706,7 +690,7 @@ export class Game {
         type: "switchTurn",
       });
     } else {
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Phase,
         `In action phase (round ${this.state.roundNumber}, turn ${this.state.currentTurn}):`,
       );
@@ -727,7 +711,7 @@ export class Game {
       const replacementSkill =
         this.skillResolver.findReplacementSkill(replacementEventArg);
       if (replacementSkill) {
-        this.stateMutator.log(
+        this.mutator.log(
           DetailLogType.Other,
           `Found replaced action from ${stringifyState(
             replacementSkill.caller,
@@ -973,13 +957,13 @@ export class Game {
     }
   }
   private async endPhase(): Promise<PhaseType> {
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Phase,
       `In end phase (round ${this.state.roundNumber}, turn ${this.state.currentTurn}):`,
     );
     await this.resolveEvent("onEndPhase", new EventArg(this.state));
     for (const who of [this.state.currentTurn, flip(this.state.currentTurn)]) {
-      await this.immediateOperations.drawCards(who, 2);
+      await this.imOps.drawCards(who, 2);
     }
     await this.resolveEvent("onRoundEnd", new EventArg(this.state));
     for (const who of [0, 1] as const) {
@@ -1042,7 +1026,7 @@ export class Game {
         continue;
       }
       const allTargets = (0, skill.initiativeSkillConfig.getTarget)(
-        createQueryOperations(this.stateMutator),
+        this.mutator.createQueryOperations(),
         skillInfo,
       );
       if (allTargets.length === 0) {
@@ -1056,7 +1040,7 @@ export class Game {
       for (const arg of allTargets) {
         if (
           !(0, skill.filter)(
-            createQueryOperations(this.stateMutator),
+            this.mutator.createQueryOperations(),
             skillInfo,
             arg,
           )
@@ -1108,7 +1092,7 @@ export class Game {
           willBeEffectless,
         };
         allTargets = getPlayCardTargetCandidates(
-          createQueryOperations(this.stateMutator),
+          this.mutator.createQueryOperations(),
           who,
           skillInfo,
         );
@@ -1122,7 +1106,7 @@ export class Game {
           for (const arg of allTargets) {
             if (
               !(0, skillDef.filter)(
-                createQueryOperations(this.stateMutator),
+                this.mutator.createQueryOperations(),
                 skillInfo,
                 arg,
               )
@@ -1296,7 +1280,7 @@ export class Game {
     to: CharacterState,
     fast: boolean | null,
   ) {
-    await this.immediateOperations.switchActive(who, to, { fast });
+    await this.imOps.switchActive(who, to, { fast });
   }
 
   private async resolveSkill(skillInfo: SkillInfo, arg: SkillInvocationArg) {

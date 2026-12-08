@@ -47,10 +47,7 @@ import {
 import { exposeMutation } from "../io";
 import { DetailLogger } from "../log";
 import { getAsyncContextValue } from "../async_context";
-import {
-  createImmediateOperations,
-  type ImmediateOperations,
-} from "../engine/primitive_operations";
+import { type ImmediateOperations } from "../engine/primitive_operations";
 import { StateMutator } from "../engine/state_mutator";
 
 export type PreparedAction = ActionInfo & {
@@ -62,8 +59,8 @@ class PreviewSimulation implements Disposable {
   private readonly logger = new DetailLogger();
   private readonly previousPreviewLogger: DetailLogger | undefined;
 
-  private readonly stateMutator: StateMutator;
-  readonly immediateOperations: ImmediateOperations;
+  private readonly mutator: StateMutator;
+  readonly imOps: ImmediateOperations;
   private readonly stateMutations: Mutation[] = [];
   private readonly exposedMutations: ExposedMutation[] = [];
   private previewAborted = false;
@@ -71,7 +68,7 @@ class PreviewSimulation implements Disposable {
     initialState: GameState,
     private readonly skipError: boolean,
   ) {
-    this.stateMutator = new StateMutator(initialState, {
+    this.mutator = new StateMutator(initialState, {
       onNotify: ({ stateMutations, exposedMutations }) => {
         this.stateMutations.push(...stateMutations);
         this.exposedMutations.push(...exposedMutations);
@@ -79,15 +76,11 @@ class PreviewSimulation implements Disposable {
       onPause: async () => {},
       logger: this.logger,
     });
-    this.immediateOperations = createImmediateOperations(
-      this.stateMutator,
-      async (events) => {
-        for (const event of events) {
-          await this.previewEvent(...event);
-        }
-      },
-      "preview",
-    );
+    this.imOps = this.mutator.createImmediateOperations(async (events) => {
+      for (const event of events) {
+        await this.previewEvent(...event);
+      }
+    }, "preview");
     const asyncContext = getAsyncContextValue();
     if (asyncContext) {
       this.previousPreviewLogger = asyncContext.previewLogger;
@@ -103,11 +96,11 @@ class PreviewSimulation implements Disposable {
   }
 
   get state() {
-    return this.stateMutator.state;
+    return this.mutator.state;
   }
 
   mutate(mutation: Mutation) {
-    this.stateMutator.mutate(mutation);
+    this.mutator.mutate(mutation);
   }
 
   async previewSkill(
@@ -119,7 +112,7 @@ class PreviewSimulation implements Disposable {
     }
     const mode = "preview";
     this.logger.environment = mode;
-    const skillResolver = new SkillResolver(this.stateMutator, mode);
+    const skillResolver = new SkillResolver(this.mutator, mode);
     try {
       await skillResolver.resolveSkill(skillInfo, arg);
     } catch (e) {
@@ -138,7 +131,7 @@ class PreviewSimulation implements Disposable {
     }
     const mode = "preview";
     this.logger.environment = mode;
-    const skillResolver = new SkillResolver(this.stateMutator, mode);
+    const skillResolver = new SkillResolver(this.mutator, mode);
     try {
       await skillResolver.resolveEvents(event);
     } catch (e) {
@@ -154,7 +147,7 @@ class PreviewSimulation implements Disposable {
   async precalculateEvent(...event: EventOrRequest) {
     const mode = "precalculate";
     this.logger.environment = mode;
-    const skillResolver = new SkillResolver(this.stateMutator, mode);
+    const skillResolver = new SkillResolver(this.mutator, mode);
     try {
       await skillResolver.resolveEvents(event);
     } catch (e) {
@@ -358,10 +351,7 @@ export class ActionPreviewer {
         break;
       }
       case "switchActive": {
-        await simulation.immediateOperations.switchActive(
-          this.who,
-          modifiedAction.to,
-        );
+        await simulation.imOps.switchActive(this.who, modifiedAction.to);
         break;
       }
       case "elementalTuning": {

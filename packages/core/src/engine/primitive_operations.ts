@@ -176,7 +176,7 @@ export class PrimitiveOperations {
     this.mutator.notify({ exposedMutations: [mutation] });
   }
 
-  private get state() {
+  get state() {
     return this.mutator.state;
   }
 
@@ -1273,34 +1273,3 @@ type PromisifyOperation<F extends Operation> = F extends {
 export type ImmediateOperations = {
   [K in PrimitiveOperationNames]: PromisifyOperation<PrimitiveOperations[K]>;
 };
-
-/** Resolve each operation's event batch before returning. */
-export function createImmediateOperations(
-  stateMutator: StateMutator,
-  resolveEvents: (events: readonly EventOrRequest[]) => void | Promise<void>,
-  mode: ResolutionMode = "normal",
-): ImmediateOperations {
-  const immediateOperations: Record<string, unknown> = Object.create(null);
-  for (const [name, { value: operation }] of Object.entries(
-    Object.getOwnPropertyDescriptors(PrimitiveOperations.prototype),
-  )) {
-    if (name !== "constructor" && typeof operation === "function") {
-      immediateOperations[name] = async (...args: unknown[]) => {
-        const ops = new PrimitiveOperations(stateMutator, mode);
-        const result = await Reflect.apply(operation, ops, args);
-        const { eventsToResolve } = ops.finishEvents();
-        await resolveEvents(eventsToResolve);
-        return result;
-      };
-    }
-  }
-  return immediateOperations as ImmediateOperations;
-}
-
-/** Run filters and target queries on their own state fork. */
-export function createQueryOperations(
-  stateMutator: StateMutator,
-  mode: ResolutionMode = "normal",
-) {
-  return new PrimitiveOperations(stateMutator.forkForSkill(), mode);
-}

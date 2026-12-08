@@ -30,6 +30,11 @@ import type { AnyState, GameState } from "../base/state";
 import { GiTcgDataError } from "../error";
 import { DetailLogType, type IDetailLogger } from "../log";
 import { getEntityArea } from "../utils";
+import type { EventOrRequest, ResolutionMode } from "../base/skill";
+import {
+  PrimitiveOperations,
+  type ImmediateOperations,
+} from "./primitive_operations";
 
 interface NotifyOptions {
   /** 即便没有积攒的 mutations，也执行 `onNotify`。适用于首次通知。 */
@@ -265,7 +270,7 @@ export class StateMutator {
     this.pendingPauseMutations.push(...mutations);
   }
 
-  beginMutationBatch() {
+  createBatchOperation(mode: ResolutionMode) {
     this.notify();
     const stateMutations: Mutation[] = [];
     const exposedMutations: ExposedMutation[] = [];
@@ -273,8 +278,9 @@ export class StateMutator {
       stateMutations.push(...notification.stateMutations);
       exposedMutations.push(...notification.exposedMutations);
     });
+    const ops = new PrimitiveOperations(draftMutator, mode);
     return {
-      draftMutator,
+      ops,
       commit: (leadingMutations: ExposedMutation[] = []) => {
         draftMutator.notify();
         this.resetState(draftMutator.state, stateMutations);
@@ -283,5 +289,31 @@ export class StateMutator {
       },
     };
   }
-}
 
+  /** Resolve each operation's event batch before returning. */
+  createImmediateOperations(
+    resolveEvents: (events: readonly EventOrRequest[]) => void | Promise<void>,
+    mode: ResolutionMode = "normal",
+  ): ImmediateOperations {
+    const immediateOperations: Record<string, unknown> = Object.create(null);
+    for (const [name, { value: operation }] of Object.entries(
+      Object.getOwnPropertyDescriptors(PrimitiveOperations.prototype),
+    )) {
+      if (name !== "constructor" && typeof operation === "function") {
+        immediateOperations[name] = async (...args: unknown[]) => {
+          const ops = new PrimitiveOperations(this, mode);
+          const result = await Reflect.apply(operation, ops, args);
+          const { eventsToResolve } = ops.finishEvents();
+          await resolveEvents(eventsToResolve);
+          return result;
+        };
+      }
+    }
+    return immediateOperations as ImmediateOperations;
+  }
+
+  /** Run filters and target queries on their own state fork. */
+  createQueryOperations(mode: ResolutionMode = "normal") {
+    return new PrimitiveOperations(this.forkForSkill(), mode);
+  }
+}

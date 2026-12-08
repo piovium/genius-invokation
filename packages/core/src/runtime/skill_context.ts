@@ -258,7 +258,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
 
   /** @internal */
   public _getEntityArea(id: number): EntityArea {
-    return this.stateMutator.getEntityArea(id);
+    return this.mutator.getEntityArea(id);
   }
 
   // GTS support
@@ -266,7 +266,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     return this.eventArg;
   }
 
-  private get stateMutator() {
+  private get mutator() {
     return this.ops.mutator;
   }
 
@@ -299,12 +299,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     ctxCb: (context: SkillContext<Meta>) => Result,
   ): SkillCallback<Meta["eventArgType"], Result> {
     return (ops, skillInfo, eventArg) => {
-      using context = new SkillContext<Meta>(
-        ops,
-        skillInfo,
-        eventArg,
-        options,
-      );
+      using context = new SkillContext<Meta>(ops, skillInfo, eventArg, options);
       return ctxCb(context);
     };
   }
@@ -317,7 +312,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
   }
 
   mutate(mut: Mutation) {
-    return this.stateMutator.mutate(mut);
+    return this.mutator.mutate(mut);
   }
 
   get isPreview(): boolean {
@@ -325,11 +320,11 @@ export class SkillContext<Meta extends SkillContextMeta> {
   }
 
   get state(): ApplyReactive<Meta, GameState> {
-    return applyReactive(this, this.stateMutator.state);
+    return applyReactive(this, this.mutator.state);
   }
   /** @internal */
   get rawState(): GameState {
-    return this.stateMutator.state;
+    return this.mutator.state;
   }
   get player(): ApplyReactive<Meta, PlayerState> {
     return this.state.players[this.self.who];
@@ -684,7 +679,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const targets = this.queryCoerceToCharacters(target);
     for (const t of targets) {
       const target = t.latest();
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Primitive,
         `Gain ${value} energy to ${stringifyState(target)}`,
       );
@@ -722,7 +717,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
         `The .immune() must be called in .on("beforeDefeated")`,
       );
     }
-    this.stateMutator.log(
+    this.mutator.log(
       DetailLogType.Primitive,
       `Immune character to ${newHealth} health`,
     );
@@ -743,7 +738,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const targets = this.queryCoerceToCharacters(target);
     for (const t of targets) {
       const target = t.latest();
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Primitive,
         `Increase ${value} max health to ${stringifyState(target)} ${
           heal ? "and heal" : ""
@@ -807,7 +802,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
   apply(type: AppliableDamageType, target: CharacterTargetArg) {
     const characters = this.queryCoerceToCharacters(target);
     for (const ch of characters) {
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Primitive,
         `Apply [damage:${type}] to ${stringifyState(ch)}`,
       );
@@ -836,7 +831,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
           newAura = Aura.Cryo;
         }
       }
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Primitive,
         `Clean aura [aura:${what}] from ${stringifyState(
           ch,
@@ -1075,7 +1070,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     if (existed) {
       const existedLayer = existed.variables.layer;
       if (existedLayer > value) {
-        this.stateMutator.log(
+        this.mutator.log(
           DetailLogType.Other,
           `Attaching of [attachment:${incomingDef}] reduces layer of existing attachment ${stringifyState(
             existed,
@@ -1083,7 +1078,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
         );
         this.setVariable("layer", existedLayer - value, existed);
       } else {
-        this.stateMutator.log(
+        this.mutator.log(
           DetailLogType.Other,
           `Attaching of [attachment:${incomingDef}] removes existing attachment ${stringifyState(
             existed,
@@ -1223,7 +1218,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       if (typeof def === "undefined") {
         throw new GiTcgDataError(`Unknown definition id ${newDefId}`);
       }
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Primitive,
         `Transform ${stringifyState(target)}'s definition to [${def.type}:${
           def.id
@@ -1256,7 +1251,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
   }
 
   absorbDice(strategy: "seq" | "diff", count: number): DiceType[] {
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Absorb ${count} dice with strategy ${strategy}`,
     );
@@ -1324,7 +1319,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const player = this.getRawPlayer(where);
     const who = where === "my" ? this.self.who : flip(this.self.who);
     const finalDice = computeConvertDice(player, target, count);
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Convert ${who}'s ${count} dice to [dice:${target}]`,
     );
@@ -1346,7 +1341,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       randomIncludeOmni = this.state.config.randomElementIncludesOmni,
       randomAllowDuplicate = false,
     } = option;
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Generate ${count}${
         maxCount < count ? ` (only ${maxCount} due to limit)` : ""
@@ -1407,7 +1402,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       throw new GiTcgDataError(`Unknown card definition id ${cardId}`);
     }
     if (player.hands.length >= this.state.config.maxHandsCount) {
-      this.stateMutator.log(
+      this.mutator.log(
         DetailLogType.Other,
         `Cannot create hand card [${cardDef.type}:${cardId}] because player's hand is full`,
       );
@@ -1446,7 +1441,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
             )} from ${stringifyEntityArea(area)}`,
           );
         }
-        using l = this.stateMutator.subLog(
+        using l = this.mutator.subLog(
           DetailLogType.Primitive,
           `Player ${area.who} draw card ${stringifyState(cardState)}`,
         );
@@ -1470,7 +1465,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     } = (optOrCard ?? {}) as DrawCardsOpt;
     const who = myOrOpt === "my" ? this.self.who : flip(this.self.who);
     const drawnCards: PlainEntityState[] = [];
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Player ${who} draw ${countOrCard} cards, withType=${withType}, withOneOfTag=${withOneOfTag}, withTag=${withTag}, withAttachment=${withAttachment}, withDefinition=${withDefinition}`,
     );
@@ -1521,7 +1516,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     where: "my" | "opp" = "my",
   ) {
     const who = where === "my" ? this.self.who : flip(this.self.who);
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Create pile cards ${count} * [card:${cardId}], strategy ${strategy}`,
     );
@@ -1552,7 +1547,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     where: "my" | "opp" = "my",
   ) {
     const who = where === "my" ? this.self.who : flip(this.self.who);
-    using l = this.stateMutator.subLog(
+    using l = this.mutator.subLog(
       DetailLogType.Primitive,
       `Undraw cards ${cards
         .map((c) => `[card:${c.definition.id}]`)
@@ -1571,7 +1566,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     this.ops.insertPileCards(payloads, strategy, who);
   }
 
-  // TODO use stateMutator method
+  // TODO use StateMutator method
   stealHandCard(card: PlainEntityState) {
     const cardState = this.get(card).latest();
     const who = flip(this.self.who);
@@ -1665,7 +1660,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
           }, not found in either hands or pile`,
         );
       }
-      using l = this.stateMutator.subLog(
+      using l = this.mutator.subLog(
         DetailLogType.Primitive,
         `Dispose card ${stringifyState(cardState)} from player ${area.who}`,
       );
@@ -1825,7 +1820,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
       if (normalSkill) {
         skillId = normalSkill.id;
       } else {
-        this.stateMutator.log(DetailLogType.Other, `No normal skill found`);
+        this.mutator.log(DetailLogType.Other, `No normal skill found`);
         return;
       }
     } else {
@@ -1961,13 +1956,13 @@ export class SkillContext<Meta extends SkillContextMeta> {
   }
 
   random<T>(items: readonly T[]): T {
-    return this.stateMutator.random(items);
+    return this.mutator.random(items);
   }
   shuffle<T>(items: readonly T[]): T[] {
-    return this.stateMutator.shuffle(items);
+    return this.mutator.shuffle(items);
   }
   randomSubset<T>(items: readonly T[], count: number): T[] {
-    return this.stateMutator.randomSubset(items, count);
+    return this.mutator.randomSubset(items, count);
   }
 }
 
