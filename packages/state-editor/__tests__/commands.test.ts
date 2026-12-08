@@ -121,6 +121,14 @@ describe("state-editor command interpreter and deck boundary", () => {
           specialDef.specialEnergy!.variableName
         ],
       ).toBe(0);
+      if (!Object.hasOwn(withSpecial.players[0].characters[1]!.variables, "energy")) {
+        expect(
+          Object.hasOwn(
+            specialDefeated.players[0].characters[1]!.variables,
+            "energy",
+          ),
+        ).toBe(false);
+      }
     }
 
     const revivedAndEquipped = runCommands(defeated, [
@@ -420,5 +428,62 @@ describe("state-editor command interpreter and deck boundary", () => {
       claymoreDef.id,
       dilucTalent.id,
     ]);
+  });
+
+  test("parseDeckShareCode validates only enabled overwrite scopes", () => {
+    const base = createDefaultGameState();
+    const parsed = parseDeckShareCode(SAMPLE_DECK_CODE, base.data);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) {
+      return;
+    }
+
+    const missingCharData = {
+      ...base.data,
+      characters: new Map(
+        Array.from(base.data.characters.entries()).filter(
+          ([id]) => id !== parsed.value.characters[0],
+        ),
+      ),
+    };
+    expect(
+      parseDeckShareCode(SAMPLE_DECK_CODE, missingCharData, {
+        validateCharacters: true,
+        validateCards: true,
+      }),
+    ).toEqual({
+      ok: false,
+      error: { kind: "unknownCharacter", id: parsed.value.characters[0] },
+    });
+    expect(
+      parseDeckShareCode(SAMPLE_DECK_CODE, missingCharData, {
+        validateCharacters: false,
+        validateCards: true,
+      }).ok,
+    ).toBe(true);
+
+    const missingCardData = {
+      ...base.data,
+      entities: new Map(
+        Array.from(base.data.entities.entries()).filter(
+          ([id]) => id !== parsed.value.cards[0],
+        ),
+      ),
+    };
+    expect(
+      parseDeckShareCode(SAMPLE_DECK_CODE, missingCardData, {
+        validateCharacters: true,
+        validateCards: true,
+      }),
+    ).toEqual({
+      ok: false,
+      error: { kind: "unknownCard", id: parsed.value.cards[0] },
+    });
+    expect(
+      parseDeckShareCode(SAMPLE_DECK_CODE, missingCardData, {
+        validateCharacters: true,
+        validateCards: false,
+      }).ok,
+    ).toBe(true);
   });
 });

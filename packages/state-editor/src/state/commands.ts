@@ -280,10 +280,8 @@ function applyDefeatCharacter(draft: Draft<GameState>, characterId: number) {
     return;
   }
   target.variables.health = 0;
-  target.variables.energy = 0;
-  if (target.definition.specialEnergy) {
-    target.variables[target.definition.specialEnergy.variableName] = 0;
-  }
+  const energyKey = target.definition.specialEnergy?.variableName ?? "energy";
+  target.variables[energyKey] = 0;
   target.variables.aura = Aura.None;
   target.variables.alive = 0;
   target.entities = [];
@@ -664,7 +662,9 @@ const COMMAND_SPECS: {
           draft,
           cmd.deck.characters,
         );
-        player.activeCharacterId = player.characters[0].id;
+        if (player.characters.length > 0) {
+          player.activeCharacterId = player.characters[0].id;
+        }
       }
       if (cmd.options.importInitialPile) {
         player.initialPile = sortImportedCards(

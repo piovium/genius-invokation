@@ -160,7 +160,6 @@ export function RoundSkillModal(props: {
               {(character) => {
                 const isSelected = () => selectedCharacterId() === character.id;
                 const isDisabled = () =>
-                  !isEditing() &&
                   props.disabledCharacterIds.includes(character.id) &&
                   selectedCharacterId() !== character.id;
 

@@ -133,22 +133,29 @@ export function ConfirmModal(props: {
   const editorCtx = useContext(StateEditorContext);
   const t = editorCtx ? editorCtx.t : fallbackTranslator;
 
+  let confirmed = false;
+
   return (
     <Modal
       size="sm"
       title={props.title}
-      onClose={() => props.onCancel?.()}
+      onClose={() => {
+        if (!confirmed) {
+          props.onCancel?.();
+        }
+      }}
       footer={
         <div class="flex justify-end gap-2">
           <Show when={props.showCancel !== false}>
-            <Button data-close-dialog onClick={() => props.onCancel?.()}>
-              {props.cancelText ?? t("cancel")}
-            </Button>
+            <Button data-close-dialog>{props.cancelText ?? t("cancel")}</Button>
           </Show>
           <Button
             variant={props.tone === "primary" ? "primary" : "danger"}
             data-close-dialog
-            onClick={() => props.onConfirm?.()}
+            onClick={() => {
+              confirmed = true;
+              props.onConfirm?.();
+            }}
           >
             {props.confirmText ?? t("confirm")}
           </Button>

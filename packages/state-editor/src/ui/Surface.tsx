@@ -97,6 +97,7 @@ export function DisclosureSection(props: {
     >
       <button
         type="button"
+        aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen((prev) => !prev)}
         class="w-full flex items-center justify-between gap-2 py-0.5 text-left cursor-pointer group"
       >

@@ -81,25 +81,35 @@ export function decodeDeckShareCode(code: string) {
 export function parseDeckShareCode(
   code: string,
   data: GameData,
+  options?: {
+    readonly validateCharacters?: boolean;
+    readonly validateCards?: boolean;
+  },
 ): DeckParseResult {
+  const validateCharacters = options?.validateCharacters ?? true;
+  const validateCards = options?.validateCards ?? true;
   try {
     const decoded = decodeDeckShareCode(code);
     if (decoded.characters.length !== 3) {
       return { ok: false, error: { kind: "invalidCharacterCount" } };
     }
     const [c0, c1, c2] = decoded.characters;
-    const unknownCharacter = decoded.characters.find(
-      (id) => !data.characters.has(id),
-    );
-    if (unknownCharacter !== undefined) {
-      return {
-        ok: false,
-        error: { kind: "unknownCharacter", id: unknownCharacter },
-      };
+    if (validateCharacters) {
+      const unknownCharacter = decoded.characters.find(
+        (id) => !data.characters.has(id),
+      );
+      if (unknownCharacter !== undefined) {
+        return {
+          ok: false,
+          error: { kind: "unknownCharacter", id: unknownCharacter },
+        };
+      }
     }
-    const unknownCard = decoded.cards.find((id) => !data.entities.has(id));
-    if (unknownCard !== undefined) {
-      return { ok: false, error: { kind: "unknownCard", id: unknownCard } };
+    if (validateCards) {
+      const unknownCard = decoded.cards.find((id) => !data.entities.has(id));
+      if (unknownCard !== undefined) {
+        return { ok: false, error: { kind: "unknownCard", id: unknownCard } };
+      }
     }
     return {
       ok: true,

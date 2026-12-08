@@ -34,7 +34,12 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
 
   const parsedResult = createMemo(() => {
     const code = shareCode().trim();
-    return code ? parseDeckShareCode(code, gameState().data) : null;
+    return code
+      ? parseDeckShareCode(code, gameState().data, {
+          validateCharacters: false,
+          validateCards: false,
+        })
+      : null;
   });
 
   const parsedDeck = createMemo(() => {
@@ -64,7 +69,10 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
 
   const handleImport = () => {
     setImportSuccess(false);
-    const result = parseDeckShareCode(shareCode(), gameState().data);
+    const result = parseDeckShareCode(shareCode(), gameState().data, {
+      validateCharacters: importCharacters(),
+      validateCards: importInitialPile() || importPile(),
+    });
     if (!result.ok) {
       setImportError(formatDeckImportError(result.error, t));
       return;

@@ -51,17 +51,33 @@ export function* walkEntityTree(
   yield* entity.attachments;
 }
 
+export function resolveAnyStateKind(
+  state: AnyState,
+): "character" | "entity" | "attachment" {
+  const tag = state[StateSymbol];
+  if (tag === "character" || tag === "entity" || tag === "attachment") {
+    return tag;
+  }
+  if ("entities" in state) {
+    return "character";
+  }
+  if ("attachments" in state) {
+    return "entity";
+  }
+  return "attachment";
+}
+
 function* walkRemovedState(item: AnyState): Generator<AnyState> {
-  switch (item[StateSymbol]) {
+  switch (resolveAnyStateKind(item)) {
     case "character": {
       yield item;
-      for (const entity of item.entities) {
+      for (const entity of (item as CharacterState).entities) {
         yield* walkEntityTree(entity);
       }
       return;
     }
     case "entity": {
-      yield* walkEntityTree(item);
+      yield* walkEntityTree(item as EntityState);
       return;
     }
     case "attachment": {

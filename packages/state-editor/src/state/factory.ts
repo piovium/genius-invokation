@@ -36,6 +36,7 @@ import {
 import getData from "@gi-tcg/data";
 import type { Draft } from "immer";
 import type { ExpressiveJSONSchema } from "ya-json-schema-types";
+import { resolveAnyStateKind } from "./lookup";
 import { sortImportedCards } from "./rules";
 import type { PlayerIndex } from "./types";
 
@@ -165,7 +166,7 @@ export function createDefaultGameState(): GameState {
 
 function cloneAttachmentState(attachment: AttachmentState): AttachmentState {
   return {
-    [StateSymbol]: attachment[StateSymbol],
+    [StateSymbol]: "attachment",
     id: attachment.id,
     definition: attachment.definition,
     variables: { ...attachment.variables },
@@ -174,7 +175,7 @@ function cloneAttachmentState(attachment: AttachmentState): AttachmentState {
 
 function cloneEntityState(entity: EntityState): EntityState {
   return {
-    [StateSymbol]: entity[StateSymbol],
+    [StateSymbol]: "entity",
     id: entity.id,
     definition: entity.definition,
     variables: { ...entity.variables },
@@ -184,7 +185,7 @@ function cloneEntityState(entity: EntityState): EntityState {
 
 function cloneCharacterState(character: CharacterState): CharacterState {
   return {
-    [StateSymbol]: character[StateSymbol],
+    [StateSymbol]: "character",
     id: character.id,
     definition: character.definition,
     entities: character.entities.map(cloneEntityState),
@@ -193,19 +194,19 @@ function cloneCharacterState(character: CharacterState): CharacterState {
 }
 
 function cloneAnyState(state: AnyState): AnyState {
-  switch (state[StateSymbol]) {
+  switch (resolveAnyStateKind(state)) {
     case "character":
-      return cloneCharacterState(state);
+      return cloneCharacterState(state as CharacterState);
     case "entity":
-      return cloneEntityState(state);
+      return cloneEntityState(state as EntityState);
     case "attachment":
-      return cloneAttachmentState(state);
+      return cloneAttachmentState(state as AttachmentState);
   }
 }
 
 function clonePlayerState(player: PlayerState): PlayerState {
   return {
-    [StateSymbol]: player[StateSymbol],
+    [StateSymbol]: "player",
     who: player.who,
     initialPile: [...player.initialPile],
     pile: player.pile.map(cloneEntityState),
@@ -229,15 +230,15 @@ function clonePlayerState(player: PlayerState): PlayerState {
         [...skillIds],
       ]),
     ),
-    phaseDamageLog: structuredClone(player.phaseDamageLog),
-    phaseReactionLog: structuredClone(player.phaseReactionLog),
+    phaseDamageLog: [...player.phaseDamageLog],
+    phaseReactionLog: [...player.phaseReactionLog],
     removedEntities: player.removedEntities.map(cloneAnyState),
   };
 }
 
 export function cloneGameState(state: GameState): GameState {
   return {
-    [StateSymbol]: state[StateSymbol],
+    [StateSymbol]: "game",
     data: state.data,
     config: { ...state.config },
     versionBehavior: state.versionBehavior,
@@ -252,7 +253,7 @@ export function cloneGameState(state: GameState): GameState {
       clonePlayerState(state.players[1]),
     ],
     extensions: state.extensions.map((ext) => ({
-      [StateSymbol]: ext[StateSymbol],
+      [StateSymbol]: "extension",
       definition: ext.definition,
       state: structuredClone(ext.state),
     })),

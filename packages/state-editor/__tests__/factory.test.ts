@@ -18,6 +18,7 @@ import { enableMapSet, produce, type Draft } from "immer";
 import {
   StateSymbol,
   mergeGameConfigWithDefault,
+  type AnyState,
   type GameState,
 } from "@gi-tcg/core";
 import {
@@ -40,6 +41,7 @@ import {
   walkGameStates,
 } from "../src/state/lookup";
 import { buildEditorCatalog } from "../src/state/catalog";
+import { applyEditorCommand } from "../src/state/commands";
 import { validateGameState } from "../src/state/validator";
 
 enableMapSet();
@@ -107,7 +109,12 @@ describe("state-editor factory and lookup", () => {
     const cloned = cloneGameState(withState);
     expect(cloned.data).toBe(withState.data);
 
-    cloned.players[0].characters[0]!.variables.health = 2;
+    applyEditorCommand(cloned as Draft<GameState>, {
+      type: "setStateVariable",
+      targetId: cloned.players[0].characters[0]!.id,
+      key: "health",
+      value: 2,
+    });
     expect(withState.players[0].characters[0]!.variables.health).not.toBe(2);
 
     cloned.players[0].roundSkillLog.get(1)?.push(999);
@@ -115,7 +122,12 @@ describe("state-editor factory and lookup", () => {
 
     const clonedRemoved = cloned.players[0].removedEntities[0];
     if (clonedRemoved?.[StateSymbol] === "character") {
-      clonedRemoved.entities[0]!.attachments[0]!.variables.count = 77;
+      applyEditorCommand(cloned as Draft<GameState>, {
+        type: "setStateVariable",
+        targetId: clonedRemoved.entities[0]!.attachments[0]!.id,
+        key: "count",
+        value: 77,
+      });
     }
     const origRemoved = withState.players[0].removedEntities[0];
     if (origRemoved?.[StateSymbol] === "character") {
@@ -280,5 +292,51 @@ describe("state-editor factory and lookup", () => {
       pair: [0, false],
       list: [],
     });
+  });
+
+  test("cloneGameState and walkGameStates handle deserialized removedEntities without StateSymbol and preserve function-bearing phase logs", () => {
+    class SamplePhaseEvent {
+      readonly onTimeState = () => "callback";
+    }
+    const base = createDefaultGameState();
+    const cardDef = Array.from(base.data.entities.values())[0]!;
+    const attachmentDef = Array.from(base.data.attachments.values())[0]!;
+    const damageEvent = new SamplePhaseEvent();
+    const reactionEvent = new SamplePhaseEvent();
+
+    const state = mutate(base, (draft) => {
+      const untaggedRemoved = {
+        id: allocateId(draft),
+        definition: cardDef,
+        variables: { count: 2 },
+        attachments: [
+          {
+            id: allocateId(draft),
+            definition: attachmentDef,
+            variables: { usage: 1 },
+          },
+        ],
+      } as unknown as Draft<AnyState>;
+      draft.players[0].removedEntities.push(untaggedRemoved);
+      draft.players[0].phaseDamageLog.push(damageEvent);
+      draft.players[1].phaseReactionLog.push(reactionEvent);
+    });
+
+    const cloned = cloneGameState(state);
+    expect(cloned.players[0].removedEntities[0]?.[StateSymbol]).toBe("entity");
+    expect(
+      walkGameStates(cloned, { includeRemoved: true })
+        .map((item) => item.id)
+        .toArray(),
+    ).toContain(state.players[0].removedEntities[0]!.id);
+
+    expect(cloned.players[0].phaseDamageLog).not.toBe(
+      state.players[0].phaseDamageLog,
+    );
+    expect(cloned.players[0].phaseDamageLog[0]).toBe(damageEvent);
+    expect(cloned.players[0].phaseDamageLog[0]).toBeInstanceOf(
+      SamplePhaseEvent,
+    );
+    expect(cloned.players[1].phaseReactionLog[0]).toBe(reactionEvent);
   });
 });
