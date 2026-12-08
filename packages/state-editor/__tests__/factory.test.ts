@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import { enableMapSet, produce, type Draft } from "immer";
+import { castDraft, enableMapSet, produce, type Draft } from "immer";
 import {
   StateSymbol,
   mergeGameConfigWithDefault,
@@ -23,12 +23,10 @@ import {
 } from "@gi-tcg/core";
 import {
   allocateId,
-  cloneGameState,
   createAttachmentState,
   createCharacterState,
   createDefaultGameState,
   createEntityState,
-  createSchemaDefault,
 } from "../src/state/factory";
 import {
   findEntityById,
@@ -41,7 +39,14 @@ import {
   walkGameStates,
 } from "../src/state/lookup";
 import { buildEditorCatalog } from "../src/state/catalog";
-import { applyEditorCommand } from "../src/state/commands";
+import {
+  executeEditorCommand,
+  executeEditorCommands,
+} from "../src/state/commands";
+import {
+  createSchemaDefault,
+  parseEditableSchema,
+} from "../src/state/schema";
 import { validateGameState } from "../src/state/validator";
 
 enableMapSet();
@@ -74,7 +79,7 @@ describe("state-editor factory and lookup", () => {
     expect(next.iterators.id).toBe(state.iterators.id - 3);
   });
 
-  test("cloneGameState deep clones mutable collections including removedEntities and extensions while keeping data reference", () => {
+  test("Immer command execution isolates mutations while structurally sharing untouched subtrees", () => {
     const base = createDefaultGameState();
     const cardDef = Array.from(base.data.entities.values())[0];
     const attachmentDef = Array.from(base.data.attachments.values())[0];
@@ -88,17 +93,21 @@ describe("state-editor factory and lookup", () => {
 
     const withState = mutate(base, (draft) => {
       const charId = allocateId(draft);
-      const removedCharacter = createCharacterState(characterDef, charId);
-      const nestedEntity = createEntityState(cardDef, allocateId(draft));
+      const removedCharacter = castDraft(
+        createCharacterState(characterDef, charId),
+      );
+      const nestedEntity = castDraft(
+        createEntityState(cardDef, allocateId(draft)),
+      );
       nestedEntity.attachments.push(
-        createAttachmentState(attachmentDef, allocateId(draft)),
+        castDraft(createAttachmentState(attachmentDef, allocateId(draft))),
       );
       removedCharacter.entities.push(nestedEntity);
 
       draft.players[0].removedEntities.push(
         removedCharacter,
-        createEntityState(cardDef, allocateId(draft)),
-        createAttachmentState(attachmentDef, allocateId(draft)),
+        castDraft(createEntityState(cardDef, allocateId(draft))),
+        castDraft(createAttachmentState(attachmentDef, allocateId(draft))),
       );
       draft.players[0].roundSkillLog.set(1, [101, 102]);
       if (draft.extensions[0]) {
@@ -106,42 +115,19 @@ describe("state-editor factory and lookup", () => {
       }
     });
 
-    const cloned = cloneGameState(withState);
-    expect(cloned.data).toBe(withState.data);
-
-    applyEditorCommand(cloned as Draft<GameState>, {
+    const edited = executeEditorCommand(withState, {
       type: "setStateVariable",
-      targetId: cloned.players[0].characters[0]!.id,
+      targetId: withState.players[0].characters[0]!.id,
       key: "health",
       value: 2,
     });
+    expect(edited.data).toBe(withState.data);
+    expect(edited.players[1]).toBe(withState.players[1]);
+    expect(edited.players[0].characters[0]!.variables.health).toBe(2);
     expect(withState.players[0].characters[0]!.variables.health).not.toBe(2);
 
-    cloned.players[0].roundSkillLog.get(1)?.push(999);
-    expect(withState.players[0].roundSkillLog.get(1)).toEqual([101, 102]);
-
-    const clonedRemoved = cloned.players[0].removedEntities[0];
-    if (clonedRemoved?.[StateSymbol] === "character") {
-      applyEditorCommand(cloned as Draft<GameState>, {
-        type: "setStateVariable",
-        targetId: clonedRemoved.entities[0]!.attachments[0]!.id,
-        key: "count",
-        value: 77,
-      });
-    }
-    const origRemoved = withState.players[0].removedEntities[0];
-    if (origRemoved?.[StateSymbol] === "character") {
-      expect(
-        origRemoved.entities[0]!.attachments[0]!.variables.count,
-      ).not.toBe(77);
-    }
-
-    if (cloned.extensions[0] && withState.extensions[0]) {
-      (cloned.extensions[0].state as { nested: number[] }).nested.push(3);
-      expect((withState.extensions[0].state as { nested: number[] }).nested).toEqual([
-        1, 2,
-      ]);
-    }
+    const noop = executeEditorCommands(withState, []);
+    expect(noop).toBe(withState);
   });
 
   test("findEntityById and StateSymbol narrowers resolve active, nested, zone, and removed states", () => {
@@ -167,20 +153,22 @@ describe("state-editor factory and lookup", () => {
       summonAttachmentId = allocateId(draft);
       removedEntityId = allocateId(draft);
 
-      const charEntity = createEntityState(cardDef, charEntityId);
+      const charEntity = castDraft(
+        createEntityState(cardDef, charEntityId),
+      );
       charEntity.attachments.push(
-        createAttachmentState(attachmentDef, charAttachmentId),
+        castDraft(createAttachmentState(attachmentDef, charAttachmentId)),
       );
       draft.players[0].characters[0]!.entities.push(charEntity);
 
-      const summon = createEntityState(cardDef, summonId);
+      const summon = castDraft(createEntityState(cardDef, summonId));
       summon.attachments.push(
-        createAttachmentState(attachmentDef, summonAttachmentId),
+        castDraft(createAttachmentState(attachmentDef, summonAttachmentId)),
       );
       draft.players[1].summons.push(summon);
 
       draft.players[0].removedEntities.push(
-        createEntityState(cardDef, removedEntityId),
+        castDraft(createEntityState(cardDef, removedEntityId)),
       );
     });
 
@@ -252,10 +240,16 @@ describe("state-editor factory and lookup", () => {
     const specialDef = Array.from(base.data.characters.values()).find((def) =>
       Boolean(def.specialEnergy),
     );
-    const char = specialDef
+    const baseChar = specialDef
       ? createCharacterState(specialDef, -600)
       : createCharacterState(base.players[0].characters[0]!.definition, -600);
-    char.variables.customCounter = 4;
+    const char = {
+      ...baseChar,
+      variables: {
+        ...baseChar.variables,
+        customCounter: 4,
+      },
+    };
 
     const extras = getExtraCharacterVariables(char);
     const keys = extras.map(([key]) => key);
@@ -267,8 +261,8 @@ describe("state-editor factory and lookup", () => {
     }
   });
 
-  test("createSchemaDefault generates defaults for primitive, tuple, list, and nested objects", () => {
-    const value = createSchemaDefault({
+  test("parseEditableSchema and createSchemaDefault generate defaults for primitive, tuple, list, and nested objects", () => {
+    const schema = parseEditableSchema({
       type: "object",
       properties: {
         count: { type: "number", default: 3 },
@@ -284,6 +278,7 @@ describe("state-editor factory and lookup", () => {
         },
       },
     });
+    const value = createSchemaDefault(schema);
 
     expect(value).toEqual({
       count: 0,
@@ -294,7 +289,7 @@ describe("state-editor factory and lookup", () => {
     });
   });
 
-  test("cloneGameState and walkGameStates handle deserialized removedEntities without StateSymbol and preserve function-bearing phase logs", () => {
+  test("walkGameStates handles deserialized removedEntities without StateSymbol and Immer preserves function-bearing phase logs", () => {
     class SamplePhaseEvent {
       readonly onTimeState = () => "callback";
     }
@@ -322,21 +317,15 @@ describe("state-editor factory and lookup", () => {
       draft.players[1].phaseReactionLog.push(reactionEvent);
     });
 
-    const cloned = cloneGameState(state);
-    expect(cloned.players[0].removedEntities[0]?.[StateSymbol]).toBe("entity");
+    const next = executeEditorCommand(state, { type: "setRoundNumber", roundNumber: 2 });
     expect(
-      walkGameStates(cloned, { includeRemoved: true })
+      walkGameStates(next, { includeRemoved: true })
         .map((item) => item.id)
         .toArray(),
     ).toContain(state.players[0].removedEntities[0]!.id);
 
-    expect(cloned.players[0].phaseDamageLog).not.toBe(
-      state.players[0].phaseDamageLog,
-    );
-    expect(cloned.players[0].phaseDamageLog[0]).toBe(damageEvent);
-    expect(cloned.players[0].phaseDamageLog[0]).toBeInstanceOf(
-      SamplePhaseEvent,
-    );
-    expect(cloned.players[1].phaseReactionLog[0]).toBe(reactionEvent);
+    expect(next.players[0].phaseDamageLog[0]).toBe(damageEvent);
+    expect(next.players[0].phaseDamageLog[0]).toBeInstanceOf(SamplePhaseEvent);
+    expect(next.players[1].phaseReactionLog[0]).toBe(reactionEvent);
   });
 });

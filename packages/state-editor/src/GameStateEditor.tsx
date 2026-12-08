@@ -21,18 +21,14 @@ import {
   createSignal,
   omit,
   onSettled,
-  reconcile,
-  snapshot,
   untrack,
 } from "solid-js";
-import { createStore } from "solid-js";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import type { GameState } from "@gi-tcg/core";
-import type { Draft } from "immer";
 import { BoardCanvas } from "./board/BoardCanvas";
 import { StateEditorContext } from "./context";
 import {
-  createTranslator,
+  createReactiveTranslator,
   formatValidationIssue,
   persistLocale,
   readStoredOrDefaultLocale,
@@ -47,27 +43,22 @@ import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
 import { buildEditorCatalog, getDefinitionName } from "./state/catalog";
-import {
-  applyEditorCommands,
-  getCommandCoalesceKey,
-  type DispatchEditorCommand,
-  type EditorCommand,
-} from "./state/commands";
-import { cloneGameState, createDefaultGameState } from "./state/factory";
-import {
-  canRedoHistory,
-  canUndoHistory,
-  commitHistory,
-  createEditorHistory,
-  redoHistory,
-  undoHistory,
-  type EditorHistory,
-} from "./state/history";
+import type { DispatchEditorCommand, EditorCommand } from "./state/commands";
+import { createDefaultGameState } from "./state/factory";
 import { getPlayer } from "./state/lookup";
+import {
+  createEditorSession,
+  dispatchSessionCommand,
+  fixAllSessionIssues,
+  redoSession,
+  undoSession,
+  type EditorSession,
+} from "./state/session";
 import type {
   EditorDragItem,
   EditorSection,
   EditorThemeMode,
+  ValidatedGameState,
 } from "./state/types";
 import { validateState } from "./state/validator";
 import { Button, SegmentedControl } from "./ui/Controls";
@@ -76,9 +67,12 @@ import { ModalContextProvider } from "./ui/Modal";
 
 export interface GameStateEditorProps
   extends Omit<ComponentProps<"div">, "onSubmit"> {
-  initialValue?: GameState;
-  locale?: Locale;
-  onSubmit: (state: GameState) => void;
+  /** Uncontrolled initial state snapshot seeded into the editor session on mount. */
+  readonly initialValue?: GameState;
+  /** Fixed UI locale; when omitted, renders a built-in language switcher. */
+  readonly locale?: Locale;
+  /** Invoked when the user submits a validated immutable game state. */
+  readonly onSubmit: (state: ValidatedGameState) => void;
 }
 
 const THEME_STORAGE_KEY = "gi-tcg-state-editor-theme";
@@ -209,7 +203,11 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const initialState =
     untrack(() => props.initialValue) ?? createDefaultGameState();
 
-  const [state, setState] = createStore(initialState);
+  const [session, setSession] = createSignal<EditorSession>(
+    createEditorSession(initialState, MAX_HISTORY_SIZE),
+  );
+  const gameState = () => session().state;
+
   const [internalLocale, setInternalLocale] = createSignal<Locale>(
     readStoredOrDefaultLocale(),
   );
@@ -218,10 +216,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
     setInternalLocale(next);
     persistLocale(next);
   };
-  const translator = createMemo(() => createTranslator(locale()));
-  const t: Translator = (key, params) => translator()(key, params);
+  const t = createReactiveTranslator(locale);
 
-  const catalog = createMemo(() => buildEditorCatalog(state, locale()));
+  const catalog = createMemo(() => buildEditorCatalog(gameState(), locale()));
   const [selectedSection, setSelectedSection] = createSignal<EditorSection>({
     kind: "global",
   });
@@ -233,12 +230,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [theme, setThemeSignal] = createSignal<EditorThemeMode>(
     readStoredTheme(),
   );
-  const [history, setHistory] = createSignal(
-    createEditorHistory(cloneGameState(initialState), MAX_HISTORY_SIZE),
-  );
   const [showIssuesPopover, setShowIssuesPopover] = createSignal(false);
 
-  const validation = createMemo(() => validateState(state, catalog()));
+  const validation = createMemo(() => validateState(gameState(), catalog()));
   const issues = createMemo(() => {
     const result = validation();
     return result.ok ? [] : result.errors;
@@ -306,25 +300,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
   onSettled(() => queueMicrotask(refreshFormValidity));
 
-  const commitCommands = (
-    commands: readonly EditorCommand[],
-    coalesceKey: string | null,
-  ) => {
-    setState((draft) => {
-      applyEditorCommands(draft as Draft<GameState>, commands);
-    });
-    const nextPresent = cloneGameState(snapshot(state));
-    setHistory((prev) =>
-      commitHistory(prev, nextPresent, {
-        coalesceKey,
-        now: Date.now(),
-      }),
-    );
-    queueMicrotask(refreshFormValidity);
-  };
-
   const dispatch: DispatchEditorCommand = (command) => {
-    commitCommands([command], getCommandCoalesceKey(command));
+    setSession((prev) => dispatchSessionCommand(prev, command, Date.now()));
+    queueMicrotask(refreshFormValidity);
   };
 
   const repairableCommands = createMemo(() =>
@@ -334,31 +312,30 @@ export function GameStateEditor(props: GameStateEditorProps) {
   );
 
   const fixAllIssues = () => {
-    const commands = repairableCommands();
-    if (commands.length === 0) {
-      return;
-    }
-    commitCommands(commands, null);
-  };
-
-  const canUndo = () => canUndoHistory(history());
-  const canRedo = () => canRedoHistory(history());
-
-  const restoreHistory = (result: EditorHistory<GameState> | null) => {
-    if (!result) {
-      return;
-    }
-    setHistory(result);
-    const restored = cloneGameState(result.present);
-    setState((draft) => {
-      reconcile(restored)(draft);
-    });
+    setSession((prev) => fixAllSessionIssues(prev, catalog(), Date.now()));
     queueMicrotask(refreshFormValidity);
   };
 
-  const undo = () => restoreHistory(undoHistory(history()));
+  const canUndo = () => session().canUndo;
+  const canRedo = () => session().canRedo;
 
-  const redo = () => restoreHistory(redoHistory(history()));
+  const undo = () => {
+    const next = undoSession(session());
+    if (!next) {
+      return;
+    }
+    setSession(next);
+    queueMicrotask(refreshFormValidity);
+  };
+
+  const redo = () => {
+    const next = redoSession(session());
+    if (!next) {
+      return;
+    }
+    setSession(next);
+    queueMicrotask(refreshFormValidity);
+  };
 
   onSettled(() => {
     const stack = new DisposableStack();
@@ -411,7 +388,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
       setShowIssuesPopover(true);
       return;
     }
-    props.onSubmit(cloneGameState(result.value));
+    props.onSubmit(result.value);
   };
 
   const themeOptions = createMemo(() => [
@@ -431,7 +408,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   ]);
 
   const selectedSectionLabel = createMemo(() =>
-    formatSectionLabel(selectedSection(), state, locale(), t),
+    formatSectionLabel(selectedSection(), gameState(), locale(), t),
   );
 
   return (
@@ -442,7 +419,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
     >
       <StateEditorContext
         value={{
-          gameState: () => state,
+          gameState,
           dispatch,
           catalog,
           selectedSection,

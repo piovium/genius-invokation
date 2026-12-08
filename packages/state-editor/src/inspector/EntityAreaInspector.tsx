@@ -16,7 +16,6 @@
 import { For, Show, type Accessor } from "solid-js";
 import type { EntityDefinition, EntityState, EntityTag } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
-import type { I18nKey } from "../i18n";
 import { getImageUrl } from "../state/assets";
 import {
   getDefinitionName,
@@ -41,15 +40,7 @@ import { GroupedSection, InspectorHeader } from "../ui/Surface";
 import { EntityDetailModal } from "./modals/EntityDetailModal";
 import { EntityPickerModal } from "./modals/EntityPickerModal";
 
-const AREA_META: Record<
-  PlayerEntityArea,
-  {
-    readonly titleKey: I18nKey;
-    readonly mode: "zone" | "icon";
-    readonly entityType: "support" | "summon" | "combatStatus";
-    readonly tags: readonly EntityTag[];
-  }
-> = {
+const AREA_META = {
   supports: {
     titleKey: "supports",
     mode: "zone",
@@ -68,7 +59,15 @@ const AREA_META: Record<
     entityType: "combatStatus",
     tags: COMBAT_STATUS_FILTER_TAGS,
   },
-};
+} as const satisfies Record<
+  PlayerEntityArea,
+  {
+    readonly titleKey: "supports" | "summons" | "combatStatuses";
+    readonly mode: "zone" | "icon";
+    readonly entityType: "support" | "summon" | "combatStatus";
+    readonly tags: readonly EntityTag[];
+  }
+>;
 
 export function EntityAreaInspector(props: {
   who: PlayerIndex;

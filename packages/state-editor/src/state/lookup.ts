@@ -24,18 +24,23 @@ import {
 import type { Draft } from "immer";
 import type {
   CharacterEnergyInfo,
+  CoreCharacterVariableKey,
   LoosePlayerState,
   PlayerIndex,
 } from "./types";
 
-const CORE_CHARACTER_VARIABLE_KEYS = new Set([
-  "health",
-  "energy",
-  "maxHealth",
-  "maxEnergy",
-  "aura",
-  "alive",
-]);
+const CORE_CHARACTER_VARIABLE_MAP = {
+  health: true,
+  energy: true,
+  maxHealth: true,
+  maxEnergy: true,
+  aura: true,
+  alive: true,
+} as const satisfies Record<CoreCharacterVariableKey, true>;
+
+const CORE_CHARACTER_VARIABLE_KEYS = new Set<string>(
+  Object.keys(CORE_CHARACTER_VARIABLE_MAP),
+);
 
 export function getPlayer(
   state: GameState,
@@ -51,40 +56,37 @@ export function* walkEntityTree(
   yield* entity.attachments;
 }
 
-export function resolveAnyStateKind(
-  state: AnyState,
-): "character" | "entity" | "attachment" {
-  const tag = state[StateSymbol];
-  if (tag === "character" || tag === "entity" || tag === "attachment") {
-    return tag;
+export function isCharacterState(state: AnyState): state is CharacterState {
+  if (state[StateSymbol] === "character") {
+    return true;
   }
-  if ("entities" in state) {
-    return "character";
+  return !state[StateSymbol] && "entities" in state;
+}
+
+export function isEntityState(state: AnyState): state is EntityState {
+  if (state[StateSymbol] === "entity") {
+    return true;
   }
-  if ("attachments" in state) {
-    return "entity";
-  }
-  return "attachment";
+  return !state[StateSymbol] && !("entities" in state) && "attachments" in state;
+}
+
+export function isAttachmentState(state: AnyState): state is AttachmentState {
+  return !isCharacterState(state) && !isEntityState(state);
 }
 
 function* walkRemovedState(item: AnyState): Generator<AnyState> {
-  switch (resolveAnyStateKind(item)) {
-    case "character": {
-      yield item;
-      for (const entity of (item as CharacterState).entities) {
-        yield* walkEntityTree(entity);
-      }
-      return;
+  if (isCharacterState(item)) {
+    yield item;
+    for (const entity of item.entities) {
+      yield* walkEntityTree(entity);
     }
-    case "entity": {
-      yield* walkEntityTree(item as EntityState);
-      return;
-    }
-    case "attachment": {
-      yield item;
-      return;
-    }
+    return;
   }
+  if (isEntityState(item)) {
+    yield* walkEntityTree(item);
+    return;
+  }
+  yield item;
 }
 
 export function* walkGameStates(

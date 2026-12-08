@@ -14,7 +14,6 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createMemo } from "solid-js";
-import type { InsufficientDiceBehavior } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import {
   EDITABLE_PHASES,
@@ -104,10 +103,10 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             ariaLabel={t("insufficientDice")}
             value={gameState().config.unexpectedInsufficientDice}
             options={insufficientDiceOptions()}
-            onChange={(value) =>
+            onChange={(behavior) =>
               dispatch({
                 type: "setInsufficientDiceBehavior",
-                behavior: value as InsufficientDiceBehavior,
+                behavior,
               })
             }
           />

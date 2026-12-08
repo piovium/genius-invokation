@@ -40,9 +40,11 @@ export default defineConfig({
   build: {
     sourcemap: true,
     lib: {
-      entry: resolve(__dirname, "src/index.tsx"),
+      entry: {
+        index: resolve(__dirname, "src/index.tsx"),
+        state: resolve(__dirname, "src/state/index.ts"),
+      },
       formats: ["es"],
-      fileName: "index",
       cssFileName: "style",
     },
   },

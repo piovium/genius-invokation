@@ -14,7 +14,8 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import { StateSymbol, type GameState } from "@gi-tcg/core";
+import { CURRENT_VERSION, StateSymbol, type GameState } from "@gi-tcg/core";
+import getData from "@gi-tcg/data";
 import { Aura, DiceType } from "@gi-tcg/typings";
 import { buildEditorCatalog } from "../src/state/catalog";
 import {
@@ -31,8 +32,18 @@ import {
   undoHistory,
 } from "../src/state/history";
 import { findEntityById, walkGameStates } from "../src/state/lookup";
-import { moveInArray, shuffleList } from "../src/state/rules";
+import {
+  canEquipToCharacter,
+  moveInArray,
+  shuffleList,
+} from "../src/state/rules";
+import {
+  createSchemaDefault,
+  parseEditableSchema,
+  validateEditableSchemaValue,
+} from "../src/state/schema";
 import { validateState } from "../src/state/validator";
+import type { ValidationIssue } from "../src/state/types";
 
 /** Deterministic Mulberry32 PRNG for reproducible property-based tests. */
 function createSeededRng(seed: number): () => number {
@@ -90,8 +101,12 @@ function buildRandomValidCommand(
     state.data.entities.values().find((d) => d.type === "summon") ?? sampleDef;
   const statusDef =
     state.data.entities.values().find((d) => d.type === "status") ?? sampleDef;
+  const equipDef = state.data.entities
+    .values()
+    .find((d) => d.type === "equipment" && d.tags.includes("artifact"));
+  const attachmentDef = state.data.attachments.values().next().value;
 
-  const choice = randomInt(rng, 0, 14);
+  const choice = randomInt(rng, 0, 21);
   switch (choice) {
     case 0:
       return { type: "setPhase", phase: pickRandom(rng, ["roll", "action", "end"]) };
@@ -167,6 +182,66 @@ function buildRandomValidCommand(
         diceType: pickRandom(rng, VALID_DICE),
         nextCount: randomInt(rng, 0, 6),
       };
+    case 14:
+      return {
+        type: "setDice",
+        who,
+        dice: Array.from({ length: randomInt(rng, 0, 20) }, () =>
+          pickRandom(rng, VALID_DICE),
+        ),
+      };
+    case 15:
+      return {
+        type: "clearEntities",
+        target: {
+          kind: "collection",
+          who,
+          area: pickRandom(rng, ["hands", "pile"]),
+        },
+      };
+    case 16:
+      return { type: "defeatCharacter", characterId: char.id };
+    case 17:
+      return { type: "reviveCharacter", characterId: char.id };
+    case 18: {
+      if (player.hands.length > 0) {
+        return {
+          type: "removeEntity",
+          target: { kind: "collection", who, area: "hands" },
+          index: randomInt(rng, 0, player.hands.length - 1),
+        };
+      }
+      return {
+        type: "addEntity",
+        target: { kind: "collection", who, area: "hands" },
+        definition: equipDef ?? sampleDef,
+      };
+    }
+    case 19: {
+      if (attachmentDef && player.hands.length > 0) {
+        return {
+          type: "addAttachment",
+          entityId: pickRandom(rng, player.hands).id,
+          definition: attachmentDef,
+        };
+      }
+      return { type: "clearDice", who };
+    }
+    case 20: {
+      const equipIdx = player.hands.findIndex(
+        (card) => canEquipToCharacter(card, char).ok,
+      );
+      if (equipIdx !== -1) {
+        return {
+          type: "equipHandCardToCharacter",
+          who,
+          cardIndex: equipIdx,
+          characterId: char.id,
+          replaceExisting: rng() < 0.5,
+        };
+      }
+      return { type: "clearDice", who };
+    }
     default:
       return { type: "clearDice", who };
   }
@@ -418,11 +493,22 @@ describe("state-editor property-based algebraic laws", () => {
 
     const repairs = initialValidation.errors
       .map((issue) => issue.repair)
-      .filter((repair) => repair !== undefined);
+      .filter((repair) => typeof repair !== "undefined");
     expect(repairs.length).toBeGreaterThanOrEqual(2);
 
     broken = executeEditorCommands(broken, repairs);
     const repairedValidation = validateState(broken, catalog);
     expect(repairedValidation.ok).toBe(true);
+  });
+
+  test("all official extension schemas parse cleanly and generate self-validating default states", () => {
+    const data = getData(CURRENT_VERSION);
+    for (const extension of data.extensions.values()) {
+      const parsed = parseEditableSchema(extension.schema);
+      const fallback = createSchemaDefault(parsed);
+      const issues: ValidationIssue[] = [];
+      validateEditableSchemaValue(parsed, fallback, extension.id, "", issues);
+      expect(issues).toEqual([]);
+    }
   });
 });

@@ -13,13 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type { EntityState, GameState } from "@gi-tcg/core";
+import type { AttachmentState, EntityState, GameState } from "@gi-tcg/core";
 import { Aura } from "@gi-tcg/typings";
-import type { ExpressiveJSONSchema } from "ya-json-schema-types";
-import type { I18nKey } from "../i18n";
+import type { GlobalSafeIntegerLabelKey, SimpleValidationMessage } from "../i18n";
 import type { EditorCommand } from "./commands";
-import { AURA_OPTIONS, DICE_OPTIONS, type EditableAura } from "./constants";
-import { walkGameStates } from "./lookup";
+import { DICE_OPTIONS, isEditableAura, isEditablePhase } from "./constants";
+import { walkEntityTree, walkGameStates } from "./lookup";
+import { parseEditableSchema, validateEditableSchemaValue } from "./schema";
 import type {
   EditorCatalog,
   EditorSection,
@@ -32,13 +32,12 @@ import type {
 
 function pushSimpleIssue(
   issues: ValidationIssue[],
-  key: I18nKey,
-  params?: Readonly<Record<string, string | number>>,
+  message: SimpleValidationMessage,
   section?: EditorSection,
   repair?: EditorCommand,
 ) {
   issues.push({
-    message: { kind: "simple", key, params },
+    message,
     section,
     repair,
   });
@@ -58,99 +57,12 @@ function validateSafeInteger(
   }
 }
 
-function pushExtensionTypeIssue(
-  issues: ValidationIssue[],
-  extensionId: number,
-  path: string,
-  expected: "object" | "array" | "number" | "boolean",
-) {
-  issues.push({
-    message: {
-      kind: "extensionType",
-      extensionId,
-      path,
-      expected,
-    },
-    section: { kind: "global" },
-  });
-}
-
-function validateExtensionValue(
-  schema: ExpressiveJSONSchema,
-  value: unknown,
-  extensionId: number,
-  path: string,
-  issues: ValidationIssue[],
-) {
-  if (!schema || typeof schema !== "object") {
-    return;
-  }
-  if (schema.type === "object") {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      pushExtensionTypeIssue(issues, extensionId, path, "object");
-      return;
-    }
-    const properties = schema.properties as Record<string, unknown> | undefined;
-    if (!properties) {
-      return;
-    }
-    for (const [key, childSchema] of Object.entries(properties)) {
-      validateExtensionValue(
-        childSchema as ExpressiveJSONSchema,
-        (value as Record<string, unknown>)[key],
-        extensionId,
-        path ? `${path}.${key}` : key,
-        issues,
-      );
-    }
-    return;
-  }
-  if (schema.type === "array") {
-    if (!Array.isArray(value)) {
-      pushExtensionTypeIssue(issues, extensionId, path, "array");
-      return;
-    }
-    if (Array.isArray(schema.prefixItems)) {
-      for (const [index, childSchema] of schema.prefixItems.entries()) {
-        validateExtensionValue(
-          childSchema,
-          value[index],
-          extensionId,
-          `${path}[${index}]`,
-          issues,
-        );
-      }
-      return;
-    }
-    const items = schema.items as ExpressiveJSONSchema | undefined;
-    if (!items) {
-      return;
-    }
-    value.forEach((child, index) => {
-      validateExtensionValue(
-        items,
-        child,
-        extensionId,
-        `${path}[${index}]`,
-        issues,
-      );
-    });
-    return;
-  }
-  if (schema.type === "number") {
-    if (typeof value !== "number" || Number.isNaN(value)) {
-      pushExtensionTypeIssue(issues, extensionId, path, "number");
-    }
-    return;
-  }
-  if (schema.type === "boolean" && typeof value !== "boolean") {
-    pushExtensionTypeIssue(issues, extensionId, path, "boolean");
-  }
-}
-
 function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
   const globalSection: EditorSection = { kind: "global" };
-  const globalIntFields: readonly (readonly [number | undefined, I18nKey])[] = [
+  const globalIntFields: readonly (readonly [
+    number | undefined,
+    GlobalSafeIntegerLabelKey,
+  ])[] = [
     [state.config.randomSeed, "val.randomSeedLabel"],
     [state.iterators.random, "val.randomIterLabel"],
     [state.iterators.id, "val.nextIdLabel"],
@@ -171,46 +83,64 @@ function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
     const safeRound = Number.isSafeInteger(state.roundNumber)
       ? state.roundNumber
       : 1;
-    pushSimpleIssue(issues, "val.roundOutOfRange", undefined, globalSection, {
-      type: "setRoundNumber",
-      roundNumber: Math.min(
-        Math.max(1, safeRound),
-        Math.max(1, state.config.maxRoundsCount - 1),
-      ),
-    });
-  }
-  if (
-    state.phase === "initActives" ||
-    state.phase === "initHands" ||
-    state.phase === "gameEnd"
-  ) {
     pushSimpleIssue(
       issues,
-      "val.unsupportedPhase",
-      { phase: state.phase },
+      { kind: "simple", key: "val.roundOutOfRange" },
+      globalSection,
+      {
+        type: "setRoundNumber",
+        roundNumber: Math.min(
+          Math.max(1, safeRound),
+          Math.max(1, state.config.maxRoundsCount - 1),
+        ),
+      },
+    );
+  }
+  if (!isEditablePhase(state.phase)) {
+    pushSimpleIssue(
+      issues,
+      {
+        kind: "simple",
+        key: "val.unsupportedPhase",
+        params: { phase: state.phase },
+      },
       globalSection,
       { type: "setPhase", phase: "action" },
     );
   }
   if (state.currentTurn !== 0 && state.currentTurn !== 1) {
-    pushSimpleIssue(issues, "val.invalidCurrentTurn", undefined, globalSection, {
-      type: "setCurrentTurn",
-      who: 0,
-    });
+    pushSimpleIssue(
+      issues,
+      { kind: "simple", key: "val.invalidCurrentTurn" },
+      globalSection,
+      {
+        type: "setCurrentTurn",
+        who: 0,
+      },
+    );
   }
   if (state.winner !== null) {
-    pushSimpleIssue(issues, "val.winnerMustBeNull", undefined, globalSection);
+    pushSimpleIssue(
+      issues,
+      { kind: "simple", key: "val.winnerMustBeNull" },
+      globalSection,
+    );
   }
 }
 
 function validateEntityVariables(
   entity: EntityState,
-  createTarget: (key: string) => SafeIntegerTarget,
+  createTarget: (
+    item: EntityState | AttachmentState,
+    key: string,
+  ) => SafeIntegerTarget,
   issues: ValidationIssue[],
   section: EditorSection,
 ) {
-  for (const [key, value] of Object.entries(entity.variables)) {
-    validateSafeInteger(value, createTarget(key), issues, section);
+  for (const item of walkEntityTree(entity)) {
+    for (const [key, value] of Object.entries(item.variables)) {
+      validateSafeInteger(value, createTarget(item, key), issues, section);
+    }
   }
 }
 
@@ -231,16 +161,22 @@ function validatePlayerState(
   if (player.who !== playerIndex) {
     pushSimpleIssue(
       issues,
-      "val.playerWhoMismatch",
-      { who: playerIndex },
+      {
+        kind: "simple",
+        key: "val.playerWhoMismatch",
+        params: { who: playerIndex },
+      },
       infoSection,
     );
   }
   if (characters.length !== 3) {
     pushSimpleIssue(
       issues,
-      "val.characterCountInvalid",
-      { who: playerIndex },
+      {
+        kind: "simple",
+        key: "val.characterCountInvalid",
+        params: { who: playerIndex },
+      },
       { kind: "character", who: playerIndex, characterIndex: 0 },
     );
   }
@@ -249,8 +185,11 @@ function validatePlayerState(
   ) {
     pushSimpleIssue(
       issues,
-      "val.activeCharacterMissing",
-      { who: playerIndex },
+      {
+        kind: "simple",
+        key: "val.activeCharacterMissing",
+        params: { who: playerIndex },
+      },
       { kind: "character", who: playerIndex, characterIndex: 0 },
       characters.length > 0
         ? {
@@ -261,12 +200,7 @@ function validatePlayerState(
         : undefined,
     );
   }
-  const capacityChecks: readonly (readonly [
-    number,
-    number,
-    I18nKey,
-    EditorSection,
-  ])[] = [
+  const capacityChecks = [
     [
       player.hands.length,
       state.config.maxHandsCount,
@@ -297,17 +231,20 @@ function validatePlayerState(
       "val.diceLimitExceeded",
       { kind: "dice", who: playerIndex },
     ],
-  ];
+  ] as const;
   for (const [count, limit, key, section] of capacityChecks) {
     if (count > limit) {
-      pushSimpleIssue(issues, key, { who: playerIndex }, section);
+      pushSimpleIssue(
+        issues,
+        { kind: "simple", key, params: { who: playerIndex } },
+        section,
+      );
     }
   }
   if (!new Set(player.dice).isSubsetOf(validDiceTypes)) {
     pushSimpleIssue(
       issues,
-      "val.invalidDice",
-      { who: playerIndex },
+      { kind: "simple", key: "val.invalidDice", params: { who: playerIndex } },
       { kind: "dice", who: playerIndex },
     );
   }
@@ -315,16 +252,22 @@ function validatePlayerState(
     if (!validCharacterDefinitionIds.has(definitionId)) {
       pushSimpleIssue(
         issues,
-        "val.invalidRoundSkillChar",
-        { who: playerIndex },
+        {
+          kind: "simple",
+          key: "val.invalidRoundSkillChar",
+          params: { who: playerIndex },
+        },
         infoSection,
       );
     }
     if (!new Set(skillIds).isSubsetOf(validSkillIds)) {
       pushSimpleIssue(
         issues,
-        "val.invalidRoundSkill",
-        { who: playerIndex },
+        {
+          kind: "simple",
+          key: "val.invalidRoundSkill",
+          params: { who: playerIndex },
+        },
         infoSection,
       );
     }
@@ -353,11 +296,14 @@ function validatePlayerState(
         charSection,
       );
     }
-    if (!AURA_OPTIONS.includes(character.variables.aura as EditableAura)) {
+    if (!isEditableAura(character.variables.aura)) {
       pushSimpleIssue(
         issues,
-        "val.invalidAura",
-        { who: playerIndex, defId: character.definition.id },
+        {
+          kind: "simple",
+          key: "val.invalidAura",
+          params: { who: playerIndex, defId: character.definition.id },
+        },
         charSection,
         {
           type: "setCharacterAura",
@@ -369,13 +315,13 @@ function validatePlayerState(
     for (const entity of character.entities) {
       validateEntityVariables(
         entity,
-        (key) => ({
+        (item, key) => ({
           kind: "characterEntityVariable",
           who: playerIndex,
           charDefId: character.definition.id,
           charId: character.id,
-          defId: entity.definition.id,
-          id: entity.id,
+          defId: item.definition.id,
+          id: item.id,
           key,
         }),
         issues,
@@ -395,11 +341,11 @@ function validatePlayerState(
     for (const entity of entities) {
       validateEntityVariables(
         entity,
-        (key) => ({
+        (item, key) => ({
           kind: "areaEntityVariable",
           who: playerIndex,
-          defId: entity.definition.id,
-          id: entity.id,
+          defId: item.definition.id,
+          id: item.id,
           key,
         }),
         issues,
@@ -409,6 +355,7 @@ function validatePlayerState(
   }
 }
 
+/** Validate a {@link GameState} completely against editor invariants and mint {@link ValidatedGameState} on success. */
 export function validateState(
   state: GameState,
   catalog: EditorCatalog,
@@ -439,12 +386,16 @@ export function validateState(
     .map((item) => item.id)
     .toArray();
   if (new Set(allIds).size !== allIds.length) {
-    pushSimpleIssue(issues, "val.duplicateIds", undefined, { kind: "global" });
+    pushSimpleIssue(
+      issues,
+      { kind: "simple", key: "val.duplicateIds" },
+      { kind: "global" },
+    );
   }
 
   for (const extension of state.extensions) {
-    validateExtensionValue(
-      extension.definition.schema as ExpressiveJSONSchema,
+    validateEditableSchemaValue(
+      parseEditableSchema(extension.definition.schema),
       extension.state,
       extension.definition.id,
       "",
@@ -457,6 +408,7 @@ export function validateState(
     : { ok: false, errors: issues };
 }
 
+/** Return the list of validation diagnostics for `state` (empty when valid). */
 export function validateGameState(
   state: GameState,
   catalog: EditorCatalog,

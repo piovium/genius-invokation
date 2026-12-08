@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import { enableMapSet, produce } from "immer";
+import { castDraft, enableMapSet, produce } from "immer";
 import { PlungingStatus, type GameState } from "@gi-tcg/core";
 import { Aura, DiceType } from "@gi-tcg/typings";
 import { createTranslator, formatDeckImportError, formatEquipFailureReason } from "../src/i18n";
@@ -106,9 +106,8 @@ describe("state-editor command interpreter and deck boundary", () => {
 
     if (specialDef) {
       const withSpecial = produce(base, (draft) => {
-        draft.players[0].characters[1] = createCharacterState(
-          specialDef,
-          draft.players[0].characters[1]!.id,
+        draft.players[0].characters[1] = castDraft(
+          createCharacterState(specialDef, draft.players[0].characters[1]!.id),
         );
       });
       const specialCharId = withSpecial.players[0].characters[1]!.id;

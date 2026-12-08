@@ -30,6 +30,7 @@ import { getEntityTypeLabel, getTagLabel } from "../state/constants";
 import type { EditorDragItem } from "../state/types";
 import { Badge } from "./Controls";
 import { GripIcon } from "./Icons";
+import { isRelatedTargetInside } from "./dnd";
 
 const fallbackTranslator = createTranslator("zh-CN");
 
@@ -162,7 +163,7 @@ export function EntityRow(props: EntityRowProps) {
         );
       }}
       onDragLeave={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        if (isRelatedTargetInside(event)) {
           return;
         }
         setDropPosition(null);

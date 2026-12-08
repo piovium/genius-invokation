@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { EntityState } from "@gi-tcg/core";
 import type { DiceType } from "@gi-tcg/typings";
@@ -23,6 +23,7 @@ import { getDefinitionName } from "../state/catalog";
 import { sortDiceList } from "../state/rules";
 import type { EditorDragItem, PlayerIndex } from "../state/types";
 import { DiceIcon } from "../ui/DiceIcon";
+import { createZoneDropHandlers } from "../ui/dnd";
 
 function ZoneShell(props: {
   title: string;
@@ -35,21 +36,12 @@ function ZoneShell(props: {
   class?: string;
 }) {
   const { dragItem, setDragItem } = useStateEditorContext();
-  const [isOver, setIsOver] = createSignal(false);
-
-  createEffect(
-    () => dragItem(),
-    (active) => {
-      if (!active) {
-        setIsOver(false);
-      }
-    },
-  );
-
-  const canDrop = () => {
-    const active = dragItem();
-    return Boolean(active && props.canAcceptDrop?.(active));
-  };
+  const drop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) => Boolean(props.canAcceptDrop?.(item)),
+    onDrop: (item) => props.onDropItem?.(item),
+  });
 
   return (
     <div
@@ -66,38 +58,15 @@ function ZoneShell(props: {
           props.onClick();
         }
       }}
-      onDragOver={(event) => {
-        if (!canDrop()) {
-          return;
-        }
-        event.preventDefault();
-        if (event.dataTransfer) {
-          event.dataTransfer.dropEffect = "move";
-        }
-        setIsOver(true);
-      }}
-      onDragLeave={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          return;
-        }
-        setIsOver(false);
-      }}
-      onDrop={(event) => {
-        setIsOver(false);
-        const active = dragItem();
-        if (!active || !props.canAcceptDrop?.(active)) {
-          return;
-        }
-        event.preventDefault();
-        setDragItem(null);
-        props.onDropItem?.(active);
-      }}
+      onDragOver={drop.onDragOver}
+      onDragLeave={drop.onDragLeave}
+      onDrop={drop.onDrop}
       class={[
         "gi-zone-shell w-full flex flex-col rounded-[10px] border p-2.5 text-left transition-all cursor-pointer min-w-0",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
-        isOver() && canDrop() ? "gi-drop-over" : canDrop() ? "gi-drop-valid" : "",
+        drop.dropClass(),
         props.class,
       ]}
     >

@@ -19,7 +19,6 @@ import {
   StateSymbol,
   getVersionBehavior,
   mergeGameConfigWithDefault,
-  type AnyState,
   type AttachmentDefinition,
   type AttachmentState,
   type CharacterDefinition,
@@ -34,9 +33,6 @@ import {
   type Variables,
 } from "@gi-tcg/core";
 import getData from "@gi-tcg/data";
-import type { Draft } from "immer";
-import type { ExpressiveJSONSchema } from "ya-json-schema-types";
-import { resolveAnyStateKind } from "./lookup";
 import { sortImportedCards } from "./rules";
 import type { PlayerIndex } from "./types";
 
@@ -54,29 +50,41 @@ function buildInitialVariables(
   );
 }
 
+function buildCharacterVariables(
+  varConfigs: CharacterDefinition["varConfigs"],
+): CharacterVariables {
+  return {
+    ...buildInitialVariables(varConfigs),
+    health: varConfigs.health.initialValue,
+    energy: varConfigs.energy.initialValue,
+    maxHealth: varConfigs.maxHealth.initialValue,
+    maxEnergy: varConfigs.maxEnergy.initialValue,
+    aura: varConfigs.aura.initialValue,
+    alive: varConfigs.alive.initialValue,
+  };
+}
+
 export function createCharacterState(
   definition: CharacterDefinition,
   id: number,
-): Draft<CharacterState> {
+): CharacterState {
   return {
     [StateSymbol]: "character",
     id,
-    definition: definition as Draft<CharacterDefinition>,
+    definition,
     entities: [],
-    variables: buildInitialVariables(
-      definition.varConfigs,
-    ) as CharacterVariables,
+    variables: buildCharacterVariables(definition.varConfigs),
   };
 }
 
 export function createEntityState(
   definition: EntityDefinition,
   id: number,
-): Draft<EntityState> {
+): EntityState {
   return {
     [StateSymbol]: "entity",
     id,
-    definition: definition as Draft<EntityDefinition>,
+    definition,
     variables: buildInitialVariables(definition.varConfigs),
     attachments: [],
   };
@@ -85,11 +93,11 @@ export function createEntityState(
 export function createAttachmentState(
   definition: AttachmentDefinition,
   id: number,
-): Draft<AttachmentState> {
+): AttachmentState {
   return {
     [StateSymbol]: "attachment",
     id,
-    definition: definition as Draft<AttachmentDefinition>,
+    definition,
     variables: buildInitialVariables(definition.varConfigs),
   };
 }
@@ -164,145 +172,17 @@ export function createDefaultGameState(): GameState {
   };
 }
 
-function cloneAttachmentState(attachment: AttachmentState): AttachmentState {
-  return {
-    [StateSymbol]: "attachment",
-    id: attachment.id,
-    definition: attachment.definition,
-    variables: { ...attachment.variables },
-  };
-}
-
-function cloneEntityState(entity: EntityState): EntityState {
-  return {
-    [StateSymbol]: "entity",
-    id: entity.id,
-    definition: entity.definition,
-    variables: { ...entity.variables },
-    attachments: entity.attachments.map(cloneAttachmentState),
-  };
-}
-
-function cloneCharacterState(character: CharacterState): CharacterState {
-  return {
-    [StateSymbol]: "character",
-    id: character.id,
-    definition: character.definition,
-    entities: character.entities.map(cloneEntityState),
-    variables: { ...character.variables },
-  };
-}
-
-function cloneAnyState(state: AnyState): AnyState {
-  switch (resolveAnyStateKind(state)) {
-    case "character":
-      return cloneCharacterState(state as CharacterState);
-    case "entity":
-      return cloneEntityState(state as EntityState);
-    case "attachment":
-      return cloneAttachmentState(state as AttachmentState);
-  }
-}
-
-function clonePlayerState(player: PlayerState): PlayerState {
-  return {
-    [StateSymbol]: "player",
-    who: player.who,
-    initialPile: [...player.initialPile],
-    pile: player.pile.map(cloneEntityState),
-    activeCharacterId: player.activeCharacterId,
-    hands: player.hands.map(cloneEntityState),
-    characters: player.characters.map(cloneCharacterState),
-    combatStatuses: player.combatStatuses.map(cloneEntityState),
-    supports: player.supports.map(cloneEntityState),
-    summons: player.summons.map(cloneEntityState),
-    dice: [...player.dice],
-    declaredEnd: player.declaredEnd,
-    hasDefeated: player.hasDefeated,
-    canCharged: player.canCharged,
-    plungingStatus: player.plungingStatus,
-    legendUsed: player.legendUsed,
-    skipNextTurn: player.skipNextTurn,
-    defeatedSwitching: player.defeatedSwitching,
-    roundSkillLog: new Map(
-      Array.from(player.roundSkillLog.entries()).map(([charId, skillIds]) => [
-        charId,
-        [...skillIds],
-      ]),
-    ),
-    phaseDamageLog: [...player.phaseDamageLog],
-    phaseReactionLog: [...player.phaseReactionLog],
-    removedEntities: player.removedEntities.map(cloneAnyState),
-  };
-}
-
-export function cloneGameState(state: GameState): GameState {
-  return {
-    [StateSymbol]: "game",
-    data: state.data,
-    config: { ...state.config },
-    versionBehavior: state.versionBehavior,
-    iterators: { ...state.iterators },
-    phase: state.phase,
-    prevPhase: state.prevPhase,
-    roundNumber: state.roundNumber,
-    currentTurn: state.currentTurn,
-    winner: state.winner,
-    players: [
-      clonePlayerState(state.players[0]),
-      clonePlayerState(state.players[1]),
-    ],
-    extensions: state.extensions.map((ext) => ({
-      [StateSymbol]: "extension",
-      definition: ext.definition,
-      state: structuredClone(ext.state),
-    })),
-  };
-}
-
-export function allocateId(draft: Draft<GameState>): number {
+/** Allocate the next monotonic runtime entity ID from the game draft. */
+export function allocateId(draft: { iterators: { id: number } }): number {
   const id = draft.iterators.id;
   draft.iterators.id -= 1;
   return id;
 }
 
-export function createSchemaDefault(schema: ExpressiveJSONSchema): unknown {
-  if (!schema || typeof schema !== "object") {
-    return null;
-  }
-  if (schema.type === "object") {
-    const properties = schema.properties as Record<string, unknown> | undefined;
-    if (!properties) {
-      return {};
-    }
-    return Object.fromEntries(
-      Object.entries(properties).map(([key, childSchema]) => [
-        key,
-        createSchemaDefault(childSchema as ExpressiveJSONSchema),
-      ]),
-    );
-  }
-  if (schema.type === "array") {
-    if (Array.isArray(schema.prefixItems)) {
-      return schema.prefixItems.map((item: ExpressiveJSONSchema) =>
-        createSchemaDefault(item),
-      );
-    }
-    return [];
-  }
-  if (schema.type === "number") {
-    return 0;
-  }
-  if (schema.type === "boolean") {
-    return false;
-  }
-  return null;
-}
-
 export function buildImportedCharacterStates(
-  draft: Draft<GameState>,
+  draft: { readonly data: GameData; iterators: { id: number } },
   characterIds: readonly number[],
-): Draft<CharacterState>[] {
+): CharacterState[] {
   return characterIds.map((id) => {
     const definition = draft.data.characters.get(id);
     if (!definition) {
@@ -327,9 +207,9 @@ export function buildImportedPileDefinitions(
 }
 
 export function buildImportedPileStates(
-  draft: Draft<GameState>,
+  draft: { readonly data: GameData; iterators: { id: number } },
   cardIds: readonly number[],
-): Draft<EntityState>[] {
+): EntityState[] {
   return buildImportedPileDefinitions(draft.data, cardIds).map((definition) =>
     createEntityState(definition, allocateId(draft)),
   );

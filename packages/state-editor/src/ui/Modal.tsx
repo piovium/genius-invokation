@@ -68,7 +68,8 @@ export function Modal(props: ModalProps) {
   const handleClick = (event: MouseEvent) => {
     if (
       (props.dismissOnBackdrop !== false && event.target === dialogRef) ||
-      (event.target as HTMLElement)?.closest("[data-close-dialog]")
+      (event.target instanceof Element &&
+        event.target.closest("[data-close-dialog]"))
     ) {
       dialogRef.close();
     }

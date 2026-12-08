@@ -321,13 +321,13 @@ export function SegmentedControl<T extends string | number>(props: {
   );
 }
 
-export function SelectField(props: {
-  value: string | number;
+export function SelectField<T extends string | number>(props: {
+  value: T;
   options: readonly {
-    readonly value: string | number;
+    readonly value: T;
     readonly label: string;
   }[];
-  onChange: (value: string) => void;
+  onChange: (value: T) => void;
   disabled?: boolean;
   ariaLabel?: string;
   class?: string;
@@ -338,7 +338,14 @@ export function SelectField(props: {
         aria-label={props.ariaLabel}
         value={String(props.value ?? "")}
         disabled={props.disabled}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
+        onChange={(event) => {
+          const matched = props.options.find(
+            (option) => String(option.value) === event.currentTarget.value,
+          );
+          if (matched) {
+            props.onChange(matched.value);
+          }
+        }}
         class={[
           "appearance-none max-w-full truncate h-[28px] rounded-[6px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-control-shadow)] pl-2.5 pr-7 text-[13px] text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition disabled:opacity-45 disabled:cursor-not-allowed",
           props.class,

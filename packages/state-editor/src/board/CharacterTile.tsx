@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { CharacterState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
@@ -23,6 +23,7 @@ import { getAuraIconIds } from "../state/constants";
 import { getCharacterEnergy, isCharacterDefeated } from "../state/lookup";
 import type { EditorDragItem, PlayerIndex } from "../state/types";
 import { Badge } from "../ui/Controls";
+import { createZoneDropHandlers } from "../ui/dnd";
 
 export function CharacterTile(props: {
   who: PlayerIndex;
@@ -36,16 +37,12 @@ export function CharacterTile(props: {
   onDropItem?: (item: EditorDragItem) => void;
 }) {
   const { dragItem, setDragItem, locale, t } = useStateEditorContext();
-  const [isOver, setIsOver] = createSignal(false);
-
-  createEffect(
-    () => dragItem(),
-    (active) => {
-      if (!active) {
-        setIsOver(false);
-      }
-    },
-  );
+  const drop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) => Boolean(props.canAcceptDrop?.(item)),
+    onDrop: (item) => props.onDropItem?.(item),
+  });
 
   const isDraggingSelf = () => {
     const active = dragItem();
@@ -55,11 +52,6 @@ export function CharacterTile(props: {
         active.who === props.who &&
         active.index === props.index,
     );
-  };
-
-  const canDrop = () => {
-    const active = dragItem();
-    return Boolean(active && props.canAcceptDrop?.(active));
   };
 
   const auraIcons = createMemo(() => {
@@ -123,36 +115,10 @@ export function CharacterTile(props: {
           index: props.index,
         });
       }}
-      onDragEnd={() => {
-        setDragItem(null);
-        setIsOver(false);
-      }}
-      onDragOver={(event) => {
-        if (!canDrop()) {
-          return;
-        }
-        event.preventDefault();
-        if (event.dataTransfer) {
-          event.dataTransfer.dropEffect = "move";
-        }
-        setIsOver(true);
-      }}
-      onDragLeave={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          return;
-        }
-        setIsOver(false);
-      }}
-      onDrop={(event) => {
-        setIsOver(false);
-        const active = dragItem();
-        if (!active || !props.canAcceptDrop?.(active)) {
-          return;
-        }
-        event.preventDefault();
-        setDragItem(null);
-        props.onDropItem?.(active);
-      }}
+      onDragEnd={() => setDragItem(null)}
+      onDragOver={drop.onDragOver}
+      onDragLeave={drop.onDragLeave}
+      onDrop={drop.onDrop}
       class={[
         "gi-char-tile flex flex-col rounded-[12px] border text-left transition-all cursor-pointer min-w-0 overflow-hidden",
         props.isSelected
@@ -161,7 +127,7 @@ export function CharacterTile(props: {
             ? "border-[var(--gi-editor-success)]/55 bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-success)]"
             : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-border-strong)]",
         isDraggingSelf() ? "gi-dragging" : "",
-        isOver() && canDrop() ? "gi-drop-over" : canDrop() ? "gi-drop-valid" : "",
+        drop.dropClass(),
       ]}
     >
       <div class="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 mb-1.5 min-w-0">

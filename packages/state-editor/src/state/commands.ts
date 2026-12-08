@@ -22,15 +22,13 @@ import type {
   InsufficientDiceBehavior,
   PhaseType,
   PlungingStatus,
-  Variables,
 } from "@gi-tcg/core";
 import { Aura, type DiceType } from "@gi-tcg/typings";
-import type { Draft } from "immer";
+import { castDraft, enableMapSet, produce, type Draft } from "immer";
 import {
   allocateId,
   buildImportedCharacterStates,
   buildImportedPileStates,
-  cloneGameState,
   createAttachmentState,
   createCharacterState,
   createEntityState,
@@ -44,13 +42,16 @@ import {
   sortImportedCards,
 } from "./rules";
 import type {
+  EditablePlayerBooleanFlag,
   EntityListTarget,
   ParsedDeckCode,
   PlayerEntityArea,
-  PlayerFlagKey,
   PlayerIndex,
 } from "./types";
 
+enableMapSet();
+
+/** Atomic, undoable state transformation interpreted by {@link applyEditorCommand}. */
 export type EditorCommand =
   | { readonly type: "setRandomSeed"; readonly seed: number }
   | { readonly type: "setPhase"; readonly phase: PhaseType }
@@ -188,7 +189,7 @@ export type EditorCommand =
   | {
       readonly type: "setPlayerFlag";
       readonly who: PlayerIndex;
-      readonly flag: Exclude<PlayerFlagKey, "plungingStatus">;
+      readonly flag: EditablePlayerBooleanFlag;
       readonly value: boolean;
     }
   | {
@@ -208,16 +209,6 @@ export type EditorCommand =
     };
 
 export type DispatchEditorCommand = (command: EditorCommand) => void;
-
-type CommandByType<K extends EditorCommand["type"]> = Extract<
-  EditorCommand,
-  { type: K }
->;
-
-interface CommandSpec<K extends EditorCommand["type"]> {
-  readonly apply: (draft: Draft<GameState>, command: CommandByType<K>) => void;
-  readonly coalesceKey?: (command: CommandByType<K>) => string;
-}
 
 function getAreaLimit(
   draft: Draft<GameState>,
@@ -312,8 +303,10 @@ function applyReplaceCharacter(
     definition,
   );
   const nextCharacter = createCharacterState(definition, allocateId(draft));
-  nextCharacter.entities = validEntities as Draft<EntityState>[];
-  player.characters[characterIndex] = nextCharacter;
+  player.characters[characterIndex] = castDraft({
+    ...nextCharacter,
+    entities: validEntities,
+  });
 
   if (!hadActive || existing?.id === player.activeCharacterId) {
     player.activeCharacterId = nextCharacter.id;
@@ -338,7 +331,7 @@ function applyEquipHandCard(
   }
   if (replaceExisting) {
     const conflict = findExistingCategoryConflict(
-      destination.entities as readonly EntityState[],
+      destination.entities,
       item.definition,
     );
     if (conflict) {
@@ -382,111 +375,150 @@ function applySetDiceCount(
   }
 }
 
-const COMMAND_SPECS: {
-  readonly [K in EditorCommand["type"]]: CommandSpec<K>;
-} = {
-  setRandomSeed: {
-    coalesceKey: () => "global:randomSeed",
-    apply: (draft, cmd) => {
-      draft.config.randomSeed = cmd.seed;
-      draft.iterators.random = cmd.seed;
-    },
-  },
-  setPhase: {
-    apply: (draft, cmd) => {
-      draft.phase = cmd.phase;
-    },
-  },
-  setRoundNumber: {
-    coalesceKey: () => "global:roundNumber",
-    apply: (draft, cmd) => {
-      draft.roundNumber = cmd.roundNumber;
-    },
-  },
-  setCurrentTurn: {
-    apply: (draft, cmd) => {
-      draft.currentTurn = cmd.who;
-    },
-  },
-  setInsufficientDiceBehavior: {
-    apply: (draft, cmd) => {
-      draft.config.unexpectedInsufficientDice = cmd.behavior;
-    },
-  },
-  setHostRelatedExecution: {
-    apply: (draft, cmd) => {
-      draft.config.hostRelatedExecution = cmd.enabled;
-    },
-  },
-  setHostWho: {
-    apply: (draft, cmd) => {
-      draft.config.hostWho = cmd.who;
-    },
-  },
-  setExtensionState: {
-    apply: (draft, cmd) => {
-      const extension = draft.extensions[cmd.index];
+/** Return a grouping key so rapid consecutive scalar edits merge into one undo step. */
+export function getCommandCoalesceKey(command: EditorCommand): string | null {
+  switch (command.type) {
+    case "setRandomSeed":
+      return "global:randomSeed";
+    case "setRoundNumber":
+      return "global:roundNumber";
+    case "setCharacterEnergy":
+      return `char:${command.characterId}:energy`;
+    case "setStateVariable":
+      return `var:${command.targetId}:${command.key}`;
+    case "setDiceCount":
+      return `dice:${command.who}:${command.diceType}`;
+    case "setPhase":
+    case "setCurrentTurn":
+    case "setInsufficientDiceBehavior":
+    case "setHostRelatedExecution":
+    case "setHostWho":
+    case "setExtensionState":
+    case "moveCharacter":
+    case "setActiveCharacter":
+    case "defeatCharacter":
+    case "reviveCharacter":
+    case "replaceCharacter":
+    case "setCharacterAura":
+    case "addEntity":
+    case "replaceEntity":
+    case "moveEntity":
+    case "removeEntity":
+    case "transferEntity":
+    case "clearEntities":
+    case "shufflePile":
+    case "equipHandCardToCharacter":
+    case "addAttachment":
+    case "replaceAttachment":
+    case "moveAttachment":
+    case "removeAttachment":
+    case "setDice":
+    case "fillDiceType":
+    case "clearDice":
+    case "setPlayerFlag":
+    case "setRoundSkillRows":
+    case "importDeck":
+      return null;
+    default: {
+      const unreachable: never = command;
+      throw new Error(`Unknown editor command: ${JSON.stringify(unreachable)}`);
+    }
+  }
+}
+
+/** Apply a single {@link EditorCommand} directly onto an Immer {@link GameState} draft. */
+export function applyEditorCommand(
+  draft: Draft<GameState>,
+  command: EditorCommand,
+): void {
+  switch (command.type) {
+    case "setRandomSeed": {
+      draft.config.randomSeed = command.seed;
+      draft.iterators.random = command.seed;
+      return;
+    }
+    case "setPhase": {
+      draft.phase = command.phase;
+      return;
+    }
+    case "setRoundNumber": {
+      draft.roundNumber = command.roundNumber;
+      return;
+    }
+    case "setCurrentTurn": {
+      draft.currentTurn = command.who;
+      return;
+    }
+    case "setInsufficientDiceBehavior": {
+      draft.config.unexpectedInsufficientDice = command.behavior;
+      return;
+    }
+    case "setHostRelatedExecution": {
+      draft.config.hostRelatedExecution = command.enabled;
+      return;
+    }
+    case "setHostWho": {
+      draft.config.hostWho = command.who;
+      return;
+    }
+    case "setExtensionState": {
+      const extension = draft.extensions[command.index];
       if (extension) {
-        extension.state = cmd.nextState;
+        extension.state = command.nextState;
       }
-    },
-  },
-  moveCharacter: {
-    apply: (draft, cmd) => {
-      const player = draft.players[cmd.who];
-      player.characters = moveInArray(player.characters, cmd.index, cmd.delta);
-    },
-  },
-  setActiveCharacter: {
-    apply: (draft, cmd) => {
-      draft.players[cmd.who].activeCharacterId = cmd.characterId;
-    },
-  },
-  defeatCharacter: {
-    apply: (draft, cmd) => {
-      applyDefeatCharacter(draft, cmd.characterId);
-    },
-  },
-  reviveCharacter: {
-    apply: (draft, cmd) => {
-      const target = getCharacter(draft, cmd.characterId);
+      return;
+    }
+    case "moveCharacter": {
+      const player = draft.players[command.who];
+      player.characters = moveInArray(
+        player.characters,
+        command.index,
+        command.delta,
+      );
+      return;
+    }
+    case "setActiveCharacter": {
+      draft.players[command.who].activeCharacterId = command.characterId;
+      return;
+    }
+    case "defeatCharacter": {
+      applyDefeatCharacter(draft, command.characterId);
+      return;
+    }
+    case "reviveCharacter": {
+      const target = getCharacter(draft, command.characterId);
       if (target) {
         target.variables.health = 1;
         target.variables.alive = 1;
       }
-    },
-  },
-  replaceCharacter: {
-    apply: (draft, cmd) => {
+      return;
+    }
+    case "replaceCharacter": {
       applyReplaceCharacter(
         draft,
-        cmd.who,
-        cmd.characterIndex,
-        cmd.definition,
+        command.who,
+        command.characterIndex,
+        command.definition,
       );
-    },
-  },
-  setCharacterEnergy: {
-    coalesceKey: (cmd) => `char:${cmd.characterId}:energy`,
-    apply: (draft, cmd) => {
-      const target = getCharacter(draft, cmd.characterId);
+      return;
+    }
+    case "setCharacterEnergy": {
+      const target = getCharacter(draft, command.characterId);
       if (target) {
         const key = target.definition.specialEnergy?.variableName ?? "energy";
-        target.variables[key] = cmd.value;
+        Object.assign(target.variables, { [key]: command.value });
       }
-    },
-  },
-  setCharacterAura: {
-    apply: (draft, cmd) => {
-      const target = getCharacter(draft, cmd.characterId);
+      return;
+    }
+    case "setCharacterAura": {
+      const target = getCharacter(draft, command.characterId);
       if (target) {
-        target.variables.aura = cmd.aura;
+        target.variables.aura = command.aura;
       }
-    },
-  },
-  addEntity: {
-    apply: (draft, cmd) => {
-      const resolved = resolveEntityList(draft, cmd.target);
+      return;
+    }
+    case "addEntity": {
+      const resolved = resolveEntityList(draft, command.target);
       if (
         !resolved ||
         (typeof resolved.limit === "number" &&
@@ -494,226 +526,223 @@ const COMMAND_SPECS: {
       ) {
         return;
       }
-      const nextEntity = createEntityState(cmd.definition, allocateId(draft));
-      if (cmd.position === "start") {
+      const nextEntity = castDraft(
+        createEntityState(command.definition, allocateId(draft)),
+      );
+      if (command.position === "start") {
         resolved.list.unshift(nextEntity);
       } else {
         resolved.list.push(nextEntity);
       }
-    },
-  },
-  replaceEntity: {
-    apply: (draft, cmd) => {
-      const resolved = resolveEntityList(draft, cmd.target);
-      if (resolved && cmd.index >= 0 && cmd.index < resolved.list.length) {
-        resolved.list[cmd.index] = createEntityState(
-          cmd.definition,
-          allocateId(draft),
+      return;
+    }
+    case "replaceEntity": {
+      const resolved = resolveEntityList(draft, command.target);
+      if (
+        resolved &&
+        command.index >= 0 &&
+        command.index < resolved.list.length
+      ) {
+        resolved.list[command.index] = castDraft(
+          createEntityState(command.definition, allocateId(draft)),
         );
       }
-    },
-  },
-  moveEntity: {
-    apply: (draft, cmd) => {
-      const resolved = resolveEntityList(draft, cmd.target);
+      return;
+    }
+    case "moveEntity": {
+      const resolved = resolveEntityList(draft, command.target);
       if (resolved) {
-        resolved.setList(moveInArray(resolved.list, cmd.index, cmd.delta));
+        resolved.setList(
+          moveInArray(resolved.list, command.index, command.delta),
+        );
       }
-    },
-  },
-  removeEntity: {
-    apply: (draft, cmd) => {
-      const resolved = resolveEntityList(draft, cmd.target);
-      if (resolved && cmd.index >= 0 && cmd.index < resolved.list.length) {
-        resolved.list.splice(cmd.index, 1);
+      return;
+    }
+    case "removeEntity": {
+      const resolved = resolveEntityList(draft, command.target);
+      if (
+        resolved &&
+        command.index >= 0 &&
+        command.index < resolved.list.length
+      ) {
+        resolved.list.splice(command.index, 1);
       }
-    },
-  },
-  transferEntity: {
-    apply: (draft, cmd) => {
-      const source = resolveEntityList(draft, cmd.from);
-      const dest = resolveEntityList(draft, cmd.to);
+      return;
+    }
+    case "transferEntity": {
+      const source = resolveEntityList(draft, command.from);
+      const dest = resolveEntityList(draft, command.to);
       if (
         !source ||
         !dest ||
-        cmd.index < 0 ||
-        cmd.index >= source.list.length ||
+        command.index < 0 ||
+        command.index >= source.list.length ||
         (typeof dest.limit === "number" && dest.list.length >= dest.limit)
       ) {
         return;
       }
-      const [item] = source.list.splice(cmd.index, 1);
+      const [item] = source.list.splice(command.index, 1);
       if (item) {
         dest.list.push(item);
       }
-    },
-  },
-  clearEntities: {
-    apply: (draft, cmd) => {
-      const resolved = resolveEntityList(draft, cmd.target);
+      return;
+    }
+    case "clearEntities": {
+      const resolved = resolveEntityList(draft, command.target);
       if (resolved) {
         resolved.setList([]);
       }
-    },
-  },
-  shufflePile: {
-    apply: (draft, cmd) => {
-      draft.players[cmd.who].pile = shuffleList(draft.players[cmd.who].pile);
-    },
-  },
-  equipHandCardToCharacter: {
-    apply: (draft, cmd) => {
+      return;
+    }
+    case "shufflePile": {
+      draft.players[command.who].pile = shuffleList(
+        draft.players[command.who].pile,
+      );
+      return;
+    }
+    case "equipHandCardToCharacter": {
       applyEquipHandCard(
         draft,
-        cmd.who,
-        cmd.cardIndex,
-        cmd.characterId,
-        cmd.replaceExisting,
+        command.who,
+        command.cardIndex,
+        command.characterId,
+        command.replaceExisting,
       );
-    },
-  },
-  setStateVariable: {
-    coalesceKey: (cmd) => `var:${cmd.targetId}:${cmd.key}`,
-    apply: (draft, cmd) => {
+      return;
+    }
+    case "setStateVariable": {
       const target =
-        getCharacter(draft, cmd.targetId) ??
-        getEntity(draft, cmd.targetId) ??
-        getAttachment(draft, cmd.targetId);
+        getCharacter(draft, command.targetId) ??
+        getEntity(draft, command.targetId) ??
+        getAttachment(draft, command.targetId);
       if (target) {
-        (target.variables as Draft<Variables>)[cmd.key] = cmd.value;
+        Object.assign(target.variables, { [command.key]: command.value });
       }
-    },
-  },
-  addAttachment: {
-    apply: (draft, cmd) => {
-      const entity = getEntity(draft, cmd.entityId);
+      return;
+    }
+    case "addAttachment": {
+      const entity = getEntity(draft, command.entityId);
       if (entity) {
         entity.attachments.push(
-          createAttachmentState(cmd.definition, allocateId(draft)),
+          castDraft(createAttachmentState(command.definition, allocateId(draft))),
         );
       }
-    },
-  },
-  replaceAttachment: {
-    apply: (draft, cmd) => {
-      const entity = getEntity(draft, cmd.entityId);
+      return;
+    }
+    case "replaceAttachment": {
+      const entity = getEntity(draft, command.entityId);
       if (
         entity &&
-        cmd.index >= 0 &&
-        cmd.index < entity.attachments.length
+        command.index >= 0 &&
+        command.index < entity.attachments.length
       ) {
-        entity.attachments[cmd.index] = createAttachmentState(
-          cmd.definition,
-          allocateId(draft),
+        entity.attachments[command.index] = castDraft(
+          createAttachmentState(command.definition, allocateId(draft)),
         );
       }
-    },
-  },
-  moveAttachment: {
-    apply: (draft, cmd) => {
-      const entity = getEntity(draft, cmd.entityId);
+      return;
+    }
+    case "moveAttachment": {
+      const entity = getEntity(draft, command.entityId);
       if (entity) {
         entity.attachments = moveInArray(
           entity.attachments,
-          cmd.index,
-          cmd.delta,
+          command.index,
+          command.delta,
         );
       }
-    },
-  },
-  removeAttachment: {
-    apply: (draft, cmd) => {
-      const entity = getEntity(draft, cmd.entityId);
-      if (entity && cmd.index >= 0 && cmd.index < entity.attachments.length) {
-        entity.attachments.splice(cmd.index, 1);
+      return;
+    }
+    case "removeAttachment": {
+      const entity = getEntity(draft, command.entityId);
+      if (
+        entity &&
+        command.index >= 0 &&
+        command.index < entity.attachments.length
+      ) {
+        entity.attachments.splice(command.index, 1);
       }
-    },
-  },
-  setDiceCount: {
-    coalesceKey: (cmd) => `dice:${cmd.who}:${cmd.diceType}`,
-    apply: (draft, cmd) => {
-      applySetDiceCount(draft, cmd.who, cmd.diceType, cmd.nextCount);
-    },
-  },
-  setDice: {
-    apply: (draft, cmd) => {
-      draft.players[cmd.who].dice = cmd.dice.slice(
+      return;
+    }
+    case "setDiceCount": {
+      applySetDiceCount(
+        draft,
+        command.who,
+        command.diceType,
+        command.nextCount,
+      );
+      return;
+    }
+    case "setDice": {
+      draft.players[command.who].dice = command.dice.slice(
         0,
         Math.max(0, draft.config.maxDiceCount),
       );
-    },
-  },
-  fillDiceType: {
-    apply: (draft, cmd) => {
-      const player = draft.players[cmd.who];
+      return;
+    }
+    case "fillDiceType": {
+      const player = draft.players[command.who];
       const availableSpace = Math.max(
         0,
         draft.config.maxDiceCount - player.dice.length,
       );
       player.dice.push(
-        ...Array.from({ length: availableSpace }, () => cmd.diceType),
+        ...Array.from({ length: availableSpace }, () => command.diceType),
       );
-    },
-  },
-  clearDice: {
-    apply: (draft, cmd) => {
-      draft.players[cmd.who].dice = [];
-    },
-  },
-  setPlayerFlag: {
-    apply: (draft, cmd) => {
-      if (cmd.flag === "plungingStatus") {
-        draft.players[cmd.who].plungingStatus = cmd.value;
+      return;
+    }
+    case "clearDice": {
+      draft.players[command.who].dice = [];
+      return;
+    }
+    case "setPlayerFlag": {
+      if (command.flag === "plungingStatus") {
+        draft.players[command.who].plungingStatus = command.value;
       } else {
-        draft.players[cmd.who][cmd.flag] = cmd.value;
+        draft.players[command.who][command.flag] = command.value;
       }
-    },
-  },
-  setRoundSkillRows: {
-    apply: (draft, cmd) => {
-      draft.players[cmd.who].roundSkillLog = new Map(
-        cmd.rows.map(([key, value]) => [key, [...value]]),
+      return;
+    }
+    case "setRoundSkillRows": {
+      draft.players[command.who].roundSkillLog = new Map(
+        command.rows.map(([key, value]) => [key, [...value]]),
       );
-    },
-  },
-  importDeck: {
-    apply: (draft, cmd) => {
-      const player = draft.players[cmd.who];
-      if (cmd.options.importCharacters) {
-        player.characters = buildImportedCharacterStates(
-          draft,
-          cmd.deck.characters,
+      return;
+    }
+    case "importDeck": {
+      const player = draft.players[command.who];
+      if (command.options.importCharacters) {
+        player.characters = castDraft(
+          buildImportedCharacterStates(draft, command.deck.characters),
         );
         if (player.characters.length > 0) {
           player.activeCharacterId = player.characters[0].id;
         }
       }
-      if (cmd.options.importInitialPile) {
-        player.initialPile = sortImportedCards(
-          cmd.deck.cards
-            .map((id) => draft.data.entities.get(id))
-            .filter((definition) => typeof definition !== "undefined"),
-        ) as Draft<EntityDefinition>[];
+      if (command.options.importInitialPile) {
+        player.initialPile = castDraft(
+          sortImportedCards(
+            command.deck.cards
+              .map((id) => draft.data.entities.get(id))
+              .filter((definition) => typeof definition !== "undefined"),
+          ),
+        );
       }
-      if (cmd.options.importPile) {
-        player.pile = buildImportedPileStates(draft, cmd.deck.cards);
+      if (command.options.importPile) {
+        player.pile = castDraft(
+          buildImportedPileStates(draft, command.deck.cards),
+        );
       }
-    },
-  },
-};
-
-export function getCommandCoalesceKey(command: EditorCommand): string | null {
-  const spec = COMMAND_SPECS[command.type];
-  return spec.coalesceKey ? spec.coalesceKey(command as never) : null;
+      return;
+    }
+    default: {
+      const unreachable: never = command;
+      throw new Error(`Unknown editor command: ${JSON.stringify(unreachable)}`);
+    }
+  }
 }
 
-export function applyEditorCommand(
-  draft: Draft<GameState>,
-  command: EditorCommand,
-): void {
-  COMMAND_SPECS[command.type].apply(draft, command as never);
-}
-
+/** Apply a sequence of {@link EditorCommand}s onto an Immer {@link GameState} draft. */
 export function applyEditorCommands(
   draft: Draft<GameState>,
   commands: readonly EditorCommand[],
@@ -723,20 +752,25 @@ export function applyEditorCommands(
   }
 }
 
+/** Execute a single {@link EditorCommand} purely via Immer structural sharing. */
 export function executeEditorCommand(
   state: GameState,
   command: EditorCommand,
 ): GameState {
-  const next = cloneGameState(state);
-  applyEditorCommand(next as Draft<GameState>, command);
-  return next;
+  return produce(state, (draft) => {
+    applyEditorCommand(draft, command);
+  });
 }
 
+/** Execute a batch of {@link EditorCommand}s purely as one Immer structural-sharing transition. */
 export function executeEditorCommands(
   state: GameState,
   commands: readonly EditorCommand[],
 ): GameState {
-  const next = cloneGameState(state);
-  applyEditorCommands(next as Draft<GameState>, commands);
-  return next;
+  if (commands.length === 0) {
+    return state;
+  }
+  return produce(state, (draft) => {
+    applyEditorCommands(draft, commands);
+  });
 }

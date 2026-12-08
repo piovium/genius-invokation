@@ -17,12 +17,16 @@ import type {
   AttachmentDefinition,
   CharacterDefinition,
   CharacterState,
+  CharacterVariables,
   EntityDefinition,
   EntityType,
   GameState,
   PlayerState,
 } from "@gi-tcg/core";
-import type { I18nKey } from "../i18n";
+import type {
+  GlobalSafeIntegerLabelKey,
+  SimpleValidationMessage,
+} from "../i18n";
 import type { EditorCommand } from "./commands";
 
 export type PlayerIndex = 0 | 1;
@@ -65,18 +69,32 @@ export type EquipmentCategory =
 
 export type ConflictEquipmentCategory = "weapon" | "artifact" | "technique";
 
-export type PlayerFlagMap = Pick<
-  PlayerState,
-  | "declaredEnd"
-  | "hasDefeated"
-  | "canCharged"
-  | "plungingStatus"
-  | "legendUsed"
-  | "skipNextTurn"
+/** Boolean player flags defined on {@link PlayerState}. */
+export type PlayerBooleanFlag = {
+  [K in keyof PlayerState]: PlayerState[K] extends boolean ? K : never;
+}[keyof PlayerState];
+
+/** Player boolean flags exposed in the state editor. */
+export type EditablePlayerBooleanFlag = Exclude<
+  PlayerBooleanFlag,
+  "defeatedSwitching"
 >;
 
-export type PlayerFlagKey = keyof PlayerFlagMap;
+/** Editable player-level status keys. */
+export type PlayerFlagKey = EditablePlayerBooleanFlag | "plungingStatus";
 
+/** Known core keys present on every character's variable table, derived from {@link CharacterVariables}. */
+export type CoreCharacterVariableKey = keyof {
+  [K in keyof CharacterVariables as string extends K
+    ? never
+    : number extends K
+      ? never
+      : symbol extends K
+        ? never
+        : K]: 0;
+};
+
+/** Active inspector section selection within the editor workspace. */
 export type EditorSection =
   | { readonly kind: "global" }
   | { readonly kind: "pile"; readonly who: PlayerIndex }
@@ -93,6 +111,7 @@ export type EditorSection =
   | { readonly kind: "playerInfo"; readonly who: PlayerIndex }
   | { readonly kind: "deckImport"; readonly who: PlayerIndex };
 
+/** Drag-and-drop payload carried across board zones and inspector lists. */
 export type EditorDragItem =
   | {
       readonly kind: "character";
@@ -112,7 +131,7 @@ export type EditorDragItem =
     };
 
 export type SafeIntegerTarget =
-  | { readonly kind: "global"; readonly labelKey: I18nKey }
+  | { readonly kind: "global"; readonly labelKey: GlobalSafeIntegerLabelKey }
   | {
       readonly kind: "characterVariable";
       readonly who: PlayerIndex;
@@ -138,11 +157,7 @@ export type SafeIntegerTarget =
     };
 
 export type ValidationMessage =
-  | {
-      readonly kind: "simple";
-      readonly key: I18nKey;
-      readonly params?: Readonly<Record<string, string | number>>;
-    }
+  | SimpleValidationMessage
   | {
       readonly kind: "notSafeInteger";
       readonly target: SafeIntegerTarget;
@@ -156,14 +171,17 @@ export type ValidationMessage =
 
 declare const ValidatedStateBrand: unique symbol;
 
+/** Branded {@link GameState} minted solely by {@link validateState} when no validation issues exist. */
 export type ValidatedGameState = GameState & {
   readonly [ValidatedStateBrand]: "ValidatedGameState";
 };
 
+/** Discriminated validation outcome mirroring an Either type. */
 export type Validation<E, A> =
   | { readonly ok: true; readonly value: A }
   | { readonly ok: false; readonly errors: readonly E[] };
 
+/** Structured validation diagnostic with optional navigation target and atomic quick-fix command. */
 export interface ValidationIssue {
   readonly message: ValidationMessage;
   readonly section?: EditorSection;

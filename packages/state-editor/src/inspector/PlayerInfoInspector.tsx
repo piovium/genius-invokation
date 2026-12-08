@@ -14,7 +14,6 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createMemo } from "solid-js";
-import type { PlungingStatus } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
 import { getPlungingStatusOptions } from "../state/constants";
@@ -145,7 +144,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                 type: "setPlayerFlag",
                 who: props.who,
                 flag: "plungingStatus",
-                value: value as PlungingStatus,
+                value,
               })
             }
           />

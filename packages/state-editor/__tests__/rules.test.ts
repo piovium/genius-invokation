@@ -100,9 +100,15 @@ describe("state-editor pure domain rules", () => {
       canEquipToCharacter(createEntityState(foreignTalent, -103), diluc),
     ).toEqual({ ok: false, reason: "talentRestricted" });
 
-    diluc.variables.alive = 0;
+    const defeatedDiluc = {
+      ...diluc,
+      variables: {
+        ...diluc.variables,
+        alive: 0 as const,
+      },
+    };
     expect(
-      canEquipToCharacter(createEntityState(claymoreDef, -104), diluc),
+      canEquipToCharacter(createEntityState(claymoreDef, -104), defeatedDiluc),
     ).toEqual({ ok: false, reason: "defeated" });
   });
 

@@ -24,12 +24,68 @@ import type {
 import en from "./locales/en";
 import zhCN from "./locales/zh-CN";
 
-export type Locale = "zh-CN" | "en";
+type ExtractPlaceholders<S extends string> =
+  S extends `${string}{{${infer Key}}}${infer Rest}`
+    ? Key | ExtractPlaceholders<Rest>
+    : never;
+
+type LocalePlaceholderMismatch = {
+  [K in keyof typeof zhCN]: [ExtractPlaceholders<(typeof zhCN)[K]>] extends [
+    ExtractPlaceholders<(typeof en)[K]>,
+  ]
+    ? [ExtractPlaceholders<(typeof en)[K]>] extends [
+        ExtractPlaceholders<(typeof zhCN)[K]>,
+      ]
+      ? never
+      : K
+    : K;
+}[keyof typeof zhCN];
+
+export type Locale = [LocalePlaceholderMismatch] extends [never]
+  ? "zh-CN" | "en"
+  : never;
 export type I18nKey = keyof typeof zhCN;
-export type Translator = (
-  key: I18nKey,
-  params?: Record<string, string | number>,
-) => string;
+
+export type I18nParams<K extends I18nKey> = K extends unknown
+  ? [ExtractPlaceholders<(typeof zhCN)[K]>] extends [never]
+    ? []
+    : [
+        params: Readonly<
+          Record<ExtractPlaceholders<(typeof zhCN)[K]>, string | number>
+        >,
+      ]
+  : never;
+
+export type ValidationI18nKey = Extract<I18nKey, `val.${string}`>;
+
+export type GlobalSafeIntegerLabelKey = {
+  [K in ValidationI18nKey]: [ExtractPlaceholders<(typeof zhCN)[K]>] extends [
+    never,
+  ]
+    ? K
+    : never;
+}[ValidationI18nKey];
+
+export type SimpleValidationMessage = {
+  [K in ValidationI18nKey]: [ExtractPlaceholders<(typeof zhCN)[K]>] extends [
+    never,
+  ]
+    ? { readonly kind: "simple"; readonly key: K }
+    : {
+        readonly kind: "simple";
+        readonly key: K;
+        readonly params: Readonly<
+          Record<ExtractPlaceholders<(typeof zhCN)[K]>, string | number>
+        >;
+      };
+}[ValidationI18nKey];
+
+export type Translator = (<K extends I18nKey>(
+  key: K,
+  ...args: I18nParams<K>
+) => string) & {
+  readonly locale: Locale;
+};
 
 const LOCALE_STORAGE_KEY = "gi-tcg-state-editor-locale";
 
@@ -38,17 +94,38 @@ const DICTIONARIES: Record<Locale, Record<I18nKey, string>> = {
   en,
 };
 
+function formatTemplate(
+  template: string,
+  params?: Readonly<Record<string, string | number>>,
+): string {
+  if (!params) {
+    return template;
+  }
+  return template.replace(/\{\{(\w+)\}\}/g, (_, paramKey: string) =>
+    paramKey in params ? String(params[paramKey]) : "",
+  );
+}
+
 export function createTranslator(locale: Locale): Translator {
   const dictionary = DICTIONARIES[locale];
-  return (key, params) => {
-    const template = dictionary[key];
-    if (!params) {
-      return template;
-    }
-    return template.replace(/\{\{(\w+)\}\}/g, (_, paramKey: string) =>
-      paramKey in params ? String(params[paramKey]) : "",
-    );
-  };
+  return Object.assign(
+    <K extends I18nKey>(key: K, ...args: I18nParams<K>) =>
+      formatTemplate(dictionary[key], args[0]),
+    { locale },
+  );
+}
+
+/**
+ * Build a stable {@link Translator} wrapper whose `.locale` and dictionary
+ * track a reactive getter (such as a Solid signal/memo).
+ */
+export function createReactiveTranslator(getLocale: () => Locale): Translator {
+  const call = <K extends I18nKey>(key: K, ...args: I18nParams<K>) =>
+    formatTemplate(DICTIONARIES[getLocale()][key], args[0]);
+  return Object.defineProperty(call, "locale", {
+    get: getLocale,
+    enumerable: true,
+  }) as Translator;
 }
 
 export function localeToAssetLanguage(locale: Locale): "CHS" | "EN" {
@@ -114,13 +191,11 @@ export function formatValidationIssue(
 ): string {
   const { message } = issue;
   switch (message.kind) {
-    case "simple":
-      return t(
-        message.key,
-        message.params
-          ? ({ ...message.params } as Record<string, string | number>)
-          : undefined,
-      );
+    case "simple": {
+      const template = DICTIONARIES[t.locale][message.key];
+      const params = "params" in message ? message.params : undefined;
+      return formatTemplate(template, params);
+    }
     case "notSafeInteger":
       return t("val.notSafeInteger", {
         label: formatSafeIntegerTarget(message.target, t),
@@ -132,7 +207,13 @@ export function formatValidationIssue(
           ? `${prefix}${message.path}`
           : `${prefix}.${message.path}`
         : prefix;
-      const keyMap: Record<typeof message.expected, I18nKey> = {
+      const keyMap: Record<
+        typeof message.expected,
+        | "val.extMustBeObject"
+        | "val.extMustBeArray"
+        | "val.extMustBeNumber"
+        | "val.extMustBeBoolean"
+      > = {
         object: "val.extMustBeObject",
         array: "val.extMustBeArray",
         number: "val.extMustBeNumber",

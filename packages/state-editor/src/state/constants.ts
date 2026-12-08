@@ -25,11 +25,13 @@ import { Aura, DiceType } from "@gi-tcg/typings";
 import type { I18nKey, Translator } from "../i18n";
 import type { ConflictEquipmentCategory, EditablePhase } from "./types";
 
-export const EDITABLE_PHASES: readonly EditablePhase[] = [
-  "roll",
-  "action",
-  "end",
-] as const;
+export const EDITABLE_PHASES = ["roll", "action", "end"] as const;
+
+const EDITABLE_PHASE_SET: ReadonlySet<string> = new Set(EDITABLE_PHASES);
+
+export function isEditablePhase(phase: PhaseType): phase is EditablePhase {
+  return EDITABLE_PHASE_SET.has(phase);
+}
 
 const PHASE_META = {
   roll: { labelKey: "phase.roll", shortKey: "phaseShort.roll" },
@@ -41,18 +43,14 @@ const PHASE_META = {
 >;
 
 export function getPhaseLabel(phase: PhaseType, t: Translator): string {
-  return Object.hasOwn(PHASE_META, phase)
-    ? t(PHASE_META[phase as EditablePhase].labelKey)
-    : phase;
+  return isEditablePhase(phase) ? t(PHASE_META[phase].labelKey) : phase;
 }
 
 export function getPhaseShortLabel(
   phase: PhaseType,
   t: Translator,
 ): string {
-  return Object.hasOwn(PHASE_META, phase)
-    ? t(PHASE_META[phase as EditablePhase].shortKey)
-    : phase;
+  return isEditablePhase(phase) ? t(PHASE_META[phase].shortKey) : phase;
 }
 
 export function getPlungingStatusOptions(t: Translator): readonly {
@@ -90,6 +88,12 @@ export const DICE_OPTIONS = [
 
 export type EditableDiceType = (typeof DICE_OPTIONS)[number];
 
+const EDITABLE_DICE_SET: ReadonlySet<number> = new Set(DICE_OPTIONS);
+
+export function isEditableDiceType(type: number): type is EditableDiceType {
+  return EDITABLE_DICE_SET.has(type);
+}
+
 const DICE_META = {
   [DiceType.Omni]: { labelKey: "dice.omni", colorName: "Omni" },
   [DiceType.Cryo]: { labelKey: "dice.cryo", colorName: "Cryo" },
@@ -105,12 +109,11 @@ const DICE_META = {
 >;
 
 export function getDiceLabel(type: number, t: Translator): string {
-  const meta = DICE_META[type as EditableDiceType];
-  return meta ? t(meta.labelKey) : t("dice.unknown");
+  return isEditableDiceType(type) ? t(DICE_META[type].labelKey) : t("dice.unknown");
 }
 
 export function getDiceColorName(type: number): string | undefined {
-  return DICE_META[type as EditableDiceType]?.colorName;
+  return isEditableDiceType(type) ? DICE_META[type].colorName : undefined;
 }
 
 export const AURA_OPTIONS = [
@@ -124,6 +127,12 @@ export const AURA_OPTIONS = [
 ] as const;
 
 export type EditableAura = (typeof AURA_OPTIONS)[number];
+
+const EDITABLE_AURA_SET: ReadonlySet<number> = new Set(AURA_OPTIONS);
+
+export function isEditableAura(aura: number): aura is EditableAura {
+  return EDITABLE_AURA_SET.has(aura);
+}
 
 const AURA_META = {
   [Aura.None]: { labelKey: "aura.none", iconIds: [] },
@@ -139,13 +148,11 @@ const AURA_META = {
 >;
 
 export function getAuraLabel(aura: number, t: Translator): string {
-  return Object.hasOwn(AURA_META, aura)
-    ? t(AURA_META[aura as EditableAura].labelKey)
-    : t("unknown");
+  return isEditableAura(aura) ? t(AURA_META[aura].labelKey) : t("unknown");
 }
 
 export function getAuraIconIds(aura: number): readonly number[] {
-  return AURA_META[aura as EditableAura]?.iconIds ?? [];
+  return isEditableAura(aura) ? AURA_META[aura].iconIds : [];
 }
 
 const ENTITY_TYPE_KEYS = {
@@ -158,9 +165,7 @@ const ENTITY_TYPE_KEYS = {
 } as const satisfies Record<EntityType, I18nKey>;
 
 export function getEntityTypeLabel(type: EntityType, t: Translator): string {
-  return Object.hasOwn(ENTITY_TYPE_KEYS, type)
-    ? t(ENTITY_TYPE_KEYS[type])
-    : type;
+  return t(ENTITY_TYPE_KEYS[type]);
 }
 
 export const WEAPON_TAGS = [
@@ -169,7 +174,7 @@ export const WEAPON_TAGS = [
   "pole",
   "catalyst",
   "bow",
-] as const;
+] as const satisfies readonly EntityTag<"equipment">[];
 
 const EQUIPMENT_CATEGORY_KEYS = {
   weapon: "equipCategory.weapon",
@@ -184,10 +189,12 @@ export function getEquipmentCategoryLabel(
   return t(EQUIPMENT_CATEGORY_KEYS[category]);
 }
 
-export const SPECIAL_ENERGY_KEYS: Readonly<Record<string, I18nKey>> = {
+export const SPECIAL_ENERGY_KEYS: Readonly<
+  Record<string, "energy.fightingSpirit" | "energy.serpentsSubtlety" | undefined>
+> = {
   fightingSpirit: "energy.fightingSpirit",
   serpentsSubtlety: "energy.serpentsSubtlety",
-} as const satisfies Record<string, I18nKey>;
+} as const;
 
 const TAG_KEYS = {
   legend: "tag.legend",
@@ -222,10 +229,19 @@ const TAG_KEYS = {
 } as const satisfies Record<EntityTag, I18nKey>;
 
 export function getTagLabel(tag: EntityTag, t: Translator): string {
-  return Object.hasOwn(TAG_KEYS, tag) ? t(TAG_KEYS[tag]) : tag;
+  return t(TAG_KEYS[tag]);
 }
 
-export const CHARACTER_TAG_CATEGORIES = {
+type UncategorizedCharacterTag<C extends Record<string, readonly CharacterTag[]>> =
+  Exclude<CharacterTag, C[keyof C][number] | "pneuma" | "ousia">;
+
+function verifyCharacterTagCategories<
+  const C extends Record<string, readonly CharacterTag[]>,
+>(categories: [UncategorizedCharacterTag<C>] extends [never] ? C : never): C {
+  return categories;
+}
+
+export const CHARACTER_TAG_CATEGORIES = verifyCharacterTagCategories({
   element: ["cryo", "hydro", "pyro", "electro", "anemo", "geo", "dendro"],
   weapon: ["sword", "claymore", "pole", "catalyst", "bow", "otherWeapon"],
   nation: [
@@ -243,7 +259,7 @@ export const CHARACTER_TAG_CATEGORIES = {
     "sacread",
     "calamity",
   ],
-} as const satisfies Record<string, readonly CharacterTag[]>;
+});
 
 const CHARACTER_TAG_KEYS = {
   cryo: "charTag.cryo",

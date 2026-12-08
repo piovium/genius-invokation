@@ -14,9 +14,12 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Match, Show, Switch, createMemo } from "solid-js";
-import type { ExpressiveJSONSchema } from "ya-json-schema-types";
 import { useStateEditorContext } from "../context";
-import { createSchemaDefault } from "../state/factory";
+import {
+  createSchemaDefault,
+  isRecord,
+  type EditableSchema,
+} from "../state/schema";
 import {
   Button,
   EmptyState,
@@ -27,7 +30,7 @@ import {
 import { GroupedSection } from "../ui/Surface";
 
 interface JsonSchemaEditorProps {
-  schema: ExpressiveJSONSchema;
+  schema: EditableSchema;
   value: unknown;
   label?: string;
   nested?: boolean;
@@ -37,12 +40,12 @@ interface JsonSchemaEditorProps {
 type PropertySegment =
   | {
       readonly kind: "scalars";
-      readonly entries: readonly (readonly [string, ExpressiveJSONSchema])[];
+      readonly entries: readonly (readonly [string, EditableSchema])[];
     }
   | {
       readonly kind: "complex";
       readonly key: string;
-      readonly schema: ExpressiveJSONSchema;
+      readonly schema: EditableSchema;
     };
 
 function replaceArrayItem<T>(source: readonly T[], index: number, value: T): T[] {
@@ -52,21 +55,20 @@ function replaceArrayItem<T>(source: readonly T[], index: number, value: T): T[]
 }
 
 function groupObjectProperties(
-  properties: Record<string, unknown>,
+  properties: ReadonlyMap<string, EditableSchema>,
 ): PropertySegment[] {
   const segments: PropertySegment[] = [];
-  let pendingScalars: [string, ExpressiveJSONSchema][] = [];
+  let pendingScalars: [string, EditableSchema][] = [];
 
-  for (const [key, rawSchema] of Object.entries(properties)) {
-    const typed = rawSchema as ExpressiveJSONSchema;
-    if (typed?.type === "number" || typed?.type === "boolean") {
-      pendingScalars.push([key, typed]);
+  for (const [key, child] of properties.entries()) {
+    if (child.kind === "number" || child.kind === "boolean") {
+      pendingScalars.push([key, child]);
     } else {
       if (pendingScalars.length > 0) {
         segments.push({ kind: "scalars", entries: pendingScalars });
         pendingScalars = [];
       }
-      segments.push({ kind: "complex", key, schema: typed });
+      segments.push({ kind: "complex", key, schema: child });
     }
   }
   if (pendingScalars.length > 0) {
@@ -79,228 +81,203 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
   const { t } = useStateEditorContext();
 
   const propertySegments = createMemo(() =>
-    props.schema?.type === "object"
-      ? groupObjectProperties(
-          (props.schema?.properties as Record<string, unknown>) ?? {},
-        )
-      : [],
+    props.schema.kind === "object"
+      ? groupObjectProperties(props.schema.properties)
+      : null,
   );
+
+  const objectRecord = () => (isRecord(props.value) ? props.value : {});
+  const arrayValues = () => (Array.isArray(props.value) ? props.value : []);
 
   const updateProperty = (key: string, nextValue: unknown) => {
     props.onChange({
-      ...((props.value as Record<string, unknown>) ?? {}),
+      ...objectRecord(),
       [key]: nextValue,
     });
   };
 
   return (
     <Switch fallback={<EmptyState title={t("unsupportedSchema")} />}>
-      <Match when={props.schema?.type === "object"}>
-        <div class="space-y-3">
-          <For each={propertySegments()}>
-            {(segment) => (
-              <Show
-                when={segment.kind === "scalars"}
-                fallback={(() => {
-                  const complex = segment as Extract<
-                    PropertySegment,
-                    { kind: "complex" }
-                  >;
-                  return (
-                    <Show
-                      when={props.nested}
-                      fallback={
-                        <GroupedSection title={complex.key} surface="subtle">
-                          <JsonSchemaEditor
-                            schema={complex.schema}
-                            value={
-                              (props.value as Record<string, unknown> | null)?.[
-                                complex.key
-                              ]
-                            }
-                            label={complex.key}
-                            nested
-                            onChange={(nextValue) =>
-                              updateProperty(complex.key, nextValue)
-                            }
-                          />
-                        </GroupedSection>
-                      }
-                    >
-                      <div class="space-y-2 border-t border-[var(--gi-editor-separator)] pt-2 first:border-t-0 first:pt-0">
-                        <div class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
-                          {complex.key}
-                        </div>
-                        <div class="border-l-2 border-[var(--gi-editor-separator)] pl-3">
-                          <JsonSchemaEditor
-                            schema={complex.schema}
-                            value={
-                              (props.value as Record<string, unknown> | null)?.[
-                                complex.key
-                              ]
-                            }
-                            label={complex.key}
-                            nested
-                            onChange={(nextValue) =>
-                              updateProperty(complex.key, nextValue)
-                            }
-                          />
-                        </div>
-                      </div>
-                    </Show>
-                  );
-                })()}
-              >
-                {(() => {
-                  const scalars = segment as Extract<
-                    PropertySegment,
-                    { kind: "scalars" }
-                  >;
-                  const renderRows = () => (
-                    <For each={scalars.entries}>
-                      {([key, childSchema]) => (
-                        <JsonSchemaEditor
-                          schema={childSchema}
-                          value={
-                            (props.value as Record<string, unknown> | null)?.[
-                              key
-                            ]
+      <Match when={propertySegments()}>
+        {(segments) => (
+          <div class="space-y-3">
+            <For each={segments()}>
+              {(segment) => (
+                <>
+                  <Show
+                    when={segment.kind === "scalars" ? segment : false}
+                  >
+                    {(scalars) => {
+                      const renderRows = () => (
+                        <For each={scalars().entries}>
+                          {([key, childSchema]) => (
+                            <JsonSchemaEditor
+                              schema={childSchema}
+                              value={objectRecord()[key]}
+                              label={key}
+                              nested
+                              onChange={(nextValue) =>
+                                updateProperty(key, nextValue)
+                              }
+                            />
+                          )}
+                        </For>
+                      );
+                      return (
+                        <Show
+                          when={props.nested}
+                          fallback={
+                            <GroupedSection surface="subtle">
+                              {renderRows()}
+                            </GroupedSection>
                           }
-                          label={key}
-                          nested
-                          onChange={(nextValue) =>
-                            updateProperty(key, nextValue)
-                          }
-                        />
-                      )}
-                    </For>
-                  );
-                  return (
-                    <Show
-                      when={props.nested}
-                      fallback={
-                        <GroupedSection surface="subtle">
-                          {renderRows()}
-                        </GroupedSection>
-                      }
-                    >
-                      <div>{renderRows()}</div>
-                    </Show>
-                  );
-                })()}
-              </Show>
-            )}
-          </For>
-        </div>
-      </Match>
-
-      <Match
-        when={
-          props.schema?.type === "array" &&
-          Array.isArray(props.schema?.prefixItems)
-        }
-      >
-        <div class="space-y-3">
-          <Show when={props.label && !props.nested}>
-            <div class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
-              {props.label}
-            </div>
-          </Show>
-          <For each={props.schema.prefixItems as ExpressiveJSONSchema[]}>
-            {(itemSchema, index) => (
-              <div class="space-y-1.5 border-t border-[var(--gi-editor-separator)] pt-2 first:border-t-0 first:pt-0">
-                <div class="text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)] gi-tabular">
-                  [{index()}]
-                </div>
-                <JsonSchemaEditor
-                  schema={itemSchema}
-                  value={(props.value as unknown[])?.[index()]}
-                  label={`[${index()}]`}
-                  nested
-                  onChange={(nextValue) =>
-                    props.onChange(
-                      replaceArrayItem(
-                        Array.isArray(props.value) ? props.value : [],
-                        index(),
-                        nextValue,
-                      ),
-                    )
-                  }
-                />
-              </div>
-            )}
-          </For>
-        </div>
-      </Match>
-
-      <Match when={props.schema?.type === "array"}>
-        <div class="space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <Show when={props.label && !props.nested}>
-              <span class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
-                {props.label}
-              </span>
-            </Show>
-            <Button
-              size="sm"
-              variant="accentSoft"
-              disabled={!props.schema?.items}
-              onClick={() => {
-                const current = Array.isArray(props.value) ? props.value : [];
-                props.onChange([
-                  ...current,
-                  createSchemaDefault(
-                    props.schema.items as ExpressiveJSONSchema,
-                  ),
-                ]);
-              }}
-            >
-              {t("addItem")}
-            </Button>
+                        >
+                          <div>{renderRows()}</div>
+                        </Show>
+                      );
+                    }}
+                  </Show>
+                  <Show when={segment.kind === "complex" ? segment : false}>
+                    {(complex) => (
+                      <Show
+                        when={props.nested}
+                        fallback={
+                          <GroupedSection
+                            title={complex().key}
+                            surface="subtle"
+                          >
+                            <JsonSchemaEditor
+                              schema={complex().schema}
+                              value={objectRecord()[complex().key]}
+                              label={complex().key}
+                              nested
+                              onChange={(nextValue) =>
+                                updateProperty(complex().key, nextValue)
+                              }
+                            />
+                          </GroupedSection>
+                        }
+                      >
+                        <div class="space-y-2 border-t border-[var(--gi-editor-separator)] pt-2 first:border-t-0 first:pt-0">
+                          <div class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
+                            {complex().key}
+                          </div>
+                          <div class="border-l-2 border-[var(--gi-editor-separator)] pl-3">
+                            <JsonSchemaEditor
+                              schema={complex().schema}
+                              value={objectRecord()[complex().key]}
+                              label={complex().key}
+                              nested
+                              onChange={(nextValue) =>
+                                updateProperty(complex().key, nextValue)
+                              }
+                            />
+                          </div>
+                        </div>
+                      </Show>
+                    )}
+                  </Show>
+                </>
+              )}
+            </For>
           </div>
+        )}
+      </Match>
 
-          <For each={Array.isArray(props.value) ? props.value : []}>
-            {(item, index) => (
-              <div class="space-y-1.5 border-t border-[var(--gi-editor-separator)] pt-2.5 first:border-t-0 first:pt-0">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)] gi-tabular">
+      <Match when={props.schema.kind === "tuple" ? props.schema : false}>
+        {(tuple) => (
+          <div class="space-y-3">
+            <Show when={props.label && !props.nested}>
+              <div class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
+                {props.label}
+              </div>
+            </Show>
+            <For each={tuple().items}>
+              {(itemSchema, index) => (
+                <div class="space-y-1.5 border-t border-[var(--gi-editor-separator)] pt-2 first:border-t-0 first:pt-0">
+                  <div class="text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)] gi-tabular">
                     [{index()}]
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={() =>
+                  </div>
+                  <JsonSchemaEditor
+                    schema={itemSchema}
+                    value={arrayValues()[index()]}
+                    label={`[${index()}]`}
+                    nested
+                    onChange={(nextValue) =>
                       props.onChange(
-                        (Array.isArray(props.value) ? props.value : []).filter(
-                          (_, itemIndex) => itemIndex !== index(),
-                        ),
+                        replaceArrayItem(arrayValues(), index(), nextValue),
                       )
                     }
-                  >
-                    {t("remove")}
-                  </Button>
+                  />
                 </div>
-                <JsonSchemaEditor
-                  schema={props.schema.items as ExpressiveJSONSchema}
-                  value={item}
-                  nested
-                  onChange={(nextValue) =>
-                    props.onChange(
-                      replaceArrayItem(
-                        Array.isArray(props.value) ? props.value : [],
-                        index(),
-                        nextValue,
-                      ),
-                    )
-                  }
-                />
-              </div>
-            )}
-          </For>
-        </div>
+              )}
+            </For>
+          </div>
+        )}
       </Match>
 
-      <Match when={props.schema?.type === "number"}>
+      <Match when={props.schema.kind === "array" ? props.schema : false}>
+        {(arraySchema) => (
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <Show when={props.label && !props.nested}>
+                <span class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
+                  {props.label}
+                </span>
+              </Show>
+              <Button
+                size="sm"
+                variant="accentSoft"
+                onClick={() =>
+                  props.onChange([
+                    ...arrayValues(),
+                    createSchemaDefault(arraySchema().item),
+                  ])
+                }
+              >
+                {t("addItem")}
+              </Button>
+            </div>
+
+            <For each={arrayValues()}>
+              {(item, index) => (
+                <div class="space-y-1.5 border-t border-[var(--gi-editor-separator)] pt-2.5 first:border-t-0 first:pt-0">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)] gi-tabular">
+                      [{index()}]
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() =>
+                        props.onChange(
+                          arrayValues().filter(
+                            (_, itemIndex) => itemIndex !== index(),
+                          ),
+                        )
+                      }
+                    >
+                      {t("remove")}
+                    </Button>
+                  </div>
+                  <JsonSchemaEditor
+                    schema={arraySchema().item}
+                    value={item}
+                    nested
+                    onChange={(nextValue) =>
+                      props.onChange(
+                        replaceArrayItem(arrayValues(), index(), nextValue),
+                      )
+                    }
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+        )}
+      </Match>
+
+      <Match when={props.schema.kind === "number"}>
         <FormRow label={props.label ?? t("numberFallback")}>
           <NumberStepper
             ariaLabel={props.label ?? t("numberFallback")}
@@ -311,7 +288,7 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
         </FormRow>
       </Match>
 
-      <Match when={props.schema?.type === "boolean"}>
+      <Match when={props.schema.kind === "boolean"}>
         <FormRow label={props.label ?? t("booleanFallback")}>
           <ToggleSwitch
             ariaLabel={props.label ?? t("booleanFallback")}

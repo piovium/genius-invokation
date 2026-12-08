@@ -22,3 +22,4 @@ export {
   type GameStateEditorProps,
 } from "./GameStateEditor";
 export type { Locale } from "./i18n";
+export type { ValidatedGameState } from "./state/types";

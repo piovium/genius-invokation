@@ -218,9 +218,8 @@ export function RoundSkillModal(props: {
                   })),
                 ]}
                 onChange={(value) => {
-                  const id = Number(value);
-                  if (id) {
-                    setSelectedCharacterId(id);
+                  if (typeof value === "number" && value !== 0) {
+                    setSelectedCharacterId(value);
                     setSelectedSkillIds([]);
                   }
                 }}

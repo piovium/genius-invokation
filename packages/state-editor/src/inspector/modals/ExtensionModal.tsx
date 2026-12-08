@@ -13,9 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show } from "solid-js";
-import type { ExpressiveJSONSchema } from "ya-json-schema-types";
+import { Show, createMemo } from "solid-js";
 import { useStateEditorContext } from "../../context";
+import { parseEditableSchema } from "../../state/schema";
 import { EmptyState, FormRow } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
@@ -33,6 +33,9 @@ export function ExtensionModal(props: { index: number }) {
       >
         {(resolved) => {
           const current = () => resolved();
+          const parsedSchema = createMemo(() =>
+            parseEditableSchema(current().definition.schema),
+          );
           return (
             <div class="space-y-4">
               <GroupedSection title={t("basicInfo")} surface="subtle">
@@ -49,7 +52,7 @@ export function ExtensionModal(props: { index: number }) {
               </GroupedSection>
 
               <JsonSchemaEditor
-                schema={current().definition.schema as ExpressiveJSONSchema}
+                schema={parsedSchema()}
                 value={current().state}
                 onChange={(value) =>
                   dispatch({

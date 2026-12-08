@@ -97,7 +97,7 @@ export function getDefinitionName(
 }
 
 export function getDefinitionTypeLabel(
-  definition: { readonly type: string },
+  definition: { readonly type: EntityType | "character" | "attachment" },
   t: Translator,
 ): string {
   if (definition.type === "character") {
@@ -106,7 +106,7 @@ export function getDefinitionTypeLabel(
   if (definition.type === "attachment") {
     return t("defType.attachment");
   }
-  return getEntityTypeLabel(definition.type as EntityType, t);
+  return getEntityTypeLabel(definition.type, t);
 }
 
 export function getEntityVisibleVarBadges(

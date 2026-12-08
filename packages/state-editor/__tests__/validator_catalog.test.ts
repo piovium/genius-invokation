@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import { enableMapSet, produce } from "immer";
+import { castDraft, enableMapSet, produce } from "immer";
 import { DiceType } from "@gi-tcg/typings";
 import {
   createTranslator,
@@ -49,8 +49,8 @@ describe("state-editor validator, catalog, and i18n", () => {
       // Duplicate runtime IDs across two entities.
       const sharedId = allocateId(draft);
       draft.players[0].supports.push(
-        createEntityState(cardDef, sharedId),
-        createEntityState(cardDef, sharedId),
+        castDraft(createEntityState(cardDef, sharedId)),
+        castDraft(createEntityState(cardDef, sharedId)),
       );
 
       // Corrupt an extension value if an extension defines a schema.
@@ -178,6 +178,55 @@ describe("state-editor validator, catalog, and i18n", () => {
       expect(phaseIssue?.repair).toEqual({ type: "setPhase", phase: "action" });
       const repaired = executeEditorCommands(initState, [phaseIssue!.repair!]);
       expect(validateState(repaired, catalog).ok).toBe(true);
+    }
+  });
+
+  test("validateState flags non-safe-integer variables inside entity attachments", () => {
+    const base = createDefaultGameState();
+    const cardDef = Array.from(base.data.entities.values())[0]!;
+    const attachmentDef = Array.from(base.data.attachments.values())[0]!;
+    const withAttachment = executeEditorCommands(base, [
+      {
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "hands" },
+        definition: cardDef,
+      },
+    ]);
+    const handCardId = withAttachment.players[0].hands[0]!.id;
+    const withBrokenAttachmentVar = executeEditorCommands(
+      executeEditorCommands(withAttachment, [
+        {
+          type: "addAttachment",
+          entityId: handCardId,
+          definition: attachmentDef,
+        },
+      ]),
+      [],
+    );
+    const attachmentId =
+      withBrokenAttachmentVar.players[0].hands[0]!.attachments[0]!.id;
+    const broken = executeEditorCommands(withBrokenAttachmentVar, [
+      {
+        type: "setStateVariable",
+        targetId: attachmentId,
+        key: "usage",
+        value: Number.NaN,
+      },
+    ]);
+
+    const catalog = buildEditorCatalog(broken, "en");
+    const result = validateState(broken, catalog);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(
+        result.errors.some(
+          (issue) =>
+            issue.section?.kind === "hands" &&
+            issue.message.kind === "notSafeInteger" &&
+            issue.message.target.kind === "areaEntityVariable" &&
+            issue.message.target.id === attachmentId,
+        ),
+      ).toBe(true);
     }
   });
 });
