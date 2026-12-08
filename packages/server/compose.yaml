@@ -39,7 +39,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["node", "scripts/migrate.ts"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: ["scripts/migrate.ts"]
 
   server:
     image: genius-invokation-server
@@ -47,6 +54,13 @@ services:
     init: true
     restart: unless-stopped
     stop_grace_period: 6m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "${PORT:-3000}:3000"
     env_file:

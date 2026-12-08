@@ -9,11 +9,10 @@ RUN PUPPETEER_SKIP_DOWNLOAD=true pnpm install --frozen-lockfile && \
     pnpm --filter @gi-tcg/server deploy --legacy --prod \
     --config.allowUnusedPatches=true --config.autoInstallPeers=false /deploy
 
-FROM node:26-slim AS deploy
+FROM gcr.io/distroless/nodejs26-debian13:nonroot AS deploy
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=build --chown=node:node /deploy/ ./
-COPY --from=build --chown=node:node /app/packages/web-client/dist/ ./public/
-USER node
+COPY --from=build --chown=65532:65532 /deploy/ ./
+COPY --from=build --chown=65532:65532 /app/packages/web-client/dist/ ./public/
 EXPOSE 3000
-CMD ["node", "--experimental-vm-modules", "src/main.ts"]
+CMD ["--experimental-vm-modules", "src/main.ts"]

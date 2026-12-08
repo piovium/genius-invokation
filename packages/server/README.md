@@ -76,6 +76,6 @@ docker build -f packages/server/Dockerfile -t genius-invokation-server .
 Run database migrations, then start the server with `JWT_SECRET`, `DATABASE_URL`, and optionally `REDIS_URL`:
 
 ```sh
-docker run --rm -e DATABASE_URL=... genius-invokation-server node scripts/migrate.ts
+docker run --rm -e DATABASE_URL=... genius-invokation-server scripts/migrate.ts
 docker run -d -p 3000:3000 -e JWT_SECRET=... -e DATABASE_URL=... -e REDIS_URL=... genius-invokation-server
 ```
