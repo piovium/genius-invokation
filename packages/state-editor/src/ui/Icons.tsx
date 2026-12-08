@@ -105,3 +105,48 @@ export function MinusIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function ArrowUpIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M8 12.5v-9" />
+      <path d="m4.5 7 3.5-3.5L11.5 7" />
+    </SvgIcon>
+  );
+}
+
+export function ArrowDownIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M8 3.5v9" />
+      <path d="m4.5 9 3.5 3.5L11.5 9" />
+    </SvgIcon>
+  );
+}
+
+export function GripIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      aria-hidden="true"
+      class={props.class ?? "w-3.5 h-3.5 shrink-0"}
+    >
+      <circle cx="5.5" cy="4" r="1.15" />
+      <circle cx="10.5" cy="4" r="1.15" />
+      <circle cx="5.5" cy="8" r="1.15" />
+      <circle cx="10.5" cy="8" r="1.15" />
+      <circle cx="5.5" cy="12" r="1.15" />
+      <circle cx="10.5" cy="12" r="1.15" />
+    </svg>
+  );
+}
+
+export function CopyIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" />
+      <path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+    </SvgIcon>
+  );
+}

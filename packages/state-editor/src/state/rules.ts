@@ -152,6 +152,22 @@ export function moveInArray<T>(
   return items.toSpliced(index, 1).toSpliced(nextIndex, 0, items[index]);
 }
 
+export function computeReorderDelta(
+  fromIndex: number,
+  targetIndex: number,
+  position: "before" | "after",
+): number {
+  const nextIndex =
+    fromIndex < targetIndex
+      ? position === "before"
+        ? targetIndex - 1
+        : targetIndex
+      : position === "before"
+        ? targetIndex
+        : targetIndex + 1;
+  return nextIndex - fromIndex;
+}
+
 export function shuffleList<T>(
   items: readonly T[],
   rng: () => number = Math.random,

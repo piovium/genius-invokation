@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { EntityDefinition, EntityTag, EntityType } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { getImageUrl, matchesSearch } from "../../state/assets";
@@ -22,7 +22,7 @@ import {
   getEntityTypeLabel,
   getTagLabel,
 } from "../../state/constants";
-import { EmptyState, SearchInput } from "../../ui/Controls";
+import { Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
 
 const DEFAULT_MAX_RESULTS = 60;
@@ -30,6 +30,9 @@ const DEFAULT_MAX_RESULTS = 60;
 export function EntityPickerModal(props: {
   ref?: HTMLDialogElement | ((el: HTMLDialogElement) => void);
   autoClose?: boolean;
+  multiSelect?: boolean;
+  statusText?: string;
+  isAtLimit?: boolean;
   type: EntityType | "cardEntities" | "characterEntities";
   onSelect: (definition: EntityDefinition) => void;
   showTypeFilter?: boolean;
@@ -39,12 +42,31 @@ export function EntityPickerModal(props: {
   maxResults?: number;
 }) {
   const { catalog, t } = useStateEditorContext();
+  let dialogRef!: HTMLDialogElement;
   const [query, setQuery] = createSignal("");
   const [selectedType, setSelectedType] = createSignal<EntityType | null>(null);
   const [selectedTags, setSelectedTags] = createSignal<ReadonlySet<EntityTag>>(
     new Set(),
   );
   const [selectedOther, setSelectedOther] = createSignal(false);
+  const [addedCounts, setAddedCounts] = createSignal<ReadonlyMap<number, number>>(
+    new Map(),
+  );
+
+  const totalAdded = createMemo(() =>
+    addedCounts()
+      .values()
+      .reduce((sum, count) => sum + count, 0),
+  );
+
+  createEffect(
+    () => Boolean(props.multiSelect && props.isAtLimit),
+    (limited) => {
+      if (limited && dialogRef?.open) {
+        dialogRef.close();
+      }
+    },
+  );
 
   const availableTypes = createMemo<EntityType[]>(() => {
     if (props.type === "cardEntities") {
@@ -109,12 +131,66 @@ export function EntityPickerModal(props: {
     setSelectedTags((prev) => prev.symmetricDifference(new Set([tag])));
   };
 
+  const selectCard = (definition: EntityDefinition) => {
+    props.onSelect(definition);
+    if (props.multiSelect) {
+      setAddedCounts((prev) => {
+        const next = new Map(prev);
+        next.set(definition.id, (next.get(definition.id) ?? 0) + 1);
+        return next;
+      });
+    }
+  };
+
+  const handleEnter = () => {
+    const first = displayedCards()[0];
+    if (!first) {
+      return;
+    }
+    selectCard(first.definition);
+    if (props.multiSelect) {
+      setQuery("");
+    } else if (props.autoClose) {
+      dialogRef.close();
+    }
+  };
+
   return (
-    <Modal ref={props.ref} size="lg" title={t("entityPickerTitle")}>
+    <Modal
+      ref={(el) => {
+        dialogRef = el;
+        if (typeof props.ref === "function") {
+          props.ref(el);
+        }
+      }}
+      size="lg"
+      title={t("entityPickerTitle")}
+      footer={
+        props.multiSelect ? (
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+              <Show when={props.statusText}>
+                <span>{props.statusText}</span>
+              </Show>
+              <Show when={totalAdded() > 0}>
+                <span class="px-2 py-0.5 rounded-full bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] font-medium">
+                  {t("pickerAddedCount", { count: totalAdded() })}
+                </span>
+              </Show>
+            </div>
+            <Button variant="primary" data-close-dialog>
+              {t("done")}
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
       <div class="space-y-4">
         <SearchInput
+          autofocus
           value={query()}
           onInput={setQuery}
+          onEnter={handleEnter}
           placeholder={t("entitySearchPlaceholder")}
         />
 
@@ -252,13 +328,21 @@ export function EntityPickerModal(props: {
                           card.definition.type === "summon"
                         ? "aspect-[28/33]"
                         : "aspect-[7/12]";
+                  const addedCount = () => addedCounts().get(card.id) ?? 0;
                   return (
                     <button
                       type="button"
-                      data-close-dialog={props.autoClose ? "" : undefined}
-                      onClick={() => props.onSelect(card.definition)}
-                      class="group flex flex-col items-center gap-1.5 p-2 rounded-[11px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)] transition cursor-pointer"
+                      data-close-dialog={
+                        props.autoClose && !props.multiSelect ? "" : undefined
+                      }
+                      onClick={() => selectCard(card.definition)}
+                      class="relative group flex flex-col items-center gap-1.5 p-2 rounded-[11px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)] transition cursor-pointer"
                     >
+                      <Show when={addedCount() > 0}>
+                        <span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[var(--gi-editor-accent)] text-white text-[10px] font-semibold leading-none shadow-xs gi-tabular">
+                          +{addedCount()}
+                        </span>
+                      </Show>
                       <div
                         class={[
                           "w-full rounded-[7px] overflow-hidden bg-[var(--gi-editor-surface-subtle)]",

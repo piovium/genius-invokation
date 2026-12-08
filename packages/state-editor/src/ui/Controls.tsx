@@ -20,6 +20,7 @@ import {
   createMemo,
   createSignal,
   omit,
+  onSettled,
   useContext,
 } from "solid-js";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -50,9 +51,10 @@ export function FormRow(props: {
   return (
     <div
       class={[
+        "gi-form-row",
         props.stacked
           ? "flex flex-col gap-2 py-2"
-          : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-1.5",
+          : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2",
         props.class,
       ]}
     >
@@ -286,13 +288,18 @@ export function SegmentedControl<T extends string | number>(props: {
   size?: "sm" | "md";
 }) {
   return (
-    <div class="inline-flex max-w-full flex-wrap items-center rounded-[8px] bg-[var(--gi-editor-control-bg)] p-0.5 border border-[var(--gi-editor-border)]">
+    <div
+      role="radiogroup"
+      class="inline-flex max-w-full flex-wrap items-center rounded-[8px] bg-[var(--gi-editor-control-bg)] p-0.5 border border-[var(--gi-editor-border)]"
+    >
       <For each={props.options} keyed={(option) => option.value}>
         {(option) => {
           const active = () => option().value === props.value;
           return (
             <button
               type="button"
+              role="radio"
+              aria-checked={active() ? "true" : "false"}
               disabled={props.disabled}
               onClick={() => props.onChange(option().value)}
               class={[
@@ -351,10 +358,20 @@ export function SelectField(props: {
 export function SearchInput(props: {
   value: string;
   onInput: (value: string) => void;
+  onEnter?: () => void;
   placeholder?: string;
+  autofocus?: boolean;
   class?: string;
 }) {
   const t = useTranslator();
+  let inputRef!: HTMLInputElement;
+
+  onSettled(() => {
+    if (props.autofocus && inputRef) {
+      inputRef.focus();
+    }
+  });
+
   return (
     <div
       class={[
@@ -364,10 +381,17 @@ export function SearchInput(props: {
     >
       <SearchIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-tertiary)]" />
       <input
+        ref={inputRef}
         type="text"
         value={props.value}
         placeholder={props.placeholder ?? t("searchPlaceholder")}
         onInput={(event) => props.onInput(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (props.onEnter && event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            props.onEnter();
+          }
+        }}
         class="w-full min-w-0 bg-transparent border-0 p-0 outline-none text-[13px] text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)]"
       />
       <Show when={props.value.length > 0}>

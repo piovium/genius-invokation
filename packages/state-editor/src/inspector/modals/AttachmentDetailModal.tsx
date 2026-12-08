@@ -73,7 +73,7 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
               </div>
 
               <div class="flex-1 min-w-0 w-full">
-                <GroupedSection title={t("variableEdit")} class="pt-0 border-t-0">
+                <GroupedSection title={t("variableEdit")} surface="subtle">
                   <VariableGrid
                     entries={Object.entries(current().variables)}
                     onChange={(key, value) =>

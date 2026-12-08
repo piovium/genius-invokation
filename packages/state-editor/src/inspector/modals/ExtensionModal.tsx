@@ -35,7 +35,7 @@ export function ExtensionModal(props: { index: number }) {
           const current = () => resolved();
           return (
             <div class="space-y-4">
-              <GroupedSection title={t("basicInfo")} class="pt-0 border-t-0">
+              <GroupedSection title={t("basicInfo")} surface="subtle">
                 <FormRow label={t("extensionId")}>
                   <span class="text-[13px] text-[var(--gi-editor-text-secondary)] gi-tabular">
                     #{current().definition.id}

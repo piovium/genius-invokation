@@ -66,6 +66,7 @@ export function CharacterPickerModal(props: {
   onSelect: (definition: CharacterDefinition) => void;
 }) {
   const { catalog, t } = useStateEditorContext();
+  let dialogRef!: HTMLDialogElement;
   const [query, setQuery] = createSignal("");
   const [selectedTags, setSelectedTags] = createSignal<ReadonlySet<CharacterTag>>(
     new Set(),
@@ -95,12 +96,28 @@ export function CharacterPickerModal(props: {
     });
   });
 
+  const handleEnter = () => {
+    const first = filteredCharacters()[0];
+    if (first) {
+      props.onSelect(first.definition);
+      dialogRef.close();
+    }
+  };
+
   return (
-    <Modal size="lg" title={t("characterPickerTitle")}>
+    <Modal
+      ref={(el) => {
+        dialogRef = el;
+      }}
+      size="lg"
+      title={t("characterPickerTitle")}
+    >
       <div class="space-y-4">
         <SearchInput
+          autofocus
           value={query()}
           onInput={setQuery}
+          onEnter={handleEnter}
           placeholder={t("characterSearchPlaceholder")}
         />
 

@@ -65,7 +65,7 @@ export function commitHistory<T>(
     coalesceKey !== null &&
     coalesceKey === history.lastCoalesceKey &&
     history.past.length > 0 &&
-    now !== undefined &&
+    typeof now !== "undefined" &&
     history.lastCommitAt !== null &&
     now - history.lastCommitAt <= windowMs;
 

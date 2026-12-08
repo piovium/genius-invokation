@@ -14,6 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createMemo } from "solid-js";
+import { DiceType } from "@gi-tcg/typings";
 import { useStateEditorContext } from "../context";
 import { getDiceLabel } from "../state/assets";
 import { DICE_OPTIONS, getDiceLabel as getDiceText } from "../state/constants";
@@ -43,18 +44,40 @@ export function DiceInspector(props: { who: PlayerIndex }) {
           max: maxDice(),
         })}
         actions={
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={player().dice.length === 0}
-            onClick={() => dispatch({ type: "clearDice", who: props.who })}
-          >
-            {t("clear")}
-          </Button>
+          <div class="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="accentSoft"
+              disabled={maxDice() <= 0}
+              onClick={() =>
+                dispatch({
+                  type: "setDice",
+                  who: props.who,
+                  dice: Array.from(
+                    { length: Math.min(8, maxDice()) },
+                    () => DiceType.Omni,
+                  ),
+                })
+              }
+            >
+              {t("presetOmni8")}
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={player().dice.length === 0}
+              onClick={() => dispatch({ type: "clearDice", who: props.who })}
+            >
+              {t("clear")}
+            </Button>
+          </div>
         }
       />
 
-      <GroupedSection title={t("diceTrayTitle")}>
+      <GroupedSection
+        title={t("diceTrayTitle")}
+        description={sortedDice().length > 0 ? t("diceTrayHint") : undefined}
+      >
         <Show
           when={sortedDice().length > 0}
           fallback={<EmptyState title={t("noDice")} />}
@@ -97,12 +120,25 @@ export function DiceInspector(props: { who: PlayerIndex }) {
               const label = () => getDiceText(diceType, t);
               return (
                 <div class="py-1.5 flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    disabled={remaining() <= 0}
+                    title={t("addDieTitle", { label: label() })}
+                    onClick={() =>
+                      dispatch({
+                        type: "setDiceCount",
+                        who: props.who,
+                        diceType,
+                        nextCount: count() + 1,
+                      })
+                    }
+                    class="flex items-center gap-2.5 min-w-0 rounded-[7px] px-1.5 py-1 -mx-1.5 hover:bg-[var(--gi-editor-zone-bg)] transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
                     <DiceIcon type={diceType} class="w-6 h-6 shrink-0" />
                     <span class="text-[13px] font-medium text-[var(--gi-editor-text)] truncate">
                       {label()}
                     </span>
-                  </div>
+                  </button>
 
                   <div class="flex items-center gap-2 shrink-0">
                     <NumberStepper

@@ -20,6 +20,7 @@ import type { Locale, Translator } from "./i18n";
 import type { DispatchEditorCommand } from "./state/commands";
 import type {
   EditorCatalog,
+  EditorDragItem,
   EditorSection,
   EditorThemeMode,
 } from "./state/types";
@@ -30,6 +31,8 @@ export interface StateEditorContextValue {
   readonly catalog: Accessor<EditorCatalog>;
   readonly selectedSection: Accessor<EditorSection>;
   readonly setSelectedSection: (section: EditorSection) => void;
+  readonly dragItem: Accessor<EditorDragItem | null>;
+  readonly setDragItem: (item: EditorDragItem | null) => void;
   readonly openModal: (modalCode: () => JSX.Element) => void;
   readonly theme: Accessor<EditorThemeMode>;
   readonly setTheme: (theme: EditorThemeMode) => void;

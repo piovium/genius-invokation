@@ -174,13 +174,12 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                         (skill) => skill.id === id,
                       ),
                     )
-                    .filter((skill) => skill !== undefined)
+                    .filter((skill) => typeof skill !== "undefined")
                     .map((skill) => skill.name),
                 );
 
                 return (
                   <EntityRow
-                    variant="row"
                     imageSrc={iconSrc()}
                     imageMode="icon"
                     title={
@@ -188,6 +187,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                       t("characterFallback", { id: characterId })
                     }
                     tags={skillNames()}
+                    onInspect={() => openEditSkillModal(index())}
                     actions={[
                       {
                         label: t("edit"),

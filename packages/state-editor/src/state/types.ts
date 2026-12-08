@@ -93,6 +93,24 @@ export type EditorSection =
   | { readonly kind: "playerInfo"; readonly who: PlayerIndex }
   | { readonly kind: "deckImport"; readonly who: PlayerIndex };
 
+export type EditorDragItem =
+  | {
+      readonly kind: "character";
+      readonly who: PlayerIndex;
+      readonly index: number;
+    }
+  | {
+      readonly kind: "entity";
+      readonly target: EntityListTarget;
+      readonly index: number;
+      readonly entityId: number;
+    }
+  | {
+      readonly kind: "attachment";
+      readonly entityId: number;
+      readonly index: number;
+    };
+
 export type SafeIntegerTarget =
   | { readonly kind: "global"; readonly labelKey: I18nKey }
   | {

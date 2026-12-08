@@ -20,14 +20,17 @@ import { getImageUrl, matchesSearch } from "../../state/assets";
 import {
   getDefinitionName,
   getDefinitionTypeLabel,
-  getEntityItemDescription,
   getEntityVisibleVarBadges,
 } from "../../state/catalog";
 import { getEntity } from "../../state/lookup";
-import { findDuplicateDefinitionIndex } from "../../state/rules";
+import {
+  computeReorderDelta,
+  findDuplicateDefinitionIndex,
+} from "../../state/rules";
 import type { EditorEntityArea, PlayerIndex } from "../../state/types";
 import { Badge, EmptyState, SearchInput } from "../../ui/Controls";
 import { EntityRow } from "../../ui/EntityRow";
+import { ArrowDownIcon, ArrowUpIcon } from "../../ui/Icons";
 import { ConfirmModal, Modal } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
 import { VariableGrid } from "../VariableGrid";
@@ -146,7 +149,7 @@ export function EntityDetailModal(props: {
                 </div>
 
                 <div class="flex-1 min-w-0 w-full">
-                  <GroupedSection title={t("variableEdit")} class="pt-0 border-t-0">
+                  <GroupedSection title={t("variableEdit")} surface="subtle">
                     <VariableGrid
                       entries={Object.entries(current().variables)}
                       onChange={(key, value) =>
@@ -164,11 +167,18 @@ export function EntityDetailModal(props: {
 
               <Show when={allowAttachments()}>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <GroupedSection title={t("addAttachment")}>
+                  <GroupedSection title={t("addAttachment")} surface="subtle">
                     <div class="space-y-3">
                       <SearchInput
                         value={query()}
                         onInput={setQuery}
+                        onEnter={() => {
+                          const first = filteredAttachments()[0];
+                          if (first) {
+                            handleAddAttachment(current(), first.definition);
+                            setQuery("");
+                          }
+                        }}
                         placeholder={t("attachmentSearchPlaceholder")}
                       />
                       <div class="h-60 overflow-y-auto pr-1 gi-editor-scroll">
@@ -183,7 +193,7 @@ export function EntityDetailModal(props: {
                                     option.definition,
                                   )
                                 }
-                                class="flex flex-col items-center gap-1 p-2 rounded-[9px] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-accent-soft)] transition text-center cursor-pointer"
+                                class="flex flex-col items-center gap-1 p-2 rounded-[9px] bg-[var(--gi-editor-surface)] border border-[var(--gi-editor-border)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-accent-soft)] transition text-center cursor-pointer"
                               >
                                 <img
                                   src={getImageUrl(option, "icon")}
@@ -209,6 +219,7 @@ export function EntityDetailModal(props: {
                     title={t("existingAttachments", {
                       count: current().attachments.length,
                     })}
+                    surface="subtle"
                   >
                     <div class="max-h-[284px] overflow-y-auto gi-editor-scroll">
                       <Show
@@ -218,7 +229,6 @@ export function EntityDetailModal(props: {
                         <For each={current().attachments}>
                           {(attachment, index) => (
                             <EntityRow
-                              variant="row"
                               imageSrc={getImageUrl(
                                 attachment.definition,
                                 "icon",
@@ -228,11 +238,47 @@ export function EntityDetailModal(props: {
                                 attachment.definition,
                                 locale(),
                               )}
-                              subtitle={getEntityItemDescription(attachment, t)}
+                              subtitle={t("defType.attachment")}
                               tags={getEntityVisibleVarBadges(attachment)}
+                              onInspect={() =>
+                                openModal(() => (
+                                  <AttachmentDetailModal
+                                    attachmentId={attachment.id}
+                                  />
+                                ))
+                              }
+                              dragItem={{
+                                kind: "attachment",
+                                entityId: current().id,
+                                index: index(),
+                              }}
+                              canAcceptReorder={(item) =>
+                                item.kind === "attachment" &&
+                                item.entityId === current().id &&
+                                item.index !== index()
+                              }
+                              onReorderDrop={(item, position) => {
+                                if (item.kind !== "attachment") {
+                                  return;
+                                }
+                                const delta = computeReorderDelta(
+                                  item.index,
+                                  index(),
+                                  position,
+                                );
+                                if (delta !== 0) {
+                                  dispatch({
+                                    type: "moveAttachment",
+                                    entityId: current().id,
+                                    index: item.index,
+                                    delta,
+                                  });
+                                }
+                              }}
                               actions={[
                                 {
                                   label: t("moveUp"),
+                                  icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
                                   title: t("moveUpTitle"),
                                   disabled: index() === 0,
                                   onClick: () =>
@@ -245,6 +291,7 @@ export function EntityDetailModal(props: {
                                 },
                                 {
                                   label: t("moveDown"),
+                                  icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
                                   title: t("moveDownTitle"),
                                   disabled:
                                     index() >=

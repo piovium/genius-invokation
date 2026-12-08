@@ -20,7 +20,6 @@ import type { I18nKey } from "../i18n";
 import { getImageUrl } from "../state/assets";
 import {
   getDefinitionName,
-  getEntityItemDescription,
   getEntityVisibleVarBadges,
 } from "../state/catalog";
 import {
@@ -29,10 +28,14 @@ import {
   SUMMON_FILTER_TAGS,
 } from "../state/constants";
 import { getPlayer } from "../state/lookup";
-import { findDuplicateDefinitionIndex } from "../state/rules";
+import {
+  computeReorderDelta,
+  findDuplicateDefinitionIndex,
+} from "../state/rules";
 import type { PlayerEntityArea, PlayerIndex } from "../state/types";
-import { AddRowButton, EmptyState } from "../ui/Controls";
+import { AddRowButton, Button, EmptyState } from "../ui/Controls";
 import { EntityRow, type EntityRowAction } from "../ui/EntityRow";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../ui/Icons";
 import { ConfirmModal } from "../ui/Modal";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 import { EntityDetailModal } from "./modals/EntityDetailModal";
@@ -103,7 +106,6 @@ export function EntityAreaInspector(props: {
     const currentLocale = locale();
     if (area === "supports") {
       dispatch({ type: "addEntity", target, definition });
-      closePicker();
       return;
     }
 
@@ -135,6 +137,7 @@ export function EntityAreaInspector(props: {
   };
 
   const openAddModal = () => {
+    const isSupports = props.area === "supports";
     openModal(() => {
       let dialogRef!: HTMLDialogElement;
       return (
@@ -142,6 +145,13 @@ export function EntityAreaInspector(props: {
           ref={(el) => {
             dialogRef = el;
           }}
+          multiSelect={isSupports}
+          statusText={
+            typeof limit() === "number"
+              ? `${items().length} / ${limit() ?? 0}`
+              : undefined
+          }
+          isAtLimit={atLimit()}
           type={meta().entityType}
           showTypeFilter={false}
           availableTags={meta().tags}
@@ -167,6 +177,21 @@ export function EntityAreaInspector(props: {
               })
             : t("areaCountNoLimit", { count: items().length })
         }
+        actions={
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={items().length === 0}
+            onClick={() =>
+              dispatch({
+                type: "clearEntities",
+                target: { kind: "area", who: props.who, area: props.area },
+              })
+            }
+          >
+            {t("clear")}
+          </Button>
+        }
       />
 
       <GroupedSection>
@@ -186,6 +211,7 @@ export function EntityAreaInspector(props: {
                   entity={entity}
                   index={index}
                   total={items().length}
+                  atLimit={atLimit()}
                 />
               )}
             </For>
@@ -210,6 +236,7 @@ function AreaEntityRow(props: {
   entity: EntityState;
   index: Accessor<number>;
   total: number;
+  atLimit: boolean;
 }) {
   const { dispatch, openModal, locale, t } = useStateEditorContext();
 
@@ -221,6 +248,7 @@ function AreaEntityRow(props: {
     const list: EntityRowAction[] = [
       {
         label: t("moveUp"),
+        icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
         title: t("moveUpTitle"),
         disabled: index === 0,
         onClick: () =>
@@ -228,6 +256,7 @@ function AreaEntityRow(props: {
       },
       {
         label: t("moveDown"),
+        icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
         title: t("moveDownTitle"),
         disabled: index >= props.total - 1,
         onClick: () =>
@@ -253,34 +282,91 @@ function AreaEntityRow(props: {
     ];
 
     if (area === "supports") {
-      list.splice(2, 0, {
-        label: t("returnToHands"),
-        title: t("returnToHandsTitle"),
-        onClick: () =>
-          dispatch({
-            type: "transferEntity",
-            from: target,
-            to: { kind: "collection", who, area: "hands" },
-            index,
-          }),
-      });
+      list.splice(
+        2,
+        0,
+        {
+          label: t("duplicateCard"),
+          icon: <CopyIcon class="w-3.5 h-3.5" />,
+          title: t("duplicateCard"),
+          disabled: props.atLimit,
+          onClick: () =>
+            dispatch({
+              type: "addEntity",
+              target,
+              definition: props.entity.definition,
+            }),
+        },
+        {
+          label: t("returnToHands"),
+          title: t("returnToHandsTitle"),
+          onClick: () =>
+            dispatch({
+              type: "transferEntity",
+              from: target,
+              to: { kind: "collection", who, area: "hands" },
+              index,
+            }),
+        },
+      );
     }
 
     return list;
   };
 
+  const listTarget = () =>
+    ({ kind: "area", who: props.who, area: props.area }) as const;
+
+  const openDetailModal = () => {
+    const who = props.who;
+    const area = props.area;
+    openModal(() => (
+      <EntityDetailModal who={who} area={area} entityId={props.entity.id} />
+    ));
+  };
+
   return (
     <EntityRow
-      variant="row"
       imageSrc={getImageUrl(
         props.entity.definition,
         props.mode === "icon" ? "icon" : "card",
       )}
       imageMode={props.mode}
       title={getDefinitionName(props.entity.definition, locale())}
-      subtitle={getEntityItemDescription(props.entity, t)}
       definition={props.entity.definition}
       tags={getEntityVisibleVarBadges(props.entity)}
+      onInspect={openDetailModal}
+      dragItem={{
+        kind: "entity",
+        target: listTarget(),
+        index: props.index(),
+        entityId: props.entity.id,
+      }}
+      canAcceptReorder={(item) =>
+        item.kind === "entity" &&
+        item.target.kind === "area" &&
+        item.target.who === props.who &&
+        item.target.area === props.area &&
+        item.index !== props.index()
+      }
+      onReorderDrop={(item, position) => {
+        if (item.kind !== "entity") {
+          return;
+        }
+        const delta = computeReorderDelta(
+          item.index,
+          props.index(),
+          position,
+        );
+        if (delta !== 0) {
+          dispatch({
+            type: "moveEntity",
+            target: listTarget(),
+            index: item.index,
+            delta,
+          });
+        }
+      }}
       actions={actions()}
     />
   );

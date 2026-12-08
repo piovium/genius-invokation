@@ -16,9 +16,18 @@
 import { For, Show } from "solid-js";
 import { isShallowEqual } from "remeda";
 import { useStateEditorContext } from "../context";
+import {
+  equipHandCardWithConfirm,
+  openCharacterPickerModal,
+} from "../inspector/actions";
 import { getPhaseLabel } from "../state/constants";
-import { getPlayer } from "../state/lookup";
-import type { EditorSection, PlayerIndex } from "../state/types";
+import { getPlayer, isCharacterDefeated } from "../state/lookup";
+import { canEquipToCharacter } from "../state/rules";
+import type {
+  EditorDragItem,
+  EditorSection,
+  PlayerIndex,
+} from "../state/types";
 import { Badge } from "../ui/Controls";
 import { CharacterTile } from "./CharacterTile";
 import {
@@ -47,11 +56,14 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
           </span>
         </span>
         <Show when={isCurrentTurn()}>
-          <Badge tone="accent">{t("currentTurnBadge")}</Badge>
+          <Badge tone="success">{t("currentTurnBadge")}</Badge>
         </Show>
 
         <button
           type="button"
+          aria-pressed={
+            isActive({ kind: "playerInfo", who: props.who }) ? "true" : "false"
+          }
           onClick={() =>
             setSelectedSection({ kind: "playerInfo", who: props.who })
           }
@@ -81,6 +93,9 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
 
         <button
           type="button"
+          aria-pressed={
+            isActive({ kind: "deckImport", who: props.who }) ? "true" : "false"
+          }
           onClick={() =>
             setSelectedSection({ kind: "deckImport", who: props.who })
           }
@@ -106,11 +121,123 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
 }
 
 function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
-  const { gameState, selectedSection, setSelectedSection, t } =
-    useStateEditorContext();
+  const {
+    gameState,
+    dispatch,
+    openModal,
+    locale,
+    selectedSection,
+    setSelectedSection,
+    t,
+  } = useStateEditorContext();
   const player = () => getPlayer(gameState(), props.who);
   const isActive = (section: EditorSection) =>
     isShallowEqual(selectedSection(), section);
+
+  const canDropToCharacter = (
+    item: EditorDragItem,
+    characterIndex: number,
+  ): boolean => {
+    if (item.kind === "character") {
+      return item.who === props.who && item.index !== characterIndex;
+    }
+    if (
+      item.kind === "entity" &&
+      item.target.kind === "collection" &&
+      item.target.who === props.who &&
+      item.target.area === "hands"
+    ) {
+      const targetCharacter = player().characters[characterIndex];
+      const card = player().hands[item.index];
+      return Boolean(
+        targetCharacter &&
+          card &&
+          card.definition.type === "equipment" &&
+          canEquipToCharacter(card, targetCharacter).ok,
+      );
+    }
+    return false;
+  };
+
+  const handleDropToCharacter = (
+    item: EditorDragItem,
+    characterIndex: number,
+  ) => {
+    const who = props.who;
+    if (item.kind === "character") {
+      dispatch({
+        type: "moveCharacter",
+        who,
+        index: item.index,
+        delta: characterIndex - item.index,
+      });
+      setSelectedSection({ kind: "character", who, characterIndex });
+      return;
+    }
+    if (
+      item.kind !== "entity" ||
+      item.target.kind !== "collection" ||
+      item.target.area !== "hands"
+    ) {
+      return;
+    }
+    const targetCharacter = player().characters[characterIndex];
+    const card = player().hands[item.index];
+    if (
+      !targetCharacter ||
+      !card ||
+      card.definition.type !== "equipment" ||
+      !canEquipToCharacter(card, targetCharacter).ok
+    ) {
+      return;
+    }
+    equipHandCardWithConfirm(
+      { gameState, dispatch, openModal, locale, t },
+      who,
+      card,
+      item.index,
+      targetCharacter.id,
+    );
+  };
+
+  const canDropToSupports = (item: EditorDragItem) => {
+    if (
+      item.kind !== "entity" ||
+      item.target.kind !== "collection" ||
+      item.target.who !== props.who ||
+      item.target.area !== "hands"
+    ) {
+      return false;
+    }
+    if (player().supports.length >= gameState().config.maxSupportsCount) {
+      return false;
+    }
+    return player().hands[item.index]?.definition.type === "support";
+  };
+
+  const canDropToHands = (item: EditorDragItem) => {
+    if (item.kind !== "entity") {
+      return false;
+    }
+    if (player().hands.length >= gameState().config.maxHandsCount) {
+      return false;
+    }
+    return (
+      (item.target.kind === "collection" &&
+        item.target.who === props.who &&
+        item.target.area === "pile") ||
+      (item.target.kind === "area" &&
+        item.target.who === props.who &&
+        item.target.area === "supports")
+    );
+  };
+
+  const canDropToPile = (item: EditorDragItem) =>
+    item.kind === "entity" &&
+    item.target.kind === "collection" &&
+    item.target.who === props.who &&
+    item.target.area === "hands" &&
+    player().pile.length < gameState().config.maxPileCount;
 
   const battlefield = () => (
     <div
@@ -121,6 +248,8 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
     >
       <div class="gi-board-supports min-w-0">
         <EntityGridZoneCard
+          who={props.who}
+          area="supports"
           title={t("supports")}
           items={player().supports}
           max={gameState().config.maxSupportsCount}
@@ -128,6 +257,17 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
           onClick={() =>
             setSelectedSection({ kind: "supports", who: props.who })
           }
+          canAcceptDrop={canDropToSupports}
+          onDropItem={(item) => {
+            if (item.kind === "entity") {
+              dispatch({
+                type: "transferEntity",
+                from: item.target,
+                to: { kind: "area", who: props.who, area: "supports" },
+                index: item.index,
+              });
+            }
+          }}
         />
       </div>
 
@@ -139,6 +279,7 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
                 player().characters[characterIndex] ?? null;
               return (
                 <CharacterTile
+                  who={props.who}
                   index={characterIndex}
                   character={character()}
                   isActive={Boolean(
@@ -157,6 +298,33 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
                       characterIndex,
                     })
                   }
+                  onDoubleClick={() => {
+                    const current = character();
+                    if (!current) {
+                      openCharacterPickerModal(
+                        { gameState, dispatch, openModal },
+                        props.who,
+                        characterIndex,
+                      );
+                      return;
+                    }
+                    if (
+                      !isCharacterDefeated(current) &&
+                      player().activeCharacterId !== current.id
+                    ) {
+                      dispatch({
+                        type: "setActiveCharacter",
+                        who: props.who,
+                        characterId: current.id,
+                      });
+                    }
+                  }}
+                  canAcceptDrop={(item) =>
+                    canDropToCharacter(item, characterIndex)
+                  }
+                  onDropItem={(item) =>
+                    handleDropToCharacter(item, characterIndex)
+                  }
                 />
               );
             }}
@@ -174,6 +342,8 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
 
       <div class="gi-board-summons min-w-0">
         <EntityGridZoneCard
+          who={props.who}
+          area="summons"
           title={t("summons")}
           items={player().summons}
           max={gameState().config.maxSummonsCount}
@@ -189,22 +359,46 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
   const cardsRow = () => (
     <div class="gi-board-cards-row">
       <PileZoneCard
+        who={props.who}
         items={player().pile}
         max={gameState().config.maxPileCount}
         isSelected={isActive({ kind: "pile", who: props.who })}
         onClick={() => setSelectedSection({ kind: "pile", who: props.who })}
+        canAcceptDrop={canDropToPile}
+        onDropItem={(item) => {
+          if (item.kind === "entity") {
+            dispatch({
+              type: "transferEntity",
+              from: item.target,
+              to: { kind: "collection", who: props.who, area: "pile" },
+              index: item.index,
+            });
+          }
+        }}
       />
       <HandsZoneCard
+        who={props.who}
         items={player().hands}
         max={gameState().config.maxHandsCount}
         isSelected={isActive({ kind: "hands", who: props.who })}
         onClick={() => setSelectedSection({ kind: "hands", who: props.who })}
+        canAcceptDrop={canDropToHands}
+        onDropItem={(item) => {
+          if (item.kind === "entity") {
+            dispatch({
+              type: "transferEntity",
+              from: item.target,
+              to: { kind: "collection", who: props.who, area: "hands" },
+              index: item.index,
+            });
+          }
+        }}
       />
     </div>
   );
 
   return (
-    <div class="space-y-2">
+    <div class="gi-player-panel">
       <Show
         when={props.mirrored}
         fallback={
@@ -234,12 +428,13 @@ export function BoardCanvas() {
 
       <button
         type="button"
+        aria-pressed={globalSelected() ? "true" : "false"}
         onClick={() => setSelectedSection({ kind: "global" })}
         class={[
-          "gi-global-bar w-full flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-3.5 py-2 text-left transition-all cursor-pointer",
+          "gi-global-bar w-full flex flex-wrap items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2 text-left transition-all cursor-pointer",
           globalSelected()
             ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
-            : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-border-strong)]",
         ]}
       >
         <span class="gi-board-title text-[13px] font-semibold text-[var(--gi-editor-text)]">

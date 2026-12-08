@@ -45,18 +45,14 @@ export function GroupedSection(props: {
   title?: string;
   description?: string;
   headerRight?: JSX.Element;
+  surface?: "card" | "subtle";
   children: JSX.Element;
   class?: string;
 }) {
   return (
-    <section
-      class={[
-        "space-y-2.5 pt-4 border-t border-[var(--gi-editor-separator)]",
-        props.class,
-      ]}
-    >
+    <section class={["space-y-1.5", props.class]}>
       <Show when={props.title || props.headerRight}>
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2 px-1">
           <div class="min-w-0">
             <Show when={props.title}>
               <h3 class="gi-inspector-section-title text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
@@ -74,7 +70,16 @@ export function GroupedSection(props: {
           </Show>
         </div>
       </Show>
-      <div>{props.children}</div>
+      <div
+        class={[
+          "gi-grouped-card rounded-[10px] px-3 py-1.5",
+          props.surface === "subtle"
+            ? "bg-[var(--gi-editor-zone-bg)]"
+            : "border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)]",
+        ]}
+      >
+        {props.children}
+      </div>
     </section>
   );
 }
@@ -89,17 +94,12 @@ export function DisclosureSection(props: {
   const [open, setOpen] = createSignal(props.defaultOpen ?? false);
 
   return (
-    <section
-      class={[
-        "space-y-2 pt-4 border-t border-[var(--gi-editor-separator)]",
-        props.class,
-      ]}
-    >
+    <section class={["space-y-1.5", props.class]}>
       <button
         type="button"
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen((prev) => !prev)}
-        class="w-full flex items-center justify-between gap-2 py-0.5 text-left cursor-pointer group"
+        class="w-full flex items-center justify-between gap-2 px-1 py-0.5 text-left cursor-pointer group"
       >
         <div class="flex items-center gap-1.5 min-w-0">
           <ChevronRightIcon
@@ -119,7 +119,9 @@ export function DisclosureSection(props: {
         </Show>
       </button>
       <Show when={open()}>
-        <div>{props.children}</div>
+        <div class="gi-grouped-card rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] px-3 py-1.5">
+          {props.children}
+        </div>
       </Show>
     </section>
   );

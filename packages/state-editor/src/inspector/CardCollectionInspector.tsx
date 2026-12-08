@@ -20,20 +20,17 @@ import type { Translator } from "../i18n";
 import { getImageUrl } from "../state/assets";
 import {
   getDefinitionName,
-  getEntityItemDescription,
   getEntityVisibleVarBadges,
 } from "../state/catalog";
 import { CARD_ENTITY_FILTER_TAGS } from "../state/constants";
-import { getCharacter, getPlayer } from "../state/lookup";
-import {
-  canEquipToCharacter,
-  findExistingCategoryConflict,
-} from "../state/rules";
+import { getPlayer } from "../state/lookup";
+import { canEquipToCharacter, computeReorderDelta } from "../state/rules";
 import type { CardCollectionArea, PlayerIndex } from "../state/types";
 import { AddRowButton, Button, EmptyState } from "../ui/Controls";
 import { EntityRow, type EntityRowAction } from "../ui/EntityRow";
-import { ConfirmModal } from "../ui/Modal";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../ui/Icons";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
+import { equipHandCardWithConfirm } from "./actions";
 import { EntityDetailModal } from "./modals/EntityDetailModal";
 import { EntityPickerModal } from "./modals/EntityPickerModal";
 
@@ -64,7 +61,9 @@ export function CardCollectionInspector(props: {
     const area = props.area;
     openModal(() => (
       <EntityPickerModal
-        autoClose
+        multiSelect
+        statusText={`${items().length} / ${maxCount()}`}
+        isAtLimit={atLimit()}
         type="cardEntities"
         availableTags={CARD_ENTITY_FILTER_TAGS}
         onSelect={(definition) =>
@@ -93,16 +92,33 @@ export function CardCollectionInspector(props: {
           },
         )}
         actions={
-          <Show when={isPile()}>
+          <div class="flex items-center gap-1.5">
+            <Show when={isPile()}>
+              <Button
+                size="sm"
+                variant="accentSoft"
+                disabled={items().length < 2}
+                onClick={() =>
+                  dispatch({ type: "shufflePile", who: props.who })
+                }
+              >
+                {t("shufflePile")}
+              </Button>
+            </Show>
             <Button
               size="sm"
-              variant="accentSoft"
-              disabled={items().length < 2}
-              onClick={() => dispatch({ type: "shufflePile", who: props.who })}
+              variant="danger"
+              disabled={items().length === 0}
+              onClick={() =>
+                dispatch({
+                  type: "clearEntities",
+                  target: { kind: "collection", who: props.who, area: props.area },
+                })
+              }
             >
-              {t("shufflePile")}
+              {t("clear")}
             </Button>
-          </Show>
+          </div>
         }
       />
 
@@ -173,50 +189,20 @@ function CollectionCardRow(props: {
       );
   });
 
-  const handleEquip = (characterId: number) => {
-    const who = props.who;
-    const cardIndex = props.index;
-    const currentLocale = locale();
-    const destination = getCharacter(gameState(), characterId);
-    if (!destination) {
-      return;
-    }
-    const conflict = findExistingCategoryConflict(
-      destination.entities,
-      props.card.definition,
-    );
-    if (conflict) {
-      const existing = destination.entities[conflict.index];
-      openModal(() => (
-        <ConfirmModal
-          title={t("overwriteEquipTitle")}
-          message={t("overwriteEquipMessage", {
-            name: existing
-              ? getDefinitionName(existing.definition, currentLocale)
-              : "",
-          })}
-          confirmText={t("confirmOverride")}
-          onConfirm={() =>
-            dispatch({
-              type: "equipHandCardToCharacter",
-              who,
-              cardIndex,
-              characterId,
-              replaceExisting: true,
-            })
-          }
-        />
-      ));
-      return;
-    }
-    dispatch({
-      type: "equipHandCardToCharacter",
-      who,
-      cardIndex,
+  const atLimit = () =>
+    props.total >=
+    (isPile()
+      ? gameState().config.maxPileCount
+      : gameState().config.maxHandsCount);
+
+  const handleEquip = (characterId: number) =>
+    equipHandCardWithConfirm(
+      { gameState, dispatch, openModal, locale, t },
+      props.who,
+      props.card,
+      props.index,
       characterId,
-      replaceExisting: false,
-    });
-  };
+    );
 
   const actions = (): EntityRowAction[] => {
     const who = props.who;
@@ -226,6 +212,7 @@ function CollectionCardRow(props: {
     return [
       {
         label: t("moveUp"),
+        icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
         title: t("moveUpTitle"),
         disabled: index === 0,
         onClick: () =>
@@ -238,6 +225,7 @@ function CollectionCardRow(props: {
       },
       {
         label: t("moveDown"),
+        icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
         title: t("moveDownTitle"),
         disabled: index >= props.total - 1,
         onClick: () =>
@@ -246,6 +234,18 @@ function CollectionCardRow(props: {
             target,
             index,
             delta: 1,
+          }),
+      },
+      {
+        label: t("duplicateCard"),
+        icon: <CopyIcon class="w-3.5 h-3.5" />,
+        title: t("duplicateCard"),
+        disabled: atLimit(),
+        onClick: () =>
+          dispatch({
+            type: "addEntity",
+            target,
+            definition: props.card.definition,
           }),
       },
       {
@@ -316,15 +316,52 @@ function CollectionCardRow(props: {
     return [...supportActions, ...equipActions];
   });
 
+  const listTarget = () =>
+    ({ kind: "collection", who: props.who, area: props.area }) as const;
+
+  const openDetailModal = () => {
+    const who = props.who;
+    const area = props.area;
+    openModal(() => (
+      <EntityDetailModal who={who} area={area} entityId={props.card.id} />
+    ));
+  };
+
   return (
     <EntityRow
-      variant="row"
       imageSrc={getImageUrl(props.card.definition, "card")}
       imageMode="card"
       title={getDefinitionName(props.card.definition, locale())}
-      subtitle={getEntityItemDescription(props.card, t)}
       definition={props.card.definition}
       tags={buildCardTags(props.card, t)}
+      onInspect={openDetailModal}
+      dragItem={{
+        kind: "entity",
+        target: listTarget(),
+        index: props.index,
+        entityId: props.card.id,
+      }}
+      canAcceptReorder={(item) =>
+        item.kind === "entity" &&
+        item.target.kind === "collection" &&
+        item.target.who === props.who &&
+        item.target.area === props.area &&
+        item.index !== props.index
+      }
+      onReorderDrop={(item, position) => {
+        if (item.kind !== "entity") {
+          return;
+        }
+        const delta = computeReorderDelta(item.index, props.index, position);
+        if (delta !== 0) {
+          dispatch({
+            type: "moveEntity",
+            target: listTarget(),
+            index: item.index,
+            delta,
+          });
+        }
+      }}
       actions={actions()}
       footerActions={footerActions()}
     />

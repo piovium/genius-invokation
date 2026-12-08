@@ -16,6 +16,7 @@
 import {
   For,
   Show,
+  createEffect,
   createMemo,
   createSignal,
   omit,
@@ -47,9 +48,10 @@ import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
 import { buildEditorCatalog, getDefinitionName } from "./state/catalog";
 import {
-  applyEditorCommand,
+  applyEditorCommands,
   getCommandCoalesceKey,
   type DispatchEditorCommand,
+  type EditorCommand,
 } from "./state/commands";
 import { cloneGameState, createDefaultGameState } from "./state/factory";
 import {
@@ -59,9 +61,14 @@ import {
   createEditorHistory,
   redoHistory,
   undoHistory,
+  type EditorHistory,
 } from "./state/history";
 import { getPlayer } from "./state/lookup";
-import type { EditorSection, EditorThemeMode } from "./state/types";
+import type {
+  EditorDragItem,
+  EditorSection,
+  EditorThemeMode,
+} from "./state/types";
 import { validateState } from "./state/validator";
 import { Button, SegmentedControl } from "./ui/Controls";
 import { RedoIcon, UndoIcon } from "./ui/Icons";
@@ -221,6 +228,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [mobilePane, setMobilePane] = createSignal<"board" | "inspector">(
     "board",
   );
+  const [dragItem, setDragItem] = createSignal<EditorDragItem | null>(null);
   const [modalStack, setModalStack] = createSignal<(() => JSX.Element)[]>([]);
   const [theme, setThemeSignal] = createSignal<EditorThemeMode>(
     readStoredTheme(),
@@ -238,6 +246,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [formValid, setFormValid] = createSignal(true);
   let formRef!: HTMLFormElement;
   let inspectorRef!: HTMLElement;
+  let validationAnchorRef!: HTMLDivElement;
 
   const selectSection = (section: EditorSection) => {
     setSelectedSection(section);
@@ -246,6 +255,41 @@ export function GameStateEditor(props: GameStateEditorProps) {
       inspectorRef.scrollTop = 0;
     }
   };
+
+  createEffect(
+    () => issues().length === 0 && formValid(),
+    (allClear) => {
+      if (allClear) {
+        setShowIssuesPopover(false);
+      }
+    },
+  );
+
+  createEffect(showIssuesPopover, (open) => {
+    if (!open) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        validationAnchorRef &&
+        event.target instanceof Node &&
+        !validationAnchorRef.contains(event.target)
+      ) {
+        setShowIssuesPopover(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowIssuesPopover(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  });
 
   const setTheme = (next: EditorThemeMode) => {
     setThemeSignal(next);
@@ -262,25 +306,45 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
   onSettled(() => queueMicrotask(refreshFormValidity));
 
-  const dispatch: DispatchEditorCommand = (command) => {
+  const commitCommands = (
+    commands: readonly EditorCommand[],
+    coalesceKey: string | null,
+  ) => {
     setState((draft) => {
-      applyEditorCommand(draft as Draft<GameState>, command);
+      applyEditorCommands(draft as Draft<GameState>, commands);
     });
     const nextPresent = cloneGameState(snapshot(state));
     setHistory((prev) =>
       commitHistory(prev, nextPresent, {
-        coalesceKey: getCommandCoalesceKey(command),
+        coalesceKey,
         now: Date.now(),
       }),
     );
     queueMicrotask(refreshFormValidity);
   };
 
+  const dispatch: DispatchEditorCommand = (command) => {
+    commitCommands([command], getCommandCoalesceKey(command));
+  };
+
+  const repairableCommands = createMemo(() =>
+    issues()
+      .map((issue) => issue.repair)
+      .filter((cmd): cmd is EditorCommand => typeof cmd !== "undefined"),
+  );
+
+  const fixAllIssues = () => {
+    const commands = repairableCommands();
+    if (commands.length === 0) {
+      return;
+    }
+    commitCommands(commands, null);
+  };
+
   const canUndo = () => canUndoHistory(history());
   const canRedo = () => canRedoHistory(history());
 
-  const undo = () => {
-    const result = undoHistory(history());
+  const restoreHistory = (result: EditorHistory<GameState> | null) => {
     if (!result) {
       return;
     }
@@ -292,18 +356,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
     queueMicrotask(refreshFormValidity);
   };
 
-  const redo = () => {
-    const result = redoHistory(history());
-    if (!result) {
-      return;
-    }
-    setHistory(result);
-    const restored = cloneGameState(result.present);
-    setState((draft) => {
-      reconcile(restored)(draft);
-    });
-    queueMicrotask(refreshFormValidity);
-  };
+  const undo = () => restoreHistory(undoHistory(history()));
+
+  const redo = () => restoreHistory(redoHistory(history()));
 
   onSettled(() => {
     const stack = new DisposableStack();
@@ -324,6 +379,11 @@ export function GameStateEditor(props: GameStateEditorProps) {
       }
     };
     registerKeydownDisposable(stack, onKeyDown);
+    const onDragEnd = () => {
+      setDragItem(null);
+    };
+    window.addEventListener("dragend", onDragEnd);
+    stack.defer(() => window.removeEventListener("dragend", onDragEnd));
     return () => stack.dispose();
   });
 
@@ -387,6 +447,8 @@ export function GameStateEditor(props: GameStateEditorProps) {
           catalog,
           selectedSection,
           setSelectedSection: selectSection,
+          dragItem,
+          setDragItem,
           openModal,
           theme,
           setTheme,
@@ -409,6 +471,16 @@ export function GameStateEditor(props: GameStateEditorProps) {
           <header class="gi-editor-toolbar relative z-20 flex-none border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-3 py-2 sm:px-4 sm:py-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <Show when={props.children}>
+                  <div class="flex items-center gap-2 shrink-0">
+                    {props.children}
+                    <div
+                      aria-hidden="true"
+                      class="h-4 w-px bg-[var(--gi-editor-separator)]"
+                    />
+                  </div>
+                </Show>
+
                 <h1 class="gi-editor-title text-[15px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap m-0">
                   {t("editorTitle")}
                 </h1>
@@ -453,10 +525,20 @@ export function GameStateEditor(props: GameStateEditorProps) {
                   onChange={setTheme}
                 />
 
+                <div
+                  aria-hidden="true"
+                  class="hidden sm:block h-4 w-px bg-[var(--gi-editor-separator)] mx-0.5"
+                />
+
                 <Show when={issues().length > 0 || !formValid()}>
-                  <div class="gi-editor-validation-anchor">
+                  <div
+                    ref={validationAnchorRef}
+                    class="gi-editor-validation-anchor"
+                  >
                     <button
                       type="button"
+                      aria-expanded={showIssuesPopover() ? "true" : "false"}
+                      aria-haspopup="dialog"
                       onClick={() => setShowIssuesPopover((prev) => !prev)}
                       class="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--gi-editor-danger)]/35 bg-[var(--gi-editor-danger-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-danger-text)] cursor-pointer hover:opacity-90 transition gi-tabular"
                     >
@@ -471,8 +553,19 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
                     <Show when={showIssuesPopover()}>
                       <div class="gi-editor-validation-popover max-h-80 overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
-                        <div class="px-2 py-1 text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
-                          {t("validationPopoverTitle")}
+                        <div class="flex items-center justify-between gap-2 px-2 py-1">
+                          <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
+                            {t("validationPopoverTitle")}
+                          </span>
+                          <Show when={repairableCommands().length >= 2}>
+                            <button
+                              type="button"
+                              onClick={fixAllIssues}
+                              class="shrink-0 px-2 py-0.5 rounded-[6px] border border-[var(--gi-editor-accent)]/35 bg-[var(--gi-editor-accent-soft)] text-[11px] font-medium text-[var(--gi-editor-accent-text)] hover:opacity-90 cursor-pointer transition"
+                            >
+                              {t("fixAll")}
+                            </button>
+                          </Show>
                         </div>
                         <Show when={!formValid() && issues().length === 0}>
                           <div class="px-2 py-1.5 text-[12px] text-[var(--gi-editor-danger-text)]">
@@ -521,8 +614,6 @@ export function GameStateEditor(props: GameStateEditorProps) {
                 >
                   {t("done")}
                 </Button>
-
-                {props.children}
               </div>
             </div>
           </header>
@@ -552,7 +643,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
             <aside
               ref={inspectorRef}
-              class="gi-editor-inspector border-l border-[var(--gi-editor-separator)] bg-[var(--gi-editor-bg)] p-4 sm:p-5 box-border gi-editor-scroll @container"
+              class="gi-editor-inspector border-l border-[var(--gi-editor-separator)] bg-[var(--gi-editor-inspector-bg)] p-4 sm:p-5 box-border gi-editor-scroll @container"
             >
               {renderInspector(
                 selectedSection(),

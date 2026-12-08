@@ -342,6 +342,78 @@ describe("state-editor command interpreter and deck boundary", () => {
     expect(cleared.players[1].dice).toEqual([]);
   });
 
+  test("clearEntities clears zone collections and setDice clamps to maxDiceCount", () => {
+    const base = createDefaultGameState();
+    const dilucChar = base.players[0].characters.find(
+      (c) => c?.definition.id === 1301,
+    )!;
+    const supportDef = Array.from(base.data.entities.values()).find(
+      (def) => def.type === "support",
+    )!;
+    const cardDef = Array.from(base.data.entities.values())[0]!;
+    const statusDef = Array.from(base.data.entities.values()).find(
+      (def) => def.type === "status",
+    )!;
+
+    const populated = runCommands(base, [
+      {
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "hands" },
+        definition: cardDef,
+      },
+      {
+        type: "addEntity",
+        target: { kind: "area", who: 0, area: "supports" },
+        definition: supportDef,
+      },
+      {
+        type: "addEntity",
+        target: { kind: "characterEntities", characterId: dilucChar.id },
+        definition: statusDef,
+      },
+      {
+        type: "setDice",
+        who: 0,
+        dice: Array.from({ length: 20 }, () => DiceType.Omni),
+      },
+    ]);
+
+    expect(populated.players[0].hands.length).toBe(1);
+    expect(populated.players[0].supports.length).toBe(1);
+    expect(
+      populated.players[0].characters.find((c) => c?.id === dilucChar.id)!
+        .entities.length,
+    ).toBe(1);
+    expect(populated.players[0].dice.length).toBe(
+      populated.config.maxDiceCount,
+    );
+    expect(
+      populated.players[0].dice.every((die) => die === DiceType.Omni),
+    ).toBe(true);
+
+    const cleared = runCommands(populated, [
+      {
+        type: "clearEntities",
+        target: { kind: "collection", who: 0, area: "hands" },
+      },
+      {
+        type: "clearEntities",
+        target: { kind: "area", who: 0, area: "supports" },
+      },
+      {
+        type: "clearEntities",
+        target: { kind: "characterEntities", characterId: dilucChar.id },
+      },
+    ]);
+
+    expect(cleared.players[0].hands).toEqual([]);
+    expect(cleared.players[0].supports).toEqual([]);
+    expect(
+      cleared.players[0].characters.find((c) => c?.id === dilucChar.id)!
+        .entities,
+    ).toEqual([]);
+  });
+
   test("parseDeckShareCode decodes valid codes and surfaces typed DeckImportError on invalid input", () => {
     const base = createDefaultGameState();
     const tEn = createTranslator("en");

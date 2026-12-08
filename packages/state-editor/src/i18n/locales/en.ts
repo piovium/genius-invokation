@@ -32,9 +32,10 @@ export default {
   done: "Done",
   validationIssuesCount: "{{count}} issue(s)",
   validationFormIncomplete: "Incomplete input",
-  validationPopoverTitle: "Validation Issues (click to jump)",
+  validationPopoverTitle: "Validation Issues",
   validationFormInvalidHint: "There are invalid or missing numeric fields.",
   quickFix: "Fix",
+  fixAll: "Fix All",
 
   // Board Canvas
   playerLabel: "Player {{who}}",
@@ -94,7 +95,7 @@ export default {
   // Character Inspector
   characterTitle: "Slot {{index}} · {{name}}",
   characterUnselectedTitle: "Slot {{index}} - Empty",
-  characterSubtitle: "Def #{{defId}} · Entity ID {{id}}",
+  characterSideSubtitle: "Player {{who}} · {{side}}",
   selectCharacter: "Select Character",
   changeCharacter: "Change",
   activeCharacter: "Active",
@@ -110,15 +111,17 @@ export default {
   defeatConfirmButton: "Defeat",
   baseAttributes: "Core Attributes",
   health: "Health",
+  fullHealth: "Full",
   maxHealth: "Max Health",
+  fullEnergy: "Max",
+  energyPipAria: "Set {{label}} to {{value}}",
   maxHint: "Cap {{max}}",
   currentMaxHint: "Current cap {{max}}",
   elementAura: "Elemental Aura",
   extraVariables: "Extra Variables",
-  characterEntitiesTitle: "Character Entities",
-  characterEntitiesDesc: "Ordered by entry",
+  characterEntitiesTitle: "Equipment & Statuses",
   noCharacterEntities: "No equipment or statuses",
-  appendEntity: "Add Entity",
+  appendEntity: "Add Equipment / Status",
   invalidEntityTitle: "Invalid Equipment",
   invalidWeaponMessage:
     "\"{{name}}\" does not match this character's weapon type.",
@@ -138,9 +141,8 @@ export default {
   // Card Collection & Entity Area Inspectors
   pileInspectorTitle: "Player {{who}} Deck",
   handsInspectorTitle: "Player {{who}} Hand",
-  pileInspectorSubtitle: "{{count}} / {{max}} cards (top of list is deck top)",
-  handsInspectorSubtitle:
-    "{{count}} / {{max}} cards; moving cards does not trigger on-play effects",
+  pileInspectorSubtitle: "{{count}} / {{max}} cards · Top is next draw",
+  handsInspectorSubtitle: "{{count}} / {{max}} cards",
   shufflePile: "Shuffle",
   appendPileTop: "Add Card to Deck Top",
   appendPileBottom: "Add Card to Deck Bottom",
@@ -163,6 +165,7 @@ export default {
   returnToHands: "Hand",
   returnToHandsTitle: "Return to Hand",
   detail: "Edit",
+  duplicateCard: "Add another copy",
   remove: "Remove",
   moveToSupports: "Move to Supports",
   equipTo: "Equip to {{name}}",
@@ -174,10 +177,13 @@ export default {
   // Dice Inspector
   diceInspectorTitle: "Player {{who}} Dice",
   diceInspectorSubtitle: "{{count}} / {{max}}",
+  presetOmni8: "8 Omni",
   clear: "Clear",
   diceTrayTitle: "Dice Tray",
+  diceTrayHint: "Click a die to remove one",
   noDice: "No Dice",
   removeDieTitle: "Click to remove 1 {{label}} die",
+  addDieTitle: "Click to add 1 {{label}} die",
   adjustByElementTitle: "Adjust by Element",
   fill: "Fill",
   diceCountAria: "{{label}} dice count",
@@ -247,12 +253,12 @@ export default {
   all: "All",
   other: "Other",
   foundResultsCount: "{{count}} result(s)",
-  truncatedResultsHint:
-    "(Showing first {{max}}; search or pick tags to view all)",
+  truncatedResultsHint: "Showing first {{max}}; search or filter for all",
+  pickerAddedCount: "Added {{count}}",
   noMatchingCards: "No matching cards",
   noMatchingCardsDesc: "Try a different query or filter",
 
-  entityDetailTitle: "Edit Entity · {{target}}",
+  entityDetailTitle: "{{target}}",
   entityNotFound: "Entity no longer exists",
   variableEdit: "Variables",
   addAttachment: "Add Attachment",
@@ -263,7 +269,7 @@ export default {
   duplicateAttachmentMessage:
     "Attachment \"{{name}}\" already exists on this card. Replace it?",
 
-  attachmentDetailTitle: "Edit Attachment · {{target}}",
+  attachmentDetailTitle: "{{target}}",
   attachmentNotFound: "Attachment no longer exists",
 
   extensionDetailTitle: "Edit Extension",
@@ -292,7 +298,6 @@ export default {
   ruleWeaponMismatch: "Weapon type does not match",
   unnamedEntity: "Unnamed #{{id}}",
   unknown: "Unknown",
-  itemIdMeta: "ID {{id}} · Def #{{defId}}",
 
   // Domain Enums & Labels
   "phase.roll": "Roll Phase",

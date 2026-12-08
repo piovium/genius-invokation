@@ -119,13 +119,6 @@ export function getEntityVisibleVarBadges(
   return [`${varName} = ${entity.variables[varName]}`];
 }
 
-export function getEntityItemDescription(
-  entity: EntityState | AttachmentState,
-  t: Translator,
-): string {
-  return t("itemIdMeta", { id: entity.id, defId: entity.definition.id });
-}
-
 export function getCharacterTagSummary(
   definition: Pick<CharacterDefinition, "tags">,
   t: Translator,

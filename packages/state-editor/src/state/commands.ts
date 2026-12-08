@@ -125,6 +125,7 @@ export type EditorCommand =
       readonly to: EntityListTarget;
       readonly index: number;
     }
+  | { readonly type: "clearEntities"; readonly target: EntityListTarget }
   | { readonly type: "shufflePile"; readonly who: PlayerIndex }
   | {
       readonly type: "equipHandCardToCharacter";
@@ -166,6 +167,11 @@ export type EditorCommand =
       readonly who: PlayerIndex;
       readonly diceType: DiceType;
       readonly nextCount: number;
+    }
+  | {
+      readonly type: "setDice";
+      readonly who: PlayerIndex;
+      readonly dice: readonly DiceType[];
     }
   | {
       readonly type: "fillDiceType";
@@ -542,6 +548,14 @@ const COMMAND_SPECS: {
       }
     },
   },
+  clearEntities: {
+    apply: (draft, cmd) => {
+      const resolved = resolveEntityList(draft, cmd.target);
+      if (resolved) {
+        resolved.setList([]);
+      }
+    },
+  },
   shufflePile: {
     apply: (draft, cmd) => {
       draft.players[cmd.who].pile = shuffleList(draft.players[cmd.who].pile);
@@ -621,6 +635,14 @@ const COMMAND_SPECS: {
       applySetDiceCount(draft, cmd.who, cmd.diceType, cmd.nextCount);
     },
   },
+  setDice: {
+    apply: (draft, cmd) => {
+      draft.players[cmd.who].dice = cmd.dice.slice(
+        0,
+        Math.max(0, draft.config.maxDiceCount),
+      );
+    },
+  },
   fillDiceType: {
     apply: (draft, cmd) => {
       const player = draft.players[cmd.who];
@@ -670,7 +692,7 @@ const COMMAND_SPECS: {
         player.initialPile = sortImportedCards(
           cmd.deck.cards
             .map((id) => draft.data.entities.get(id))
-            .filter((definition) => definition !== undefined),
+            .filter((definition) => typeof definition !== "undefined"),
         ) as Draft<EntityDefinition>[];
       }
       if (cmd.options.importPile) {

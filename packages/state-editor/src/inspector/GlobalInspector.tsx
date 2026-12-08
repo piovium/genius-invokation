@@ -139,7 +139,6 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <For each={gameState().extensions}>
             {(extension, index) => (
               <EntityRow
-                variant="row"
                 title={
                   extension.definition.description ||
                   t("extensionFallback", { id: extension.definition.id })
@@ -148,6 +147,9 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
                   extension.definition.description
                     ? t("extensionFallback", { id: extension.definition.id })
                     : t("noDescription")
+                }
+                onInspect={() =>
+                  openModal(() => <ExtensionModal index={index()} />)
                 }
                 actions={[
                   {

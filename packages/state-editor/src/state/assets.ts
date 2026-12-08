@@ -98,7 +98,7 @@ export function parseDeckShareCode(
       const unknownCharacter = decoded.characters.find(
         (id) => !data.characters.has(id),
       );
-      if (unknownCharacter !== undefined) {
+      if (typeof unknownCharacter !== "undefined") {
         return {
           ok: false,
           error: { kind: "unknownCharacter", id: unknownCharacter },
@@ -107,7 +107,7 @@ export function parseDeckShareCode(
     }
     if (validateCards) {
       const unknownCard = decoded.cards.find((id) => !data.entities.has(id));
-      if (unknownCard !== undefined) {
+      if (typeof unknownCard !== "undefined") {
         return { ok: false, error: { kind: "unknownCard", id: unknownCard } };
       }
     }

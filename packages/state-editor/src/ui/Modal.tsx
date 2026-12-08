@@ -18,6 +18,7 @@ import type { JSX } from "@solidjs/web";
 import { StateEditorContext } from "../context";
 import { createTranslator } from "../i18n";
 import { Button } from "./Controls";
+import { CloseIcon } from "./Icons";
 
 const fallbackTranslator = createTranslator("zh-CN");
 
@@ -36,6 +37,7 @@ export interface ModalProps {
   title: string;
   description?: string;
   size?: "sm" | "md" | "lg";
+  dismissOnBackdrop?: boolean;
   footer?: JSX.Element;
   children: JSX.Element;
   onClose?: () => void;
@@ -64,15 +66,16 @@ export function Modal(props: ModalProps) {
   };
 
   const handleClick = (event: MouseEvent) => {
-    if ((event.target as HTMLElement)?.closest("[data-close-dialog]")) {
+    if (
+      (props.dismissOnBackdrop !== false && event.target === dialogRef) ||
+      (event.target as HTMLElement)?.closest("[data-close-dialog]")
+    ) {
       dialogRef.close();
     }
   };
 
   onSettled(() => {
     const stack = new DisposableStack();
-    dialogRef.addEventListener("click", handleClick);
-    stack.defer(() => dialogRef.removeEventListener("click", handleClick));
     dialogRef.showModal();
     stack.defer(() => {
       if (dialogRef.open) {
@@ -91,6 +94,7 @@ export function Modal(props: ModalProps) {
         }
       }}
       class={["gi-editor-sheet gi-editor-scroll", sizeClass()]}
+      onClick={handleClick}
       onClose={handleClose}
     >
       <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-3 sm:px-5 sm:py-3.5 backdrop-blur-md">
@@ -104,9 +108,15 @@ export function Modal(props: ModalProps) {
             </p>
           </Show>
         </div>
-        <Button size="sm" data-close-dialog>
-          {t("close")}
-        </Button>
+        <button
+          type="button"
+          data-close-dialog
+          aria-label={t("close")}
+          title={t("close")}
+          class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center bg-[var(--gi-editor-control-bg)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] transition cursor-pointer"
+        >
+          <CloseIcon class="w-3.5 h-3.5" />
+        </button>
       </div>
 
       <div class="p-4 sm:p-5">{props.children}</div>
@@ -139,6 +149,7 @@ export function ConfirmModal(props: {
     <Modal
       size="sm"
       title={props.title}
+      dismissOnBackdrop={false}
       onClose={() => {
         if (!confirmed) {
           props.onCancel?.();

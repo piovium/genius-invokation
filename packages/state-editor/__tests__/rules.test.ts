@@ -29,6 +29,7 @@ import {
   getEquipmentInvalidity,
   isConflictEquipmentCategory,
   moveInArray,
+  computeReorderDelta,
   shuffleList,
   sortDiceList,
   sortImportedCards,
@@ -171,6 +172,24 @@ describe("state-editor pure domain rules", () => {
     expect(moveInArray(["a", "b", "c"], -1, 1)).toEqual(["a", "b", "c"]);
     expect(moveInArray(["a", "b", "c"], 5, -1)).toEqual(["a", "b", "c"]);
     expect(moveInArray(["a", "b", "c"], 1, 0)).toEqual(["a", "b", "c"]);
+  });
+
+  test("computeReorderDelta places dragged item before or after target index accurately", () => {
+    const items = ["a", "b", "c", "d"];
+    expect(
+      moveInArray(items, 0, computeReorderDelta(0, 2, "before")),
+    ).toEqual(["b", "a", "c", "d"]);
+    expect(
+      moveInArray(items, 0, computeReorderDelta(0, 2, "after")),
+    ).toEqual(["b", "c", "a", "d"]);
+    expect(
+      moveInArray(items, 3, computeReorderDelta(3, 1, "before")),
+    ).toEqual(["a", "d", "b", "c"]);
+    expect(
+      moveInArray(items, 3, computeReorderDelta(3, 1, "after")),
+    ).toEqual(["a", "b", "d", "c"]);
+    expect(computeReorderDelta(1, 2, "before")).toBe(0);
+    expect(computeReorderDelta(2, 1, "after")).toBe(0);
   });
 
   test("shuffleList preserves multiset deterministically without mutating input", () => {

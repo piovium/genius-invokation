@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { CharacterState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
@@ -21,16 +21,46 @@ import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
 import { getAuraIconIds } from "../state/constants";
 import { getCharacterEnergy, isCharacterDefeated } from "../state/lookup";
+import type { EditorDragItem, PlayerIndex } from "../state/types";
 import { Badge } from "../ui/Controls";
 
 export function CharacterTile(props: {
+  who: PlayerIndex;
   index: number;
   character: CharacterState | null;
   isActive: boolean;
   isSelected: boolean;
   onClick: () => void;
+  onDoubleClick?: () => void;
+  canAcceptDrop?: (item: EditorDragItem) => boolean;
+  onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { locale, t } = useStateEditorContext();
+  const { dragItem, setDragItem, locale, t } = useStateEditorContext();
+  const [isOver, setIsOver] = createSignal(false);
+
+  createEffect(
+    () => dragItem(),
+    (active) => {
+      if (!active) {
+        setIsOver(false);
+      }
+    },
+  );
+
+  const isDraggingSelf = () => {
+    const active = dragItem();
+    return Boolean(
+      active &&
+        active.kind === "character" &&
+        active.who === props.who &&
+        active.index === props.index,
+    );
+  };
+
+  const canDrop = () => {
+    const active = dragItem();
+    return Boolean(active && props.canAcceptDrop?.(active));
+  };
 
   const auraIcons = createMemo(() => {
     if (!props.character) {
@@ -62,16 +92,76 @@ export function CharacterTile(props: {
   });
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabindex={0}
+      aria-pressed={props.isSelected ? "true" : "false"}
+      draggable={props.character ? "true" : "false"}
       onClick={() => props.onClick()}
+      onDblClick={() => props.onDoubleClick?.()}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) {
+          return;
+        }
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          props.onClick();
+        }
+      }}
+      onDragStart={(event) => {
+        if (!props.character) {
+          event.preventDefault();
+          return;
+        }
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", String(props.character.id));
+        }
+        setDragItem({
+          kind: "character",
+          who: props.who,
+          index: props.index,
+        });
+      }}
+      onDragEnd={() => {
+        setDragItem(null);
+        setIsOver(false);
+      }}
+      onDragOver={(event) => {
+        if (!canDrop()) {
+          return;
+        }
+        event.preventDefault();
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = "move";
+        }
+        setIsOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          return;
+        }
+        setIsOver(false);
+      }}
+      onDrop={(event) => {
+        setIsOver(false);
+        const active = dragItem();
+        if (!active || !props.canAcceptDrop?.(active)) {
+          return;
+        }
+        event.preventDefault();
+        setDragItem(null);
+        props.onDropItem?.(active);
+      }}
       class={[
         "gi-char-tile flex flex-col rounded-[12px] border text-left transition-all cursor-pointer min-w-0 overflow-hidden",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-2 ring-[var(--gi-editor-accent)]"
           : props.isActive
-            ? "border-[var(--gi-editor-accent)]/50 bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-accent)]"
+            ? "border-[var(--gi-editor-success)]/55 bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-success)]"
             : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-border-strong)]",
+        isDraggingSelf() ? "gi-dragging" : "",
+        isOver() && canDrop() ? "gi-drop-over" : canDrop() ? "gi-drop-valid" : "",
       ]}
     >
       <div class="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 mb-1.5 min-w-0">
@@ -82,7 +172,7 @@ export function CharacterTile(props: {
           <Badge tone="danger">{t("defeated")}</Badge>
         </Show>
         <Show when={!defeated() && props.isActive}>
-          <Badge tone="accent">{t("active")}</Badge>
+          <Badge tone="success">{t("active")}</Badge>
         </Show>
       </div>
 
@@ -103,6 +193,7 @@ export function CharacterTile(props: {
                 <img
                   src={getImageUrl(character().definition, "card")}
                   alt={name()}
+                  draggable="false"
                   class={[
                     "w-full h-full object-cover object-center block transition-opacity",
                     defeated() ? "grayscale opacity-50" : "",
@@ -116,6 +207,7 @@ export function CharacterTile(props: {
                         <img
                           src={getImageUrl({ id }, "icon")}
                           alt=""
+                          draggable="false"
                           class="gi-aura-icon rounded-full object-cover object-center block"
                           loading="lazy"
                         />
@@ -163,6 +255,7 @@ export function CharacterTile(props: {
                           src={getImageUrl(entity.definition, "icon")}
                           alt={entityName()}
                           title={entityName()}
+                          draggable="false"
                           class="gi-char-entity-icon rounded-[4px] object-cover object-center border border-[var(--gi-editor-border)] block"
                           loading="lazy"
                         />
@@ -180,6 +273,6 @@ export function CharacterTile(props: {
           );
         }}
       </Show>
-    </button>
+    </div>
   );
 }
