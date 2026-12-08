@@ -17,29 +17,30 @@ import {
   type ActionInfo,
   DisposeEventArg,
   EntityEventArg,
-  type Event,
-  type EventAndRequest,
+  type EventOrRequest,
   EventArg,
   type InitiativeSkillEventArg,
   PlayCardEventArg,
+  type PlayerEventArg,
   type PlayCardInfo,
   type PlayCardSkillInfo,
   type PlayCardTarget,
+  type QueuedEvent,
   SelectCardEventArg,
   SelectOptionEventArg,
   type SelectCardInfo,
-  type SkillEnvironment,
+  type ResolutionMode,
   type SkillInfo,
   type TriggeredSkillDefinition,
   UseSkillEventArg,
   type InitiativeSkillInfo,
-} from "./base/skill";
+} from "../base/skill";
 import {
   type AnyState,
   type CharacterState,
   stringifyState,
   PlungingStatus,
-} from "./base/state";
+} from "../base/state";
 import {
   ActionValidity,
   PbSkillType,
@@ -57,28 +58,29 @@ import {
   isSkillDisabled,
   getPlayCardTargetCandidates,
   playSkillOfCard,
-} from "./utils";
+} from "../utils";
 import { flip } from "@gi-tcg/utils";
-import { DetailLogType } from "./log";
-import type { IImmediatePrimitiveExecutor, StateMutator } from "./mutator";
-import type { Mutation } from "./base/mutation";
-import type { EntityArea } from "./base/entity";
+import { DetailLogType } from "../log";
+import { type ImmediateOperations } from "./primitive_operations";
+import type { StateMutator } from "./state_mutator";
+import type { Mutation } from "../base/mutation";
+import type { EntityArea } from "../base/entity";
 
-export type GeneralSkillArg = EventArg | InitiativeSkillEventArg;
+export type SkillInvocationArg = EventArg | InitiativeSkillEventArg;
 
-export class SkillExecutor {
-  private readonly prims: IImmediatePrimitiveExecutor;
+export class SkillResolver {
+  private readonly imOps: ImmediateOperations;
   constructor(
     private readonly mutator: StateMutator,
-    private readonly environment: SkillEnvironment = "normal",
+    private readonly mode: ResolutionMode = "normal",
   ) {
-    this.prims = mutator.createImmediatePrimitives(
-      (events) => this.handleEvent(...events),
-      environment,
+    this.imOps = mutator.createImmediateOperations(
+      (events) => this.resolveEvents(...events),
+      mode,
     );
   }
 
-  get state() {
+  private get state() {
     return this.mutator.state;
   }
 
@@ -86,7 +88,7 @@ export class SkillExecutor {
     this.mutator.mutate(mutation);
   }
 
-  private executeSkill(skillInfo: SkillInfo, arg: GeneralSkillArg) {
+  private invokeSkill(skillInfo: SkillInfo, arg: SkillInvocationArg) {
     using l = this.mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${skillInfo.definition.id}]`,
@@ -98,17 +100,16 @@ export class SkillExecutor {
     const skillDef = skillInfo.definition;
     const callerArea = getEntityArea(this.state, skillInfo.caller.id);
 
-    const { executor, commit } = this.mutator.beginSkill(this.environment);
+    const { ops, commit } = this.mutator.createBatchOperation(this.mode);
     let result;
     try {
-      (0, skillDef.action)(executor, skillInfo, arg as any);
-      result = executor.events.finish();
+      (0, skillDef.action)(ops, skillInfo, arg as any);
+      result = ops.finishEvents();
     } finally {
       const showSkillUsed =
         skillDef.ownerType !== "extension" &&
         skillDef.skillType !== "playCard" &&
-        (skillDef.initiativeSkillConfig ||
-          executor.mutator.state !== this.state);
+        (skillDef.initiativeSkillConfig || ops.state !== this.state);
       commit(showSkillUsed ? [skillUsedMutation(skillInfo, callerArea)] : []);
     }
     if (isCharacterInitiativeSkill(skillInfo)) {
@@ -126,15 +127,18 @@ export class SkillExecutor {
     return result;
   }
 
-  async finalizeSkill(
+  async resolveSkill(
     skillInfo: SkillInfo,
-    arg: GeneralSkillArg,
+    arg: SkillInvocationArg,
   ): Promise<void> {
-    if (this.ended()) {
+    if (this.gameEnded()) {
       return;
     }
-    const { settledEvents, causeDefeated } = this.executeSkill(skillInfo, arg);
-    if (this.ended()) {
+    const { eventsToResolve, causeDefeated: causedDefeat } = this.invokeSkill(
+      skillInfo,
+      arg,
+    );
+    if (this.gameEnded()) {
       return;
     }
     if (
@@ -175,11 +179,11 @@ export class SkillExecutor {
       }
     }
 
-    await this.handleEvent(...settledEvents);
+    await this.resolveEvents(...eventsToResolve);
 
     // 接下来处理出战角色倒下后的切人
     // 仅当**本次**技能的使用造成倒下时才会处理
-    if (this.ended() || !causeDefeated) {
+    if (this.gameEnded() || !causedDefeat) {
       return;
     }
 
@@ -204,7 +208,7 @@ export class SkillExecutor {
         value: true,
       });
     }
-    const choices = await this.prims.chooseActive(...defeatedPlayers);
+    const choices = await this.imOps.chooseActive(...defeatedPlayers);
     const currentTurn = this.state.currentTurn;
     for (const who of [currentTurn, flip(currentTurn)]) {
       const to = choices[defeatedPlayers.indexOf(who)];
@@ -215,7 +219,7 @@ export class SkillExecutor {
         DetailLogType.Primitive,
         `Player ${who} switch active from ${stringifyState(activeCharacters[who])} to ${stringifyState(to)}`,
       );
-      await this.prims.switchActive(who, to);
+      await this.imOps.switchActive(who, to);
     }
     for (const who of [0, 1] as const) {
       this.mutator.mutate({
@@ -227,12 +231,28 @@ export class SkillExecutor {
     }
   }
 
-  /**
-   * 将事件广播到当前棋盘，查找响应该事件的全部技能定义
-   * @param event
-   * @returns 响应该事件的技能定义及其 caller 的列表
-   */
-  private broadcastEvent(event: Event) {
+  findReplacementSkill(eventArg: PlayerEventArg): SkillInfo | null {
+    const skills = allSkills(this.state, "replaceAction");
+    for (const { caller, skill } of skills) {
+      const skillInfo: SkillInfo = {
+        caller,
+        definition: skill,
+        requestBy: null,
+      };
+      if (
+        skill.filter(
+          this.mutator.createQueryOperations(this.mode),
+          skillInfo,
+          eventArg,
+        )
+      ) {
+        return skillInfo;
+      }
+    }
+    return null;
+  }
+
+  private collectTriggeredSkills(event: QueuedEvent) {
     const [name, arg] = event;
     const callerAndSkills: CallerAndTriggeredSkill[] = [];
     // 对于弃置事件，额外地使被弃置的实体本身也能响应
@@ -250,9 +270,9 @@ export class SkillExecutor {
     return callerAndSkills;
   }
 
-  private createHandleEventNotifies(name: string) {
+  private openEventNotification(name: string) {
     this.mutator.notify({
-      mutations: [
+      exposedMutations: [
         {
           $case: "handleEvent",
           isClose: false,
@@ -263,7 +283,7 @@ export class SkillExecutor {
     return {
       [Symbol.dispose]: () => {
         this.mutator.notify({
-          mutations: [
+          exposedMutations: [
             {
               $case: "handleEvent",
               isClose: true,
@@ -279,32 +299,32 @@ export class SkillExecutor {
    * 处理事件 `events`。监听它们的技能将会被递归结算。
    * @param events
    */
-  async handleEvent(...events: readonly EventAndRequest[]) {
+  async resolveEvents(...events: readonly EventOrRequest[]) {
     for (const event of events) {
-      if (this.ended()) {
+      if (this.gameEnded()) {
         return;
       }
       const [name, arg] = event;
-      using guard = this.createHandleEventNotifies(name);
+      using guard = this.openEventNotification(name);
       if (name === "requestReroll") {
         using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to reroll`,
         );
-        await this.prims.reroll(arg.who, arg.times);
+        await this.imOps.reroll(arg.who, arg.times);
       } else if (name === "requestSwitchHands") {
         using l = this.mutator.subLog(
           DetailLogType.Event,
           `request player ${arg.who} to switch hands`,
         );
-        await this.prims.switchHands(arg.who);
+        await this.imOps.switchHands(arg.who);
       } else if (name === "requestSelectOption") {
-        const selectedIndex = await this.prims.selectOption(
+        const selectedIndex = await this.imOps.selectOption(
           arg.who,
           arg.prompt,
           arg.options,
         );
-        await this.handleEvent([
+        await this.resolveEvents([
           "onSelectOption",
           new SelectOptionEventArg(
             this.state,
@@ -320,8 +340,8 @@ export class SkillExecutor {
           DetailLogType.Event,
           `request player ${arg.who} to select card`,
         );
-        await this.prims.selectCard(arg.who, arg.via, arg.info);
-        await this.handleEvent([
+        await this.imOps.selectCard(arg.who, arg.via, arg.info);
+        await this.resolveEvents([
           "onSelectCard",
           new SelectCardEventArg(this.state, arg.who, arg.info),
         ]);
@@ -370,12 +390,12 @@ export class SkillExecutor {
           requestBy: arg.via,
         };
         const callerArea = getEntityArea(this.state, caller.id);
-        await this.handleEvent([
+        await this.resolveEvents([
           "onBeforeUseSkill",
           new UseSkillEventArg(this.state, callerArea, skillInfo),
         ]);
-        await this.finalizeSkill(skillInfo, { targets: [] });
-        await this.handleEvent([
+        await this.resolveSkill(skillInfo, { targets: [] });
+        await this.resolveEvents([
           "onUseSkill",
           new UseSkillEventArg(this.state, callerArea, skillInfo),
         ]);
@@ -440,7 +460,7 @@ export class SkillExecutor {
           validity: ActionValidity.VALID,
         };
         if (!arg.requestOption.viaSelect) {
-          await this.handleEvent([
+          await this.resolveEvents([
             "onBeforePlayCard",
             new PlayCardEventArg(this.state, playCardInfo),
           ]);
@@ -453,11 +473,11 @@ export class SkillExecutor {
             reason: "eventCardPlayNoEffect",
           });
         } else {
-          await this.finalizeSkill(skillInfo, targets);
+          await this.resolveSkill(skillInfo, targets);
         }
         played = true;
         if (!arg.requestOption.viaSelect) {
-          await this.handleEvent([
+          await this.resolveEvents([
             "onPlayCard",
             new PlayCardEventArg(this.state, playCardInfo),
           ]);
@@ -480,7 +500,7 @@ export class SkillExecutor {
             value: currentSpot.variables.exp! + 1,
             direction: "increase",
           });
-          await this.handleEvent([
+          await this.resolveEvents([
             "onAdventure",
             new EntityEventArg(this.state, currentSpot),
           ]);
@@ -497,8 +517,8 @@ export class SkillExecutor {
             ),
             target: "skipIfRequired",
           };
-          await this.prims.selectCard(arg.who, arg.via, selectCardInfo);
-          await this.handleEvent([
+          await this.imOps.selectCard(arg.who, arg.via, selectCardInfo);
+          await this.resolveEvents([
             "onSelectCard",
             new SelectCardEventArg(this.state, arg.who, selectCardInfo),
           ]);
@@ -520,21 +540,21 @@ export class SkillExecutor {
           const eventArg = new EventArg(this.state);
           if (
             !(0, skill.filter)(
-              this.mutator.createQueryPrimitives(this.environment),
+              this.mutator.createQueryOperations(this.mode),
               skillInfo,
               eventArg,
             )
           ) {
             continue;
           }
-          await this.finalizeSkill(skillInfo, eventArg);
+          await this.resolveSkill(skillInfo, eventArg);
         }
       } else {
         using l = this.mutator.subLog(
           DetailLogType.Event,
           `Handling event ${name} (${arg.toString()}):`,
         );
-        const callerAndSkills = this.broadcastEvent(event);
+        const callerAndSkills = this.collectTriggeredSkills(event);
         for (const { caller, skill } of callerAndSkills) {
           const skillInfo: SkillInfo = {
             caller,
@@ -544,14 +564,14 @@ export class SkillExecutor {
           arg._currentSkillInfo = skillInfo;
           if (
             !(0, skill.filter)(
-              this.mutator.createQueryPrimitives(this.environment),
+              this.mutator.createQueryOperations(this.mode),
               skillInfo,
               arg,
             )
           ) {
             continue;
           }
-          await this.finalizeSkill(skillInfo, arg);
+          await this.resolveSkill(skillInfo, arg);
         }
         if (
           name === "onUseSkill" &&
@@ -567,7 +587,7 @@ export class SkillExecutor {
     }
   }
 
-  private ended() {
+  private gameEnded() {
     return this.state.phase === "gameEnd";
   }
 
@@ -579,7 +599,7 @@ export class SkillExecutor {
     const skill = skillInfo.definition;
     const matchesFilter = (arg: InitiativeSkillEventArg) =>
       (0, skill.filter)(
-        this.mutator.createQueryPrimitives(this.environment),
+        this.mutator.createQueryOperations(this.mode),
         skillInfo,
         arg,
       );
@@ -589,7 +609,7 @@ export class SkillExecutor {
     }
 
     const candidates = getPlayCardTargetCandidates(
-      this.mutator.createQueryPrimitives(this.environment),
+      this.mutator.createQueryOperations(this.mode),
       who,
       skillInfo,
     ).filter(matchesFilter);
@@ -604,26 +624,6 @@ export class SkillExecutor {
     }
     const randomValue = this.mutator.stepRandom();
     return candidates[randomValue % candidates.length];
-  }
-
-  static async executeSkill(
-    mutator: StateMutator,
-    skill: SkillInfo,
-    arg: GeneralSkillArg,
-  ) {
-    const executor = new SkillExecutor(mutator);
-    await executor.finalizeSkill(skill, arg);
-  }
-  static async handleEvent(mutator: StateMutator, ...event: EventAndRequest) {
-    return SkillExecutor.handleEvents(mutator, [event]);
-  }
-  static async handleEvents(
-    mutator: StateMutator,
-    events: readonly EventAndRequest[],
-  ) {
-    const executor = new SkillExecutor(mutator);
-    await executor.handleEvent(...events);
-    return executor.state;
   }
 }
 

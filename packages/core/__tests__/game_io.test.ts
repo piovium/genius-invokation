@@ -6,7 +6,7 @@
 // License, or (at your option) any later version.
 
 import { expect, test, vi } from "vitest";
-import { Game } from "../src/game";
+import { Game } from "../src/game/game";
 
 function createGame() {
   return new Game(

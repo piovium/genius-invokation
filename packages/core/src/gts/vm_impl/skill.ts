@@ -28,10 +28,11 @@ import {
   detailedEventDictionary,
   type DetailedEventNames,
   type InitiativeSkillTargetKind,
-  type ReadonlyMetaOf,
-  type RwContextMeta,
+  type ReadonlySkillContextMeta,
+  type GtsSkillMeta,
   type StrictInitiativeSkillEventArg,
-  type WritableMetaOf,
+  type TargetGetter,
+  type WritableSkillContextMeta,
   type DetailedEventArgOf,
 } from "../../runtime/skill";
 import {
@@ -67,7 +68,7 @@ import {
   type InitiativeSkillConfig,
   type InitiativeSkillDefinition,
   type LooseSkillOperation,
-  type SkillActionFilter,
+  type SkillFilter,
   type SkillDefinition,
   type SkillDescription,
   type SkillType,
@@ -79,12 +80,12 @@ import { GiTcgDataError } from "../../error";
 import type { Computed } from "../../utils";
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 
-type GtsSkillOperation<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<WritableMetaOf<Meta>>,
+type GtsSkillOperation<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<WritableSkillContextMeta<Meta>>,
 ) => void;
 
-type GtsSkillOperationFilter<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<ReadonlyMetaOf<Meta>>,
+type GtsSkillOperationFilter<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<ReadonlySkillContextMeta<Meta>>,
 ) => unknown;
 type LooseSkillOperationFilter = LooseSkillOperation<boolean>;
 
@@ -115,18 +116,18 @@ abstract class SkillModel {
       this.action,
       ...this.postOperations,
     ] as LooseSkillOperation[];
-    return SkillContext.encapsulate(this.contextOptions, (context) => {
+    return SkillContext.wrapCallback(this.contextOptions, (context) => {
       for (const action of operations) {
         action(context);
       }
     });
   }
-  protected buildFilter(): SkillActionFilter<any> {
+  protected buildFilter(): SkillFilter<any> {
     const filters = [
       ...this.filters,
       ...this.userFilters,
     ] as LooseSkillOperationFilter[];
-    return SkillContext.encapsulate(this.contextOptions, (context) => {
+    return SkillContext.wrapCallback(this.contextOptions, (context) => {
       for (const filter of filters) {
         if (!filter(context)) {
           return false;
@@ -438,8 +439,6 @@ export const DisposeSameVM = defineViewModel(
   DEFAULT_DISPOSE_SAME_VM_META,
 );
 
-export type TargetGetter = (ctx: SkillContext<any>) => AnyState[];
-
 export class InitiativeSkillModel extends SkillModel {
   skillType: SkillType | null = null;
   omitEvents = false;
@@ -547,7 +546,7 @@ export type TargetQueryTypeInfo =
       areaType: "supports";
     };
 
-type InitiativeSkillVMToRwContextMeta<Meta extends InitiativeSkillVMMeta> = {
+type InitiativeGtsSkillMeta<Meta extends InitiativeSkillVMMeta> = {
   callerType: Meta["type"];
   callerVars: Meta["variables"];
   callingArea: Meta["callingArea"];
@@ -557,9 +556,9 @@ type InitiativeSkillVMToRwContextMeta<Meta extends InitiativeSkillVMMeta> = {
 };
 
 type InitiativeSkillOperationOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperation<InitiativeSkillVMToRwContextMeta<Meta>>;
+  GtsSkillOperation<InitiativeGtsSkillMeta<Meta>>;
 type InitiativeSkillFilterOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperationFilter<InitiativeSkillVMToRwContextMeta<Meta>>;
+  GtsSkillOperationFilter<InitiativeGtsSkillMeta<Meta>>;
 
 type NotCharacterPassiveThis<Meta extends InitiativeSkillVMMeta> =
   Meta extends { isInitiativeSkill: false } ? never : AR.This<Meta>;
@@ -661,7 +660,7 @@ export const InitiativeSkillViewModel = defineViewModel(
         this: NotCharacterPassiveThis<Meta>,
         queryFn: (
           context: TypedSkillContext<
-            ReadonlyMetaOf<InitiativeSkillVMToRwContextMeta<Meta>>
+            ReadonlySkillContextMeta<InitiativeGtsSkillMeta<Meta>>
           >,
         ) => Ret,
       ): AR.DoneRewriteMeta<

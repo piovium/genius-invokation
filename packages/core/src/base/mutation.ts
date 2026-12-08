@@ -39,7 +39,7 @@ import {
 } from "./entity";
 import type { CharacterDefinition } from "./character";
 import { GiTcgCoreInternalError } from "../error";
-import { nextRandom } from "../random";
+import { nextRandom } from "./random";
 import type {
   DamageEventArg,
   ReactionEventArg,

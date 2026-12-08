@@ -16,13 +16,13 @@
 import { Aura, DamageType } from "@gi-tcg/typings";
 import { flip } from "@gi-tcg/utils";
 import {
-  constructEventAndRequestArg,
-  type EventAndRequestNames,
-  type EventAndRequestConstructorArgs,
+  constructEventOrRequestArg,
+  type EventOrRequestNames,
+  type EventOrRequestConstructorArgs,
   DamageEventArg,
   type DamageInfo,
   ZeroHealthEventArg,
-  type EventAndRequest,
+  type EventOrRequest,
   type EventArgOf,
   type HandCardInsertedEventArg,
   type InlineEventNames,
@@ -30,35 +30,43 @@ import {
   type TriggeredSkillDefinition,
   type QueuedEventNames,
   EventArg,
-  type BakedDamageInfo,
-  type DamagedRecordDraft,
-} from "./base/skill";
+  type RecordedDamage,
+  type RecordedDamageSet,
+} from "../base/skill";
 import {
   stringifyState,
   type AnyState,
   type CharacterState,
-} from "./base/state";
-import { DetailLogType } from "./log";
-import type { ISessionPrimitiveExecutor, StateMutator } from "./mutator";
+} from "../base/state";
+import { DetailLogType } from "../log";
+import type { PrimitiveOperations } from "./primitive_operations";
+import type { StateMutator } from "./state_mutator";
 import {
   allSkills,
   getEntityArea,
   getEntityById,
   isCharacterInitiativeSkill,
-} from "./utils";
-import { getReaction } from "./base/reaction";
+  type Writable,
+} from "../utils";
+import { getReaction } from "../base/reaction";
 
-/** Inline skills contribute their events to the running batch. */
-export class EventQueue {
-  readonly #events: EventAndRequest[] = [];
-  readonly #damageByTarget = new Map<number, DamagedRecordDraft>();
-  readonly #settledEvents: EventAndRequest[] = [];
-  #defeated = false;
+interface DamageRecordDraft extends Writable<RecordedDamageSet> {
+  readonly damages: RecordedDamage[];
+}
+
+/**
+ * 收集伤害和事件，并按 boundary 处理、重排为完整事件列表
+ */
+export class EventBatch {
+  readonly #pendingEvents: EventOrRequest[] = [];
+  readonly #damageByTarget = new Map<number, DamageRecordDraft>();
+  readonly #eventsToResolve: EventOrRequest[] = [];
+  #causeDefeated = false;
   #hasMainDamage = false;
   readonly #mutator: StateMutator;
 
-  constructor(private readonly primitiveExecutor: ISessionPrimitiveExecutor) {
-    this.#mutator = primitiveExecutor.mutator;
+  constructor(private readonly ops: PrimitiveOperations) {
+    this.#mutator = ops.mutator;
   }
 
   recordDamage(damage: DamageInfo, log: string = "") {
@@ -71,7 +79,7 @@ export class EventQueue {
       isCharacterInitiativeSkill(damage.via, true) &&
       damage.fromReaction === null &&
       damage.type !== DamageType.Piercing;
-    const baked: BakedDamageInfo = {
+    const recordedDamage: RecordedDamage = {
       ...damage,
       reaction,
       newHealth,
@@ -91,44 +99,44 @@ export class EventQueue {
       };
       this.#damageByTarget.set(target.id, record);
     }
-    record.damages.push(baked);
+    record.damages.push(recordedDamage);
     record.totalValue += damage.value;
     record.causeDefeated ||= oldHealth > 0 && newHealth === 0;
-    return baked;
+    return recordedDamage;
   }
 
-  emit<E extends EventAndRequestNames>(
+  enqueue<E extends EventOrRequestNames>(
     name: E,
-    ...args: EventAndRequestConstructorArgs<E>
+    ...args: EventOrRequestConstructorArgs<E>
   ): void;
   /** @deprecated why we need this? */
-  emit<E extends QueuedEventNames>(name: E, arg: EventArgOf<E>): void;
-  emit(name: EventAndRequestNames, ...args: unknown[]) {
+  enqueue<E extends QueuedEventNames>(name: E, arg: EventArgOf<E>): void;
+  enqueue(name: EventOrRequestNames, ...args: unknown[]) {
     const arg =
       args[0] instanceof EventArg
         ? args[0]
-        : constructEventAndRequestArg(
+        : constructEventOrRequestArg(
             name,
-            ...(args as EventAndRequestConstructorArgs<typeof name>),
+            ...(args as EventOrRequestConstructorArgs<typeof name>),
           );
     this.#mutator.logger?.log(
       DetailLogType.Other,
       `Event ${name} (${arg.toString()}) emitted`,
     );
-    this.#events.push([name, arg] as EventAndRequest);
+    this.#pendingEvents.push([name, arg] as EventOrRequest);
   }
 
-  handleInlineEvent<E extends InlineEventNames>(name: E, arg: EventArgOf<E>) {
+  dispatchInlineEvent<E extends InlineEventNames>(name: E, arg: EventArgOf<E>) {
     using l = this.#mutator.subLog(
       DetailLogType.Event,
       `Handling inline event ${name} (${arg.toString()}):`,
     );
     for (const { caller, skill } of allSkills(this.#mutator.state, name)) {
-      this.executeInlineSkill(caller, skill, arg);
+      this.runInlineSkill(caller, skill, arg);
     }
   }
 
-  executeInlineSkill<E extends InlineEventNames>(
+  runInlineSkill<E extends InlineEventNames>(
     caller: AnyState,
     definition: TriggeredSkillDefinition<E>,
     arg: EventArgOf<E>,
@@ -140,25 +148,25 @@ export class EventQueue {
     };
     arg._currentSkillInfo = info;
     const { filter, action } = definition;
-    if (!filter(this.primitiveExecutor, info, arg)) {
+    if (!filter(this.ops, info, arg)) {
       return;
     }
     using l = this.#mutator.subLog(
       DetailLogType.Skill,
       `Using skill [skill:${definition.id}]`,
     );
-    action(this.primitiveExecutor, info, arg);
+    action(this.ops, info, arg);
   }
 
   settleBoundary() {
     const failedPlayers = new Set<0 | 1>();
-    const otherEvents: EventAndRequest[] = [];
+    const otherEvents: EventOrRequest[] = [];
     const hciEvents: Extract<
-      EventAndRequest,
+      EventOrRequest,
       ["onHandCardInserted", unknown]
     >[] = [];
-    const safeDamageEvents: EventAndRequest[] = [];
-    const criticalDamageEvents: EventAndRequest[] = [];
+    const safeDamageEvents: EventOrRequest[] = [];
+    const criticalDamageEvents: EventOrRequest[] = [];
     for (const [targetId, dmgRecord] of this.#damageByTarget) {
       const target = getEntityById(
         this.#mutator.state,
@@ -169,10 +177,10 @@ export class EventQueue {
           this.#mutator.state,
           target,
         );
-        this.handleInlineEvent("modifyZeroHealth", zeroHealthEvent);
+        this.dispatchInlineEvent("modifyZeroHealth", zeroHealthEvent);
         if (!zeroHealthEvent._immuneInfo) {
           this.defeatCharacter(target.id, failedPlayers);
-          this.#defeated = true;
+          this.#causeDefeated = true;
         } else {
           dmgRecord.causeDefeated = false;
         }
@@ -191,7 +199,7 @@ export class EventQueue {
         damageEvent,
       });
     }
-    for (const event of this.#events) {
+    for (const event of this.#pendingEvents) {
       const [name, arg] = event;
       if (name === "onHandCardInserted") {
         if (!arg.overflowed) {
@@ -240,20 +248,19 @@ export class EventQueue {
         this.#mutator.mutate({ type: "setWinner", winner });
       }
     }
-    this.#settledEvents.push(
+    this.#eventsToResolve.push(
       ...otherEvents,
       ...hciEvents,
       ...safeDamageEvents,
       ...criticalDamageEvents,
     );
-    this.#events.length = 0;
+    this.#pendingEvents.length = 0;
   }
 
-  finish() {
-    this.settleBoundary();
+  get result() {
     return {
-      settledEvents: this.#settledEvents,
-      causeDefeated: this.#defeated,
+      eventsToResolve: this.#eventsToResolve,
+      causeDefeated: this.#causeDefeated,
     };
   }
 

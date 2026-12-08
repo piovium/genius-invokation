@@ -47,6 +47,7 @@ import type {
   DetailedEventNames,
   InitiativeSkillTargetKind,
   StrictInitiativeSkillEventArg,
+  TargetGetter,
 } from "../../runtime/skill";
 import { CombatFoodVM, FoodVM } from "./entity_auxilary";
 import { $ } from "../../query";
@@ -58,7 +59,6 @@ import {
   TriggeredSkillViewModel,
   type DefaultDisposeSameVMMeta,
   type InitiativeSkillVMMeta,
-  type TargetGetter,
   type TriggeredSkillVMMeta,
 } from "./skill";
 import type { SkillContext } from "../../runtime/skill_context";

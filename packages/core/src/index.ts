@@ -22,9 +22,9 @@ export {
   type GameOption,
   type ErrorLevel,
   mergeGameConfigWithDefault,
-} from "./game";
+} from "./game/game";
 export { setAsyncContext } from "./async_context";
-export { type Player, type PlayerConfig } from "./player";
+export { type Player, type PlayerConfig } from "./game/player";
 export {
   type GameStateLogEntry,
   DetailLogType,
