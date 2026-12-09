@@ -13,8 +13,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { describe, expect, it } from "vitest";
 import { signGuestToken, signUserToken, verifyToken } from "../src/auth.ts";
+import { updateDeckSchema } from "../src/decks/index.ts";
+import {
+  DeckVerificationError,
+  DeckVerificationErrorCode,
+  verifyDeck,
+} from "../src/decks/verify.ts";
 import { loadEnv } from "../src/env.ts";
 import { DomainError } from "../src/errors.ts";
 import {
@@ -24,6 +31,7 @@ import {
   unicodeLength,
 } from "../src/http.ts";
 import { asDeckId, asUserId, createGuestId, isGuestId } from "../src/ids.ts";
+import { resolveReference } from "../src/profiles/reference.ts";
 import {
   guestCreateRoomSchema,
   playerActionResponseSchema,
@@ -163,5 +171,78 @@ describe("http & ArkType schemas", () => {
     expect(() =>
       playerActionResponseSchema.assert({ id: 1, response: "not!base64!" }),
     ).toThrow();
+  });
+});
+
+describe("deck & reference boundaries", () => {
+  it("enforces paired characters and cards on updateDeckSchema", () => {
+    expect(updateDeckSchema.assert({ name: "Renamed" })).toEqual({
+      name: "Renamed",
+    });
+
+    const validCards = Array.from({ length: 30 }, () => 312101);
+    expect(
+      updateDeckSchema.assert({
+        characters: [1208, 2504, 1511],
+        cards: validCards,
+      }),
+    ).toEqual({
+      characters: [1208, 2504, 1511],
+      cards: validCards,
+    });
+
+    expect(() =>
+      parseInput(updateDeckSchema, { characters: [1208, 2504, 1511] }),
+    ).toThrow(/characters and cards must be provided together/);
+    expect(() => parseInput(updateDeckSchema, { cards: validCards })).toThrow(
+      /characters and cards must be provided together/,
+    );
+  });
+
+  it("rejects mismatched asset entity kinds in verifyDeck without crashing", async () => {
+    DEFAULT_ASSETS_MANAGER.prepareForSync();
+    const validCards = Array.from({ length: 30 }, (_, i) =>
+      i % 2 === 0 ? 312101 : 312201,
+    );
+
+    // Character ID placed in cards must fail with NotFoundError (400), not TypeError (500).
+    await expect(
+      verifyDeck({
+        characters: [1208, 2504, 1511],
+        cards: [1208, ...validCards.slice(1)],
+      }),
+    ).rejects.toMatchObject({
+      code: DeckVerificationErrorCode.NotFoundError,
+    });
+
+    // Action card ID placed in characters must fail with NotFoundError (400), not pass or crash.
+    await expect(
+      verifyDeck({
+        characters: [312101, 2504, 1511],
+        cards: validCards,
+      }),
+    ).rejects.toBeInstanceOf(DeckVerificationError);
+  });
+
+  it("enforces remote vs local rules in resolveReference", () => {
+    const localParent = new URL("file:///tmp/presets/live/preset.yml");
+    expect(resolveReference("./mod.gts", localParent).href).toBe(
+      "file:///tmp/presets/live/mod.gts",
+    );
+
+    const remoteParent = new URL("https://example.com/presets/live/preset.yml");
+    expect(resolveReference("./plugin.yml", remoteParent).href).toBe(
+      "https://example.com/presets/live/plugin.yml",
+    );
+    expect(resolveReference("/shared/base.yml", remoteParent).href).toBe(
+      "https://example.com/shared/base.yml",
+    );
+    expect(() => resolveReference("/etc/passwd", remoteParent)).not.toThrow();
+    expect(() => resolveReference("file:///etc/passwd", remoteParent)).toThrow(
+      /Unsupported remote configuration protocol/,
+    );
+    expect(() => resolveReference("@gi-tcg/core", remoteParent)).toThrow(
+      /Remote configuration cannot resolve local packages/,
+    );
   });
 });

@@ -45,7 +45,16 @@ export const createDeckSchema = deckSchema.merge({
   name: unicodeLength(1, 64),
 });
 
-export const updateDeckSchema = createDeckSchema.partial();
+export const updateDeckSchema = createDeckSchema
+  .partial()
+  .narrow((patch, ctx) => {
+    if (Boolean(patch.characters) !== Boolean(patch.cards)) {
+      return ctx.reject({
+        message: "characters and cards must be provided together",
+      });
+    }
+    return true;
+  });
 
 const queryDeckSchema = paginationQuery.merge({
   "profileId?": "string",
@@ -137,12 +146,6 @@ export function createDecksService(deps: {
     deckId: DeckId,
     patch: typeof updateDeckSchema.infer,
   ) {
-    if (Boolean(patch.characters) !== Boolean(patch.cards)) {
-      throw new DomainError(
-        "bad_request",
-        "characters and cards must be provided together",
-      );
-    }
     const encoded =
       patch.characters && patch.cards
         ? await deckToCode({

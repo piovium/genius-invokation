@@ -33,52 +33,70 @@ const hasProtocol = (reference: string) =>
 
 const isRelativePath = (reference: string) => /^\.{1,2}[\\/]/.test(reference);
 
-export function resolveReference(reference: string, parent: URL): URL {
+function resolveUrl(reference: string, parent: URL): URL {
   if (isRemote(parent)) {
-    return resolveRemoteReference(reference, parent);
+    if (reference.startsWith("/")) {
+      return new URL(reference, parent);
+    }
+    if (isAbsolute(reference)) {
+      throw new Error("Remote configuration cannot reference local files");
+    }
+    if (hasProtocol(reference)) {
+      return new URL(reference);
+    }
+    if (isRelativePath(reference)) {
+      return new URL(reference.replaceAll("\\", "/"), parent);
+    }
+    throw new Error("Remote configuration cannot resolve local packages");
   }
-
-  let url: URL;
   if (isAbsolute(reference)) {
-    url = pathToFileURL(reference);
-  } else if (hasProtocol(reference)) {
-    url = new URL(reference);
-  } else if (isRelativePath(reference)) {
-    url = new URL(reference.replaceAll("\\", "/"), parent);
-  } else {
-    // package name
-    url = new URL(import.meta.resolve(reference, parent.href));
+    return pathToFileURL(reference);
   }
+  if (hasProtocol(reference)) {
+    return new URL(reference);
+  }
+  if (isRelativePath(reference)) {
+    return new URL(reference.replaceAll("\\", "/"), parent);
+  }
+  return new URL(import.meta.resolve(reference, parent.href));
+}
+
+export function resolveReference(reference: string, parent: URL): URL {
+  const url = resolveUrl(reference, parent);
   if (url.protocol === "file:") {
-    // normalize
+    if (isRemote(parent)) {
+      throw new Error(
+        `Unsupported remote configuration protocol: ${url.protocol}`,
+      );
+    }
     return pathToFileURL(fileURLToPath(url));
   }
   if (!isRemote(url)) {
-    throw new Error(`Unsupported configuration protocol: ${url.protocol}`);
+    throw new Error(
+      isRemote(parent)
+        ? `Unsupported remote configuration protocol: ${url.protocol}`
+        : `Unsupported configuration protocol: ${url.protocol}`,
+    );
   }
   return url;
 }
 
-function resolveRemoteReference(reference: string, parent: URL): URL {
-  let url: URL;
-  if (reference.startsWith("/")) {
-    url = new URL(reference, parent);
-  } else if (isAbsolute(reference)) {
-    throw new Error("Remote configuration cannot reference local files");
-  } else if (hasProtocol(reference)) {
-    url = new URL(reference);
-  } else if (isRelativePath(reference)) {
-    url = new URL(reference.replaceAll("\\", "/"), parent);
-  } else {
-    // package name
-    throw new Error("Remote configuration cannot resolve local packages");
+function parseConfigText(extension: string, text: string, source: URL): unknown {
+  switch (extension) {
+    case ".json":
+    case ".jsonc":
+    case ".json5":
+      return JSON5.parse(text);
+    case ".yaml":
+    case ".yml":
+      return parseYaml(text);
+    case ".toml":
+      return parseToml(text);
+    case ".gts":
+      return { fileUri: source.href, content: text };
+    default:
+      throw new Error(`Unsupported configuration format: ${source}`);
   }
-  if (!isRemote(url)) {
-    throw new Error(
-      `Unsupported remote configuration protocol: ${url.protocol}`,
-    );
-  }
-  return url;
 }
 
 async function loadExternalReference(
@@ -86,7 +104,7 @@ async function loadExternalReference(
   parent: URL,
   context?: unknown,
 ): Promise<LoadedReference> {
-  let source = resolveReference(reference, parent);
+  const source = resolveReference(reference, parent);
   const extension = extname(source.pathname).toLowerCase();
   if (/^\.[cm]?[jt]s$/.test(extension)) {
     if (isRemote(source)) {
@@ -94,13 +112,14 @@ async function loadExternalReference(
     }
     // Disable fsCache so executable configs still load inside read-only Distroless containers.
     const jiti = createJiti(parent.href, { fsCache: false });
-    let value = await jiti.import(fileURLToPath(source), { default: true });
-    if (typeof value === "function") {
-      value = await value(context);
-    }
-    return { value, source };
+    const imported = await jiti.import(fileURLToPath(source), {
+      default: true,
+    });
+    return {
+      value: typeof imported === "function" ? await imported(context) : imported,
+      source,
+    };
   }
-  let text: string;
   if (isRemote(source)) {
     const response = await fetch(source, {
       signal: AbortSignal.timeout(15_000),
@@ -108,32 +127,16 @@ async function loadExternalReference(
     if (!response.ok) {
       throw new Error(`Cannot load ${source}: HTTP ${response.status}`);
     }
-    source = new URL(response.url);
-    text = await response.text();
-  } else {
-    text = await readFile(source, "utf8");
+    const finalSource = new URL(response.url);
+    return {
+      value: parseConfigText(extension, await response.text(), finalSource),
+      source: finalSource,
+    };
   }
-  let value: unknown;
-  switch (extension) {
-    case ".json":
-    case ".jsonc":
-    case ".json5":
-      value = JSON5.parse(text);
-      break;
-    case ".yaml":
-    case ".yml":
-      value = parseYaml(text);
-      break;
-    case ".toml":
-      value = parseToml(text);
-      break;
-    case ".gts":
-      value = { fileUri: source.href, content: text };
-      break;
-    default:
-      throw new Error(`Unsupported configuration format: ${source}`);
-  }
-  return { value, source };
+  return {
+    value: parseConfigText(extension, await readFile(source, "utf8"), source),
+    source,
+  };
 }
 
 export interface ReferenceSchema<T> {

@@ -76,8 +76,20 @@ function getProfileSets(profile: CompiledProfile) {
   }));
 }
 
-function getData<T extends AnyData>(id: number): Promise<T | undefined> {
-  return DEFAULT_ASSETS_MANAGER.getData(id) as Promise<T | undefined>;
+function getData(id: number): Promise<AnyData | undefined> {
+  return DEFAULT_ASSETS_MANAGER.getData(id);
+}
+
+function isCharacterData(data: AnyData | undefined): data is CharacterRawData {
+  return typeof data !== "undefined" && "hp" in data && "maxEnergy" in data;
+}
+
+function isActionCardData(data: AnyData | undefined): data is EntityRawData {
+  return (
+    typeof data !== "undefined" &&
+    "relatedCharacterTags" in data &&
+    "playCost" in data
+  );
 }
 
 export function encodeDeck(deck: Deck): string {
@@ -101,7 +113,7 @@ function maxVersion(versions: Iterable<string | null>): Version {
  */
 export async function verifyDeck(deck: Deck): Promise<Version> {
   const DEC = DeckVerificationErrorCode;
-  const { characters = [], cards = [] } = deck ?? {};
+  const { characters, cards } = deck;
   const versions = new Set<string | null>();
 
   if (characters.length !== 3 || new Set(characters).size !== 3) {
@@ -126,8 +138,8 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
 
   const characterTagCounts = new Map<string, number>();
   for (const chId of characters) {
-    const character = dataById.get(chId) as CharacterRawData | undefined;
-    if (!character) {
+    const character = dataById.get(chId);
+    if (!isCharacterData(character)) {
       throw new DeckVerificationError(
         DEC.NotFoundError,
         `character id ${chId} not found`,
@@ -147,8 +159,8 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
 
   const cardCounts = new Map<number, number>();
   for (const cardId of cards) {
-    const card = dataById.get(cardId) as EntityRawData | undefined;
-    if (!card) {
+    const card = dataById.get(cardId);
+    if (!isActionCardData(card)) {
       throw new DeckVerificationError(
         DEC.NotFoundError,
         `card id ${cardId} not found`,

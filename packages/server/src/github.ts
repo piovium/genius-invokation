@@ -50,12 +50,26 @@ const githubUserSchema = type({
   "avatar_url?": "string",
 });
 
-async function readJsonSafely(response: Response): Promise<unknown> {
+async function parseGitHubResponse<T>(
+  response: Response,
+  schema: (data: unknown) => T | InstanceType<typeof type.errors>,
+) {
+  let raw: unknown = null;
   try {
-    return await response.json();
+    raw = await response.json();
   } catch {
-    return null;
+    raw = null;
   }
+  const parsed = schema(raw);
+  if (response.ok && !(parsed instanceof type.errors)) {
+    return { ok: true as const, data: parsed };
+  }
+  const failure = githubErrorSchema(raw);
+  return {
+    ok: false as const,
+    raw,
+    errorInfo: failure instanceof type.errors ? undefined : failure,
+  };
 }
 
 export function createGitHubClient(config: GitHubOAuthConfig) {
@@ -68,12 +82,13 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
       },
       signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
-    return { response, data: await readJsonSafely(response) };
+    const parsed = await parseGitHubResponse(response, githubUserSchema);
+    return { response, parsed };
   }
 
   return {
     async exchangeCode(code: string): Promise<GitHubExchangeResult> {
-      const response = await fetch(config.codeExchangeUrl, {
+      const tokenResponse = await fetch(config.codeExchangeUrl, {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -86,50 +101,57 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
         }),
         signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
       });
-      const rawToken = await readJsonSafely(response);
-      const token = oauthTokenSchema(rawToken);
-      if (!response.ok || token instanceof type.errors) {
-        const failure = githubErrorSchema(rawToken);
-        const info = failure instanceof type.errors ? undefined : failure;
-        console.error("Code exchange failure", response.status, {
-          error: info?.error,
-          error_description: info?.error_description,
+      const tokenResult = await parseGitHubResponse(
+        tokenResponse,
+        oauthTokenSchema,
+      );
+      if (!tokenResult.ok) {
+        console.error("Code exchange failure", tokenResponse.status, {
+          error: tokenResult.errorInfo?.error,
+          error_description: tokenResult.errorInfo?.error_description,
         });
         throw new DomainError(
           "unauthorized",
-          `code exchange failure: ${info?.error_description ?? ""}`,
+          `code exchange failure: ${tokenResult.errorInfo?.error_description ?? ""}`,
         );
       }
 
-      const { response: userRes, data: rawUser } = await fetchRawUser(
-        token.access_token,
+      const { response: userRes, parsed: userResult } = await fetchRawUser(
+        tokenResult.data.access_token,
       );
-      const user = githubUserSchema(rawUser);
-      if (!userRes.ok || user instanceof type.errors) {
-        const failure = githubErrorSchema(rawUser);
-        const info = failure instanceof type.errors ? undefined : failure;
-        console.error("Get User detail failure", userRes.status, rawUser);
+      if (!userResult.ok) {
+        console.error(
+          "Get User detail failure",
+          userRes.status,
+          userResult.raw,
+        );
         throw new DomainError(
           "unauthorized",
-          `get user detail failure: ${info?.message ?? ""}`,
+          `get user detail failure: ${userResult.errorInfo?.message ?? ""}`,
         );
       }
 
-      return { id: asUserId(user.id), ghToken: token.access_token };
+      return {
+        id: asUserId(userResult.data.id),
+        ghToken: tokenResult.data.access_token,
+      };
     },
 
     async fetchUser(ghToken: string): Promise<GitHubUser | null> {
-      const { response, data } = await fetchRawUser(ghToken);
-      const user = githubUserSchema(data);
-      if (response.status !== 200 || user instanceof type.errors) {
-        console.error("Get User detail failure", response.status, data);
+      const { response, parsed } = await fetchRawUser(ghToken);
+      if (response.status !== 200 || !parsed.ok) {
+        console.error(
+          "Get User detail failure",
+          response.status,
+          parsed.ok ? parsed.data : parsed.raw,
+        );
         return null;
       }
       return {
-        id: asUserId(user.id),
-        login: user.login ?? "",
-        name: user.name ?? null,
-        avatarUrl: user.avatar_url ?? "",
+        id: asUserId(parsed.data.id),
+        login: parsed.data.login ?? "",
+        name: parsed.data.name ?? null,
+        avatarUrl: parsed.data.avatar_url ?? "",
       };
     },
   };

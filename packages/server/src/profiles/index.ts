@@ -27,14 +27,17 @@ interface CachedJsonPayload {
   readonly etag: string;
 }
 
+interface ProfileEntry {
+  readonly compiled: CompiledProfile;
+  readonly detail: CachedJsonPayload;
+}
+
 export class ProfileRegistry {
   readonly defaultProfileId = `official/${CURRENT_VERSION}`;
-  private readonly profiles: ReadonlyMap<string, CompiledProfile>;
+  private readonly entries: ReadonlyMap<string, ProfileEntry>;
   private readonly serializedList: CachedJsonPayload;
-  private readonly serializedDetails: ReadonlyMap<string, CachedJsonPayload>;
 
   private constructor(profiles: ReadonlyMap<string, CompiledProfile>) {
-    this.profiles = profiles;
     const listJson = JSON.stringify({
       defaultProfileId: this.defaultProfileId,
       profiles: profiles
@@ -46,12 +49,18 @@ export class ProfileRegistry {
       json: listJson,
       etag: `"${createHash("sha1").update(listJson).digest("hex")}"`,
     };
-    this.serializedDetails = new Map(
-      profiles.entries().map(([id, { profile: { assets }, summary }]) => [
+    this.entries = new Map(
+      profiles.entries().map(([id, compiled]) => [
         id,
         {
-          json: JSON.stringify({ ...summary, assets }),
-          etag: `"${summary.profileHash}"`,
+          compiled,
+          detail: {
+            json: JSON.stringify({
+              ...compiled.summary,
+              assets: compiled.profile.assets,
+            }),
+            etag: `"${compiled.summary.profileHash}"`,
+          },
         },
       ]),
     );
@@ -75,12 +84,16 @@ export class ProfileRegistry {
     return new ProfileRegistry(profiles);
   }
 
-  get(id = this.defaultProfileId): CompiledProfile {
-    const profile = this.profiles.get(id);
-    if (!profile) {
+  private requireEntry(id: string): ProfileEntry {
+    const entry = this.entries.get(id);
+    if (!entry) {
       throw new DomainError("not_found", `Profile ${id} not found`);
     }
-    return profile;
+    return entry;
+  }
+
+  get(id = this.defaultProfileId): CompiledProfile {
+    return this.requireEntry(id).compiled;
   }
 
   getSerializedList(): CachedJsonPayload {
@@ -88,21 +101,7 @@ export class ProfileRegistry {
   }
 
   getSerializedDetail(id = this.defaultProfileId): CachedJsonPayload {
-    const cached = this.serializedDetails.get(id);
-    if (!cached) {
-      throw new DomainError("not_found", `Profile ${id} not found`);
-    }
-    return cached;
-  }
-
-  list() {
-    return {
-      defaultProfileId: this.defaultProfileId,
-      profiles: this.profiles
-        .values()
-        .map(({ summary }) => summary)
-        .toArray(),
-    };
+    return this.requireEntry(id).detail;
   }
 }
 
