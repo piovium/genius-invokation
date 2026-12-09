@@ -24,6 +24,7 @@ import {
 import { DomainError } from "../errors.ts";
 import type { PlayerId, RoomId } from "../ids.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
+import type { TaskScope } from "../tasks.ts";
 import type { PlayerSession } from "./player_session.ts";
 import type {
   CreateRoomConfig,
@@ -32,11 +33,15 @@ import type {
   RoomStatus,
 } from "./types.ts";
 
-export interface RoomStopEvent {
-  readonly room: Room;
-  readonly game: InternalGame | null;
-  readonly wasWaiting: boolean;
-}
+export type RoomStopEvent =
+  | { readonly kind: "cancelled"; readonly room: Room }
+  | {
+      readonly kind: "completed";
+      readonly room: Room;
+      readonly game: InternalGame;
+      readonly players: readonly [PlayerSession, PlayerSession];
+      readonly endedAt: Date;
+    };
 
 export type RoomStopHandler = (event: RoomStopEvent) => void;
 
@@ -54,11 +59,15 @@ type RoomState =
       readonly startedAt: Date;
     }
   | {
-      readonly status: "finished";
+      readonly status: "cancelled";
       readonly players: readonly [PlayerSession | null, PlayerSession | null];
-      readonly startedAt: Date | null;
       readonly endedAt: Date;
-      readonly wasWaiting: boolean;
+    }
+  | {
+      readonly status: "completed";
+      readonly players: readonly [PlayerSession, PlayerSession];
+      readonly startedAt: Date;
+      readonly endedAt: Date;
     };
 
 export class Room implements Disposable {
@@ -66,6 +75,7 @@ export class Room implements Disposable {
   readonly compiledProfile: CompiledProfile;
   readonly config: RoomConfig;
   private readonly hostWho: 0 | 1;
+  private readonly tasks: TaskScope | undefined;
   private readonly abortController = new AbortController();
   private readonly stateLog: GameStateLogEntry[] = [];
   private readonly stopHandlers: RoomStopHandler[] = [];
@@ -78,12 +88,14 @@ export class Room implements Disposable {
     compiledProfile: CompiledProfile,
     host: PlayerSession,
     waitingTimeoutMs?: number,
+    tasks?: TaskScope,
   ) {
     const { hostWho, ...config } = createRoomConfig;
     const idleAbort = new AbortController();
     this.id = id;
     this.compiledProfile = compiledProfile;
     this.hostWho = hostWho;
+    this.tasks = tasks;
     this.config = config;
     this.state = { status: "waiting", host, idleAbort };
 
@@ -109,11 +121,20 @@ export class Room implements Disposable {
   }
 
   get status(): RoomStatus {
+    if (
+      this.state.status === "cancelled" ||
+      this.state.status === "completed"
+    ) {
+      return "finished";
+    }
     return this.state.status;
   }
 
   getHost(): PlayerSession | null {
-    if (this.state.status === "finished") {
+    if (
+      this.state.status === "cancelled" ||
+      this.state.status === "completed"
+    ) {
       return this.state.players[this.hostWho];
     }
     return this.state.host;
@@ -171,7 +192,7 @@ export class Room implements Disposable {
   }
 
   assertCanReadGameLog(playerId: PlayerId): void {
-    if (this.state.status !== "finished") {
+    if (this.status !== "finished") {
       throw new DomainError("conflict", `Room ${this.id} is not finished`);
     }
     const isParticipant = this.getPlayers().some(
@@ -255,7 +276,13 @@ export class Room implements Disposable {
     player0.bind(0, game, player1, this.config, this.signal);
     player1.bind(1, game, player0, this.config, this.signal);
 
-    void this.runGameLoop(game, player0, player1, onGameError);
+    if (this.tasks) {
+      this.tasks.spawn(`room-loop:${this.id}`, () =>
+        this.runGameLoop(game, player0, player1, onGameError),
+      );
+    } else {
+      void this.runGameLoop(game, player0, player1, onGameError);
+    }
   }
 
   private async runGameLoop(
@@ -278,6 +305,12 @@ export class Room implements Disposable {
   }
 
   giveUp(playerId: PlayerId) {
+    if (this.state.status === "completed") {
+      if (this.state.players.some((player) => player.info.id === playerId)) {
+        return;
+      }
+      throw new DomainError("not_found", `Player ${playerId} not found`);
+    }
     if (this.state.status !== "playing") {
       throw new DomainError("not_found", `Player ${playerId} not found`);
     }
@@ -292,37 +325,49 @@ export class Room implements Disposable {
   }
 
   stop() {
-    if (this.state.status === "finished") {
+    if (
+      this.state.status === "cancelled" ||
+      this.state.status === "completed"
+    ) {
       return;
     }
     const prev = this.state;
     const endedAt = new Date();
-    const wasWaiting = prev.status === "waiting";
+    let toClose: readonly PlayerSession[];
+    let event: RoomStopEvent;
+
     if (prev.status === "waiting") {
       prev.idleAbort.abort();
+      this.state = {
+        status: "cancelled",
+        players: this.hostWho === 0 ? [prev.host, null] : [null, prev.host],
+        endedAt,
+      };
+      toClose = [prev.host];
+      event = { kind: "cancelled", room: this };
+    } else {
+      this.state = {
+        status: "completed",
+        players: prev.players,
+        startedAt: prev.startedAt,
+        endedAt,
+      };
+      toClose = prev.players;
+      event = {
+        kind: "completed",
+        room: this,
+        game: prev.game,
+        players: prev.players,
+        endedAt,
+      };
     }
-    const players: readonly [PlayerSession | null, PlayerSession | null] =
-      wasWaiting
-        ? this.hostWho === 0
-          ? [prev.host, null]
-          : [null, prev.host]
-        : prev.players;
-    const game = wasWaiting ? null : prev.game;
-
-    this.state = {
-      status: "finished",
-      players,
-      startedAt: wasWaiting ? null : prev.startedAt,
-      endedAt,
-      wasWaiting,
-    };
 
     this.abortController.abort();
-    for (const player of players) {
-      player?.close();
+    for (const player of toClose) {
+      player.close();
     }
     for (const handler of this.stopHandlers) {
-      handler({ room: this, game, wasWaiting });
+      handler(event);
     }
     this.stopHandlers.length = 0;
   }
@@ -337,9 +382,13 @@ export class Room implements Disposable {
       return info && { who, id: info.id, name: info.name };
     });
     const startedAt =
-      this.state.status === "waiting" ? null : this.state.startedAt;
+      this.state.status === "playing" || this.state.status === "completed"
+        ? this.state.startedAt
+        : null;
     const endedAt =
-      this.state.status === "finished" ? this.state.endedAt : null;
+      this.state.status === "cancelled" || this.state.status === "completed"
+        ? this.state.endedAt
+        : null;
 
     return {
       ...serializeGameStateLog(this.stateLog),
@@ -355,7 +404,7 @@ export class Room implements Disposable {
   }
 
   getSerializedStateLog(): string {
-    if (this.state.status === "finished") {
+    if (this.status === "finished") {
       if (this.serializedFinishedLog === null) {
         this.serializedFinishedLog = JSON.stringify(this.buildStateLog());
         // Release intermediate GameState snapshots once finished; post-game retention reads the cached JSON.

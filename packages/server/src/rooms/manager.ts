@@ -94,6 +94,12 @@ export class RoomManager implements AsyncDisposable {
   async waitForShutdown() {
     console.log(`Waiting for ${this.rooms.size} rooms to stop...`);
     this.shutdownAbort.abort();
+    // Waiting rooms have no active game to preserve; stop them immediately so shutdown doesn't block on idle timeout.
+    for (const room of [...this.rooms.values()]) {
+      if (room.status === "waiting") {
+        room.stop();
+      }
+    }
     if (!this.shutdownResolvers && this.rooms.size !== 0) {
       this.shutdownResolvers = Promise.withResolvers();
     }
@@ -131,12 +137,6 @@ export class RoomManager implements AsyncDisposable {
       )
       .map((room) => room.getRoomInfo())
       .toArray();
-  }
-
-  getRoomGameLog(playerId: PlayerId, roomId: RoomId) {
-    const room = this.requireRoom(roomId);
-    room.assertCanReadGameLog(playerId);
-    return room.getStateLog();
   }
 
   getRoomGameLogJson(playerId: PlayerId, roomId: RoomId): string {
@@ -281,23 +281,33 @@ export class RoomManager implements AsyncDisposable {
       compiledProfile,
       new PlayerSession(playerInfo),
       IDLE_ROOM_TIMEOUT_MS,
+      this.deps.tasks,
     );
     this.roomIdPool.pop();
     this.rooms.set(roomId, room);
     this.activePlayerRooms.set(playerInfo.id, room);
     console.log(`Room ${room.id} created, host is ${playerInfo.name}`);
 
-    room.onStop(({ game, wasWaiting }) => {
+    room.onStop((event) => {
       for (const player of room.getPlayers()) {
         if (this.activePlayerRooms.get(player.info.id) === room) {
           this.activePlayerRooms.delete(player.info.id);
         }
       }
-      if (game) {
-        this.deps.archiver.archiveFinishedRoom(room, game);
+      if (event.kind === "completed") {
+        this.deps.archiver.archiveFinishedRoom(
+          room,
+          event.game,
+          event.players,
+          event.endedAt,
+        );
       }
       this.deps.tasks.spawn(`room-cleanup:${room.id}`, () =>
-        this.cleanupStoppedRoom(room, game?.state.phase, wasWaiting),
+        this.cleanupStoppedRoom(
+          room,
+          event.kind === "completed" ? event.game.state.phase : undefined,
+          event.kind === "cancelled",
+        ),
       );
     });
 
@@ -358,6 +368,12 @@ export class RoomManager implements AsyncDisposable {
   }
 
   private assertJoinable(roomId: RoomId, isGuest: boolean): Room {
+    if (this.shutdownAbort.signal.aborted) {
+      throw new DomainError(
+        "conflict",
+        "Joining room is disabled now; we are planning a maintenance",
+      );
+    }
     const room = this.requireRoom(roomId);
     if (room.status !== "waiting") {
       throw new DomainError("conflict", `Room ${roomId} is not waiting`);
@@ -391,6 +407,9 @@ export class RoomManager implements AsyncDisposable {
     );
     const room = this.commitJoinRoom(playerInfo, roomId);
     await this.deps.coordinator.trackActiveRoom(roomId, room.config);
+    if (room.status === "finished") {
+      await this.deps.coordinator.untrackActiveRoom(roomId);
+    }
   }
 
   async joinRoomFromGuest(roomId: RoomId, params: GuestJoinRoomParams) {
@@ -401,6 +420,9 @@ export class RoomManager implements AsyncDisposable {
     );
     const room = this.commitJoinRoom(guest.playerInfo, roomId);
     await this.deps.coordinator.trackActiveRoom(roomId, room.config);
+    if (room.status === "finished") {
+      await this.deps.coordinator.untrackActiveRoom(roomId);
+    }
     return { accessToken: guest.accessToken, playerId: guest.playerId };
   }
 

@@ -90,6 +90,10 @@ export class PlayerSession implements PlayerIO {
   private initializedFrame = WAITING_FRAME;
   private latestNotificationFrame: string | null = null;
   private latestErrorFrame: string | null = null;
+  private lastAcceptedRpc: {
+    readonly id: number;
+    readonly payload: string;
+  } | null = null;
   private nextRpcId = 0;
 
   constructor(info: PlayerInfo) {
@@ -151,26 +155,43 @@ export class PlayerSession implements PlayerIO {
       return;
     }
 
-    // Always replay the deterministic snapshot first, even for finished rooms.
-    yield this.initializedFrame;
+    // Capture the deterministic snapshot synchronously before yielding so live frames cannot slip through a gap.
+    const snapshot: string[] = [this.initializedFrame];
     if (this.latestNotificationFrame) {
-      yield this.latestNotificationFrame;
+      snapshot.push(this.latestNotificationFrame);
     }
     if (this.latestErrorFrame) {
-      yield this.latestErrorFrame;
+      snapshot.push(this.latestErrorFrame);
     }
     const activeRpc = this.state.kind === "active" ? this.state.activeRpc : null;
-    yield activeRpc ? this.encodeActiveRpc(activeRpc) : EMPTY_RPC_FRAME;
+    snapshot.push(activeRpc ? this.encodeActiveRpc(activeRpc) : EMPTY_RPC_FRAME);
     const oppTimer =
       this.state.kind === "active" ? this.state.opp.getTimer() : null;
-    yield oppTimer
-      ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
-      : EMPTY_OPP_RPC_FRAME;
+    snapshot.push(
+      oppTimer
+        ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
+        : EMPTY_OPP_RPC_FRAME,
+    );
 
     // Emit the terminal closed frame only on room end so clients stop reconnecting permanently.
     if (roomSignal.aborted || this.isClosed) {
-      yield CLOSED_FRAME;
+      for (const frame of snapshot) {
+        if (clientSignal.aborted) {
+          return;
+        }
+        yield frame;
+      }
+      if (!clientSignal.aborted) {
+        yield CLOSED_FRAME;
+      }
       return;
+    }
+
+    if (!this.hasListenerCapacity()) {
+      throw new DomainError(
+        "service_unavailable",
+        "Too many listeners for this room",
+      );
     }
 
     const queue: string[] = [];
@@ -192,11 +213,19 @@ export class PlayerSession implements PlayerIO {
     };
 
     const combinedSignal = AbortSignal.any([roomSignal, clientSignal]);
+    // Register live listener synchronously with snapshot capture to guarantee zero missed frames.
     this.listeners.add(push);
     combinedSignal.addEventListener("abort", signalWakeup, { once: true });
 
     // On queue overflow, close the HTTP stream without CLOSED_FRAME so clients reconnect and resync.
     try {
+      for (const frame of snapshot) {
+        if (clientSignal.aborted || overflowed) {
+          return;
+        }
+        yield frame;
+      }
+
       while (!clientSignal.aborted && !overflowed) {
         while (head < queue.length) {
           if (clientSignal.aborted || overflowed) {
@@ -207,6 +236,9 @@ export class PlayerSession implements PlayerIO {
         queue.length = 0;
         head = 0;
 
+        if (clientSignal.aborted || overflowed) {
+          return;
+        }
         if (roomSignal.aborted || this.isClosed) {
           yield CLOSED_FRAME;
           return;
@@ -250,6 +282,13 @@ export class PlayerSession implements PlayerIO {
   }
 
   receiveResponse(response: PlayerActionResponse) {
+    if (
+      this.lastAcceptedRpc !== null &&
+      this.lastAcceptedRpc.id === response.id &&
+      this.lastAcceptedRpc.payload === response.response
+    ) {
+      return;
+    }
     if (this.state.kind !== "active" || !this.state.activeRpc) {
       throw new DomainError("not_found", "No rpc now");
     }
@@ -270,6 +309,7 @@ export class PlayerSession implements PlayerIO {
     ) {
       throw new DomainError("bad_request", "Invalid RPC response");
     }
+    this.lastAcceptedRpc = { id: response.id, payload: response.response };
     activeRpc.resolve(decoded);
   }
 

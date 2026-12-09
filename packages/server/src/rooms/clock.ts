@@ -63,7 +63,11 @@ export class TurnClock {
       timeoutSeconds: extraTimeout + roundTimeout + actionTimeout,
       totalSeconds: this.initialRoundTimeout + actionTimeout,
       finish: (remainingSeconds: number) => {
-        this.roundTimeout = Math.min(roundTimeout, remainingSeconds + 1);
+        // Clamp to 0 so responses arriving inside RPC grace never make roundTimeout negative.
+        this.roundTimeout = Math.max(
+          0,
+          Math.min(roundTimeout, remainingSeconds + 1),
+        );
         this.mutationExtraTimeout = 0;
       },
     };

@@ -56,19 +56,13 @@ export function createDeployCoordinator(
     },
 
     async trackActiveRoom(roomId, config) {
+      const id = String(roomId);
       try {
-        await redis.hset(
-          ACTIVE_ROOMS_KEY,
-          String(roomId),
-          JSON.stringify(config),
-        );
-        await redis.hexpire(
-          ACTIVE_ROOMS_KEY,
-          KEY_TTL_SECONDS,
-          "FIELDS",
-          1,
-          String(roomId),
-        );
+        await redis
+          .multi()
+          .hset(ACTIVE_ROOMS_KEY, id, JSON.stringify(config))
+          .hexpire(ACTIVE_ROOMS_KEY, KEY_TTL_SECONDS, "FIELDS", 1, id)
+          .exec();
       } catch (error) {
         console.warn(
           `Failed to update ${ACTIVE_ROOMS_KEY} for room ${roomId}: ${error}`,

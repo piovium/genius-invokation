@@ -80,9 +80,6 @@ async function createTestApp() {
       getRoom: () => {
         throw new Error("unused");
       },
-      getRoomGameLog: () => {
-        throw new Error("unused");
-      },
       getRoomGameLogJson: () => {
         throw new Error("unused");
       },

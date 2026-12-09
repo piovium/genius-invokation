@@ -21,6 +21,7 @@ import type { S3Config } from "../env.ts";
 import type { AddGameOption } from "../games.ts";
 import type { UserId } from "../ids.ts";
 import type { TaskScope } from "../tasks.ts";
+import type { PlayerSession } from "./player_session.ts";
 import type { Room } from "./room.ts";
 
 const DEBUG_LOG_TIMEOUT_MS = 10_000;
@@ -78,19 +79,27 @@ export function createRoomArchiver(deps: {
       });
     },
 
-    archiveFinishedRoom(room: Room, game: InternalGame) {
-      const players = room.getPlayers();
-      const shouldStoreDb = !players.some((player) => player.info.isGuest);
-      if (!s3Client && !shouldStoreDb) {
+    archiveFinishedRoom(
+      room: Room,
+      game: InternalGame,
+      players: readonly [PlayerSession, PlayerSession],
+      endedAt: Date,
+    ) {
+      const [player0, player1] = players;
+      const registeredPlayerIds: readonly [UserId, UserId] | null =
+        !player0.info.isGuest && !player1.info.isGuest
+          ? [player0.info.id, player1.info.id]
+          : null;
+      if (!s3Client && !registeredPlayerIds) {
         return;
       }
 
       const gameData = room.getSerializedStateLog();
 
       if (s3Client && s3Config) {
-        const now = new Date().toISOString();
-        const date = now.slice(0, 10);
-        const time = now.slice(11, 19).replaceAll(":", "");
+        const timestamp = endedAt.toISOString();
+        const date = timestamp.slice(0, 10);
+        const time = timestamp.slice(11, 19).replaceAll(":", "");
         const keyPrefix = s3Config.prefix ? `${s3Config.prefix}/` : "";
         const url = buildObjectUrl(
           s3Config,
@@ -113,13 +122,13 @@ export function createRoomArchiver(deps: {
         });
       }
 
-      if (!shouldStoreDb) {
+      if (!registeredPlayerIds) {
         return;
       }
 
-      const playerIds = players.map((player) => player.info.id) as UserId[];
       const winnerWho = game.state.winner;
-      const winnerId = winnerWho === null ? null : playerIds[winnerWho]!;
+      const winnerId =
+        winnerWho === null ? null : registeredPlayerIds[winnerWho];
 
       tasks.spawn(`db-archive:${room.id}`, async () => {
         await addGame({
@@ -128,7 +137,7 @@ export function createRoomArchiver(deps: {
           profile: room.compiledProfile.profile,
           data: gameData,
           winnerId,
-          playerIds,
+          playerIds: [...registeredPlayerIds],
         });
       });
     },
