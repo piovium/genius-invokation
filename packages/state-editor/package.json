@@ -8,11 +8,21 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./state": {
+      "types": "./dist/state.d.ts",
+      "import": "./dist/state.js"
+    },
     "./style.css": "./dist/style.css"
   },
+  "sideEffects": [
+    "**/*.css"
+  ],
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "check": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest"
   },
   "dependencies": {
     "@gi-tcg/assets-manager": "workspace:*",
@@ -20,18 +30,21 @@
     "@gi-tcg/data": "workspace:*",
     "@gi-tcg/typings": "workspace:*",
     "@gi-tcg/utils": "workspace:*",
-    "remeda": "^2.39.0",
+    "immer": "^11.1.4",
+    "remeda": "^2.39.0"
+  },
+  "peerDependencies": {
     "@solidjs/web": "catalog:",
     "solid-js": "catalog:"
   },
   "devDependencies": {
     "@solid-primitives/storage": "^5.0.0",
-    "immer": "^11.1.4",
-    "rollup-plugin-node-externals": "catalog:",
-    "unocss": "catalog:",
-    "vite": "catalog:",
-    "unplugin-dts": "catalog:",
     "@solidjs/vite-plugin": "catalog:",
-    "ya-json-schema-types": "^2.0.0"
+    "@solidjs/web": "catalog:",
+    "rollup-plugin-node-externals": "catalog:",
+    "solid-js": "catalog:",
+    "unocss": "catalog:",
+    "unplugin-dts": "catalog:",
+    "vite": "catalog:"
   }
 }

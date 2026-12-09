@@ -22,6 +22,7 @@ html {
 
 .gi-state-editor {
   height: 100vh;
+  height: 100dvh;
   width: 100%;
 }
 
@@ -31,25 +32,28 @@ html {
 }
 
 .editor-back-button {
-  border: 1px solid rgb(165 243 252 / 0.3);;
-  border-radius: 9999px;
-  background: rgb(103 232 249 / 0.1);
-  color: #ecfeff;
-  padding: 0.625rem 1.25rem;
-  font-size: 0.875rem;
+  border: 1px solid var(--gi-editor-border-strong, rgb(165 243 252 / 0.3));
+  border-radius: 8px;
+  background: var(--gi-editor-control-bg, rgb(103 232 249 / 0.1));
+  color: var(--gi-editor-text, #ecfeff);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.25rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .editor-back-button:hover {
-  background: rgb(30 41 59 / 0.95);
+  background: var(--gi-editor-control-hover, rgb(30 41 59 / 0.95));
 }
 
 .editor-back-button:focus-visible {
-  outline: 2px solid #e5e7eb;
-  outline-offset: 3px;
-  background: rgb(30 41 59 / 0.95);
+  outline: 2px solid var(--gi-editor-accent, #0a84ff);
+  outline-offset: 2px;
+  background: var(--gi-editor-control-hover, rgb(30 41 59 / 0.95));
 }
 
 .title {

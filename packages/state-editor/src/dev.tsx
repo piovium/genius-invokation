@@ -20,7 +20,6 @@ import "./index";
 import { makePersisted } from "@solid-primitives/storage";
 import { createMemo, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-
 import getData from "@gi-tcg/data";
 import {
   CURRENT_VERSION,
@@ -28,8 +27,7 @@ import {
   serializeGameStateLog,
   type GameState,
 } from "@gi-tcg/core";
-
-import { GameStateEditor } from "./components/GameStateEditor";
+import { GameStateEditor } from "./GameStateEditor";
 
 const STORAGE_KEY = "gi-tcg-state-editor-latest";
 
@@ -84,4 +82,7 @@ function App() {
   );
 }
 
-render(() => <App />, document.getElementById("root") as HTMLElement);
+const rootElement = document.getElementById("root");
+if (rootElement) {
+  render(() => <App />, rootElement);
+}

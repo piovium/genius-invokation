@@ -1,51 +1,69 @@
-import {
-  type AttachmentDefinition,
-  type AttachmentState,
-  type CharacterDefinition,
-  type CharacterState,
-  type EntityDefinition,
-  type EntityState,
-  type EntityType,
-  type GameState,
-  type InitiativeSkillDefinition,
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+import type {
+  AttachmentDefinition,
+  AttachmentState,
+  CharacterDefinition,
+  EntityDefinition,
+  EntityState,
+  EntityType,
+  GameData,
+  GameState,
+  InitiativeSkillDefinition,
 } from "@gi-tcg/core";
+import { createTranslator, type Locale, type Translator } from "../i18n";
+import { buildSearch, getSafeName } from "./assets";
+import { getCharacterTagLabel, getEntityTypeLabel } from "./constants";
+import { getRelatedCharacterIdFromEntityId } from "./rules";
 import type {
   AssetOption,
   EditorCatalog,
   InitiativeSkillOption,
-} from "../types";
-import { ENTITY_TYPE_LABELS, SPECIAL_ENERGY_LABELS } from "../constants";
-import { getSafeName, buildSearch } from "./assets";
+} from "./types";
 
-function sortOptions<T>(options: AssetOption<T>[]) {
-  return [...options].sort((left, right) => {
-    const nameCompare = left.name.localeCompare(right.name, "zh-Hans-CN");
+function compareLocaleNames(left: string, right: string, locale: Locale) {
+  return left.localeCompare(right, locale === "zh-CN" ? "zh-Hans-CN" : "en");
+}
+
+function sortOptions<T>(
+  options: readonly AssetOption<T>[],
+  locale: Locale,
+): AssetOption<T>[] {
+  return options.toSorted((left, right) => {
+    const nameCompare = compareLocaleNames(left.name, right.name, locale);
     return nameCompare === 0 ? left.id - right.id : nameCompare;
   });
 }
 
-function isSixDigitId(id: number) {
-  return id >= 100000 && id <= 999999;
-}
-
 function getEntitySortPriority(
   id: number,
-  characterDefinitionIds: Set<number>,
-) {
+  characterDefinitionIds: ReadonlySet<number>,
+): number {
   if ((id >= 100 && id <= 999) || id === 303300) {
     return 0;
   }
-  if (isSixDigitId(id)) {
-    const idText = String(id);
-    const prefix = idText[0];
-    if (prefix === "1" || prefix === "2") {
-      const relatedCharacterId = Number(idText.slice(1, 5));
+  if (id >= 100000 && id <= 999999) {
+    const relatedCharacterId = getRelatedCharacterIdFromEntityId(id);
+    if (relatedCharacterId !== null) {
       if (characterDefinitionIds.has(relatedCharacterId)) {
-        return prefix === "1" ? 1 : 2;
+        return String(id)[0] === "1" ? 1 : 2;
       }
       return 4;
     }
-    if (prefix === "3") {
+    if (String(id)[0] === "3") {
       return 3;
     }
   }
@@ -53,195 +71,262 @@ function getEntitySortPriority(
 }
 
 function sortEntityOptions(
-  options: AssetOption<EntityDefinition>[],
-  characterDefinitionIds: Set<number>,
-) {
-  return [...options].sort((left, right) => {
+  options: readonly AssetOption<EntityDefinition>[],
+  characterDefinitionIds: ReadonlySet<number>,
+  locale: Locale,
+): AssetOption<EntityDefinition>[] {
+  return options.toSorted((left, right) => {
     const priorityCompare =
       getEntitySortPriority(left.id, characterDefinitionIds) -
       getEntitySortPriority(right.id, characterDefinitionIds);
     if (priorityCompare !== 0) {
       return priorityCompare;
     }
-    const nameCompare = left.name.localeCompare(right.name, "zh-Hans-CN");
+    const nameCompare = compareLocaleNames(left.name, right.name, locale);
     return nameCompare === 0 ? left.id - right.id : nameCompare;
   });
 }
 
-export function getDefinitionName(definition: { id: number } | undefined) {
-  return definition ? getSafeName(definition.id) : "未知";
+export function getDefinitionName(
+  definition: { readonly id: number } | undefined,
+  locale: Locale = "zh-CN",
+): string {
+  if (!definition) {
+    return createTranslator(locale)("unknown");
+  }
+  return getSafeName(definition.id, locale);
 }
 
-export function getDefinitionTypeLabel(definition: { type: string }) {
+export function getDefinitionTypeLabel(
+  definition: { readonly type: EntityType | "character" | "attachment" },
+  t: Translator,
+): string {
   if (definition.type === "character") {
-    return "角色";
+    return t("defType.character");
   }
   if (definition.type === "attachment") {
-    return "附着";
+    return t("defType.attachment");
   }
-  return ENTITY_TYPE_LABELS[definition.type as EntityType] ?? definition.type;
+  return getEntityTypeLabel(definition.type, t);
 }
 
 export function getEntityVisibleVarBadges(
   entity: EntityState | AttachmentState,
-) {
-  return entity.definition.visibleVarName
-    ? [
-        `${entity.definition.visibleVarName} = ${entity.variables[entity.definition.visibleVarName]}`,
-      ]
-    : [];
+): string[] {
+  const varName = entity.definition.visibleVarName;
+  if (!varName) {
+    return [];
+  }
+  return [`${varName} = ${entity.variables[varName]}`];
 }
 
-export function getEntityItemDescription(
-  entity: EntityState | AttachmentState,
-) {
-  return `ID: ${entity.id} / DefID: ${entity.definition.id}`;
+export function getCharacterTagSummary(
+  definition: Pick<CharacterDefinition, "tags">,
+  t: Translator,
+): string {
+  return definition.tags
+    .map((tag) => getCharacterTagLabel(tag, t))
+    .filter((label) => label.length > 0)
+    .slice(0, 2)
+    .join(" · ");
 }
 
-export function getCharacterEnergyLabel(character: CharacterState) {
-  return (
-    SPECIAL_ENERGY_LABELS[
-      character.definition.specialEnergy?.variableName ?? ""
-    ] ?? "能量"
+export interface BaseEditorCatalog {
+  readonly characters: readonly AssetOption<CharacterDefinition>[];
+  readonly attachments: readonly AssetOption<AttachmentDefinition>[];
+  readonly initiativeSkillsByCharacterId: ReadonlyMap<
+    number,
+    readonly InitiativeSkillOption[]
+  >;
+  readonly allInitiativeSkills: readonly InitiativeSkillOption[];
+  readonly combatStatusOptions: readonly AssetOption<EntityDefinition>[];
+  readonly statusOptions: readonly AssetOption<EntityDefinition>[];
+  readonly equipmentOptions: readonly AssetOption<EntityDefinition>[];
+  readonly supportOptions: readonly AssetOption<EntityDefinition>[];
+  readonly summonOptions: readonly AssetOption<EntityDefinition>[];
+  readonly eventCardOptions: readonly AssetOption<EntityDefinition>[];
+}
+
+export function buildBaseEditorCatalog(
+  data: GameData,
+  locale: Locale = "zh-CN",
+): BaseEditorCatalog {
+  const t = createTranslator(locale);
+
+  const characters = sortOptions(
+    data.characters
+      .values()
+      .map((definition) => {
+        const name = getSafeName(definition.id, locale);
+        return {
+          id: definition.id,
+          name,
+          search: buildSearch(name, definition.id),
+          definition,
+        };
+      })
+      .toArray(),
+    locale,
   );
-}
 
-export function getCharacterMaxEnergyLabel(character: CharacterState) {
-  return `最大${getCharacterEnergyLabel(character)}`;
-}
-
-export function buildEditorCatalog(state: GameState): EditorCatalog {
-  const data = state.data;
-  const characterDefinitionIds = new Set(
-    state.players.flatMap((player) =>
-      player.characters
-        .filter(Boolean)
-        .map((character) => character.definition.id),
-    ),
+  const attachments = sortOptions(
+    data.attachments
+      .values()
+      .map((definition) => {
+        const name = getSafeName(definition.id, locale);
+        return {
+          id: definition.id,
+          name,
+          search: buildSearch(name, definition.id),
+          definition,
+        };
+      })
+      .toArray(),
+    locale,
   );
-  const characterOptions: AssetOption<CharacterDefinition>[] = [];
-  const attachmentOptions: AssetOption<AttachmentDefinition>[] = [];
-  const entityOptionsByType: Record<
-    EntityType,
-    AssetOption<EntityDefinition>[]
-  > = {
-    combatStatus: [],
-    status: [],
-    equipment: [],
-    support: [],
-    summon: [],
-    eventCard: [],
-  };
-  for (const definition of Array.from(
-    data.characters.values(),
-  ) as CharacterDefinition[]) {
-    const name = getSafeName(definition.id);
-    characterOptions.push({
-      id: definition.id,
-      name,
-      search: buildSearch(name, definition.id),
-      definition,
-    });
-  }
-  for (const definition of Array.from(
-    data.entities.values(),
-  ) as EntityDefinition[]) {
-    const name = getSafeName(definition.id);
-    entityOptionsByType[definition.type].push({
-      id: definition.id,
-      name,
-      search: buildSearch(
-        `${name} ${ENTITY_TYPE_LABELS[definition.type]}`,
-        definition.id,
-      ),
-      definition,
-    });
-  }
-  for (const definition of Array.from(data.attachments.values())) {
-    const name = getSafeName(definition.id);
-    attachmentOptions.push({
-      id: definition.id,
-      name,
-      search: buildSearch(name, definition.id),
-      definition,
-    });
-  }
+
+  const entityOptions = data.entities
+    .values()
+    .map((definition) => {
+      const name = getSafeName(definition.id, locale);
+      return {
+        id: definition.id,
+        name,
+        search: buildSearch(
+          `${name} ${getEntityTypeLabel(definition.type, t)}`,
+          definition.id,
+        ),
+        definition,
+      };
+    })
+    .toArray();
+
+  const groupedEntities = Object.groupBy(
+    entityOptions,
+    (option) => option.definition.type,
+  );
+
   const initiativeSkillsByCharacterId = new Map<
     number,
     InitiativeSkillOption[]
   >();
-  const allInitiativeSkills: InitiativeSkillOption[] = [];
-  for (const definition of Array.from(
-    data.characters.values(),
-  ) as CharacterDefinition[]) {
+
+  for (const definition of data.characters.values()) {
     const skills = definition.skills
       .filter(
         (skill): skill is InitiativeSkillDefinition =>
           "triggerOn" in skill && skill.triggerOn === "initiative",
       )
       .map((skill) => {
-        const name = getSafeName(skill.id);
+        const name = getSafeName(skill.id, locale);
         return {
           id: skill.id,
           name,
           search: buildSearch(name, skill.id),
-          definition,
+          definition: { id: definition.id },
         };
-      });
-    initiativeSkillsByCharacterId.set(
-      definition.id,
-      [...skills].sort((left, right) =>
-        left.name.localeCompare(right.name, "zh-Hans-CN"),
-      ),
-    );
-    allInitiativeSkills.push(...skills);
+      })
+      .toSorted((left, right) => compareLocaleNames(left.name, right.name, locale));
+
+    initiativeSkillsByCharacterId.set(definition.id, skills);
   }
-  allInitiativeSkills.sort((left, right) => {
-    const nameCompare = left.name.localeCompare(right.name, "zh-Hans-CN");
-    return nameCompare === 0 ? left.id - right.id : nameCompare;
-  });
+
+  const allInitiativeSkills = initiativeSkillsByCharacterId
+    .values()
+    .flatMap((skills) => skills)
+    .toArray()
+    .toSorted((left, right) => {
+      const nameCompare = compareLocaleNames(left.name, right.name, locale);
+      return nameCompare === 0 ? left.id - right.id : nameCompare;
+    });
+
   return {
-    characters: sortOptions(characterOptions),
-    attachments: sortOptions(attachmentOptions),
+    characters,
+    attachments,
+    initiativeSkillsByCharacterId,
+    allInitiativeSkills,
+    combatStatusOptions: groupedEntities.combatStatus ?? [],
+    statusOptions: groupedEntities.status ?? [],
+    equipmentOptions: groupedEntities.equipment ?? [],
+    supportOptions: groupedEntities.support ?? [],
+    summonOptions: groupedEntities.summon ?? [],
+    eventCardOptions: groupedEntities.eventCard ?? [],
+  };
+}
+
+export function prioritizeEditorCatalog(
+  base: BaseEditorCatalog,
+  characterDefinitionIds: ReadonlySet<number>,
+  locale: Locale = "zh-CN",
+): EditorCatalog {
+  return {
+    characters: base.characters,
+    attachments: base.attachments,
     entitiesByType: {
       combatStatus: sortEntityOptions(
-        entityOptionsByType.combatStatus,
+        base.combatStatusOptions,
         characterDefinitionIds,
+        locale,
       ),
       status: sortEntityOptions(
-        entityOptionsByType.status,
+        base.statusOptions,
         characterDefinitionIds,
+        locale,
       ),
       equipment: sortEntityOptions(
-        entityOptionsByType.equipment,
+        base.equipmentOptions,
         characterDefinitionIds,
+        locale,
       ),
       support: sortEntityOptions(
-        entityOptionsByType.support,
+        base.supportOptions,
         characterDefinitionIds,
+        locale,
       ),
       summon: sortEntityOptions(
-        entityOptionsByType.summon,
+        base.summonOptions,
         characterDefinitionIds,
+        locale,
       ),
       eventCard: sortEntityOptions(
-        entityOptionsByType.eventCard,
+        base.eventCardOptions,
         characterDefinitionIds,
+        locale,
       ),
       cardEntities: sortEntityOptions(
         [
-          ...entityOptionsByType.support,
-          ...entityOptionsByType.equipment,
-          ...entityOptionsByType.eventCard,
+          ...base.supportOptions,
+          ...base.equipmentOptions,
+          ...base.eventCardOptions,
         ],
         characterDefinitionIds,
+        locale,
       ),
       characterEntities: sortEntityOptions(
-        [...entityOptionsByType.status, ...entityOptionsByType.equipment],
+        [...base.statusOptions, ...base.equipmentOptions],
         characterDefinitionIds,
+        locale,
       ),
     },
-    initiativeSkillsByCharacterId,
-    allInitiativeSkills,
+    initiativeSkillsByCharacterId: base.initiativeSkillsByCharacterId,
+    allInitiativeSkills: base.allInitiativeSkills,
   };
+}
+
+export function buildEditorCatalog(
+  state: GameState,
+  locale: Locale = "zh-CN",
+): EditorCatalog {
+  const characterDefinitionIds = new Set(
+    state.players.flatMap((player) =>
+      player.characters
+        .filter((character) => Boolean(character))
+        .map((character) => character.definition.id),
+    ),
+  );
+  return prioritizeEditorCatalog(
+    buildBaseEditorCatalog(state.data, locale),
+    characterDefinitionIds,
+    locale,
+  );
 }

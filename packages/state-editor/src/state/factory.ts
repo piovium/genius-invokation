@@ -1,8 +1,24 @@
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
 import {
   CURRENT_VERSION,
-  StateSymbol,
   PlungingStatus,
+  StateSymbol,
   getVersionBehavior,
+  mergeGameConfigWithDefault,
   type AttachmentDefinition,
   type AttachmentState,
   type CharacterDefinition,
@@ -12,63 +28,64 @@ import {
   type EntityState,
   type ExtensionState,
   type GameData,
-  type GameConfig,
   type GameState,
   type PlayerState,
   type Variables,
 } from "@gi-tcg/core";
 import getData from "@gi-tcg/data";
-import type { Draft } from "immer";
-import { sortImportedCards } from "../utils";
-import type { ExpressiveJSONSchema } from "ya-json-schema-types";
+import { sortImportedCards } from "./rules";
+import type { PlayerIndex } from "./types";
 
 const DEFAULT_CHARACTER_DEFINITION_IDS: readonly number[] = [1301, 1103, 1501];
-const ID_START = -500000;
+const INITIAL_ID_ITERATOR = -500000;
 
-function buildCharacterVariables(
-  definition: CharacterDefinition,
-): CharacterVariables {
-  return Object.fromEntries(
-    Object.entries(definition.varConfigs).map(([key, value]) => [
-      key,
-      value.initialValue,
-    ]),
-  ) as CharacterVariables;
-}
-
-function buildEntityVariables(
-  definition: EntityDefinition | AttachmentDefinition,
+function buildInitialVariables(
+  varConfigs: Record<string, { readonly initialValue: number }>,
 ): Variables {
   return Object.fromEntries(
-    Object.entries(definition.varConfigs).map(([key, value]) => [
+    Object.entries(varConfigs).map(([key, config]) => [
       key,
-      value.initialValue,
+      config.initialValue,
     ]),
-  ) as Variables;
+  );
+}
+
+function buildCharacterVariables(
+  varConfigs: CharacterDefinition["varConfigs"],
+): CharacterVariables {
+  return {
+    ...buildInitialVariables(varConfigs),
+    health: varConfigs.health.initialValue,
+    energy: varConfigs.energy.initialValue,
+    maxHealth: varConfigs.maxHealth.initialValue,
+    maxEnergy: varConfigs.maxEnergy.initialValue,
+    aura: varConfigs.aura.initialValue,
+    alive: varConfigs.alive.initialValue,
+  };
 }
 
 export function createCharacterState(
   definition: CharacterDefinition,
   id: number,
-): Draft<CharacterState> {
+): CharacterState {
   return {
     [StateSymbol]: "character",
     id,
-    definition: definition as Draft<CharacterDefinition>,
+    definition,
     entities: [],
-    variables: buildCharacterVariables(definition),
+    variables: buildCharacterVariables(definition.varConfigs),
   };
 }
 
 export function createEntityState(
   definition: EntityDefinition,
   id: number,
-): Draft<EntityState> {
+): EntityState {
   return {
     [StateSymbol]: "entity",
     id,
-    definition: definition as Draft<EntityDefinition>,
-    variables: buildEntityVariables(definition),
+    definition,
+    variables: buildInitialVariables(definition.varConfigs),
     attachments: [],
   };
 }
@@ -76,23 +93,28 @@ export function createEntityState(
 export function createAttachmentState(
   definition: AttachmentDefinition,
   id: number,
-): Draft<AttachmentState> {
+): AttachmentState {
   return {
     [StateSymbol]: "attachment",
     id,
-    definition: definition as Draft<AttachmentDefinition>,
-    variables: buildEntityVariables(definition),
+    definition,
+    variables: buildInitialVariables(definition.varConfigs),
   };
 }
 
-function buildDefaultPlayerState(who: 0 | 1, data: GameData): PlayerState {
+function buildDefaultPlayerState(
+  who: PlayerIndex,
+  data: GameData,
+): PlayerState {
   const definitions = DEFAULT_CHARACTER_DEFINITION_IDS.map((id) => {
     const definition = data.characters.get(id);
-    if (!definition) throw new Error(`Unknown default character id ${id}`);
+    if (!definition) {
+      throw new Error(`Unknown default character id ${id}`);
+    }
     return definition;
   });
   const characters = definitions.map((definition, index) =>
-    createCharacterState(definition, ID_START + 1 + who * 3 + index),
+    createCharacterState(definition, INITIAL_ID_ITERATOR + 1 + who * 3 + index),
   );
   return {
     [StateSymbol]: "player",
@@ -123,22 +145,7 @@ function buildDefaultPlayerState(who: 0 | 1, data: GameData): PlayerState {
 export function createDefaultGameState(): GameState {
   const data = getData(CURRENT_VERSION);
   const randomSeed = 0;
-  const config = {
-    initialDiceCount: 8,
-    initialHandsCount: 5,
-    maxDiceCount: 16,
-    maxHandsCount: 10,
-    maxPileCount: 200,
-    maxRoundsCount: 15,
-    maxSummonsCount: 4,
-    maxSupportsCount: 4,
-    adventureSpotCandidatesCount: 5,
-    randomSeed,
-    unexpectedInsufficientDice: "skipConsume",
-    hostWho: 0,
-    hostRelatedExecution: false,
-    randomElementIncludesOmni: false,
-  } as const satisfies GameConfig;
+  const config = mergeGameConfigWithDefault({ randomSeed });
   const extensions: ExtensionState[] = Array.from(data.extensions.values()).map(
     (definition) => ({
       [StateSymbol]: "extension",
@@ -151,7 +158,7 @@ export function createDefaultGameState(): GameState {
     data,
     config,
     versionBehavior: getVersionBehavior(CURRENT_VERSION),
-    iterators: { random: randomSeed, id: ID_START },
+    iterators: { random: randomSeed, id: INITIAL_ID_ITERATOR },
     phase: "action",
     prevPhase: null,
     roundNumber: 1,
@@ -165,52 +172,21 @@ export function createDefaultGameState(): GameState {
   };
 }
 
-export function allocateId(draft: Draft<GameState>) {
+/** Allocate the next monotonic runtime entity ID from the game draft. */
+export function allocateId(draft: { iterators: { id: number } }): number {
   const id = draft.iterators.id;
   draft.iterators.id -= 1;
   return id;
 }
 
-export function createSchemaDefault(schema: ExpressiveJSONSchema): unknown {
-  if (!schema || typeof schema !== "object") {
-    return null;
-  }
-  if (schema.type === "object") {
-    const result: Record<string, unknown> = {};
-    const properties = schema.properties as Record<string, unknown> | undefined;
-    if (!properties) {
-      return result;
-    }
-    for (const [key, childSchema] of Object.entries(properties)) {
-      result[key] = createSchemaDefault(childSchema as ExpressiveJSONSchema);
-    }
-    return result;
-  }
-  if (schema.type === "array") {
-    if (Array.isArray(schema.prefixItems)) {
-      return schema.prefixItems.map((item: ExpressiveJSONSchema) =>
-        createSchemaDefault(item),
-      );
-    }
-    return [];
-  }
-  if (schema.type === "number") {
-    return 0;
-  }
-  if (schema.type === "boolean") {
-    return false;
-  }
-  return null;
-}
-
 export function buildImportedCharacterStates(
-  draft: Draft<GameState>,
+  draft: { readonly data: GameData; iterators: { id: number } },
   characterIds: readonly number[],
-): Draft<CharacterState>[] {
+): CharacterState[] {
   return characterIds.map((id) => {
     const definition = draft.data.characters.get(id);
     if (!definition) {
-      throw new Error(`角色 ${id} 不存在`);
+      throw new Error(`Unknown character definition ${id}`);
     }
     return createCharacterState(definition, allocateId(draft));
   });
@@ -223,17 +199,17 @@ export function buildImportedPileDefinitions(
   const definitions = cardIds.map((id) => {
     const definition = data.entities.get(id);
     if (!definition) {
-      throw new Error(`卡牌 ${id} 不存在`);
+      throw new Error(`Unknown entity definition ${id}`);
     }
     return definition;
   });
-  return sortImportedCards(definitions) as EntityDefinition[];
+  return sortImportedCards(definitions);
 }
 
 export function buildImportedPileStates(
-  draft: Draft<GameState>,
+  draft: { readonly data: GameData; iterators: { id: number } },
   cardIds: readonly number[],
-): Draft<EntityState>[] {
+): EntityState[] {
   return buildImportedPileDefinitions(draft.data, cardIds).map((definition) =>
     createEntityState(definition, allocateId(draft)),
   );

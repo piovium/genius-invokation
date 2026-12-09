@@ -17,4 +17,9 @@ import "@gi-tcg/utils/reset.css";
 import "virtual:uno.css";
 import "./style.css";
 
-export { GameStateEditor, type GameStateEditorProps } from "./components/GameStateEditor";
+export {
+  GameStateEditor,
+  type GameStateEditorProps,
+} from "./GameStateEditor";
+export type { Locale } from "./i18n";
+export type { ValidatedGameState } from "./state/types";

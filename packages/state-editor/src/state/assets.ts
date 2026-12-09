@@ -1,8 +1,43 @@
-import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
-import type { AssetOption } from "../types";
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-export function getSafeName(id: number) {
-  return DEFAULT_ASSETS_MANAGER.getNameSync(id) ?? `未命名 #${id}`;
+import { DEFAULT_ASSETS_MANAGER, getNameSync } from "@gi-tcg/assets-manager";
+import type { GameData } from "@gi-tcg/core";
+import {
+  createTranslator,
+  localeToAssetLanguage,
+  type Locale,
+} from "../i18n";
+import {
+  getDiceColorName,
+  getDiceLabel as getDiceLabelByTranslator,
+} from "./constants";
+import type { AssetOption, DeckParseResult } from "./types";
+
+const UI_ASSET_URL_BASE = "https://ui-assets.piovium.org/";
+
+export function getSafeName(id: number, locale: Locale = "zh-CN"): string {
+  const localized = getNameSync(localeToAssetLanguage(locale), id);
+  if (localized) {
+    return localized;
+  }
+  const fallback = DEFAULT_ASSETS_MANAGER.getNameSync(id);
+  if (fallback) {
+    return fallback;
+  }
+  return createTranslator(locale)("unnamedEntity", { id });
 }
 
 export function buildSearch(name: string, id: number) {
@@ -10,11 +45,15 @@ export function buildSearch(name: string, id: number) {
 }
 
 export function matchesSearch(option: AssetOption<unknown>, query: string) {
-  return option.search.includes(query.trim().toLowerCase());
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+  return option.search.includes(normalized);
 }
 
 export function getImageUrl(
-  definition: { id: number },
+  definition: { readonly id: number },
   mode: "card" | "icon" = "card",
 ) {
   return DEFAULT_ASSETS_MANAGER.getImageUrlSync(definition.id, {
@@ -23,6 +62,69 @@ export function getImageUrl(
   });
 }
 
+export function getDiceIconUrl(type: number): string | undefined {
+  const colorName = getDiceColorName(type);
+  if (!colorName) {
+    return undefined;
+  }
+  return `${UI_ASSET_URL_BASE}Dice${colorName}S.svg.webp`;
+}
+
+export function getDiceLabel(type: number, locale: Locale = "zh-CN"): string {
+  return getDiceLabelByTranslator(type, createTranslator(locale));
+}
+
 export function decodeDeckShareCode(code: string) {
   return DEFAULT_ASSETS_MANAGER.decode(code.trim());
+}
+
+export function parseDeckShareCode(
+  code: string,
+  data: GameData,
+  options?: {
+    readonly validateCharacters?: boolean;
+    readonly validateCards?: boolean;
+  },
+): DeckParseResult {
+  const validateCharacters = options?.validateCharacters ?? true;
+  const validateCards = options?.validateCards ?? true;
+  try {
+    const decoded = decodeDeckShareCode(code);
+    if (decoded.characters.length !== 3) {
+      return { ok: false, error: { kind: "invalidCharacterCount" } };
+    }
+    const [c0, c1, c2] = decoded.characters;
+    if (validateCharacters) {
+      const unknownCharacter = decoded.characters.find(
+        (id) => !data.characters.has(id),
+      );
+      if (typeof unknownCharacter !== "undefined") {
+        return {
+          ok: false,
+          error: { kind: "unknownCharacter", id: unknownCharacter },
+        };
+      }
+    }
+    if (validateCards) {
+      const unknownCard = decoded.cards.find((id) => !data.entities.has(id));
+      if (typeof unknownCard !== "undefined") {
+        return { ok: false, error: { kind: "unknownCard", id: unknownCard } };
+      }
+    }
+    return {
+      ok: true,
+      value: {
+        characters: [c0, c1, c2],
+        cards: decoded.cards,
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        kind: "invalidShareCode",
+        message: Error.isError(error) ? error.message : String(error),
+      },
+    };
+  }
 }

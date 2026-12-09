@@ -1,133 +1,767 @@
+/* Copyright (C) 2026 Piovium Labs
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 .gi-state-editor {
-  color: #f6efe3;
-  overflow: hidden;
+  color-scheme: light;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+    sans-serif;
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 
-  --gi-editor-border: rgba(255, 236, 207, 0.16);
-  --gi-editor-border-strong: rgba(255, 236, 207, 0.34);
-  --gi-editor-panel: linear-gradient(
-    180deg,
-    rgba(37, 47, 66, 0.95),
-    rgba(17, 24, 39, 0.95)
-  );
-  --gi-editor-panel-soft: linear-gradient(
-    180deg,
-    rgba(54, 68, 90, 0.82),
-    rgba(25, 34, 51, 0.9)
-  );
-  --gi-editor-highlight: #e2b96c;
-  --gi-editor-accent: #6bc6c3;
-  --gi-editor-danger: #ef7f73;
-  --gi-editor-shadow: 0 24px 60px rgba(4, 10, 18, 0.35);
+  --gi-editor-bg: #ffffff;
+  --gi-editor-bg-canvas: #f5f5f7;
+  --gi-editor-inspector-bg: #f5f5f7;
+  --gi-editor-surface: #ffffff;
+  --gi-editor-surface-elevated: #ffffff;
+  --gi-editor-surface-subtle: rgba(120, 120, 128, 0.08);
+  --gi-editor-zone-bg: rgba(60, 60, 67, 0.045);
+  --gi-editor-zone-hover: rgba(60, 60, 67, 0.08);
+  --gi-editor-toolbar: rgba(249, 249, 251, 0.86);
+  --gi-editor-control-bg: rgba(120, 120, 128, 0.11);
+  --gi-editor-control-hover: rgba(120, 120, 128, 0.18);
+  --gi-editor-switch-off: rgba(120, 120, 128, 0.28);
+  --gi-editor-input-bg: #ffffff;
+  --gi-editor-border: rgba(60, 60, 67, 0.13);
+  --gi-editor-border-strong: rgba(60, 60, 67, 0.24);
+  --gi-editor-separator: rgba(60, 60, 67, 0.1);
+  --gi-editor-text: #1c1c1e;
+  --gi-editor-text-secondary: rgba(60, 60, 67, 0.72);
+  --gi-editor-text-tertiary: rgba(60, 60, 67, 0.48);
+
+  --gi-editor-accent: #007aff;
+  --gi-editor-accent-hover: #0066d6;
+  --gi-editor-accent-soft: rgba(0, 122, 255, 0.12);
+  --gi-editor-accent-ring: rgba(0, 122, 255, 0.28);
+  --gi-editor-accent-text: #0062cc;
+
+  --gi-editor-success: #28cd41;
+  --gi-editor-success-text: #1b7f32;
+  --gi-editor-success-soft: rgba(40, 205, 65, 0.14);
+
+  --gi-editor-warning: #ff9500;
+  --gi-editor-warning-text: #b25e00;
+  --gi-editor-warning-soft: rgba(255, 149, 0, 0.14);
+
+  --gi-editor-danger: #ff3b30;
+  --gi-editor-danger-ring: rgba(255, 59, 48, 0.25);
+  --gi-editor-danger-text: #c9251e;
+  --gi-editor-danger-soft: rgba(255, 59, 48, 0.12);
+
+  --gi-editor-hp-text: #c9251e;
+  --gi-editor-hp-soft: rgba(255, 59, 48, 0.12);
+  --gi-editor-energy-text: #0071a4;
+  --gi-editor-energy-soft: rgba(50, 173, 230, 0.16);
+  --gi-editor-special-text: #9a5b00;
+  --gi-editor-special-soft: rgba(255, 159, 10, 0.16);
+
+  --gi-editor-input-shadow:
+    inset 0 0.5px 1px rgba(0, 0, 0, 0.06), 0 0.5px 0 rgba(255, 255, 255, 0.65);
+  --gi-editor-control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.08);
+  --gi-editor-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --gi-editor-sheet-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --gi-editor-scroll-thumb: rgba(60, 60, 67, 0.22);
+  --gi-editor-scroll-thumb-hover: rgba(60, 60, 67, 0.38);
+
+  color: var(--gi-editor-text);
+  background: var(--gi-editor-bg);
+  width: 100%;
   min-height: 100vh;
-  background:
-    radial-gradient(circle at top, rgba(107, 198, 195, 0.18), transparent 36%),
-    radial-gradient(
-      circle at bottom right,
-      rgba(226, 185, 108, 0.2),
-      transparent 28%
-    ),
-    linear-gradient(180deg, #1a2435, #0f1522 58%, #131a28);
+  min-height: 100dvh;
+  overflow: hidden;
+}
 
-  .gi-editor-frame {
-    height: 100%;
-    max-width: 150vh;
-    margin: 0 auto;
+:where(.gi-state-editor) {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.gi-state-editor[data-theme="dark"] {
+  color-scheme: dark;
+  --gi-editor-bg: #18191e;
+  --gi-editor-bg-canvas: #111215;
+  --gi-editor-inspector-bg: #16171c;
+  --gi-editor-surface: #1e2026;
+  --gi-editor-surface-elevated: #252830;
+  --gi-editor-surface-subtle: rgba(255, 255, 255, 0.045);
+  --gi-editor-zone-bg: rgba(255, 255, 255, 0.04);
+  --gi-editor-zone-hover: rgba(255, 255, 255, 0.075);
+  --gi-editor-toolbar: rgba(28, 30, 36, 0.84);
+  --gi-editor-control-bg: rgba(255, 255, 255, 0.08);
+  --gi-editor-control-hover: rgba(255, 255, 255, 0.14);
+  --gi-editor-switch-off: rgba(255, 255, 255, 0.2);
+  --gi-editor-input-bg: rgba(15, 16, 20, 0.72);
+  --gi-editor-border: rgba(255, 255, 255, 0.09);
+  --gi-editor-border-strong: rgba(255, 255, 255, 0.18);
+  --gi-editor-separator: rgba(255, 255, 255, 0.08);
+  --gi-editor-text: #f5f5f7;
+  --gi-editor-text-secondary: rgba(235, 235, 245, 0.68);
+  --gi-editor-text-tertiary: rgba(235, 235, 245, 0.42);
+
+  --gi-editor-accent: #0a84ff;
+  --gi-editor-accent-hover: #2994ff;
+  --gi-editor-accent-soft: rgba(10, 132, 255, 0.18);
+  --gi-editor-accent-ring: rgba(10, 132, 255, 0.36);
+  --gi-editor-accent-text: #64b5ff;
+
+  --gi-editor-success: #30d158;
+  --gi-editor-success-text: #5de37d;
+  --gi-editor-success-soft: rgba(48, 209, 88, 0.16);
+
+  --gi-editor-warning: #ff9f0a;
+  --gi-editor-warning-text: #ffb84d;
+  --gi-editor-warning-soft: rgba(255, 159, 10, 0.16);
+
+  --gi-editor-danger: #ff453a;
+  --gi-editor-danger-ring: rgba(255, 69, 58, 0.32);
+  --gi-editor-danger-text: #ff7b72;
+  --gi-editor-danger-soft: rgba(255, 69, 58, 0.16);
+
+  --gi-editor-hp-text: #ff8a80;
+  --gi-editor-hp-soft: rgba(255, 69, 58, 0.18);
+  --gi-editor-energy-text: #64d2ff;
+  --gi-editor-energy-soft: rgba(100, 210, 255, 0.16);
+  --gi-editor-special-text: #ffd60a;
+  --gi-editor-special-soft: rgba(255, 214, 10, 0.16);
+
+  --gi-editor-input-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.32);
+  --gi-editor-control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35);
+  --gi-editor-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+  --gi-editor-sheet-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --gi-editor-scroll-thumb: rgba(255, 255, 255, 0.22);
+  --gi-editor-scroll-thumb-hover: rgba(255, 255, 255, 0.38);
+}
+
+@media (prefers-color-scheme: dark) {
+  .gi-state-editor[data-theme="system"] {
+    color-scheme: dark;
+    --gi-editor-bg: #18191e;
+    --gi-editor-bg-canvas: #111215;
+    --gi-editor-inspector-bg: #16171c;
+    --gi-editor-surface: #1e2026;
+    --gi-editor-surface-elevated: #252830;
+    --gi-editor-surface-subtle: rgba(255, 255, 255, 0.045);
+    --gi-editor-zone-bg: rgba(255, 255, 255, 0.04);
+    --gi-editor-zone-hover: rgba(255, 255, 255, 0.075);
+    --gi-editor-toolbar: rgba(28, 30, 36, 0.84);
+    --gi-editor-control-bg: rgba(255, 255, 255, 0.08);
+    --gi-editor-control-hover: rgba(255, 255, 255, 0.14);
+    --gi-editor-switch-off: rgba(255, 255, 255, 0.2);
+    --gi-editor-input-bg: rgba(15, 16, 20, 0.72);
+    --gi-editor-border: rgba(255, 255, 255, 0.09);
+    --gi-editor-border-strong: rgba(255, 255, 255, 0.18);
+    --gi-editor-separator: rgba(255, 255, 255, 0.08);
+    --gi-editor-text: #f5f5f7;
+    --gi-editor-text-secondary: rgba(235, 235, 245, 0.68);
+    --gi-editor-text-tertiary: rgba(235, 235, 245, 0.42);
+
+    --gi-editor-accent: #0a84ff;
+    --gi-editor-accent-hover: #2994ff;
+    --gi-editor-accent-soft: rgba(10, 132, 255, 0.18);
+    --gi-editor-accent-ring: rgba(10, 132, 255, 0.36);
+    --gi-editor-accent-text: #64b5ff;
+
+    --gi-editor-success: #30d158;
+    --gi-editor-success-text: #5de37d;
+    --gi-editor-success-soft: rgba(48, 209, 88, 0.16);
+
+    --gi-editor-warning: #ff9f0a;
+    --gi-editor-warning-text: #ffb84d;
+    --gi-editor-warning-soft: rgba(255, 159, 10, 0.16);
+
+    --gi-editor-danger: #ff453a;
+    --gi-editor-danger-ring: rgba(255, 69, 58, 0.32);
+    --gi-editor-danger-text: #ff7b72;
+    --gi-editor-danger-soft: rgba(255, 69, 58, 0.16);
+
+    --gi-editor-hp-text: #ff8a80;
+    --gi-editor-hp-soft: rgba(255, 69, 58, 0.18);
+    --gi-editor-energy-text: #64d2ff;
+    --gi-editor-energy-soft: rgba(100, 210, 255, 0.16);
+    --gi-editor-special-text: #ffd60a;
+    --gi-editor-special-soft: rgba(255, 214, 10, 0.16);
+
+    --gi-editor-input-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.32);
+    --gi-editor-control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35);
+    --gi-editor-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+    --gi-editor-sheet-shadow:
+      0 28px 72px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    --gi-editor-scroll-thumb: rgba(255, 255, 255, 0.22);
+    --gi-editor-scroll-thumb-hover: rgba(255, 255, 255, 0.38);
   }
+}
 
-  .gi-editor-scroll {
-    scrollbar-width: thin;
+.gi-state-editor .gi-editor-frame {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: gi-editor;
+}
 
-    &::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    &::-webkit-scrollbar-thumb {
-      background-color: rgba(255, 255, 255, 0.3);
-      border-radius: 3px;
-    }
-    &::-webkit-scrollbar-thumb:hover {
-      background-color: rgba(255, 255, 255, 0.5);
-    }
-  }
+.gi-state-editor .gi-tabular {
+  font-variant-numeric: tabular-nums;
+}
 
-  .gi-editor-grid {
+.gi-state-editor .gi-editor-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gi-editor-scroll-thumb) transparent;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--gi-editor-scroll-thumb);
+  border-radius: 9999px;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--gi-editor-scroll-thumb-hover);
+}
+
+.gi-state-editor .gi-editor-sheet {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 1.5rem);
+  border: 1px solid var(--gi-editor-border-strong);
+  border-radius: 16px;
+  background: var(--gi-editor-surface-elevated);
+  color: var(--gi-editor-text);
+  box-shadow: var(--gi-editor-sheet-shadow);
+}
+
+.gi-state-editor .gi-editor-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(8px);
+}
+
+.gi-state-editor .gi-editor-sheet-sm {
+  width: min(clamp(440px, 26vw, 600px), calc(100vw - 2rem));
+}
+
+.gi-state-editor .gi-editor-sheet-md {
+  width: min(clamp(760px, 46vw, 1080px), calc(100vw - 2rem));
+}
+
+.gi-state-editor .gi-editor-sheet-lg {
+  width: min(clamp(960px, 58vw, 1480px), calc(100vw - 2rem));
+}
+
+.gi-state-editor input[type="number"]::-webkit-inner-spin-button,
+.gi-state-editor input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.gi-state-editor input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+.gi-state-editor .gi-editor-split {
+  display: flex;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.gi-state-editor .gi-editor-mobile-bar {
+  display: none;
+}
+
+.gi-state-editor .gi-editor-board {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: size;
+  container-name: gi-board;
+}
+
+.gi-state-editor .gi-editor-inspector {
+  width: clamp(340px, 22cqi + 110px, 840px);
+  flex-shrink: 0;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: inline-size;
+  container-name: gi-inspector;
+}
+
+.gi-state-editor .gi-editor-validation-anchor {
+  position: relative;
+}
+
+.gi-state-editor .gi-editor-validation-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  width: min(20rem, calc(100cqi - 1.5rem));
+}
+
+.gi-state-editor .gi-board-inner {
+  --gi-char-card-max-w: clamp(60px, min(13cqi, calc((100cqh - 620px) / 5.4)), 200px);
+  --gi-hand-card-w: clamp(22px, min(3.4cqi, calc((100cqh - 620px) / 18)), 60px);
+  --gi-pile-card-w: clamp(20px, min(2.7cqi, calc((100cqh - 620px) / 21)), 48px);
+  --gi-status-icon-size: clamp(18px, min(2cqi, 1.6cqh), 30px);
+  --gi-dice-icon-size: clamp(18px, min(2cqi, 1.6cqh), 30px);
+  --gi-aura-icon-size: clamp(13px, min(1.5cqi, 1.3cqh), 22px);
+  --gi-char-entity-icon-size: clamp(15px, min(1.7cqi, 1.4cqh), 24px);
+
+  width: 100%;
+  min-height: 100%;
+  max-width: clamp(820px, min(94cqi, calc(100cqh * 1.05)), 2100px);
+  margin: 0 auto;
+  padding: clamp(0.5rem, 1.4cqh, 1.5rem) clamp(0.75rem, 1.5cqi, 2rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: clamp(0.5rem, 1cqh, 1.25rem);
+}
+
+.gi-state-editor .gi-player-panel {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.375rem, 0.7cqh, 0.75rem);
+}
+
+.gi-state-editor .gi-board-battlefield {
+  display: grid;
+  grid-template-columns: minmax(78px, 0.88fr) minmax(0, 2.84fr) minmax(78px, 0.88fr);
+  gap: clamp(0.45rem, 0.75cqi, 0.875rem);
+  align-items: stretch;
+}
+
+.gi-state-editor .gi-board-chars-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.375rem, 0.65cqi, 0.75rem);
+}
+
+.gi-state-editor .gi-zone-entity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.gi-state-editor .gi-board-cards-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr);
+  gap: clamp(0.45rem, 0.75cqi, 0.875rem);
+  align-items: stretch;
+}
+
+.gi-state-editor .gi-char-tile {
+  padding: clamp(0.375rem, 0.65cqh, 0.75rem);
+}
+
+.gi-state-editor .gi-zone-shell {
+  padding: clamp(0.45rem, 0.75cqh, 0.875rem);
+}
+
+.gi-state-editor .gi-char-portrait {
+  max-width: var(--gi-char-card-max-w);
+}
+
+.gi-state-editor .gi-hand-thumb {
+  width: var(--gi-hand-card-w);
+}
+
+.gi-state-editor .gi-pile-thumb {
+  width: var(--gi-pile-card-w);
+}
+
+.gi-state-editor .gi-hand-strip-height {
+  min-height: calc(var(--gi-hand-card-w) * 12 / 7);
+}
+
+.gi-state-editor .gi-pile-strip-height {
+  min-height: calc(var(--gi-pile-card-w) * 12 / 7);
+}
+
+.gi-state-editor .gi-status-icon {
+  width: var(--gi-status-icon-size);
+  height: var(--gi-status-icon-size);
+}
+
+.gi-state-editor .gi-dice-strip-icon {
+  width: var(--gi-dice-icon-size);
+  height: var(--gi-dice-icon-size);
+}
+
+.gi-state-editor .gi-aura-icon {
+  width: var(--gi-aura-icon-size);
+  height: var(--gi-aura-icon-size);
+}
+
+.gi-state-editor .gi-char-entity-icon {
+  width: var(--gi-char-entity-icon-size);
+  height: var(--gi-char-entity-icon-size);
+}
+
+.gi-state-editor .gi-grouped-card > .gi-form-row + .gi-form-row {
+  border-top: 1px solid var(--gi-editor-separator);
+}
+
+@container gi-inspector (min-width: 560px) {
+  .gi-state-editor .gi-dice-adjust-grid {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.375rem 1.25rem;
+  }
+}
+
+@container gi-editor (min-width: 2200px) {
+  .gi-state-editor .gi-editor-toolbar {
+    padding: 0.75rem 1.5rem;
+  }
+
+  .gi-state-editor .gi-editor-title {
+    font-size: 1.0625rem;
+  }
+
+  .gi-state-editor .gi-editor-inspector {
+    padding: 1.75rem;
+  }
+
+  .gi-state-editor .gi-inspector-title {
+    font-size: 1.25rem;
+  }
+
+  .gi-state-editor .gi-inspector-section-title {
+    font-size: 0.8125rem;
+  }
+
+  .gi-state-editor .gi-form-label {
+    font-size: 0.875rem;
+  }
+
+  .gi-state-editor .gi-editor-control {
+    font-size: 0.875rem;
+  }
+}
+
+@container gi-editor (min-width: 3000px) {
+  .gi-state-editor .gi-editor-toolbar {
+    padding: 0.875rem 2rem;
+  }
+
+  .gi-state-editor .gi-editor-title {
+    font-size: 1.1875rem;
+  }
+
+  .gi-state-editor .gi-editor-inspector {
+    padding: 2.25rem;
+  }
+
+  .gi-state-editor .gi-inspector-title {
+    font-size: 1.375rem;
+  }
+
+  .gi-state-editor .gi-inspector-section-title {
+    font-size: 0.875rem;
+  }
+
+  .gi-state-editor .gi-form-label {
+    font-size: 0.9375rem;
+  }
+
+  .gi-state-editor .gi-editor-control {
+    font-size: 0.9375rem;
+  }
+}
+
+@container gi-board (min-width: 1400px) {
+  .gi-state-editor .gi-board-battlefield {
+    gap: 0.875rem;
+  }
+
+  .gi-state-editor .gi-board-chars-grid {
+    gap: 0.75rem;
+  }
+
+  .gi-state-editor .gi-board-cards-row {
+    gap: 0.875rem;
+  }
+
+  .gi-state-editor .gi-zone-entity-grid {
+    gap: 0.5rem;
+  }
+
+  .gi-state-editor .gi-char-tile {
+    padding: 0.75rem;
+    border-radius: 14px;
+  }
+
+  .gi-state-editor .gi-zone-shell {
+    padding: 0.75rem;
+    border-radius: 12px;
+  }
+
+  .gi-state-editor .gi-global-bar {
+    padding: 0.625rem 1rem;
+  }
+
+  .gi-state-editor .gi-board-title {
+    font-size: 0.875rem;
+  }
+
+  .gi-state-editor .gi-board-meta {
+    font-size: 0.8125rem;
+  }
+
+  .gi-state-editor .gi-char-name {
+    font-size: 0.875rem;
+  }
+
+  .gi-state-editor .gi-char-stat {
+    font-size: 0.6875rem;
+  }
+}
+
+@container gi-board (min-width: 2000px) {
+  .gi-state-editor .gi-board-battlefield {
+    gap: 1.25rem;
+  }
+
+  .gi-state-editor .gi-board-chars-grid {
     gap: 1rem;
   }
 
-  .gi-editor-modal-panel {
-
-    position: fixed;
-    inset: 0;
-    margin: auto;
-    overflow: auto;
-
-    width: min(980px, 100%);
-    max-height: calc(100vh - 2rem);
-    border: 1px solid var(--gi-editor-border-strong);
-    border-radius: 24px;
-    background: linear-gradient(
-      180deg,
-      rgba(32, 41, 59, 0.98),
-      rgba(12, 18, 30, 0.98)
-    );
-    box-shadow: var(--gi-editor-shadow);
-    
-    &::backdrop {
-      background: rgba(6, 10, 18, 0.7);
-      backdrop-filter: blur(10px);
-    }
+  .gi-state-editor .gi-board-cards-row {
+    gap: 1.25rem;
   }
 
-  .gi-editor-card-image {
-    aspect-ratio: 3 / 4;
-    object-fit: cover;
+  .gi-state-editor .gi-zone-entity-grid {
+    gap: 0.625rem;
   }
 
-  .gi-editor-icon-image {
-    aspect-ratio: 1;
-    object-fit: cover;
+  .gi-state-editor .gi-char-tile {
+    padding: 0.875rem;
+    border-radius: 16px;
   }
 
-  .gi-editor-preview-grid {
-    display: grid;
-    gap: 0.75rem;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  .gi-state-editor .gi-zone-shell {
+    padding: 0.875rem;
+    border-radius: 14px;
   }
 
-  .gi-editor-button {
-    transition:
-      transform 120ms ease,
-      border-color 120ms ease,
-      background-color 120ms ease;
-
-    &:hover:not(:disabled) {
-      transform: translateY(-1px);
-    }
-
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
+  .gi-state-editor .gi-global-bar {
+    padding: 0.75rem 1.25rem;
+    border-radius: 10px;
   }
+
+  .gi-state-editor .gi-board-title {
+    font-size: 0.9375rem;
+  }
+
+  .gi-state-editor .gi-board-meta {
+    font-size: 0.875rem;
+  }
+
+  .gi-state-editor .gi-char-name {
+    font-size: 0.9375rem;
+  }
+
+  .gi-state-editor .gi-char-stat {
+    font-size: 0.75rem;
+  }
+}
+
+@container gi-editor (max-width: 959.98px) {
+  .gi-state-editor .gi-editor-mobile-bar {
+    display: flex;
+  }
+
+  .gi-state-editor .gi-editor-split[data-mobile-pane="board"] .gi-editor-inspector {
+    display: none;
+  }
+
+  .gi-state-editor .gi-editor-split[data-mobile-pane="inspector"] .gi-editor-board {
+    display: none;
+  }
+
+  .gi-state-editor .gi-editor-split[data-mobile-pane="inspector"] .gi-editor-inspector {
+    width: 100%;
+    flex: 1 1 0%;
+    border-left-width: 0;
+  }
+}
+
+@container gi-editor (max-width: 640px) {
+  .gi-state-editor .gi-editor-btn-label {
+    display: none;
+  }
+
+  .gi-state-editor .gi-editor-validation-anchor {
+    position: static;
+  }
+
+  .gi-state-editor .gi-editor-validation-popover {
+    left: 0.75rem;
+    right: 0.75rem;
+    top: calc(100% + 0.375rem);
+    width: auto;
+  }
+}
+
+@container gi-board (max-width: 599.98px) {
+  .gi-state-editor .gi-board-battlefield {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .gi-state-editor .gi-board-center {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .gi-state-editor .gi-board-supports {
+    order: 2;
+  }
+
+  .gi-state-editor .gi-board-summons {
+    order: 3;
+  }
+
+  .gi-state-editor .gi-board-battlefield-mirrored .gi-board-supports {
+    order: 1;
+  }
+
+  .gi-state-editor .gi-board-battlefield-mirrored .gi-board-summons {
+    order: 2;
+  }
+
+  .gi-state-editor .gi-board-battlefield-mirrored .gi-board-center {
+    order: 3;
+  }
+
+  .gi-state-editor .gi-zone-entity-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container gi-board (max-width: 520px) {
+  .gi-state-editor .gi-board-inner {
+    padding: 0.75rem;
+  }
+}
+
+@container gi-board (max-width: 479.98px) {
+  .gi-state-editor .gi-board-cards-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+}
+
+@container gi-board (max-width: 420px) {
+  .gi-state-editor .gi-board-chars-grid {
+    gap: 0.375rem;
+  }
+
+  .gi-state-editor .gi-char-tile {
+    padding: 0.375rem;
+  }
+}
+
+@container gi-board (max-height: 760px) {
+  .gi-state-editor .gi-board-inner {
+    --gi-char-card-max-w: clamp(58px, min(13cqi, 10dvh), 140px);
+    --gi-hand-card-w: clamp(22px, min(3.4cqi, 3.4dvh), 46px);
+    --gi-pile-card-w: clamp(20px, min(2.7cqi, 2.8dvh), 38px);
+  }
+}
+
+@media (max-width: 640px) {
+  .gi-state-editor .gi-editor-sheet-sm,
+  .gi-state-editor .gi-editor-sheet-md,
+  .gi-state-editor .gi-editor-sheet-lg {
+    width: calc(100vw - 1rem);
+    border-radius: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-state-editor *,
+  .gi-state-editor *::before,
+  .gi-state-editor *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.gi-state-editor :is(button, [role="button"], summary, a):focus-visible {
+  outline: 2px solid var(--gi-editor-accent);
+  outline-offset: 2px;
+}
+
+.gi-state-editor .gi-dragging {
+  opacity: 0.45;
+}
+
+.gi-state-editor .gi-drop-valid {
+  outline: 1.5px dashed var(--gi-editor-accent);
+  outline-offset: -1.5px;
+}
+
+.gi-state-editor .gi-drop-over {
+  background: var(--gi-editor-accent-soft) !important;
+  outline: 2px solid var(--gi-editor-accent);
+  outline-offset: -2px;
+}
+
+.gi-state-editor .gi-drop-before {
+  box-shadow: inset 0 2px 0 0 var(--gi-editor-accent);
+}
+
+.gi-state-editor .gi-drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--gi-editor-accent);
 }
 
 @layer reset {
+  :where(.gi-state-editor, .gi-state-editor *) {
+    box-sizing: border-box;
+    border-width: 0;
+    border-style: solid;
+    border-color: var(--gi-editor-border);
+  }
+
   button:where(.gi-state-editor *) {
     appearance: none;
     background: unset;
-    border: unset;
-  }
-}
-@media (max-width: 900px) {
-  .gi-state-editor .gi-editor-mobile-stack {
-    grid-template-columns: 1fr;
+    padding: 0;
+    font: inherit;
+    color: inherit;
   }
 
-  .gi-state-editor .gi-editor-modal-panel {
-    border-radius: 18px;
+  :where(.gi-state-editor *) :is(input, select, textarea) {
+    font: inherit;
+    color: inherit;
   }
 }

@@ -849,15 +849,12 @@ importers:
       '@gi-tcg/utils':
         specifier: workspace:*
         version: link:../utils
-      '@solidjs/web':
-        specifier: 'catalog:'
-        version: 2.0.1(solid-js@2.0.1)
+      immer:
+        specifier: ^11.1.4
+        version: 11.1.4
       remeda:
         specifier: ^2.39.0
         version: 2.39.0
-      solid-js:
-        specifier: 'catalog:'
-        version: 2.0.1
     devDependencies:
       '@solid-primitives/storage':
         specifier: ^5.0.0
@@ -865,12 +862,15 @@ importers:
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
         version: 3.0.1(@babel/core@7.24.7(supports-color@8.1.1))(@solidjs/web@2.0.1(solid-js@2.0.1))(solid-js@2.0.1)(vite@8.0.8(@types/node@26.6.6)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))
-      immer:
-        specifier: ^11.1.4
-        version: 11.1.4
+      '@solidjs/web':
+        specifier: 'catalog:'
+        version: 2.0.1(solid-js@2.0.1)
       rollup-plugin-node-externals:
         specifier: 'catalog:'
         version: 8.0.1(rollup@4.46.2)
+      solid-js:
+        specifier: 'catalog:'
+        version: 2.0.1
       unocss:
         specifier: 'catalog:'
         version: 66.3.3(postcss@8.5.9)(supports-color@8.1.1)(vite@8.0.8(@types/node@26.6.6)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))(vue@3.5.13(typescript@6.0.3))
@@ -880,9 +880,6 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.0.8(@types/node@26.6.6)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
-      ya-json-schema-types:
-        specifier: ^2.0.0
-        version: 2.0.0
 
   packages/test:
     dependencies:
@@ -6569,10 +6566,6 @@ packages:
     engines: {node: '>=16'}
     hasBin: true
 
-  tagged-tag@1.0.0:
-    resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
-    engines: {node: '>=20'}
-
   tapable@2.3.0:
     resolution: {integrity: sha512-g9ljZiwki/LfxmQADO3dEY1CbpmXT5Hm2fJ+QaGKwSXUylMybePR7/67YW7jOrrvjEgL1Fmz5kzyAjWVWLlucg==}
     engines: {node: '>=6'}
@@ -6750,10 +6743,6 @@ packages:
   type-fest@4.41.0:
     resolution: {integrity: sha512-TeTSQ6H5YHvpqVwBRcnLDCBnDOHWYu7IvGbHT6N8AOymcr9PJGjc1GTtiWZTYg0NCgYwvnYWEkVChQAr9bjfwA==}
     engines: {node: '>=16'}
-
-  type-fest@5.6.0:
-    resolution: {integrity: sha512-8ZiHFm91orbSAe2PSAiSVBVko18pbhbiB3U9GglSzF/zCGkR+rxpHx6sEMCUm4kxY4LjDIUGgCfUMtwfZfjfUA==}
-    engines: {node: '>=20'}
 
   typed-query-selector@2.12.2:
     resolution: {integrity: sha512-EOPFbyIub4ngnEdqi2yOcNeDLaX/0jcE1JoAXQDDMIthap7FoN795lc/SHfIq2d416VufXpM8z/lD+WRm2gfOQ==}
@@ -7205,10 +7194,6 @@ packages:
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
-
-  ya-json-schema-types@2.0.0:
-    resolution: {integrity: sha512-DWIXJzprR7bwvpiOuIJHAuTwZMfHG9i5VOR3+jArHz8Ew1ZNqZtsJmvjafb4siw7hIcRUzYqYHFJlb1uo/T8RQ==}
-    engines: {node: '>=24.14.0'}
 
   yallist@3.1.1:
     resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
@@ -13048,8 +13033,6 @@ snapshots:
       picocolors: 1.1.1
       sax: 1.4.1
 
-  tagged-tag@1.0.0: {}
-
   tapable@2.3.0:
     optional: true
 
@@ -13264,10 +13247,6 @@ snapshots:
       prelude-ls: 1.2.1
 
   type-fest@4.41.0: {}
-
-  type-fest@5.6.0:
-    dependencies:
-      tagged-tag: 1.0.0
 
   typed-query-selector@2.12.2: {}
 
@@ -13742,10 +13721,6 @@ snapshots:
   xtend@4.0.2: {}
 
   y18n@5.0.8: {}
-
-  ya-json-schema-types@2.0.0:
-    dependencies:
-      type-fest: 5.6.0
 
   yallist@3.1.1: {}
 
