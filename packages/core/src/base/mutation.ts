@@ -41,10 +41,7 @@ import {
 import type { CharacterDefinition } from "./character";
 import { GiTcgCoreInternalError } from "../error";
 import { nextRandom } from "./random";
-import type {
-  DamageEventArg,
-  ReactionEventArg,
-} from "./skill";
+import type { DamageEventArg, ReactionEventArg } from "./skill";
 
 enableMapSet();
 
@@ -135,8 +132,9 @@ export interface MoveEntityM {
     | "unspecified";
 }
 
-export interface MarkHandCardsEnteredM {
-  readonly type: "markHandCardsEntered";
+export interface MarkEntrySettledM {
+  readonly type: "markEntrySettled";
+  readonly value: EntityState;
 }
 
 export interface RemoveEntityM {
@@ -264,7 +262,7 @@ export type Mutation =
   | CreateEntityM
   | CreateAttachmentM
   | MoveEntityM
-  | MarkHandCardsEnteredM
+  | MarkEntrySettledM
   | RemoveEntityM
   | ModifyEntityVarM
   | TransformDefinitionM
@@ -429,14 +427,11 @@ function doMutation(state: GameState, m: Mutation): GameState {
           m.value.id,
         ) as Draft<EntityState>;
         const { target: to, targetIndex } = m;
-        if (to.type === "pile") {
-          latestState.entryStatus = EntryStatus.PENDING;
-        } else if (to.type !== "hands") {
-          latestState.entryStatus = EntryStatus.SETTLED;
-        } else if (m.reason === "draw" || m.reason === "switch") {
-          latestState.entryStatus = EntryStatus.PENDING_FROM_RESERVE;
-        } else if (m.reason === "steal" || m.reason === "swap") {
-          latestState.entryStatus = EntryStatus.PENDING;
+        if (to.type === "pile" || to.type === "hands") {
+          latestState.entryStatus =
+            m.reason === "draw" || m.reason === "switch"
+              ? EntryStatus.PendingFromDrawn
+              : EntryStatus.Pending;
         }
         let area: Draft<EntityState[]>;
         if (to.type === "characters") {
@@ -463,32 +458,26 @@ function doMutation(state: GameState, m: Mutation): GameState {
         }
       });
     }
-    case "markHandCardsEntered": {
+    case "markEntrySettled": {
       return produce(state, (draft) => {
-        for (const { hands, removedEntities } of draft.players) {
-          for (const card of [...hands, ...removedEntities]) {
-            if (
-              card[StateSymbol] === "entity" &&
-              card.entryStatus !== EntryStatus.SETTLED
-            ) {
-              card.entryStatus = EntryStatus.SETTLED;
-            }
-          }
-        }
+        const entity = getEntityById(draft, m.value.id) as Draft<EntityState>;
+        entity.entryStatus = EntryStatus.Settled;
       });
     }
     case "removeEntity": {
       return produce(state, (draft) => {
-        const removed = removeEntity(draft, m.oldState.id) as Draft<AnyState>;
-        if (removed[StateSymbol] === "entity" && m.reason !== "overflow") {
-          removed.entryStatus = EntryStatus.SETTLED;
-        }
-        draft.players[m.from.who].removedEntities.push(removed);
+        const removed = removeEntity(draft, m.oldState.id);
+        draft.players[m.from.who].removedEntities.push(
+          removed as Draft<AnyState>,
+        );
       });
     }
     case "modifyEntityVar": {
       // Not representable, skip.
-      if (m.value > DEFAULT_VARIABLE_UPPER_BOUND || m.value < DEFAULT_VARIABLE_LOWER_BOUND) {
+      if (
+        m.value > DEFAULT_VARIABLE_UPPER_BOUND ||
+        m.value < DEFAULT_VARIABLE_LOWER_BOUND
+      ) {
         return state;
       }
       const newState = produce(state, (draft) => {

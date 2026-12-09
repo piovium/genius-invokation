@@ -290,6 +290,7 @@ export class PrimitiveOperations {
   private recordReaction(info: ReactionInfo) {
     const reactionEvent = new ReactionEventArg(this.state, info);
     this.mutator.mutate({ type: "pushPhaseReactionLog", reactionEvent });
+    // TODO remove this; reaction log should use plain info object
     this.#events.enqueue("onReaction", reactionEvent);
   }
 
@@ -595,8 +596,8 @@ export class PrimitiveOperations {
       id: 0,
       definition,
       entryStatus: opt.forImmediatePlay
-        ? EntryStatus.SETTLED
-        : EntryStatus.PENDING,
+        ? EntryStatus.Settled
+        : EntryStatus.Pending,
       variables: Object.fromEntries(
         Object.entries(definition.varConfigs).map(
           ([name, { initialValue }]) => [name, initialValue] as const,
@@ -851,7 +852,7 @@ export class PrimitiveOperations {
           [StateSymbol]: "entity",
           id: 0,
           definition,
-          entryStatus: EntryStatus.SETTLED,
+          entryStatus: EntryStatus.Settled,
           variables: newVariables,
           attachments: [],
         };

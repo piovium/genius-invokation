@@ -259,7 +259,7 @@ export function exposeMutation(
     case "stepId":
     case "mutateExtensionState":
     case "clearRemovedEntities":
-    case "markHandCardsEntered":
+    case "markEntrySettled":
     case "pushRoundSkillLog":
     case "removeRoundSkillLog":
     case "clearRoundLogs":

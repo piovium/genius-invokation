@@ -64,7 +64,7 @@ export function createCharacterState(
 export function createEntityState(
   definition: EntityDefinition,
   id: number,
-  entryStatus = EntryStatus.SETTLED,
+  entryStatus = EntryStatus.Settled,
 ): Draft<EntityState> {
   return {
     [StateSymbol]: "entity",
@@ -238,6 +238,6 @@ export function buildImportedPileStates(
   cardIds: readonly number[],
 ): Draft<EntityState>[] {
   return buildImportedPileDefinitions(draft.data, cardIds).map((definition) =>
-    createEntityState(definition, allocateId(draft), EntryStatus.PENDING),
+    createEntityState(definition, allocateId(draft), EntryStatus.Pending),
   );
 }

@@ -1528,7 +1528,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const cardTemplate = {
       id: 0,
       definition: cardDef,
-      entryStatus: EntryStatus.PENDING,
+      entryStatus: EntryStatus.Pending,
       variables: {},
       attachments: [],
     };

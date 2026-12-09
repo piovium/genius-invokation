@@ -203,14 +203,13 @@ export class EventBatch {
     const { config } = state;
     const firstWho = config.hostRelatedExecution ? config.hostWho : 0;
     const playerOrder = [firstWho, flip(firstWho)];
-    let hasPendingHandCards = false;
     // 爆牌立即离开手牌区，保留待结算状态并排在手牌区的 HCI 之后。
     for (const area of ["hands", "removedEntities"] as const) {
       for (const who of playerOrder) {
         for (const card of state.players[who][area]) {
           if (
             card[StateSymbol] === "entity" &&
-            card.entryStatus !== EntryStatus.SETTLED
+            card.entryStatus !== EntryStatus.Settled
           ) {
             this.enqueue(
               "onHandCardInserted",
@@ -219,13 +218,13 @@ export class EventBatch {
               card,
               area === "removedEntities",
             );
-            hasPendingHandCards = true;
+            this.#mutator.mutate({
+              type: "markEntrySettled",
+              value: card,
+            })
           }
         }
       }
-    }
-    if (hasPendingHandCards) {
-      this.#mutator.mutate({ type: "markHandCardsEntered" });
     }
 
     if (failedPlayers.size > 0) {

@@ -456,8 +456,7 @@ export const detailedEventDictionary = {
     const area = getEntityArea(curState, e.card.id);
     return (
       checkRelative(e.onTimeState, { who: e.who }, r) &&
-      // 当前状态已标记为 SETTLED，用事件生成时的状态判定是否为抽牌。
-      getRaw(e.card).entryStatus === EntryStatus.PENDING_FROM_RESERVE &&
+      e.card.entryStatus === EntryStatus.PendingFromDrawn &&
       (area.type === "hands" || e.overflowed)
     );
   }),
