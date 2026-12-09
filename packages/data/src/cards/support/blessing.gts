@@ -737,7 +737,7 @@ define card {
  * @id 303121
  * @name 超载祝佑·追燃
  * @description
- * 投掷阶段：总是投出2个雷元素骰和2个火元素骰。
+ * 投掷阶段：总是投出2个火元素骰和2个雷元素骰。
  * 敌方累计切换角色3次后：下次我方行动前，我方抓1张牌，然后自动免费打出费用最高的1张手牌。
  */
 define card {
@@ -747,8 +747,8 @@ define card {
   support {
     variable switchCount, 0;
     on roll {
-      :e.fixDice(DiceType.Electro, 2);
       :e.fixDice(DiceType.Pyro, 2);
+      :e.fixDice(DiceType.Electro, 2);
     };
     on switchActive {
       listenTo all;
@@ -771,7 +771,7 @@ define card {
  * @id 303122
  * @name 超载祝佑·霆击
  * @description
- * 投掷阶段：总是投出2个雷元素骰和2个火元素骰。
+ * 投掷阶段：总是投出2个火元素骰和2个雷元素骰。
  * 敌方每切换一次角色后：对敌方出战角色造成1点穿透伤害，然后本回合此牌造成的穿透伤害+1（最多2）。
  */
 define card {
@@ -782,8 +782,8 @@ define card {
     variable damageValue, 1 { range 2; };
     hint DamageType.Physical, ((st, self) => self.variables.damageValue);
     on roll {
-      :e.fixDice(DiceType.Electro, 2);
       :e.fixDice(DiceType.Pyro, 2);
+      :e.fixDice(DiceType.Electro, 2);
     };
     on switchActive {
       listenTo all;
@@ -803,8 +803,8 @@ define card {
  * @name 元素幻变：超载祝佑
  * @cost 2*Aligned
  * @description
- * 元素幻变：雷元素火元素
- * 投掷阶段：总是投出2个雷元素骰和2个火元素骰。
+ * 元素幻变：火元素雷元素
+ * 投掷阶段：总是投出2个火元素骰和2个雷元素骰。
  * 我方触发超载反应后：弃置此牌并从超载祝佑·追燃和超载祝佑·霆击中挑选一项加入手牌。
  */
 define card {
@@ -812,10 +812,10 @@ define card {
   since "v7.1.0";
   cost DiceType.Aligned, 2;
   support {
-    elementalBlessing DiceType.Electro, DiceType.Pyro;
+    elementalBlessing DiceType.Pyro, DiceType.Electro;
     on roll {
-      :e.fixDice(DiceType.Electro, 2);
       :e.fixDice(DiceType.Pyro, 2);
+      :e.fixDice(DiceType.Electro, 2);
     };
     on dealReaction {
       when :( :e.type === Reaction.Overloaded );
