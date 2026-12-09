@@ -221,7 +221,7 @@ export class EventBatch {
             this.#mutator.mutate({
               type: "markEntrySettled",
               value: card,
-            })
+            });
           }
         }
       }

@@ -1614,36 +1614,20 @@ export class SkillContext<Meta extends SkillContextMeta> {
   /** 舍弃一张行动牌，并触发其“舍弃时”效果。 */
   discard(...cards: PlainEntityState[]) {
     for (const c of cards) {
-      if (!c) {
-        continue;
-      }
       const card = this.get(c);
       const cardState = card.latest();
       const area = card.area;
       if (area.type !== "hands" && area.type !== "pile") {
         throw new GiTcgDataError(
-          `Cannot dispose card ${stringifyState(card)} from player ${
+          `Cannot discard card ${stringifyState(card)} from player ${
             area.who
           }, not found in either hands or pile`,
         );
       }
-      using l = this.mutator.subLog(
-        DetailLogType.Primitive,
-        `Dispose card ${stringifyState(cardState)} from player ${area.who}`,
-      );
-      this.emitEvent(
-        "onDispose",
-        this.rawState,
-        cardState as EntityStateO,
-        "discarded",
-        area,
-        this.skillInfo,
-      );
-      this.mutate({
-        type: "removeEntity",
-        from: area,
-        oldState: cardState,
+      this.ops.dispose(cardState, {
         reason: "discarded",
+        direct: true,
+        via: this.skillInfo,
       });
     }
   }

@@ -238,19 +238,24 @@ export class PrimitiveOperations {
       );
       target = getEntityById(this.state, target.id);
     }
+    const from = getEntityArea(this.state, target.id);
     this.#events.enqueue(
       "onDispose",
       this.state,
       target as EntityState,
       reason,
-      getEntityArea(this.state, target.id),
+      from,
       via,
     );
     this.mutator.mutate({
       type: "removeEntity",
-      from: getEntityArea(this.state, target.id),
+      from,
       oldState: target,
       reason,
+    });
+    this.mutator.mutate({
+      type: "markEntrySettled",
+      value: target as EntityState,
     });
   }
 
