@@ -8,7 +8,7 @@
   },
   "scripts": {
     ".run": "node --experimental-vm-modules --enable-source-maps",
-    ".dev": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 pnpm .run --env-file-if-exists=.env --watch",
+    ".dev": "pnpm db:migrate && pnpm .run --env-file-if-exists=.env --watch",
     "dev": "pnpm .dev src/main.ts",
     "debug": "pnpm .dev --inspect=127.0.0.1:9229 src/main.ts",
     "start": "NODE_ENV=production pnpm .run src/main.ts",
