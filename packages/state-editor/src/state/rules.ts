@@ -61,6 +61,16 @@ export function isConflictEquipmentCategory(
   );
 }
 
+export function getRelatedCharacterIdFromEntityId(id: number): number | null {
+  if (id >= 100000 && id <= 999999) {
+    const idText = String(id);
+    if (idText[0] === "1" || idText[0] === "2") {
+      return Number(idText.slice(1, 5));
+    }
+  }
+  return null;
+}
+
 export function getEquipmentInvalidity(
   definition: { readonly tags: readonly string[]; readonly id: number },
   characterDefinition: {
@@ -74,8 +84,8 @@ export function getEquipmentInvalidity(
     return "weapon";
   }
   if (definition.tags.includes("talent")) {
-    const relatedCharacterId = Number(definition.id.toString().slice(1, -1));
-    if (characterDefinition.id !== relatedCharacterId) {
+    const relatedCharacterId = getRelatedCharacterIdFromEntityId(definition.id);
+    if (relatedCharacterId !== null && characterDefinition.id !== relatedCharacterId) {
       return "talent";
     }
   }
@@ -134,11 +144,17 @@ export function filterValidCharacterEntities(
   );
 }
 
+export function moveInArray<T>(items: T[], index: number, delta: number): T[];
 export function moveInArray<T>(
   items: readonly T[],
   index: number,
   delta: number,
-): T[] {
+): readonly T[];
+export function moveInArray<T>(
+  items: readonly T[],
+  index: number,
+  delta: number,
+): readonly T[] {
   const nextIndex = index + delta;
   if (
     index < 0 ||
@@ -147,7 +163,7 @@ export function moveInArray<T>(
     nextIndex >= items.length ||
     nextIndex === index
   ) {
-    return [...items];
+    return items;
   }
   return items.toSpliced(index, 1).toSpliced(nextIndex, 0, items[index]);
 }

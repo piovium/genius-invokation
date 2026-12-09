@@ -70,14 +70,30 @@ export function EntityDetailModal(props: {
             name: getDefinitionName(definition, currentLocale),
           })}
           confirmText={t("confirmOverride")}
-          onConfirm={() =>
-            dispatch({
-              type: "replaceAttachment",
-              entityId: current.id,
-              index: duplicateIndex,
-              definition,
-            })
-          }
+          onConfirm={() => {
+            const liveEntity = getEntity(gameState(), current.id);
+            if (!liveEntity) {
+              return;
+            }
+            const liveDuplicateIndex = findDuplicateDefinitionIndex(
+              liveEntity.attachments,
+              definition.id,
+            );
+            if (liveDuplicateIndex !== -1) {
+              dispatch({
+                type: "replaceAttachment",
+                entityId: current.id,
+                index: liveDuplicateIndex,
+                definition,
+              });
+            } else {
+              dispatch({
+                type: "addAttachment",
+                entityId: current.id,
+                definition,
+              });
+            }
+          }}
         />
       ));
       return;

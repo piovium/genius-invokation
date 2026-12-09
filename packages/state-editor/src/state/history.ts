@@ -57,6 +57,9 @@ export function commitHistory<T>(
   next: NoInfer<T>,
   options?: CommitHistoryOptions,
 ): EditorHistory<T> {
+  if (Object.is(next, history.present)) {
+    return history;
+  }
   const coalesceKey = options?.coalesceKey ?? null;
   const now = options?.now;
   const windowMs = options?.windowMs ?? DEFAULT_COALESCE_WINDOW_MS;
@@ -67,6 +70,7 @@ export function commitHistory<T>(
     history.past.length > 0 &&
     typeof now !== "undefined" &&
     history.lastCommitAt !== null &&
+    now >= history.lastCommitAt &&
     now - history.lastCommitAt <= windowMs;
 
   if (canCoalesce) {

@@ -21,15 +21,27 @@ import type {
   EntityDefinition,
   EntityType,
   GameState,
+  PhaseType,
   PlayerState,
 } from "@gi-tcg/core";
-import type {
-  GlobalSafeIntegerLabelKey,
-  SimpleValidationMessage,
-} from "../i18n";
 import type { EditorCommand } from "./commands";
 
 export type PlayerIndex = 0 | 1;
+
+export type CharacterSlotIndex = 0 | 1 | 2;
+
+export type GlobalIntegerField =
+  | "randomSeed"
+  | "randomIterator"
+  | "nextId"
+  | "roundNumber";
+
+export type CapacityArea =
+  | "hands"
+  | "pile"
+  | "supports"
+  | "summons"
+  | "dice";
 
 export type EditablePhase = "roll" | "action" | "end";
 
@@ -131,7 +143,7 @@ export type EditorDragItem =
     };
 
 export type SafeIntegerTarget =
-  | { readonly kind: "global"; readonly labelKey: GlobalSafeIntegerLabelKey }
+  | { readonly kind: "global"; readonly field: GlobalIntegerField }
   | {
       readonly kind: "characterVariable";
       readonly who: PlayerIndex;
@@ -157,16 +169,40 @@ export type SafeIntegerTarget =
     };
 
 export type ValidationMessage =
-  | SimpleValidationMessage
+  | { readonly kind: "notSafeInteger"; readonly target: SafeIntegerTarget }
+  | { readonly kind: "roundOutOfRange" }
+  | { readonly kind: "unsupportedPhase"; readonly phase: PhaseType }
+  | { readonly kind: "invalidCurrentTurn" }
+  | { readonly kind: "winnerMustBeNull" }
+  | { readonly kind: "playerWhoMismatch"; readonly who: PlayerIndex }
+  | { readonly kind: "characterCountInvalid"; readonly who: PlayerIndex }
+  | { readonly kind: "activeCharacterMissing"; readonly who: PlayerIndex }
   | {
-      readonly kind: "notSafeInteger";
-      readonly target: SafeIntegerTarget;
+      readonly kind: "capacityExceeded";
+      readonly who: PlayerIndex;
+      readonly area: CapacityArea;
     }
+  | { readonly kind: "invalidDice"; readonly who: PlayerIndex }
+  | { readonly kind: "invalidRoundSkillChar"; readonly who: PlayerIndex }
+  | { readonly kind: "invalidRoundSkill"; readonly who: PlayerIndex }
+  | {
+      readonly kind: "invalidAura";
+      readonly who: PlayerIndex;
+      readonly defId: number;
+    }
+  | { readonly kind: "duplicateIds" }
   | {
       readonly kind: "extensionType";
       readonly extensionId: number;
       readonly path: string;
       readonly expected: "object" | "array" | "number" | "boolean";
+    }
+  | {
+      readonly kind: "extensionTupleLength";
+      readonly extensionId: number;
+      readonly path: string;
+      readonly expected: number;
+      readonly actual: number;
     };
 
 declare const ValidatedStateBrand: unique symbol;

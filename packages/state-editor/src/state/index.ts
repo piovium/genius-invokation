@@ -13,7 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-export { buildEditorCatalog } from "./catalog";
+export {
+  buildBaseEditorCatalog,
+  buildEditorCatalog,
+  prioritizeEditorCatalog,
+  type BaseEditorCatalog,
+} from "./catalog";
+export type { EditableAura, EditableDiceType } from "./constants";
 export {
   applyEditorCommand,
   applyEditorCommands,
@@ -51,7 +57,9 @@ export {
 } from "./session";
 export { validateGameState, validateState } from "./validator";
 export type {
+  CapacityArea,
   CardCollectionArea,
+  CharacterSlotIndex,
   CoreCharacterVariableKey,
   EditablePhase,
   EditablePlayerBooleanFlag,
@@ -60,6 +68,7 @@ export type {
   EditorEntityArea,
   EditorSection,
   EntityListTarget,
+  GlobalIntegerField,
   PlayerBooleanFlag,
   PlayerEntityArea,
   PlayerFlagKey,

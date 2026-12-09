@@ -15,7 +15,9 @@
 
 import {
   For,
+  Match,
   Show,
+  Switch,
   createEffect,
   createMemo,
   createSignal,
@@ -30,8 +32,6 @@ import { StateEditorContext } from "./context";
 import {
   createReactiveTranslator,
   formatValidationIssue,
-  persistLocale,
-  readStoredOrDefaultLocale,
   type Locale,
   type Translator,
 } from "./i18n";
@@ -42,7 +42,11 @@ import { DiceInspector } from "./inspector/DiceInspector";
 import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
-import { buildEditorCatalog, getDefinitionName } from "./state/catalog";
+import {
+  buildBaseEditorCatalog,
+  getDefinitionName,
+  prioritizeEditorCatalog,
+} from "./state/catalog";
 import type { DispatchEditorCommand, EditorCommand } from "./state/commands";
 import { createDefaultGameState } from "./state/factory";
 import { getPlayer } from "./state/lookup";
@@ -76,6 +80,7 @@ export interface GameStateEditorProps
 }
 
 const THEME_STORAGE_KEY = "gi-tcg-state-editor-theme";
+const LOCALE_STORAGE_KEY = "gi-tcg-state-editor-locale";
 const MAX_HISTORY_SIZE = 50;
 
 function readStoredTheme(): EditorThemeMode {
@@ -89,39 +94,33 @@ function readStoredTheme(): EditorThemeMode {
   return "system";
 }
 
-function renderInspector(
-  section: EditorSection,
-  hasInitialValue: boolean,
-  onSelectSection: (section: EditorSection) => void,
-): JSX.Element {
-  switch (section.kind) {
-    case "global":
-      return <GlobalInspector hasInitialValue={hasInitialValue} />;
-    case "pile":
-      return <CardCollectionInspector who={section.who} area="pile" />;
-    case "hands":
-      return <CardCollectionInspector who={section.who} area="hands" />;
-    case "character":
-      return (
-        <CharacterInspector
-          who={section.who}
-          characterIndex={section.characterIndex}
-          onSelectSection={onSelectSection}
-        />
-      );
-    case "supports":
-      return <EntityAreaInspector who={section.who} area="supports" />;
-    case "summons":
-      return <EntityAreaInspector who={section.who} area="summons" />;
-    case "combatStatuses":
-      return <EntityAreaInspector who={section.who} area="combatStatuses" />;
-    case "dice":
-      return <DiceInspector who={section.who} />;
-    case "playerInfo":
-      return <PlayerInfoInspector who={section.who} />;
-    case "deckImport":
-      return <DeckImportInspector who={section.who} />;
+function readStoredOrDefaultLocale(): Locale {
+  if (typeof window !== "undefined") {
+    const stored = window.localStorage?.getItem(LOCALE_STORAGE_KEY);
+    if (stored === "zh-CN" || stored === "en") {
+      return stored;
+    }
+    const navLang = window.navigator?.language?.toLowerCase();
+    if (navLang && !navLang.startsWith("zh")) {
+      return "en";
+    }
   }
+  return "zh-CN";
+}
+
+function persistLocale(locale: Locale) {
+  if (typeof window !== "undefined") {
+    window.localStorage?.setItem(LOCALE_STORAGE_KEY, locale);
+  }
+}
+
+function sectionOfKind<K extends EditorSection["kind"]>(
+  section: EditorSection,
+  kind: K,
+): Extract<EditorSection, { kind: K }> | undefined {
+  return section.kind === kind
+    ? (section as Extract<EditorSection, { kind: K }>)
+    : undefined;
 }
 
 function registerKeydownDisposable(
@@ -218,7 +217,25 @@ export function GameStateEditor(props: GameStateEditorProps) {
   };
   const t = createReactiveTranslator(locale);
 
-  const catalog = createMemo(() => buildEditorCatalog(gameState(), locale()));
+  const baseCatalog = createMemo(() =>
+    buildBaseEditorCatalog(gameState().data, locale()),
+  );
+  const activeCharacterDefKey = createMemo(() =>
+    gameState()
+      .players.flatMap((player) =>
+        player.characters.map((character) => character?.definition.id ?? -1),
+      )
+      .join(","),
+  );
+  const catalog = createMemo(() => {
+    const ids = new Set(
+      activeCharacterDefKey()
+        .split(",")
+        .map(Number)
+        .filter((id) => id >= 0),
+    );
+    return prioritizeEditorCatalog(baseCatalog(), ids, locale());
+  });
   const [selectedSection, setSelectedSection] = createSignal<EditorSection>({
     kind: "global",
   });
@@ -301,7 +318,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
   onSettled(() => queueMicrotask(refreshFormValidity));
 
   const dispatch: DispatchEditorCommand = (command) => {
-    setSession((prev) => dispatchSessionCommand(prev, command, Date.now()));
+    setSession((prev) =>
+      dispatchSessionCommand(prev, command, performance.now()),
+    );
     queueMicrotask(refreshFormValidity);
   };
 
@@ -312,7 +331,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   );
 
   const fixAllIssues = () => {
-    setSession((prev) => fixAllSessionIssues(prev, catalog(), Date.now()));
+    setSession((prev) => fixAllSessionIssues(prev, catalog(), performance.now()));
     queueMicrotask(refreshFormValidity);
   };
 
@@ -340,7 +359,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   onSettled(() => {
     const stack = new DisposableStack();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isEditableTarget(event.target)) {
+      if (modalStack().length > 0 || isEditableTarget(event.target)) {
         return;
       }
       if (!(event.metaKey || event.ctrlKey)) {
@@ -622,11 +641,57 @@ export function GameStateEditor(props: GameStateEditorProps) {
               ref={inspectorRef}
               class="gi-editor-inspector border-l border-[var(--gi-editor-separator)] bg-[var(--gi-editor-inspector-bg)] p-4 sm:p-5 box-border gi-editor-scroll @container"
             >
-              {renderInspector(
-                selectedSection(),
-                hasInitialValue,
-                selectSection,
-              )}
+              <Switch>
+                <Match when={sectionOfKind(selectedSection(), "global")}>
+                  <GlobalInspector hasInitialValue={hasInitialValue} />
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "pile")}>
+                  {(sec) => (
+                    <CardCollectionInspector who={sec().who} area="pile" />
+                  )}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "hands")}>
+                  {(sec) => (
+                    <CardCollectionInspector who={sec().who} area="hands" />
+                  )}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "character")}>
+                  {(sec) => (
+                    <CharacterInspector
+                      who={sec().who}
+                      characterIndex={sec().characterIndex}
+                      onSelectSection={selectSection}
+                    />
+                  )}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "supports")}>
+                  {(sec) => (
+                    <EntityAreaInspector who={sec().who} area="supports" />
+                  )}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "summons")}>
+                  {(sec) => (
+                    <EntityAreaInspector who={sec().who} area="summons" />
+                  )}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "combatStatuses")}>
+                  {(sec) => (
+                    <EntityAreaInspector
+                      who={sec().who}
+                      area="combatStatuses"
+                    />
+                  )}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "dice")}>
+                  {(sec) => <DiceInspector who={sec().who} />}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "playerInfo")}>
+                  {(sec) => <PlayerInfoInspector who={sec().who} />}
+                </Match>
+                <Match when={sectionOfKind(selectedSection(), "deckImport")}>
+                  {(sec) => <DeckImportInspector who={sec().who} />}
+                </Match>
+              </Switch>
             </aside>
           </div>
         </form>

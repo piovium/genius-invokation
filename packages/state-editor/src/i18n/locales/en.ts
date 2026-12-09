@@ -448,4 +448,6 @@ export default {
   "val.extMustBeArray": "{{label}} must be an array",
   "val.extMustBeNumber": "{{label}} must be a number",
   "val.extMustBeBoolean": "{{label}} must be a boolean",
+  "val.extTupleLength":
+    "{{label}} must have length {{expected}} (got {{actual}})",
 } as const satisfies Record<I18nKey, string>;

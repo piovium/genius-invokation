@@ -14,10 +14,12 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
+import { produce } from "immer";
 import { CURRENT_VERSION, StateSymbol, type GameState } from "@gi-tcg/core";
 import getData from "@gi-tcg/data";
-import { Aura, DiceType } from "@gi-tcg/typings";
+import { Aura } from "@gi-tcg/typings";
 import { buildEditorCatalog } from "../src/state/catalog";
+import { AURA_OPTIONS, DICE_OPTIONS, EDITABLE_PHASES } from "../src/state/constants";
 import {
   executeEditorCommand,
   executeEditorCommands,
@@ -64,26 +66,8 @@ function pickRandom<T>(rng: () => number, items: readonly T[]): T {
   return items[randomInt(rng, 0, items.length - 1)]!;
 }
 
-const VALID_DICE = [
-  DiceType.Omni,
-  DiceType.Cryo,
-  DiceType.Hydro,
-  DiceType.Pyro,
-  DiceType.Electro,
-  DiceType.Geo,
-  DiceType.Dendro,
-  DiceType.Anemo,
-] as const;
-
-const VALID_AURAS = [
-  Aura.None,
-  Aura.Cryo,
-  Aura.Hydro,
-  Aura.Pyro,
-  Aura.Electro,
-  Aura.Dendro,
-  Aura.CryoDendro,
-] as const;
+const VALID_DICE = DICE_OPTIONS;
+const VALID_AURAS = AURA_OPTIONS;
 
 function buildRandomValidCommand(
   state: GameState,
@@ -109,7 +93,7 @@ function buildRandomValidCommand(
   const choice = randomInt(rng, 0, 21);
   switch (choice) {
     case 0:
-      return { type: "setPhase", phase: pickRandom(rng, ["roll", "action", "end"]) };
+      return { type: "setPhase", phase: pickRandom(rng, EDITABLE_PHASES) };
     case 1:
       return {
         type: "setRoundNumber",
@@ -401,7 +385,7 @@ describe("state-editor property-based algebraic laws", () => {
     }
 
     for (const item of walkGameStates(state, { includeRemoved: true })) {
-      const found = findEntityById(state, item.id);
+      const found = findEntityById(state, item.id, { includeRemoved: true });
       expect(found?.id).toBe(item.id);
       expect(["character", "entity", "attachment"]).toContain(
         item[StateSymbol],
@@ -479,11 +463,11 @@ describe("state-editor property-based algebraic laws", () => {
     const base = createDefaultGameState();
     const catalog = buildEditorCatalog(base, "en");
 
-    let broken = executeEditorCommands(base, [
-      { type: "setRoundNumber", roundNumber: 99 },
-      { type: "setCurrentTurn", who: 1 },
-      { type: "setCharacterAura", characterId: base.players[0].characters[0]!.id, aura: 999 as Aura },
-    ]);
+    let broken = produce(base, (draft) => {
+      draft.roundNumber = 99;
+      draft.currentTurn = 1;
+      draft.players[0].characters[0]!.variables.aura = 999 as Aura;
+    });
 
     const initialValidation = validateState(broken, catalog);
     expect(initialValidation.ok).toBe(false);

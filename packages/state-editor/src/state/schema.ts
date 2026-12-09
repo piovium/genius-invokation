@@ -47,6 +47,7 @@ export function parseEditableSchema(raw: unknown): EditableSchema {
   }
   switch (raw.type) {
     case "number":
+    case "integer":
       return { kind: "number" };
     case "boolean":
       return { kind: "boolean" };
@@ -130,7 +131,7 @@ export function validateEditableSchemaValue(
 ): void {
   switch (schema.kind) {
     case "number": {
-      if (typeof value !== "number" || Number.isNaN(value)) {
+      if (typeof value !== "number" || !Number.isFinite(value)) {
         pushExtensionTypeIssue(issues, extensionId, path, "number");
       }
       return;
@@ -161,6 +162,18 @@ export function validateEditableSchemaValue(
       if (!Array.isArray(value)) {
         pushExtensionTypeIssue(issues, extensionId, path, "array");
         return;
+      }
+      if (value.length !== schema.items.length) {
+        issues.push({
+          message: {
+            kind: "extensionTupleLength",
+            extensionId,
+            path,
+            expected: schema.items.length,
+            actual: value.length,
+          },
+          section: { kind: "global" },
+        });
       }
       schema.items.forEach((childSchema, index) => {
         validateEditableSchemaValue(

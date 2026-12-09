@@ -75,11 +75,7 @@ describe("state-editor validator, catalog, and i18n", () => {
       ),
     ).toBe(true);
     expect(
-      issues.some(
-        (issue) =>
-          issue.message.kind === "simple" &&
-          issue.message.key === "val.duplicateIds",
-      ),
+      issues.some((issue) => issue.message.kind === "duplicateIds"),
     ).toBe(true);
 
     const tEn = createTranslator("en");
@@ -95,14 +91,10 @@ describe("state-editor validator, catalog, and i18n", () => {
     expect(validation.ok).toBe(false);
     if (!validation.ok) {
       const roundIssue = validation.errors.find(
-        (issue) =>
-          issue.message.kind === "simple" &&
-          issue.message.key === "val.roundOutOfRange",
+        (issue) => issue.message.kind === "roundOutOfRange",
       );
       const activeIssue = validation.errors.find(
-        (issue) =>
-          issue.message.kind === "simple" &&
-          issue.message.key === "val.activeCharacterMissing",
+        (issue) => issue.message.kind === "activeCharacterMissing",
       );
       expect(roundIssue?.repair).toBeDefined();
       expect(activeIssue?.repair).toBeDefined();
@@ -112,16 +104,10 @@ describe("state-editor validator, catalog, and i18n", () => {
       ]);
       const nextIssues = validateGameState(fixed, catalog);
       expect(
-        nextIssues.some(
-          (i) => i.message.kind === "simple" && i.message.key === "val.roundOutOfRange",
-        ),
+        nextIssues.some((i) => i.message.kind === "roundOutOfRange"),
       ).toBe(false);
       expect(
-        nextIssues.some(
-          (i) =>
-            i.message.kind === "simple" &&
-            i.message.key === "val.activeCharacterMissing",
-        ),
+        nextIssues.some((i) => i.message.kind === "activeCharacterMissing"),
       ).toBe(false);
     }
   });
@@ -171,9 +157,7 @@ describe("state-editor validator, catalog, and i18n", () => {
     expect(validation.ok).toBe(false);
     if (!validation.ok) {
       const phaseIssue = validation.errors.find(
-        (issue) =>
-          issue.message.kind === "simple" &&
-          issue.message.key === "val.unsupportedPhase",
+        (issue) => issue.message.kind === "unsupportedPhase",
       );
       expect(phaseIssue?.repair).toEqual({ type: "setPhase", phase: "action" });
       const repaired = executeEditorCommands(initState, [phaseIssue!.repair!]);
@@ -226,6 +210,47 @@ describe("state-editor validator, catalog, and i18n", () => {
             issue.message.target.kind === "areaEntityVariable" &&
             issue.message.target.id === attachmentId,
         ),
+      ).toBe(true);
+    }
+  });
+
+  test("rejects null-holed character arrays, non-finite numbers, and extension tuple length mismatches", () => {
+    const base = createDefaultGameState();
+    const catalog = buildEditorCatalog(base, "en");
+    const broken = produce(base, (draft) => {
+      // 4 elements with a null hole: filter(Boolean).length === 3, length !== 3.
+      draft.players[0].characters.splice(1, 0, null as never);
+      const firstExt = draft.extensions[0];
+      if (firstExt) {
+        const initState = firstExt.definition.initialState as Record<
+          string,
+          unknown
+        >;
+        const key = Object.keys(initState)[0]!;
+        firstExt.state = {
+          ...initState,
+          [key]: [Number.POSITIVE_INFINITY, 0, 1],
+        };
+      }
+    });
+
+    const result = validateState(broken, catalog);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(
+        result.errors.some(
+          (issue) =>
+            issue.message.kind === "characterCountInvalid" &&
+            issue.message.who === 0,
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some(
+          (issue) => issue.message.kind === "extensionTupleLength",
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some((issue) => issue.message.kind === "extensionType"),
       ).toBe(true);
     }
   });

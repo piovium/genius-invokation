@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, untrack } from "solid-js";
 import { useStateEditorContext } from "../../context";
 import { matchesSearch } from "../../state/assets";
 import { getDefinitionName } from "../../state/catalog";
@@ -33,10 +33,12 @@ export function RoundSkillModal(props: {
 
   const [selectedCharacterId, setSelectedCharacterId] = createSignal<
     number | null
-  >(null);
+  >(untrack(() => props.editingCharacterId ?? null));
   const [showOtherCharacterSelect, setShowOtherCharacterSelect] =
     createSignal(false);
-  const [selectedSkillIds, setSelectedSkillIds] = createSignal<number[]>([]);
+  const [selectedSkillIds, setSelectedSkillIds] = createSignal<number[]>(
+    untrack(() => [...(props.editingSkillIds ?? [])]),
+  );
   const [showOtherSkillSelect, setShowOtherSkillSelect] = createSignal(false);
   const [otherSkillQuery, setOtherSkillQuery] = createSignal("");
 
@@ -63,7 +65,7 @@ export function RoundSkillModal(props: {
 
   const currentCharacter = createMemo(() => {
     const id = selectedCharacterId();
-    if (!id) {
+    if (id === null) {
       return null;
     }
     return (
@@ -75,7 +77,7 @@ export function RoundSkillModal(props: {
 
   const characterSkills = createMemo(() => {
     const charId = selectedCharacterId();
-    if (!charId) {
+    if (charId === null) {
       return [];
     }
     return catalog().initiativeSkillsByCharacterId.get(charId) ?? [];
@@ -98,23 +100,6 @@ export function RoundSkillModal(props: {
   const canSubmit = () =>
     selectedCharacterId() !== null && selectedSkillIds().length > 0;
 
-  createEffect(
-    () =>
-      [isEditing(), props.editingCharacterId, props.editingSkillIds] as const,
-    ([editing, characterId, skillIds]) => {
-      if (editing && characterId) {
-        setSelectedCharacterId(characterId);
-        setSelectedSkillIds([...(skillIds ?? [])]);
-      } else {
-        setSelectedCharacterId(null);
-        setSelectedSkillIds([]);
-      }
-      setShowOtherCharacterSelect(false);
-      setShowOtherSkillSelect(false);
-      setOtherSkillQuery("");
-    },
-  );
-
   const toggleSkill = (skillId: number) => {
     setSelectedSkillIds((prev) =>
       prev.includes(skillId)
@@ -126,7 +111,7 @@ export function RoundSkillModal(props: {
   const handleSubmit = () => {
     const charId = selectedCharacterId();
     const skillIds = selectedSkillIds();
-    if (charId && skillIds.length > 0) {
+    if (charId !== null && skillIds.length > 0) {
       props.onSubmit(charId, skillIds);
     }
   };

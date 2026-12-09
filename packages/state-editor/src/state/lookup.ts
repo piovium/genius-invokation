@@ -125,54 +125,70 @@ export function* walkGameStates(
 export function findEntityById(
   state: GameState,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): AnyState | null {
   return (
-    walkGameStates(state, { includeRemoved: true }).find(
-      (item) => item.id === id,
-    ) ?? null
+    walkGameStates(state, {
+      includeRemoved: options?.includeRemoved ?? false,
+    }).find((item) => item.id === id) ?? null
   );
 }
 
 export function getCharacter(
   state: Draft<GameState>,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): Draft<CharacterState> | null;
 export function getCharacter(
   state: GameState,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): CharacterState | null;
 export function getCharacter(
   state: GameState,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): CharacterState | null {
-  const target = findEntityById(state, id);
-  return target && target[StateSymbol] === "character" ? target : null;
+  const target = findEntityById(state, id, options);
+  return target && isCharacterState(target) ? target : null;
 }
 
 export function getEntity(
   state: Draft<GameState>,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): Draft<EntityState> | null;
-export function getEntity(state: GameState, id: number): EntityState | null;
-export function getEntity(state: GameState, id: number): EntityState | null {
-  const target = findEntityById(state, id);
-  return target && target[StateSymbol] === "entity" ? target : null;
+export function getEntity(
+  state: GameState,
+  id: number,
+  options?: { readonly includeRemoved?: boolean },
+): EntityState | null;
+export function getEntity(
+  state: GameState,
+  id: number,
+  options?: { readonly includeRemoved?: boolean },
+): EntityState | null {
+  const target = findEntityById(state, id, options);
+  return target && isEntityState(target) ? target : null;
 }
 
 export function getAttachment(
   state: Draft<GameState>,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): Draft<AttachmentState> | null;
 export function getAttachment(
   state: GameState,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): AttachmentState | null;
 export function getAttachment(
   state: GameState,
   id: number,
+  options?: { readonly includeRemoved?: boolean },
 ): AttachmentState | null {
-  const target = findEntityById(state, id);
-  return target && target[StateSymbol] === "attachment" ? target : null;
+  const target = findEntityById(state, id, options);
+  return target && isAttachmentState(target) ? target : null;
 }
 
 export function getCharacterEnergy(

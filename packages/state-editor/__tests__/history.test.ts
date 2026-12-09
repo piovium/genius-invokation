@@ -120,5 +120,21 @@ describe("state-editor temporal zipper EditorHistory", () => {
     });
     expect(postUndoEdit.past).toEqual([1, 4]);
     expect(postUndoEdit.present).toBe(9);
+
+    // Committing an identical value preserves the existing history and redo stack.
+    const sameValue = commitHistory(undone, undone.present, {
+      coalesceKey: null,
+      now: 2650,
+    });
+    expect(sameValue).toBe(undone);
+    expect(sameValue.future).toEqual(undone.future);
+
+    // Non-monotonic timestamps (now < lastCommitAt) never coalesce with the prior commit.
+    const backwardsClock = commitHistory(edit3, 8, {
+      coalesceKey: "global:roundNumber",
+      now: 1400,
+    });
+    expect(backwardsClock.past).toEqual([1, 4]);
+    expect(backwardsClock.present).toBe(8);
   });
 });

@@ -14,17 +14,20 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type {
+  AttachmentDefinition,
   AttachmentState,
   CharacterDefinition,
   EntityDefinition,
   EntityState,
   EntityType,
+  GameData,
   GameState,
   InitiativeSkillDefinition,
 } from "@gi-tcg/core";
 import { createTranslator, type Locale, type Translator } from "../i18n";
 import { buildSearch, getSafeName } from "./assets";
 import { getCharacterTagLabel, getEntityTypeLabel } from "./constants";
+import { getRelatedCharacterIdFromEntityId } from "./rules";
 import type {
   AssetOption,
   EditorCatalog,
@@ -53,16 +56,14 @@ function getEntitySortPriority(
     return 0;
   }
   if (id >= 100000 && id <= 999999) {
-    const idText = String(id);
-    const prefix = idText[0];
-    if (prefix === "1" || prefix === "2") {
-      const relatedCharacterId = Number(idText.slice(1, 5));
+    const relatedCharacterId = getRelatedCharacterIdFromEntityId(id);
+    if (relatedCharacterId !== null) {
       if (characterDefinitionIds.has(relatedCharacterId)) {
-        return prefix === "1" ? 1 : 2;
+        return String(id)[0] === "1" ? 1 : 2;
       }
       return 4;
     }
-    if (prefix === "3") {
+    if (String(id)[0] === "3") {
       return 3;
     }
   }
@@ -130,19 +131,27 @@ export function getCharacterTagSummary(
     .join(" · ");
 }
 
-export function buildEditorCatalog(
-  state: GameState,
+export interface BaseEditorCatalog {
+  readonly characters: readonly AssetOption<CharacterDefinition>[];
+  readonly attachments: readonly AssetOption<AttachmentDefinition>[];
+  readonly initiativeSkillsByCharacterId: ReadonlyMap<
+    number,
+    readonly InitiativeSkillOption[]
+  >;
+  readonly allInitiativeSkills: readonly InitiativeSkillOption[];
+  readonly combatStatusOptions: readonly AssetOption<EntityDefinition>[];
+  readonly statusOptions: readonly AssetOption<EntityDefinition>[];
+  readonly equipmentOptions: readonly AssetOption<EntityDefinition>[];
+  readonly supportOptions: readonly AssetOption<EntityDefinition>[];
+  readonly summonOptions: readonly AssetOption<EntityDefinition>[];
+  readonly eventCardOptions: readonly AssetOption<EntityDefinition>[];
+}
+
+export function buildBaseEditorCatalog(
+  data: GameData,
   locale: Locale = "zh-CN",
-): EditorCatalog {
-  const { data } = state;
+): BaseEditorCatalog {
   const t = createTranslator(locale);
-  const characterDefinitionIds = new Set(
-    state.players.flatMap((player) =>
-      player.characters
-        .filter((character) => Boolean(character))
-        .map((character) => character.definition.id),
-    ),
-  );
 
   const characters = sortOptions(
     data.characters
@@ -196,12 +205,6 @@ export function buildEditorCatalog(
     entityOptions,
     (option) => option.definition.type,
   );
-  const combatStatusOptions = groupedEntities.combatStatus ?? [];
-  const statusOptions = groupedEntities.status ?? [];
-  const equipmentOptions = groupedEntities.equipment ?? [];
-  const supportOptions = groupedEntities.support ?? [];
-  const summonOptions = groupedEntities.summon ?? [];
-  const eventCardOptions = groupedEntities.eventCard ?? [];
 
   const initiativeSkillsByCharacterId = new Map<
     number,
@@ -240,37 +243,90 @@ export function buildEditorCatalog(
   return {
     characters,
     attachments,
+    initiativeSkillsByCharacterId,
+    allInitiativeSkills,
+    combatStatusOptions: groupedEntities.combatStatus ?? [],
+    statusOptions: groupedEntities.status ?? [],
+    equipmentOptions: groupedEntities.equipment ?? [],
+    supportOptions: groupedEntities.support ?? [],
+    summonOptions: groupedEntities.summon ?? [],
+    eventCardOptions: groupedEntities.eventCard ?? [],
+  };
+}
+
+export function prioritizeEditorCatalog(
+  base: BaseEditorCatalog,
+  characterDefinitionIds: ReadonlySet<number>,
+  locale: Locale = "zh-CN",
+): EditorCatalog {
+  return {
+    characters: base.characters,
+    attachments: base.attachments,
     entitiesByType: {
       combatStatus: sortEntityOptions(
-        combatStatusOptions,
+        base.combatStatusOptions,
         characterDefinitionIds,
         locale,
       ),
-      status: sortEntityOptions(statusOptions, characterDefinitionIds, locale),
+      status: sortEntityOptions(
+        base.statusOptions,
+        characterDefinitionIds,
+        locale,
+      ),
       equipment: sortEntityOptions(
-        equipmentOptions,
+        base.equipmentOptions,
         characterDefinitionIds,
         locale,
       ),
-      support: sortEntityOptions(supportOptions, characterDefinitionIds, locale),
-      summon: sortEntityOptions(summonOptions, characterDefinitionIds, locale),
+      support: sortEntityOptions(
+        base.supportOptions,
+        characterDefinitionIds,
+        locale,
+      ),
+      summon: sortEntityOptions(
+        base.summonOptions,
+        characterDefinitionIds,
+        locale,
+      ),
       eventCard: sortEntityOptions(
-        eventCardOptions,
+        base.eventCardOptions,
         characterDefinitionIds,
         locale,
       ),
       cardEntities: sortEntityOptions(
-        [...supportOptions, ...equipmentOptions, ...eventCardOptions],
+        [
+          ...base.supportOptions,
+          ...base.equipmentOptions,
+          ...base.eventCardOptions,
+        ],
         characterDefinitionIds,
         locale,
       ),
       characterEntities: sortEntityOptions(
-        [...statusOptions, ...equipmentOptions],
+        [...base.statusOptions, ...base.equipmentOptions],
         characterDefinitionIds,
         locale,
       ),
     },
-    initiativeSkillsByCharacterId,
-    allInitiativeSkills,
+    initiativeSkillsByCharacterId: base.initiativeSkillsByCharacterId,
+    allInitiativeSkills: base.allInitiativeSkills,
   };
+}
+
+export function buildEditorCatalog(
+  state: GameState,
+  locale: Locale = "zh-CN",
+): EditorCatalog {
+  const characterDefinitionIds = new Set(
+    state.players.flatMap((player) =>
+      player.characters
+        .filter((character) => Boolean(character))
+        .map((character) => character.definition.id),
+    ),
+  );
+  return prioritizeEditorCatalog(
+    buildBaseEditorCatalog(state.data, locale),
+    characterDefinitionIds,
+    locale,
+  );
 }

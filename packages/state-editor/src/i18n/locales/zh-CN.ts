@@ -437,4 +437,5 @@ export default {
   "val.extMustBeArray": "{{label}} 需要是数组",
   "val.extMustBeNumber": "{{label}} 需要是数字",
   "val.extMustBeBoolean": "{{label}} 需要是布尔值",
+  "val.extTupleLength": "{{label}} 长度需要为 {{expected}}（当前为 {{actual}}）",
 } as const;

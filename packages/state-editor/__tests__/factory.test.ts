@@ -192,8 +192,35 @@ describe("state-editor factory and lookup", () => {
     expect(getAttachment(state, summonAttachmentId)?.id).toBe(
       summonAttachmentId,
     );
-    expect(getEntity(state, removedEntityId)?.id).toBe(removedEntityId);
+    expect(getEntity(state, removedEntityId)).toBeNull();
+    expect(
+      getEntity(state, removedEntityId, { includeRemoved: true })?.id,
+    ).toBe(removedEntityId);
     expect(findEntityById(state, -999999)).toBeNull();
+
+    // Symbol-stripped (JSON-deserialized) objects still resolve via structural guards.
+    const stripSymbol = <T extends object>(item: T): T =>
+      Object.fromEntries(Object.entries(item)) as T;
+    const strippedState = mutate(state, (draft) => {
+      draft.players[0].characters[0] = castDraft(
+        stripSymbol(state.players[0].characters[0]!),
+      );
+      draft.players[0].characters[0]!.entities = [
+        castDraft(stripSymbol(state.players[0].characters[0]!.entities[0]!)),
+      ];
+      draft.players[0].characters[0]!.entities[0]!.attachments = [
+        castDraft(
+          stripSymbol(
+            state.players[0].characters[0]!.entities[0]!.attachments[0]!,
+          ),
+        ),
+      ];
+    });
+    expect(getCharacter(strippedState, activeChar.id)?.id).toBe(activeChar.id);
+    expect(getEntity(strippedState, charEntityId)?.id).toBe(charEntityId);
+    expect(getAttachment(strippedState, charAttachmentId)?.id).toBe(
+      charAttachmentId,
+    );
 
     const activeIds = new Set(walkGameStates(state).map((item) => item.id));
     expect(activeIds.has(charEntityId)).toBe(true);
@@ -267,6 +294,7 @@ describe("state-editor factory and lookup", () => {
       type: "object",
       properties: {
         count: { type: "number", default: 3 },
+        whole: { type: "integer" },
         flag: { type: "boolean", default: true },
         label: { type: "string" },
         pair: {
@@ -283,6 +311,7 @@ describe("state-editor factory and lookup", () => {
 
     expect(value).toEqual({
       count: 0,
+      whole: 0,
       flag: false,
       label: null,
       pair: [0, false],

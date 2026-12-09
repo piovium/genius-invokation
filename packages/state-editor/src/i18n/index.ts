@@ -13,16 +13,39 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { SPECIAL_ENERGY_KEYS } from "../state/constants";
 import type {
+  CapacityArea,
   CharacterEnergyInfo,
   DeckImportError,
   EquipFailureReason,
+  GlobalIntegerField,
   SafeIntegerTarget,
   ValidationIssue,
 } from "../state/types";
 import en from "./locales/en";
 import zhCN from "./locales/zh-CN";
+
+const SPECIAL_ENERGY_KEYS: Readonly<
+  Record<string, "energy.fightingSpirit" | "energy.serpentsSubtlety" | undefined>
+> = {
+  fightingSpirit: "energy.fightingSpirit",
+  serpentsSubtlety: "energy.serpentsSubtlety",
+} as const;
+
+const GLOBAL_INTEGER_FIELD_KEYS = {
+  randomSeed: "val.randomSeedLabel",
+  randomIterator: "val.randomIterLabel",
+  nextId: "val.nextIdLabel",
+  roundNumber: "val.roundNumberLabel",
+} as const satisfies Record<GlobalIntegerField, I18nKey>;
+
+const CAPACITY_AREA_KEYS = {
+  hands: "val.handsLimitExceeded",
+  pile: "val.pileLimitExceeded",
+  supports: "val.supportsLimitExceeded",
+  summons: "val.summonsLimitExceeded",
+  dice: "val.diceLimitExceeded",
+} as const satisfies Record<CapacityArea, I18nKey>;
 
 type ExtractPlaceholders<S extends string> =
   S extends `${string}{{${infer Key}}}${infer Rest}`
@@ -56,38 +79,12 @@ export type I18nParams<K extends I18nKey> = K extends unknown
       ]
   : never;
 
-export type ValidationI18nKey = Extract<I18nKey, `val.${string}`>;
-
-export type GlobalSafeIntegerLabelKey = {
-  [K in ValidationI18nKey]: [ExtractPlaceholders<(typeof zhCN)[K]>] extends [
-    never,
-  ]
-    ? K
-    : never;
-}[ValidationI18nKey];
-
-export type SimpleValidationMessage = {
-  [K in ValidationI18nKey]: [ExtractPlaceholders<(typeof zhCN)[K]>] extends [
-    never,
-  ]
-    ? { readonly kind: "simple"; readonly key: K }
-    : {
-        readonly kind: "simple";
-        readonly key: K;
-        readonly params: Readonly<
-          Record<ExtractPlaceholders<(typeof zhCN)[K]>, string | number>
-        >;
-      };
-}[ValidationI18nKey];
-
 export type Translator = (<K extends I18nKey>(
   key: K,
   ...args: I18nParams<K>
 ) => string) & {
   readonly locale: Locale;
 };
-
-const LOCALE_STORAGE_KEY = "gi-tcg-state-editor-locale";
 
 const DICTIONARIES: Record<Locale, Record<I18nKey, string>> = {
   "zh-CN": zhCN,
@@ -101,7 +98,7 @@ function formatTemplate(
   if (!params) {
     return template;
   }
-  return template.replace(/\{\{(\w+)\}\}/g, (_, paramKey: string) =>
+  return template.replace(/\{\{([^}]+)\}\}/g, (_, paramKey: string) =>
     paramKey in params ? String(params[paramKey]) : "",
   );
 }
@@ -132,33 +129,13 @@ export function localeToAssetLanguage(locale: Locale): "CHS" | "EN" {
   return locale === "zh-CN" ? "CHS" : "EN";
 }
 
-export function readStoredOrDefaultLocale(): Locale {
-  if (typeof window !== "undefined") {
-    const stored = window.localStorage?.getItem(LOCALE_STORAGE_KEY);
-    if (stored === "zh-CN" || stored === "en") {
-      return stored;
-    }
-    const navLang = window.navigator?.language?.toLowerCase();
-    if (navLang && !navLang.startsWith("zh")) {
-      return "en";
-    }
-  }
-  return "zh-CN";
-}
-
-export function persistLocale(locale: Locale) {
-  if (typeof window !== "undefined") {
-    window.localStorage?.setItem(LOCALE_STORAGE_KEY, locale);
-  }
-}
-
 function formatSafeIntegerTarget(
   target: SafeIntegerTarget,
   t: Translator,
 ): string {
   switch (target.kind) {
     case "global":
-      return t(target.labelKey);
+      return t(GLOBAL_INTEGER_FIELD_KEYS[target.field]);
     case "characterVariable":
       return t("val.charVarLabel", {
         who: target.who,
@@ -185,41 +162,75 @@ function formatSafeIntegerTarget(
   }
 }
 
+function formatExtensionLabel(
+  extensionId: number,
+  path: string,
+  t: Translator,
+): string {
+  const prefix = t("val.extPrefix", { id: extensionId });
+  if (!path) {
+    return prefix;
+  }
+  return path.startsWith("[") ? `${prefix}${path}` : `${prefix}.${path}`;
+}
+
 export function formatValidationIssue(
   issue: ValidationIssue,
   t: Translator,
 ): string {
   const { message } = issue;
   switch (message.kind) {
-    case "simple": {
-      const template = DICTIONARIES[t.locale][message.key];
-      const params = "params" in message ? message.params : undefined;
-      return formatTemplate(template, params);
-    }
     case "notSafeInteger":
       return t("val.notSafeInteger", {
         label: formatSafeIntegerTarget(message.target, t),
       });
+    case "roundOutOfRange":
+      return t("val.roundOutOfRange");
+    case "unsupportedPhase":
+      return t("val.unsupportedPhase", { phase: message.phase });
+    case "invalidCurrentTurn":
+      return t("val.invalidCurrentTurn");
+    case "winnerMustBeNull":
+      return t("val.winnerMustBeNull");
+    case "playerWhoMismatch":
+      return t("val.playerWhoMismatch", { who: message.who });
+    case "characterCountInvalid":
+      return t("val.characterCountInvalid", { who: message.who });
+    case "activeCharacterMissing":
+      return t("val.activeCharacterMissing", { who: message.who });
+    case "capacityExceeded":
+      return t(CAPACITY_AREA_KEYS[message.area], { who: message.who });
+    case "invalidDice":
+      return t("val.invalidDice", { who: message.who });
+    case "invalidRoundSkillChar":
+      return t("val.invalidRoundSkillChar", { who: message.who });
+    case "invalidRoundSkill":
+      return t("val.invalidRoundSkill", { who: message.who });
+    case "invalidAura":
+      return t("val.invalidAura", { who: message.who, defId: message.defId });
+    case "duplicateIds":
+      return t("val.duplicateIds");
     case "extensionType": {
-      const prefix = t("val.extPrefix", { id: message.extensionId });
-      const label = message.path
-        ? message.path.startsWith("[")
-          ? `${prefix}${message.path}`
-          : `${prefix}.${message.path}`
-        : prefix;
-      const keyMap: Record<
-        typeof message.expected,
-        | "val.extMustBeObject"
-        | "val.extMustBeArray"
-        | "val.extMustBeNumber"
-        | "val.extMustBeBoolean"
-      > = {
+      const label = formatExtensionLabel(message.extensionId, message.path, t);
+      const keyMap = {
         object: "val.extMustBeObject",
         array: "val.extMustBeArray",
         number: "val.extMustBeNumber",
         boolean: "val.extMustBeBoolean",
-      };
+      } as const;
       return t(keyMap[message.expected], { label });
+    }
+    case "extensionTupleLength": {
+      const label = formatExtensionLabel(message.extensionId, message.path, t);
+      return t("val.extTupleLength", {
+        label,
+        expected: message.expected,
+        actual: message.actual,
+      });
+    }
+    default: {
+      const unreachable: never = message;
+      return String(unreachable);
     }
   }
 }

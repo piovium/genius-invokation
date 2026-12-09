@@ -20,11 +20,11 @@ import type {
   EntityState,
   GameState,
   InsufficientDiceBehavior,
-  PhaseType,
   PlungingStatus,
 } from "@gi-tcg/core";
-import { Aura, type DiceType } from "@gi-tcg/typings";
+import { Aura } from "@gi-tcg/typings";
 import { castDraft, enableMapSet, produce, type Draft } from "immer";
+import type { EditableAura, EditableDiceType } from "./constants";
 import {
   allocateId,
   buildImportedCharacterStates,
@@ -42,6 +42,7 @@ import {
   sortImportedCards,
 } from "./rules";
 import type {
+  EditablePhase,
   EditablePlayerBooleanFlag,
   EntityListTarget,
   ParsedDeckCode,
@@ -54,7 +55,7 @@ enableMapSet();
 /** Atomic, undoable state transformation interpreted by {@link applyEditorCommand}. */
 export type EditorCommand =
   | { readonly type: "setRandomSeed"; readonly seed: number }
-  | { readonly type: "setPhase"; readonly phase: PhaseType }
+  | { readonly type: "setPhase"; readonly phase: EditablePhase }
   | { readonly type: "setRoundNumber"; readonly roundNumber: number }
   | { readonly type: "setCurrentTurn"; readonly who: PlayerIndex }
   | {
@@ -95,7 +96,7 @@ export type EditorCommand =
   | {
       readonly type: "setCharacterAura";
       readonly characterId: number;
-      readonly aura: Aura;
+      readonly aura: EditableAura;
     }
   | {
       readonly type: "addEntity";
@@ -166,18 +167,18 @@ export type EditorCommand =
   | {
       readonly type: "setDiceCount";
       readonly who: PlayerIndex;
-      readonly diceType: DiceType;
+      readonly diceType: EditableDiceType;
       readonly nextCount: number;
     }
   | {
       readonly type: "setDice";
       readonly who: PlayerIndex;
-      readonly dice: readonly DiceType[];
+      readonly dice: readonly EditableDiceType[];
     }
   | {
       readonly type: "fillDiceType";
       readonly who: PlayerIndex;
-      readonly diceType: DiceType;
+      readonly diceType: EditableDiceType;
     }
   | { readonly type: "clearDice"; readonly who: PlayerIndex }
   | {
@@ -344,7 +345,7 @@ function applyEquipHandCard(
 function applySetDiceCount(
   draft: Draft<GameState>,
   who: PlayerIndex,
-  diceType: DiceType,
+  diceType: EditableDiceType,
   nextCount: number,
 ) {
   const player = draft.players[who];
@@ -470,11 +471,14 @@ export function applyEditorCommand(
     }
     case "moveCharacter": {
       const player = draft.players[command.who];
-      player.characters = moveInArray(
+      const next = moveInArray(
         player.characters,
         command.index,
         command.delta,
       );
+      if (next !== player.characters) {
+        player.characters = next;
+      }
       return;
     }
     case "setActiveCharacter": {
@@ -552,9 +556,10 @@ export function applyEditorCommand(
     case "moveEntity": {
       const resolved = resolveEntityList(draft, command.target);
       if (resolved) {
-        resolved.setList(
-          moveInArray(resolved.list, command.index, command.delta),
-        );
+        const next = moveInArray(resolved.list, command.index, command.delta);
+        if (next !== resolved.list) {
+          resolved.setList(next);
+        }
       }
       return;
     }
@@ -589,15 +594,16 @@ export function applyEditorCommand(
     }
     case "clearEntities": {
       const resolved = resolveEntityList(draft, command.target);
-      if (resolved) {
+      if (resolved && resolved.list.length > 0) {
         resolved.setList([]);
       }
       return;
     }
     case "shufflePile": {
-      draft.players[command.who].pile = shuffleList(
-        draft.players[command.who].pile,
-      );
+      const pile = draft.players[command.who].pile;
+      if (pile.length > 1) {
+        draft.players[command.who].pile = shuffleList(pile);
+      }
       return;
     }
     case "equipHandCardToCharacter": {
@@ -645,11 +651,14 @@ export function applyEditorCommand(
     case "moveAttachment": {
       const entity = getEntity(draft, command.entityId);
       if (entity) {
-        entity.attachments = moveInArray(
+        const next = moveInArray(
           entity.attachments,
           command.index,
           command.delta,
         );
+        if (next !== entity.attachments) {
+          entity.attachments = next;
+        }
       }
       return;
     }
@@ -674,10 +683,17 @@ export function applyEditorCommand(
       return;
     }
     case "setDice": {
-      draft.players[command.who].dice = command.dice.slice(
+      const player = draft.players[command.who];
+      const nextDice = command.dice.slice(
         0,
         Math.max(0, draft.config.maxDiceCount),
       );
+      if (
+        nextDice.length !== player.dice.length ||
+        nextDice.some((dice, index) => dice !== player.dice[index])
+      ) {
+        player.dice = nextDice;
+      }
       return;
     }
     case "fillDiceType": {
@@ -686,13 +702,18 @@ export function applyEditorCommand(
         0,
         draft.config.maxDiceCount - player.dice.length,
       );
-      player.dice.push(
-        ...Array.from({ length: availableSpace }, () => command.diceType),
-      );
+      if (availableSpace > 0) {
+        player.dice.push(
+          ...Array.from({ length: availableSpace }, () => command.diceType),
+        );
+      }
       return;
     }
     case "clearDice": {
-      draft.players[command.who].dice = [];
+      const player = draft.players[command.who];
+      if (player.dice.length > 0) {
+        player.dice = [];
+      }
       return;
     }
     case "setPlayerFlag": {
@@ -710,8 +731,25 @@ export function applyEditorCommand(
       return;
     }
     case "importDeck": {
+      const { importCharacters, importInitialPile, importPile } =
+        command.options;
+      if (!importCharacters && !importInitialPile && !importPile) {
+        return;
+      }
+      if (
+        importCharacters &&
+        command.deck.characters.some((id) => !draft.data.characters.has(id))
+      ) {
+        return;
+      }
+      if (
+        (importInitialPile || importPile) &&
+        command.deck.cards.some((id) => !draft.data.entities.has(id))
+      ) {
+        return;
+      }
       const player = draft.players[command.who];
-      if (command.options.importCharacters) {
+      if (importCharacters) {
         player.characters = castDraft(
           buildImportedCharacterStates(draft, command.deck.characters),
         );
@@ -719,7 +757,7 @@ export function applyEditorCommand(
           player.activeCharacterId = player.characters[0].id;
         }
       }
-      if (command.options.importInitialPile) {
+      if (importInitialPile) {
         player.initialPile = castDraft(
           sortImportedCards(
             command.deck.cards
@@ -728,7 +766,7 @@ export function applyEditorCommand(
           ),
         );
       }
-      if (command.options.importPile) {
+      if (importPile) {
         player.pile = castDraft(
           buildImportedPileStates(draft, command.deck.cards),
         );

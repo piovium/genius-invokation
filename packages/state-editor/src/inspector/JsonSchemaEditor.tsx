@@ -54,6 +54,20 @@ function replaceArrayItem<T>(source: readonly T[], index: number, value: T): T[]
   return next;
 }
 
+function replaceTupleItem(
+  source: readonly unknown[],
+  items: readonly EditableSchema[],
+  index: number,
+  value: unknown,
+): unknown[] {
+  return items.map((itemSchema, i) => {
+    if (i === index) {
+      return value;
+    }
+    return i < source.length ? source[i] : createSchemaDefault(itemSchema);
+  });
+}
+
 function groupObjectProperties(
   properties: ReadonlyMap<string, EditableSchema>,
 ): PropertySegment[] {
@@ -205,7 +219,12 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
                     nested
                     onChange={(nextValue) =>
                       props.onChange(
-                        replaceArrayItem(arrayValues(), index(), nextValue),
+                        replaceTupleItem(
+                          arrayValues(),
+                          tuple().items,
+                          index(),
+                          nextValue,
+                        ),
                       )
                     }
                   />

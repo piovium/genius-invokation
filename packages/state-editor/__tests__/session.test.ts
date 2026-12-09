@@ -14,6 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
+import { produce } from "immer";
 import { Aura, DiceType } from "@gi-tcg/typings";
 import {
   buildEditorCatalog,
@@ -79,20 +80,12 @@ describe("headless EditorSession", () => {
   test("fixAllSessionIssues repairs all repairable diagnostics in one atomic history entry", () => {
     const base = createDefaultGameState();
     const catalog = buildEditorCatalog(base, "zh-CN");
-    const brokenSession = commitSessionCommands(
-      createEditorSession(base),
-      [
-        { type: "setPhase", phase: "initHands" },
-        { type: "setRoundNumber", roundNumber: 99 },
-        {
-          type: "setCharacterAura",
-          characterId: base.players[0].characters[0]!.id,
-          aura: 999 as Aura,
-        },
-      ],
-      null,
-      1000,
-    );
+    const broken = produce(base, (draft) => {
+      draft.phase = "initHands";
+      draft.roundNumber = 99;
+      draft.players[0].characters[0]!.variables.aura = 999 as Aura;
+    });
+    const brokenSession = createEditorSession(broken);
     expect(validateState(brokenSession.state, catalog).ok).toBe(false);
 
     const fixedSession = fixAllSessionIssues(brokenSession, catalog, 2000);
@@ -104,5 +97,38 @@ describe("headless EditorSession", () => {
     // Undoing fixAll reverts all repairs atomically.
     const reverted = undoSession(fixedSession)!;
     expect(validateState(reverted.state, catalog).ok).toBe(false);
+  });
+
+  test("preserves history identity and redo stack on no-op commands", () => {
+    const initial = createDefaultGameState();
+    let session = createEditorSession(initial, 10);
+    session = dispatchSessionCommand(
+      session,
+      { type: "setRoundNumber", roundNumber: 2 },
+      1000,
+    );
+    session = dispatchSessionCommand(
+      session,
+      { type: "setRoundNumber", roundNumber: 3 },
+      2500,
+    );
+    const undone = undoSession(session)!;
+    expect(undone.canRedo).toBe(true);
+
+    // Clear already-empty pile and move out-of-bounds are no-ops.
+    const afterNoopClear = dispatchSessionCommand(
+      undone,
+      { type: "clearEntities", target: { kind: "collection", who: 0, area: "pile" } },
+      3000,
+    );
+    const afterNoopMove = dispatchSessionCommand(
+      afterNoopClear,
+      { type: "moveCharacter", who: 0, index: 0, delta: -1 },
+      3100,
+    );
+    expect(afterNoopClear).toBe(undone);
+    expect(afterNoopMove).toBe(undone);
+    expect(afterNoopMove.canRedo).toBe(true);
+    expect(redoSession(afterNoopMove)?.state.roundNumber).toBe(3);
   });
 });

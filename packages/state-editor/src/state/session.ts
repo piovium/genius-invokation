@@ -72,6 +72,9 @@ export function commitSessionCommands(
     return session;
   }
   const nextState = executeEditorCommands(session.state, commands);
+  if (Object.is(nextState, session.state)) {
+    return session;
+  }
   return fromHistory(
     commitHistory(session.history, nextState, { coalesceKey, now }),
   );

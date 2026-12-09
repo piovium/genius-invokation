@@ -39,25 +39,30 @@ export function equipHandCardWithConfirm(
   );
   if (conflict) {
     const existing = destination.entities[conflict.index];
-    const currentLocale = ctx.locale();
     ctx.openModal(() => (
       <ConfirmModal
         title={ctx.t("overwriteEquipTitle")}
         message={ctx.t("overwriteEquipMessage", {
           name: existing
-            ? getDefinitionName(existing.definition, currentLocale)
+            ? getDefinitionName(existing.definition, ctx.locale())
             : "",
         })}
         confirmText={ctx.t("confirmOverride")}
-        onConfirm={() =>
+        onConfirm={() => {
+          const liveIndex = getPlayer(ctx.gameState(), who).hands.findIndex(
+            (item) => item.id === card.id,
+          );
+          if (liveIndex === -1) {
+            return;
+          }
           ctx.dispatch({
             type: "equipHandCardToCharacter",
             who,
-            cardIndex,
+            cardIndex: liveIndex,
             characterId,
             replaceExisting: true,
-          })
-        }
+          });
+        }}
       />
     ));
     return;

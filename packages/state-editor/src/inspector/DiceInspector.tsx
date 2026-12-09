@@ -17,7 +17,11 @@ import { For, Show, createMemo } from "solid-js";
 import { DiceType } from "@gi-tcg/typings";
 import { useStateEditorContext } from "../context";
 import { getDiceLabel } from "../state/assets";
-import { DICE_OPTIONS, getDiceLabel as getDiceText } from "../state/constants";
+import {
+  DICE_OPTIONS,
+  getDiceLabel as getDiceText,
+  isEditableDiceType,
+} from "../state/constants";
 import { getPlayer } from "../state/lookup";
 import { sortDiceList } from "../state/rules";
 import type { PlayerIndex } from "../state/types";
@@ -92,14 +96,22 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                     title={t("removeDieTitle", {
                       label: getDiceLabel(diceType, locale()),
                     })}
-                    onClick={() =>
-                      dispatch({
-                        type: "setDiceCount",
-                        who: props.who,
-                        diceType,
-                        nextCount: count() - 1,
-                      })
-                    }
+                    onClick={() => {
+                      if (isEditableDiceType(diceType)) {
+                        dispatch({
+                          type: "setDiceCount",
+                          who: props.who,
+                          diceType,
+                          nextCount: count() - 1,
+                        });
+                      } else {
+                        dispatch({
+                          type: "setDice",
+                          who: props.who,
+                          dice: player().dice.filter(isEditableDiceType),
+                        });
+                      }
+                    }}
                     class="p-1 rounded-[7px] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-danger-soft)] transition cursor-pointer"
                   >
                     <DiceIcon type={diceType} class="w-7 h-7" />

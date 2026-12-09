@@ -15,24 +15,26 @@
 
 import type { AttachmentState, EntityState, GameState } from "@gi-tcg/core";
 import { Aura } from "@gi-tcg/typings";
-import type { GlobalSafeIntegerLabelKey, SimpleValidationMessage } from "../i18n";
 import type { EditorCommand } from "./commands";
 import { DICE_OPTIONS, isEditableAura, isEditablePhase } from "./constants";
 import { walkEntityTree, walkGameStates } from "./lookup";
 import { parseEditableSchema, validateEditableSchemaValue } from "./schema";
 import type {
+  CapacityArea,
   EditorCatalog,
   EditorSection,
+  GlobalIntegerField,
   PlayerIndex,
   SafeIntegerTarget,
   ValidatedGameState,
   Validation,
   ValidationIssue,
+  ValidationMessage,
 } from "./types";
 
-function pushSimpleIssue(
+function pushIssue(
   issues: ValidationIssue[],
-  message: SimpleValidationMessage,
+  message: ValidationMessage,
   section?: EditorSection,
   repair?: EditorCommand,
 ) {
@@ -61,17 +63,17 @@ function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
   const globalSection: EditorSection = { kind: "global" };
   const globalIntFields: readonly (readonly [
     number | undefined,
-    GlobalSafeIntegerLabelKey,
+    GlobalIntegerField,
   ])[] = [
-    [state.config.randomSeed, "val.randomSeedLabel"],
-    [state.iterators.random, "val.randomIterLabel"],
-    [state.iterators.id, "val.nextIdLabel"],
-    [state.roundNumber, "val.roundNumberLabel"],
+    [state.config.randomSeed, "randomSeed"],
+    [state.iterators.random, "randomIterator"],
+    [state.iterators.id, "nextId"],
+    [state.roundNumber, "roundNumber"],
   ];
-  for (const [value, labelKey] of globalIntFields) {
+  for (const [value, field] of globalIntFields) {
     validateSafeInteger(
       value,
-      { kind: "global", labelKey },
+      { kind: "global", field },
       issues,
       globalSection,
     );
@@ -83,9 +85,9 @@ function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
     const safeRound = Number.isSafeInteger(state.roundNumber)
       ? state.roundNumber
       : 1;
-    pushSimpleIssue(
+    pushIssue(
       issues,
-      { kind: "simple", key: "val.roundOutOfRange" },
+      { kind: "roundOutOfRange" },
       globalSection,
       {
         type: "setRoundNumber",
@@ -97,21 +99,17 @@ function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
     );
   }
   if (!isEditablePhase(state.phase)) {
-    pushSimpleIssue(
+    pushIssue(
       issues,
-      {
-        kind: "simple",
-        key: "val.unsupportedPhase",
-        params: { phase: state.phase },
-      },
+      { kind: "unsupportedPhase", phase: state.phase },
       globalSection,
       { type: "setPhase", phase: "action" },
     );
   }
   if (state.currentTurn !== 0 && state.currentTurn !== 1) {
-    pushSimpleIssue(
+    pushIssue(
       issues,
-      { kind: "simple", key: "val.invalidCurrentTurn" },
+      { kind: "invalidCurrentTurn" },
       globalSection,
       {
         type: "setCurrentTurn",
@@ -120,11 +118,7 @@ function validateGlobalState(state: GameState, issues: ValidationIssue[]) {
     );
   }
   if (state.winner !== null) {
-    pushSimpleIssue(
-      issues,
-      { kind: "simple", key: "val.winnerMustBeNull" },
-      globalSection,
-    );
+    pushIssue(issues, { kind: "winnerMustBeNull" }, globalSection);
   }
 }
 
@@ -159,37 +153,25 @@ function validatePlayerState(
   );
 
   if (player.who !== playerIndex) {
-    pushSimpleIssue(
+    pushIssue(
       issues,
-      {
-        kind: "simple",
-        key: "val.playerWhoMismatch",
-        params: { who: playerIndex },
-      },
+      { kind: "playerWhoMismatch", who: playerIndex },
       infoSection,
     );
   }
-  if (characters.length !== 3) {
-    pushSimpleIssue(
+  if (player.characters.length !== 3 || player.characters.some((c) => !c)) {
+    pushIssue(
       issues,
-      {
-        kind: "simple",
-        key: "val.characterCountInvalid",
-        params: { who: playerIndex },
-      },
+      { kind: "characterCountInvalid", who: playerIndex },
       { kind: "character", who: playerIndex, characterIndex: 0 },
     );
   }
   if (
     !characters.some((character) => character.id === player.activeCharacterId)
   ) {
-    pushSimpleIssue(
+    pushIssue(
       issues,
-      {
-        kind: "simple",
-        key: "val.activeCharacterMissing",
-        params: { who: playerIndex },
-      },
+      { kind: "activeCharacterMissing", who: playerIndex },
       { kind: "character", who: playerIndex, characterIndex: 0 },
       characters.length > 0
         ? {
@@ -200,74 +182,71 @@ function validatePlayerState(
         : undefined,
     );
   }
-  const capacityChecks = [
+  const capacityChecks: readonly (readonly [
+    number,
+    number,
+    CapacityArea,
+    EditorSection,
+  ])[] = [
     [
       player.hands.length,
       state.config.maxHandsCount,
-      "val.handsLimitExceeded",
+      "hands",
       { kind: "hands", who: playerIndex },
     ],
     [
       player.pile.length,
       state.config.maxPileCount,
-      "val.pileLimitExceeded",
+      "pile",
       { kind: "pile", who: playerIndex },
     ],
     [
       player.supports.length,
       state.config.maxSupportsCount,
-      "val.supportsLimitExceeded",
+      "supports",
       { kind: "supports", who: playerIndex },
     ],
     [
       player.summons.length,
       state.config.maxSummonsCount,
-      "val.summonsLimitExceeded",
+      "summons",
       { kind: "summons", who: playerIndex },
     ],
     [
       player.dice.length,
       state.config.maxDiceCount,
-      "val.diceLimitExceeded",
+      "dice",
       { kind: "dice", who: playerIndex },
     ],
-  ] as const;
-  for (const [count, limit, key, section] of capacityChecks) {
+  ];
+  for (const [count, limit, area, section] of capacityChecks) {
     if (count > limit) {
-      pushSimpleIssue(
+      pushIssue(
         issues,
-        { kind: "simple", key, params: { who: playerIndex } },
+        { kind: "capacityExceeded", who: playerIndex, area },
         section,
       );
     }
   }
   if (!new Set(player.dice).isSubsetOf(validDiceTypes)) {
-    pushSimpleIssue(
+    pushIssue(
       issues,
-      { kind: "simple", key: "val.invalidDice", params: { who: playerIndex } },
+      { kind: "invalidDice", who: playerIndex },
       { kind: "dice", who: playerIndex },
     );
   }
   for (const [definitionId, skillIds] of player.roundSkillLog.entries()) {
     if (!validCharacterDefinitionIds.has(definitionId)) {
-      pushSimpleIssue(
+      pushIssue(
         issues,
-        {
-          kind: "simple",
-          key: "val.invalidRoundSkillChar",
-          params: { who: playerIndex },
-        },
+        { kind: "invalidRoundSkillChar", who: playerIndex },
         infoSection,
       );
     }
     if (!new Set(skillIds).isSubsetOf(validSkillIds)) {
-      pushSimpleIssue(
+      pushIssue(
         issues,
-        {
-          kind: "simple",
-          key: "val.invalidRoundSkill",
-          params: { who: playerIndex },
-        },
+        { kind: "invalidRoundSkill", who: playerIndex },
         infoSection,
       );
     }
@@ -297,12 +276,12 @@ function validatePlayerState(
       );
     }
     if (!isEditableAura(character.variables.aura)) {
-      pushSimpleIssue(
+      pushIssue(
         issues,
         {
-          kind: "simple",
-          key: "val.invalidAura",
-          params: { who: playerIndex, defId: character.definition.id },
+          kind: "invalidAura",
+          who: playerIndex,
+          defId: character.definition.id,
         },
         charSection,
         {
@@ -386,11 +365,7 @@ export function validateState(
     .map((item) => item.id)
     .toArray();
   if (new Set(allIds).size !== allIds.length) {
-    pushSimpleIssue(
-      issues,
-      { kind: "simple", key: "val.duplicateIds" },
-      { kind: "global" },
-    );
+    pushIssue(issues, { kind: "duplicateIds" }, { kind: "global" });
   }
 
   for (const extension of state.extensions) {

@@ -189,13 +189,6 @@ export function getEquipmentCategoryLabel(
   return t(EQUIPMENT_CATEGORY_KEYS[category]);
 }
 
-export const SPECIAL_ENERGY_KEYS: Readonly<
-  Record<string, "energy.fightingSpirit" | "energy.serpentsSubtlety" | undefined>
-> = {
-  fightingSpirit: "energy.fightingSpirit",
-  serpentsSubtlety: "energy.serpentsSubtlety",
-} as const;
-
 const TAG_KEYS = {
   legend: "tag.legend",
   action: "tag.action",

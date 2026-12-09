@@ -19,6 +19,7 @@ import {
   EDITABLE_PHASES,
   getInsufficientDiceOptions,
   getPhaseShortLabel,
+  isEditablePhase,
 } from "../state/constants";
 import {
   FormRow,
@@ -63,7 +64,11 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <SegmentedControl
             value={gameState().phase}
             options={phaseOptions()}
-            onChange={(phase) => dispatch({ type: "setPhase", phase })}
+            onChange={(phase) => {
+              if (isEditablePhase(phase)) {
+                dispatch({ type: "setPhase", phase });
+              }
+            }}
           />
         </FormRow>
 
