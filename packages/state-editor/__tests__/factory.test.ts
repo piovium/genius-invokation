@@ -46,6 +46,7 @@ import {
 import {
   createSchemaDefault,
   parseEditableSchema,
+  type EditableSchema,
 } from "../src/state/schema";
 import { validateGameState } from "../src/state/validator";
 
@@ -327,5 +328,51 @@ describe("state-editor factory and lookup", () => {
     expect(next.players[0].phaseDamageLog[0]).toBe(damageEvent);
     expect(next.players[0].phaseDamageLog[0]).toBeInstanceOf(SamplePhaseEvent);
     expect(next.players[1].phaseReactionLog[0]).toBe(reactionEvent);
+  });
+
+  test("all bundled runtime extension definitions expose valid editable JSON Schemas", () => {
+    const hasUnsupportedNode = (schema: EditableSchema): boolean => {
+      switch (schema.kind) {
+        case "unsupported":
+          return true;
+        case "object":
+          return Array.from(schema.properties.values()).some(hasUnsupportedNode);
+        case "tuple":
+          return schema.items.some(hasUnsupportedNode);
+        case "array":
+          return hasUnsupportedNode(schema.item);
+        case "number":
+        case "boolean":
+          return false;
+      }
+    };
+
+    const state = createDefaultGameState();
+    const catalog = buildEditorCatalog(state, "zh-CN");
+    expect(state.extensions.length).toBeGreaterThan(0);
+
+    for (const extension of state.extensions) {
+      const parsed = parseEditableSchema(extension.definition.schema);
+      expect(parsed.kind).toBe("object");
+      if (parsed.kind === "object") {
+        expect(parsed.properties.size).toBeGreaterThan(0);
+      }
+      expect(hasUnsupportedNode(parsed)).toBe(false);
+    }
+
+    expect(validateGameState(state, catalog)).toEqual([]);
+
+    const broken = executeEditorCommand(state, {
+      type: "setExtensionState",
+      index: 0,
+      nextState: "invalid",
+    });
+    expect(
+      validateGameState(broken, catalog).some(
+        (issue) =>
+          issue.message.kind === "extensionType" &&
+          issue.message.extensionId === state.extensions[0]!.definition.id,
+      ),
+    ).toBe(true);
   });
 });
