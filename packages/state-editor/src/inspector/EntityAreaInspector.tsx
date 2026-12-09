@@ -26,7 +26,7 @@ import {
   SUPPORT_FILTER_TAGS,
   SUMMON_FILTER_TAGS,
 } from "../state/constants";
-import { getPlayer } from "../state/lookup";
+import { getEntityListLimit, getPlayer } from "../state/lookup";
 import {
   computeReorderDelta,
   findDuplicateDefinitionIndex,
@@ -80,15 +80,12 @@ export function EntityAreaInspector(props: {
   const player = () => getPlayer(gameState(), props.who);
   const items = () => player()[props.area];
 
-  const limit = () => {
-    if (props.area === "supports") {
-      return gameState().config.maxSupportsCount;
-    }
-    if (props.area === "summons") {
-      return gameState().config.maxSummonsCount;
-    }
-    return undefined;
-  };
+  const limit = () =>
+    getEntityListLimit(gameState(), {
+      kind: "area",
+      who: props.who,
+      area: props.area,
+    });
 
   const atLimit = () => {
     const max = limit();

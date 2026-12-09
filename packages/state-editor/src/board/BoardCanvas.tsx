@@ -22,7 +22,7 @@ import {
 } from "../inspector/actions";
 import { getPhaseLabel } from "../state/constants";
 import { getPlayer, isCharacterDefeated } from "../state/lookup";
-import { canEquipToCharacter } from "../state/rules";
+import { canDropDragItem } from "../state/rules";
 import type {
   EditorDragItem,
   EditorSection,
@@ -134,36 +134,27 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
   const isActive = (section: EditorSection) =>
     isShallowEqual(selectedSection(), section);
 
-  const canDropToCharacter = (
-    item: EditorDragItem,
-    characterIndex: number,
-  ): boolean => {
-    if (item.kind === "character") {
-      return item.who === props.who && item.index !== characterIndex;
-    }
-    if (
-      item.kind === "entity" &&
-      item.target.kind === "collection" &&
-      item.target.who === props.who &&
-      item.target.area === "hands"
-    ) {
-      const targetCharacter = player().characters[characterIndex];
-      const card = player().hands[item.index];
-      return Boolean(
-        targetCharacter &&
-          card &&
-          card.definition.type === "equipment" &&
-          canEquipToCharacter(card, targetCharacter).ok,
-      );
-    }
-    return false;
-  };
+  const canDropToCharacter = (item: EditorDragItem, characterIndex: number) =>
+    canDropDragItem(gameState(), item, {
+      kind: "character",
+      who: props.who,
+      characterIndex,
+    });
 
   const handleDropToCharacter = (
     item: EditorDragItem,
     characterIndex: number,
   ) => {
     const who = props.who;
+    if (
+      !canDropDragItem(gameState(), item, {
+        kind: "character",
+        who,
+        characterIndex,
+      })
+    ) {
+      return;
+    }
     if (item.kind === "character") {
       dispatch({
         type: "moveCharacter",
@@ -174,21 +165,12 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
       setSelectedSection({ kind: "character", who, characterIndex });
       return;
     }
-    if (
-      item.kind !== "entity" ||
-      item.target.kind !== "collection" ||
-      item.target.area !== "hands"
-    ) {
+    if (item.kind !== "entity") {
       return;
     }
     const targetCharacter = player().characters[characterIndex];
     const card = player().hands[item.index];
-    if (
-      !targetCharacter ||
-      !card ||
-      card.definition.type !== "equipment" ||
-      !canEquipToCharacter(card, targetCharacter).ok
-    ) {
+    if (!targetCharacter || !card) {
       return;
     }
     equipHandCardWithConfirm(
@@ -200,44 +182,26 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
     );
   };
 
-  const canDropToSupports = (item: EditorDragItem) => {
-    if (
-      item.kind !== "entity" ||
-      item.target.kind !== "collection" ||
-      item.target.who !== props.who ||
-      item.target.area !== "hands"
-    ) {
-      return false;
-    }
-    if (player().supports.length >= gameState().config.maxSupportsCount) {
-      return false;
-    }
-    return player().hands[item.index]?.definition.type === "support";
-  };
+  const canDropToSupports = (item: EditorDragItem) =>
+    canDropDragItem(gameState(), item, {
+      kind: "area",
+      who: props.who,
+      area: "supports",
+    });
 
-  const canDropToHands = (item: EditorDragItem) => {
-    if (item.kind !== "entity") {
-      return false;
-    }
-    if (player().hands.length >= gameState().config.maxHandsCount) {
-      return false;
-    }
-    return (
-      (item.target.kind === "collection" &&
-        item.target.who === props.who &&
-        item.target.area === "pile") ||
-      (item.target.kind === "area" &&
-        item.target.who === props.who &&
-        item.target.area === "supports")
-    );
-  };
+  const canDropToHands = (item: EditorDragItem) =>
+    canDropDragItem(gameState(), item, {
+      kind: "collection",
+      who: props.who,
+      area: "hands",
+    });
 
   const canDropToPile = (item: EditorDragItem) =>
-    item.kind === "entity" &&
-    item.target.kind === "collection" &&
-    item.target.who === props.who &&
-    item.target.area === "hands" &&
-    player().pile.length < gameState().config.maxPileCount;
+    canDropDragItem(gameState(), item, {
+      kind: "collection",
+      who: props.who,
+      area: "pile",
+    });
 
   const battlefield = () => (
     <div

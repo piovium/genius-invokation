@@ -72,6 +72,23 @@ export type EntityListTarget =
       readonly area: CardCollectionArea;
     };
 
+export type EditorDropDestination =
+  | {
+      readonly kind: "character";
+      readonly who: PlayerIndex;
+      readonly characterIndex: number;
+    }
+  | {
+      readonly kind: "area";
+      readonly who: PlayerIndex;
+      readonly area: "supports";
+    }
+  | {
+      readonly kind: "collection";
+      readonly who: PlayerIndex;
+      readonly area: CardCollectionArea;
+    };
+
 export type EquipmentCategory =
   | "weapon"
   | "artifact"

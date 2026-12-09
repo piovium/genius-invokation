@@ -25,6 +25,7 @@ import type { Draft } from "immer";
 import type {
   CharacterEnergyInfo,
   CoreCharacterVariableKey,
+  EntityListTarget,
   LoosePlayerState,
   PlayerIndex,
 } from "./types";
@@ -47,6 +48,62 @@ export function getPlayer(
   who: PlayerIndex,
 ): LoosePlayerState {
   return state.players[who];
+}
+
+export function isSameEntityListTarget(
+  a: EntityListTarget,
+  b: EntityListTarget,
+): boolean {
+  if (a.kind !== b.kind) {
+    return false;
+  }
+  switch (a.kind) {
+    case "characterEntities":
+      return b.kind === "characterEntities" && a.characterId === b.characterId;
+    case "area":
+      return b.kind === "area" && a.who === b.who && a.area === b.area;
+    case "collection":
+      return b.kind === "collection" && a.who === b.who && a.area === b.area;
+  }
+}
+
+export function getEntityListLimit(
+  state: Pick<GameState, "config">,
+  target: EntityListTarget,
+): number | undefined {
+  switch (target.kind) {
+    case "characterEntities":
+      return undefined;
+    case "area": {
+      switch (target.area) {
+        case "supports":
+          return state.config.maxSupportsCount;
+        case "summons":
+          return state.config.maxSummonsCount;
+        case "combatStatuses":
+          return undefined;
+      }
+      return undefined;
+    }
+    case "collection":
+      return target.area === "pile"
+        ? state.config.maxPileCount
+        : state.config.maxHandsCount;
+  }
+}
+
+export function getEntityList(
+  state: GameState,
+  target: EntityListTarget,
+): readonly EntityState[] | null {
+  switch (target.kind) {
+    case "characterEntities":
+      return getCharacter(state, target.characterId)?.entities ?? null;
+    case "area":
+      return state.players[target.who][target.area];
+    case "collection":
+      return state.players[target.who][target.area];
+  }
 }
 
 export function* walkEntityTree(

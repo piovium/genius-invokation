@@ -41,6 +41,12 @@ export {
   type EditorHistory,
 } from "./history";
 export {
+  getEntityList,
+  getEntityListLimit,
+  isSameEntityListTarget,
+} from "./lookup";
+export { canDropDragItem, createSeededRng } from "./rules";
+export {
   createSchemaDefault,
   parseEditableSchema,
   validateEditableSchemaValue,
@@ -65,6 +71,7 @@ export type {
   EditablePlayerBooleanFlag,
   EditorCatalog,
   EditorDragItem,
+  EditorDropDestination,
   EditorEntityArea,
   EditorSection,
   EntityListTarget,

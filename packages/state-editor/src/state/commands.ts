@@ -33,8 +33,16 @@ import {
   createCharacterState,
   createEntityState,
 } from "./factory";
-import { getAttachment, getCharacter, getEntity } from "./lookup";
 import {
+  getAttachment,
+  getCharacter,
+  getEntity,
+  getEntityListLimit,
+  isSameEntityListTarget,
+} from "./lookup";
+import {
+  canEquipToCharacter,
+  createSeededRng,
   filterValidCharacterEntities,
   findExistingCategoryConflict,
   moveInArray,
@@ -46,7 +54,6 @@ import type {
   EditablePlayerBooleanFlag,
   EntityListTarget,
   ParsedDeckCode,
-  PlayerEntityArea,
   PlayerIndex,
 } from "./types";
 
@@ -128,7 +135,11 @@ export type EditorCommand =
       readonly index: number;
     }
   | { readonly type: "clearEntities"; readonly target: EntityListTarget }
-  | { readonly type: "shufflePile"; readonly who: PlayerIndex }
+  | {
+      readonly type: "shufflePile";
+      readonly who: PlayerIndex;
+      readonly seed?: number;
+    }
   | {
       readonly type: "equipHandCardToCharacter";
       readonly who: PlayerIndex;
@@ -211,20 +222,6 @@ export type EditorCommand =
 
 export type DispatchEditorCommand = (command: EditorCommand) => void;
 
-function getAreaLimit(
-  draft: Draft<GameState>,
-  area: PlayerEntityArea,
-): number | undefined {
-  switch (area) {
-    case "supports":
-      return draft.config.maxSupportsCount;
-    case "summons":
-      return draft.config.maxSummonsCount;
-    case "combatStatuses":
-      return undefined;
-  }
-}
-
 function resolveEntityList(
   draft: Draft<GameState>,
   target: EntityListTarget,
@@ -246,16 +243,7 @@ function resolveEntityList(
         },
       };
     }
-    case "area": {
-      const player = draft.players[target.who];
-      return {
-        list: player[target.area],
-        setList: (next) => {
-          player[target.area] = next;
-        },
-        limit: getAreaLimit(draft, target.area),
-      };
-    }
+    case "area":
     case "collection": {
       const player = draft.players[target.who];
       return {
@@ -263,10 +251,7 @@ function resolveEntityList(
         setList: (next) => {
           player[target.area] = next;
         },
-        limit:
-          target.area === "pile"
-            ? draft.config.maxPileCount
-            : draft.config.maxHandsCount,
+        limit: getEntityListLimit(draft, target),
       };
     }
   }
@@ -277,12 +262,22 @@ function applyDefeatCharacter(draft: Draft<GameState>, characterId: number) {
   if (!target) {
     return;
   }
-  target.variables.health = 0;
+  if (target.variables.health !== 0) {
+    target.variables.health = 0;
+  }
   const energyKey = target.definition.specialEnergy?.variableName ?? "energy";
-  target.variables[energyKey] = 0;
-  target.variables.aura = Aura.None;
-  target.variables.alive = 0;
-  target.entities = [];
+  if (target.variables[energyKey] !== 0) {
+    target.variables[energyKey] = 0;
+  }
+  if (target.variables.aura !== Aura.None) {
+    target.variables.aura = Aura.None;
+  }
+  if (target.variables.alive !== 0) {
+    target.variables.alive = 0;
+  }
+  if (target.entities.length > 0) {
+    target.entities = [];
+  }
 }
 
 function applyReplaceCharacter(
@@ -322,14 +317,19 @@ function applyEquipHandCard(
   replaceExisting: boolean,
 ) {
   const player = draft.players[who];
-  const destination = getCharacter(draft, characterId);
-  if (!destination || cardIndex < 0 || cardIndex >= player.hands.length) {
+  const destination = player.characters.find(
+    (character) => character?.id === characterId,
+  );
+  const item = player.hands[cardIndex];
+  if (
+    !destination ||
+    !item ||
+    item.definition.type !== "equipment" ||
+    !canEquipToCharacter(item, destination).ok
+  ) {
     return;
   }
-  const [item] = player.hands.splice(cardIndex, 1);
-  if (!item) {
-    return;
-  }
+  player.hands.splice(cardIndex, 1);
   if (replaceExisting) {
     const conflict = findExistingCategoryConflict(
       destination.entities,
@@ -389,12 +389,13 @@ export function getCommandCoalesceKey(command: EditorCommand): string | null {
       return `var:${command.targetId}:${command.key}`;
     case "setDiceCount":
       return `dice:${command.who}:${command.diceType}`;
+    case "setExtensionState":
+      return `ext:${command.index}`;
     case "setPhase":
     case "setCurrentTurn":
     case "setInsufficientDiceBehavior":
     case "setHostRelatedExecution":
     case "setHostWho":
-    case "setExtensionState":
     case "moveCharacter":
     case "setActiveCharacter":
     case "defeatCharacter":
@@ -464,7 +465,7 @@ export function applyEditorCommand(
     }
     case "setExtensionState": {
       const extension = draft.extensions[command.index];
-      if (extension) {
+      if (extension && !Object.is(extension.state, command.nextState)) {
         extension.state = command.nextState;
       }
       return;
@@ -482,7 +483,14 @@ export function applyEditorCommand(
       return;
     }
     case "setActiveCharacter": {
-      draft.players[command.who].activeCharacterId = command.characterId;
+      const player = draft.players[command.who];
+      if (
+        player.characters.some(
+          (character) => character?.id === command.characterId,
+        )
+      ) {
+        player.activeCharacterId = command.characterId;
+      }
       return;
     }
     case "defeatCharacter": {
@@ -491,7 +499,7 @@ export function applyEditorCommand(
     }
     case "reviveCharacter": {
       const target = getCharacter(draft, command.characterId);
-      if (target) {
+      if (target && target.variables.alive === 0) {
         target.variables.health = 1;
         target.variables.alive = 1;
       }
@@ -510,7 +518,9 @@ export function applyEditorCommand(
       const target = getCharacter(draft, command.characterId);
       if (target) {
         const key = target.definition.specialEnergy?.variableName ?? "energy";
-        Object.assign(target.variables, { [key]: command.value });
+        if (!Object.is(target.variables[key], command.value)) {
+          Object.assign(target.variables, { [key]: command.value });
+        }
       }
       return;
     }
@@ -575,6 +585,9 @@ export function applyEditorCommand(
       return;
     }
     case "transferEntity": {
+      if (isSameEntityListTarget(command.from, command.to)) {
+        return;
+      }
       const source = resolveEntityList(draft, command.from);
       const dest = resolveEntityList(draft, command.to);
       if (
@@ -602,7 +615,10 @@ export function applyEditorCommand(
     case "shufflePile": {
       const pile = draft.players[command.who].pile;
       if (pile.length > 1) {
-        draft.players[command.who].pile = shuffleList(pile);
+        draft.players[command.who].pile = shuffleList(
+          pile,
+          createSeededRng(command.seed ?? draft.iterators.random),
+        );
       }
       return;
     }
@@ -621,7 +637,7 @@ export function applyEditorCommand(
         getCharacter(draft, command.targetId) ??
         getEntity(draft, command.targetId) ??
         getAttachment(draft, command.targetId);
-      if (target) {
+      if (target && !Object.is(target.variables[command.key], command.value)) {
         Object.assign(target.variables, { [command.key]: command.value });
       }
       return;
@@ -725,9 +741,22 @@ export function applyEditorCommand(
       return;
     }
     case "setRoundSkillRows": {
-      draft.players[command.who].roundSkillLog = new Map(
-        command.rows.map(([key, value]) => [key, [...value]]),
-      );
+      const existing = draft.players[command.who].roundSkillLog;
+      const isUnchanged =
+        existing.size === command.rows.length &&
+        command.rows.every(([key, value]) => {
+          const current = existing.get(key);
+          return (
+            typeof current !== "undefined" &&
+            current.length === value.length &&
+            current.every((skillId, index) => skillId === value[index])
+          );
+        });
+      if (!isUnchanged) {
+        draft.players[command.who].roundSkillLog = new Map(
+          command.rows.map(([key, value]) => [key, [...value]]),
+        );
+      }
       return;
     }
     case "importDeck": {

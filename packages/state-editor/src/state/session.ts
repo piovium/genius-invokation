@@ -32,6 +32,7 @@ import type { EditorCatalog } from "./types";
 import { validateState } from "./validator";
 
 const DEFAULT_HISTORY_LIMIT = 50;
+const MAX_REPAIR_PASSES = 4;
 
 /**
  * Immutable editing session bundling the current {@link GameState} snapshot with
@@ -106,20 +107,36 @@ export function redoSession(session: EditorSession): EditorSession | null {
   return next ? fromHistory(next) : null;
 }
 
-/** Apply all repairable validation diagnostics in one atomic history entry. */
+/** Apply all repairable validation diagnostics to a fixpoint in one atomic history entry. */
 export function fixAllSessionIssues(
   session: EditorSession,
   catalog: EditorCatalog,
   now?: number,
 ): EditorSession {
-  const result = validateState(session.state, catalog);
-  if (result.ok) {
+  let cursor = session.state;
+  for (let pass = 0; pass < MAX_REPAIR_PASSES; pass += 1) {
+    const result = validateState(cursor, catalog);
+    if (result.ok) {
+      break;
+    }
+    const repairs = result.errors
+      .map((issue) => issue.repair)
+      .filter(
+        (repair): repair is EditorCommand => typeof repair !== "undefined",
+      );
+    if (repairs.length === 0) {
+      break;
+    }
+    const next = executeEditorCommands(cursor, repairs);
+    if (Object.is(next, cursor)) {
+      break;
+    }
+    cursor = next;
+  }
+  if (Object.is(cursor, session.state)) {
     return session;
   }
-  const repairs = result.errors
-    .map((issue) => issue.repair)
-    .filter(
-      (repair): repair is EditorCommand => typeof repair !== "undefined",
-    );
-  return commitSessionCommands(session, repairs, null, now);
+  return fromHistory(
+    commitHistory(session.history, cursor, { coalesceKey: null, now }),
+  );
 }

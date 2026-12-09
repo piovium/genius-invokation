@@ -21,7 +21,9 @@ import {
   createEntityState,
 } from "../src/state/factory";
 import {
+  canDropDragItem,
   canEquipToCharacter,
+  computeReorderDelta,
   filterValidCharacterEntities,
   findDuplicateDefinitionIndex,
   findExistingCategoryConflict,
@@ -29,11 +31,11 @@ import {
   getEquipmentInvalidity,
   isConflictEquipmentCategory,
   moveInArray,
-  computeReorderDelta,
   shuffleList,
   sortDiceList,
   sortImportedCards,
 } from "../src/state/rules";
+import { getEntityListLimit } from "../src/state/lookup";
 import { WEAPON_TAGS } from "../src/state/constants";
 
 describe("state-editor pure domain rules", () => {
@@ -214,5 +216,71 @@ describe("state-editor pure domain rules", () => {
     expect(shuffledA).not.toEqual(original);
     expect([...shuffledA].sort((a, b) => a - b)).toEqual(original);
     expect(original).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  test("canDropDragItem and getEntityListLimit enforce domain drop rules and zone capacities", () => {
+    const base = createDefaultGameState();
+    const bowDef = Array.from(base.data.entities.values()).find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("bow"),
+    )!;
+    const claymoreDef = Array.from(base.data.entities.values()).find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("claymore"),
+    )!;
+    const supportDef = Array.from(base.data.entities.values()).find(
+      (def) => def.type === "support",
+    )!;
+    const handsTarget = { kind: "collection", who: 0, area: "hands" } as const;
+
+    expect(
+      getEntityListLimit(base, { kind: "area", who: 0, area: "supports" }),
+    ).toBe(base.config.maxSupportsCount);
+    expect(getEntityListLimit(base, handsTarget)).toBe(base.config.maxHandsCount);
+
+    const state = {
+      ...base,
+      players: [
+        {
+          ...base.players[0],
+          hands: [
+            createEntityState(claymoreDef, -9001),
+            createEntityState(bowDef, -9002),
+            createEntityState(supportDef, -9003),
+          ],
+        },
+        base.players[1],
+      ] as [typeof base.players[0], typeof base.players[1]],
+    };
+
+    // Valid claymore drop onto Diluc (slot 0), invalid bow drop onto Diluc.
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: handsTarget, index: 0, entityId: -9001 },
+        { kind: "character", who: 0, characterIndex: 0 },
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: handsTarget, index: 1, entityId: -9002 },
+        { kind: "character", who: 0, characterIndex: 0 },
+      ),
+    ).toBe(false);
+
+    // Support card can drop to own supports, non-support cannot.
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: handsTarget, index: 2, entityId: -9003 },
+        { kind: "area", who: 0, area: "supports" },
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: handsTarget, index: 0, entityId: -9001 },
+        { kind: "area", who: 0, area: "supports" },
+      ),
+    ).toBe(false);
   });
 });

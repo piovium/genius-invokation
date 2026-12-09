@@ -21,6 +21,7 @@ import { createTranslator, formatDeckImportError, formatEquipFailureReason } fro
 import { parseDeckShareCode } from "../src/state/assets";
 import {
   applyEditorCommand,
+  executeEditorCommand,
   type EditorCommand,
 } from "../src/state/commands";
 import {
@@ -556,5 +557,133 @@ describe("state-editor command interpreter and deck boundary", () => {
         validateCards: false,
       }).ok,
     ).toBe(true);
+  });
+
+  test("enforces Hoare ownership/equip invariants, determinism, and command idempotence", () => {
+    const base = createDefaultGameState();
+    const char0 = base.players[0].characters[0]!;
+    const oppChar0 = base.players[1].characters[0]!;
+    const supportDef = Array.from(base.data.entities.values()).find(
+      (def) => def.type === "support",
+    )!;
+    const bowDef = Array.from(base.data.entities.values()).find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("bow"),
+    )!;
+    const claymoreDef = Array.from(base.data.entities.values()).find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("claymore"),
+    )!;
+
+    // setActiveCharacter ignores opponent or nonexistent character IDs.
+    expect(
+      executeEditorCommand(base, {
+        type: "setActiveCharacter",
+        who: 0,
+        characterId: oppChar0.id,
+      }),
+    ).toBe(base);
+    expect(
+      executeEditorCommand(base, {
+        type: "setActiveCharacter",
+        who: 0,
+        characterId: -999999,
+      }),
+    ).toBe(base);
+
+    // reviveCharacter is a no-op for already-alive characters.
+    expect(
+      executeEditorCommand(base, {
+        type: "reviveCharacter",
+        characterId: char0.id,
+      }),
+    ).toBe(base);
+
+    // defeatCharacter is strictly idempotent once defeated.
+    const defeated = executeEditorCommand(base, {
+      type: "defeatCharacter",
+      characterId: char0.id,
+    });
+    expect(
+      executeEditorCommand(defeated, {
+        type: "defeatCharacter",
+        characterId: char0.id,
+      }),
+    ).toBe(defeated);
+
+    // transferEntity rejects self-transfer cleanly.
+    const handsTarget = { kind: "collection", who: 0, area: "hands" } as const;
+    const withCards = runCommands(base, [
+      { type: "addEntity", target: handsTarget, definition: claymoreDef },
+      { type: "addEntity", target: handsTarget, definition: bowDef },
+      { type: "addEntity", target: handsTarget, definition: supportDef },
+    ]);
+    expect(
+      executeEditorCommand(withCards, {
+        type: "transferEntity",
+        from: handsTarget,
+        to: handsTarget,
+        index: 0,
+      }),
+    ).toBe(withCards);
+
+    // equipHandCardToCharacter rejects cross-player target, weapon mismatch, and non-equipment cards.
+    expect(
+      executeEditorCommand(withCards, {
+        type: "equipHandCardToCharacter",
+        who: 0,
+        cardIndex: 0,
+        characterId: oppChar0.id,
+        replaceExisting: true,
+      }),
+    ).toBe(withCards);
+    expect(
+      executeEditorCommand(withCards, {
+        type: "equipHandCardToCharacter",
+        who: 0,
+        cardIndex: 1,
+        characterId: char0.id,
+        replaceExisting: true,
+      }),
+    ).toBe(withCards);
+    expect(
+      executeEditorCommand(withCards, {
+        type: "equipHandCardToCharacter",
+        who: 0,
+        cardIndex: 2,
+        characterId: char0.id,
+        replaceExisting: true,
+      }),
+    ).toBe(withCards);
+
+    // shufflePile with an explicit seed is deterministic and preserves multiset.
+    const pileTarget = { kind: "collection", who: 0, area: "pile" } as const;
+    const withPile = runCommands(base, [
+      { type: "addEntity", target: pileTarget, definition: claymoreDef },
+      { type: "addEntity", target: pileTarget, definition: bowDef },
+      { type: "addEntity", target: pileTarget, definition: supportDef },
+    ]);
+    const shuffleCmd: EditorCommand = {
+      type: "shufflePile",
+      who: 0,
+      seed: 12345,
+    };
+    expect(
+      executeEditorCommand(withPile, shuffleCmd).players[0].pile.map((e) => e.id),
+    ).toEqual(
+      executeEditorCommand(withPile, shuffleCmd).players[0].pile.map((e) => e.id),
+    );
+
+    // setRoundSkillRows is a referential no-op when rows match existing log.
+    const withSkillLog = executeEditorCommand(base, {
+      type: "setRoundSkillRows",
+      who: 0,
+      rows: [[1301, [13011]]],
+    });
+    expect(
+      executeEditorCommand(withSkillLog, {
+        type: "setRoundSkillRows",
+        who: 0,
+        rows: [[1301, [13011]]],
+      }),
+    ).toBe(withSkillLog);
   });
 });

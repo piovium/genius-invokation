@@ -97,6 +97,26 @@ describe("headless EditorSession", () => {
     // Undoing fixAll reverts all repairs atomically.
     const reverted = undoSession(fixedSession)!;
     expect(validateState(reverted.state, catalog).ok).toBe(false);
+
+    // fixAllSessionIssues is strictly idempotent at a valid fixpoint.
+    expect(fixAllSessionIssues(fixedSession, catalog, 3000)).toBe(fixedSession);
+  });
+
+  test("coalesces rapid setExtensionState commands into one history step", () => {
+    const initial = createDefaultGameState();
+    let session = createEditorSession(initial, 10);
+    session = dispatchSessionCommand(
+      session,
+      { type: "setExtensionState", index: 0, nextState: { v: 1 } },
+      1000,
+    );
+    session = dispatchSessionCommand(
+      session,
+      { type: "setExtensionState", index: 0, nextState: { v: 2 } },
+      1200,
+    );
+    expect(session.history.past.length).toBe(1);
+    expect(session.state.extensions[0]?.state).toEqual({ v: 2 });
   });
 
   test("preserves history identity and redo stack on no-op commands", () => {

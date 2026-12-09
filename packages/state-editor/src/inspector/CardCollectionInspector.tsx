@@ -23,7 +23,7 @@ import {
   getEntityVisibleVarBadges,
 } from "../state/catalog";
 import { CARD_ENTITY_FILTER_TAGS } from "../state/constants";
-import { getPlayer } from "../state/lookup";
+import { getEntityListLimit, getPlayer } from "../state/lookup";
 import { canEquipToCharacter, computeReorderDelta } from "../state/rules";
 import type { CardCollectionArea, PlayerIndex } from "../state/types";
 import { AddRowButton, Button, EmptyState } from "../ui/Controls";
@@ -51,9 +51,11 @@ export function CardCollectionInspector(props: {
   const items = () => player()[props.area];
   const isPile = () => props.area === "pile";
   const maxCount = () =>
-    isPile()
-      ? gameState().config.maxPileCount
-      : gameState().config.maxHandsCount;
+    getEntityListLimit(gameState(), {
+      kind: "collection",
+      who: props.who,
+      area: props.area,
+    }) ?? 0;
   const atLimit = () => items().length >= maxCount();
 
   const openAddCardModal = (position: "start" | "end") => {
@@ -99,7 +101,11 @@ export function CardCollectionInspector(props: {
                 variant="accentSoft"
                 disabled={items().length < 2}
                 onClick={() =>
-                  dispatch({ type: "shufflePile", who: props.who })
+                  dispatch({
+                    type: "shufflePile",
+                    who: props.who,
+                    seed: Math.floor(Math.random() * 0x100000000),
+                  })
                 }
               >
                 {t("shufflePile")}
@@ -191,9 +197,11 @@ function CollectionCardRow(props: {
 
   const atLimit = () =>
     props.total >=
-    (isPile()
-      ? gameState().config.maxPileCount
-      : gameState().config.maxHandsCount);
+    (getEntityListLimit(gameState(), {
+      kind: "collection",
+      who: props.who,
+      area: props.area,
+    }) ?? Number.POSITIVE_INFINITY);
 
   const handleEquip = (characterId: number) =>
     equipHandCardWithConfirm(

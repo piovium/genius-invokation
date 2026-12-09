@@ -17,12 +17,16 @@ import type {
   CharacterState,
   EntityDefinition,
   EntityState,
+  GameState,
 } from "@gi-tcg/core";
 import type { DiceType } from "@gi-tcg/typings";
 import { diceIndex, toSortedBy } from "@gi-tcg/utils";
 import { WEAPON_TAGS } from "./constants";
+import { getEntityListLimit, getPlayer } from "./lookup";
 import type {
   ConflictEquipmentCategory,
+  EditorDragItem,
+  EditorDropDestination,
   EquipCheckResult,
   EquipmentCategory,
 } from "./types";
@@ -184,9 +188,88 @@ export function computeReorderDelta(
   return nextIndex - fromIndex;
 }
 
+/** Deterministic Mulberry32 PRNG keyed by a 32-bit seed. */
+export function createSeededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function canDropDragItem(
+  state: GameState,
+  item: EditorDragItem,
+  destination: EditorDropDestination,
+): boolean {
+  if (destination.kind === "character") {
+    if (item.kind === "character") {
+      return (
+        item.who === destination.who &&
+        item.index !== destination.characterIndex
+      );
+    }
+    if (
+      item.kind !== "entity" ||
+      item.target.kind !== "collection" ||
+      item.target.who !== destination.who ||
+      item.target.area !== "hands"
+    ) {
+      return false;
+    }
+    const targetCharacter =
+      getPlayer(state, destination.who).characters[destination.characterIndex];
+    const card = getPlayer(state, destination.who).hands[item.index];
+    return Boolean(
+      targetCharacter &&
+        card &&
+        card.definition.type === "equipment" &&
+        canEquipToCharacter(card, targetCharacter).ok,
+    );
+  }
+
+  if (item.kind !== "entity") {
+    return false;
+  }
+  const destList = getPlayer(state, destination.who)[destination.area];
+  const limit = getEntityListLimit(state, destination);
+  if (typeof limit === "number" && destList.length >= limit) {
+    return false;
+  }
+
+  if (destination.kind === "area") {
+    return (
+      item.target.kind === "collection" &&
+      item.target.who === destination.who &&
+      item.target.area === "hands" &&
+      getPlayer(state, destination.who).hands[item.index]?.definition.type ===
+        "support"
+    );
+  }
+
+  if (destination.area === "pile") {
+    return (
+      item.target.kind === "collection" &&
+      item.target.who === destination.who &&
+      item.target.area === "hands"
+    );
+  }
+
+  return (
+    (item.target.kind === "collection" &&
+      item.target.who === destination.who &&
+      item.target.area === "pile") ||
+    (item.target.kind === "area" &&
+      item.target.who === destination.who &&
+      item.target.area === "supports")
+  );
+}
+
 export function shuffleList<T>(
   items: readonly T[],
-  rng: () => number = Math.random,
+  rng: () => number,
 ): T[] {
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {
