@@ -456,7 +456,7 @@ export const detailedEventDictionary = {
     const area = getEntityArea(curState, e.card.id);
     return (
       checkRelative(e.onTimeState, { who: e.who }, r) &&
-      e.card.entryStatus === EntryStatus.PendingFromDrawn &&
+      e.fromDrawn &&
       (area.type === "hands" || e.overflowed)
     );
   }),

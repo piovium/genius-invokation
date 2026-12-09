@@ -33,6 +33,7 @@ import {
   type AttachmentState,
   stringifyState,
   PlungingStatus,
+  EntryStatus,
 } from "./state";
 import {
   REACTION_RELATIVES,
@@ -1253,6 +1254,8 @@ export class ZeroHealthEventArg extends CharacterEventArg {
 }
 
 export class HandCardInsertedEventArg extends PlayerEventArg {
+  readonly fromDrawn: boolean;
+
   constructor(
     state: GameState,
     who: 0 | 1,
@@ -1260,6 +1263,7 @@ export class HandCardInsertedEventArg extends PlayerEventArg {
     public readonly overflowed: boolean,
   ) {
     super(state, who);
+    this.fromDrawn = card.entryStatus === EntryStatus.PendingFromDrawn;
   }
 
   override toString(): string {
