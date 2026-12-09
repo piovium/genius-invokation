@@ -432,6 +432,8 @@ function doMutation(state: GameState, m: Mutation): GameState {
             m.reason === "draw" || m.reason === "switch"
               ? EntryStatus.PendingFromDrawn
               : EntryStatus.Pending;
+        } else {
+          latestState.entryStatus = EntryStatus.Settled;
         }
         let area: Draft<EntityState[]>;
         if (to.type === "characters") {

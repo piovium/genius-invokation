@@ -194,10 +194,12 @@ describe("HCI stuff", () => {
 
   test("do not trigger transform of chasca's shell if immediately dispose", async () => {
     const oppStandby = ref();
+    const oppMausoleum = ref();
     const c = setup(
       <State>
         <Character opp active />
         <Character opp ref={oppStandby} health={10} />
+        <Support opp def={TheMausoleumOfKingDeshret} ref={oppMausoleum} />
         <Character my def={Chasca} />
         <Character my active def={Xinyan}>
           <Equipment def={PortablePowerSaw} v={{ stoic: 1 }} />
@@ -210,6 +212,8 @@ describe("HCI stuff", () => {
     c.expect($.opp.active).toHaveVariable({ health: 6, aura: Aura.None });
     // 后台 1 扩散火伤
     c.expect(oppStandby).toHaveVariable({ health: 9, aura: Aura.Pyro });
+    // 同批次舍弃且非爆牌，赤王陵不计入
+    c.expect(oppMausoleum).toHaveVariable({ drawnCardCount: 0 });
   });
 
   test("a complex method of PuffPops & Bubblebalm", async () => {
