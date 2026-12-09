@@ -228,13 +228,19 @@ export interface CharacterState {
   readonly variables: CharacterVariables;
 }
 
+export enum EntryStatus {
+  PENDING,
+  /** 从储备区移入后待结算，例如从牌堆抽入手牌。 */
+  PENDING_FROM_RESERVE,
+  SETTLED,
+}
+
 export interface EntityState<Ty extends EntityType = EntityType> {
   readonly [StateSymbol]: "entity";
   readonly id: number;
   readonly definition: EntityDefinition<Ty>;
-  /** 牌堆中的牌与等待 HCI 结算的牌（含爆牌）为 false。 */
-  readonly entered: boolean;
-  readonly handEntryReason?: "draw" | "switch" | "steal";
+  /** 牌堆中的牌为 PENDING，移入手牌后才参与入手结算。 */
+  readonly entryStatus: EntryStatus;
   readonly variables: Variables;
   readonly attachments: AttachmentState[];
 }

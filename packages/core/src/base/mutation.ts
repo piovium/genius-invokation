@@ -26,6 +26,7 @@ import {
   stringifyState,
   type AnyState,
   StateSymbol,
+  EntryStatus,
   type PlungingStatus,
   type StateKind,
   type AttachmentState,
@@ -428,17 +429,14 @@ function doMutation(state: GameState, m: Mutation): GameState {
           m.value.id,
         ) as Draft<EntityState>;
         const { target: to, targetIndex } = m;
-        const handEntryReason = m.reason === "swap" ? "steal" : m.reason;
-        if (to.type !== "hands") {
-          latestState.entered = to.type !== "pile";
-          delete latestState.handEntryReason;
-        } else if (
-          handEntryReason === "draw" ||
-          handEntryReason === "switch" ||
-          handEntryReason === "steal"
-        ) {
-          latestState.entered = false;
-          latestState.handEntryReason = handEntryReason;
+        if (to.type === "pile") {
+          latestState.entryStatus = EntryStatus.PENDING;
+        } else if (to.type !== "hands") {
+          latestState.entryStatus = EntryStatus.SETTLED;
+        } else if (m.reason === "draw" || m.reason === "switch") {
+          latestState.entryStatus = EntryStatus.PENDING_FROM_RESERVE;
+        } else if (m.reason === "steal" || m.reason === "swap") {
+          latestState.entryStatus = EntryStatus.PENDING;
         }
         let area: Draft<EntityState[]>;
         if (to.type === "characters") {
@@ -469,9 +467,11 @@ function doMutation(state: GameState, m: Mutation): GameState {
       return produce(state, (draft) => {
         for (const { hands, removedEntities } of draft.players) {
           for (const card of [...hands, ...removedEntities]) {
-            if (card[StateSymbol] === "entity" && card.entered === false) {
-              card.entered = true;
-              delete card.handEntryReason;
+            if (
+              card[StateSymbol] === "entity" &&
+              card.entryStatus !== EntryStatus.SETTLED
+            ) {
+              card.entryStatus = EntryStatus.SETTLED;
             }
           }
         }
@@ -481,8 +481,7 @@ function doMutation(state: GameState, m: Mutation): GameState {
       return produce(state, (draft) => {
         const removed = removeEntity(draft, m.oldState.id) as Draft<AnyState>;
         if (removed[StateSymbol] === "entity" && m.reason !== "overflow") {
-          removed.entered = true;
-          delete removed.handEntryReason;
+          removed.entryStatus = EntryStatus.SETTLED;
         }
         draft.players[m.from.who].removedEntities.push(removed);
       });

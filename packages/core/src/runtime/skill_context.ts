@@ -55,6 +55,7 @@ import {
   type PhaseType,
   type PlayerState,
   stringifyState,
+  EntryStatus,
   PlungingStatus,
 } from "../base/state";
 import {
@@ -1527,7 +1528,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const cardTemplate = {
       id: 0,
       definition: cardDef,
-      entered: false,
+      entryStatus: EntryStatus.PENDING,
       variables: {},
       attachments: [],
     };

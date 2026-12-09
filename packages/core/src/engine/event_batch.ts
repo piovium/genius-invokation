@@ -34,6 +34,7 @@ import {
 } from "../base/skill";
 import {
   StateSymbol,
+  EntryStatus,
   stringifyState,
   type AnyState,
   type CharacterState,
@@ -207,13 +208,15 @@ export class EventBatch {
     for (const area of ["hands", "removedEntities"] as const) {
       for (const who of playerOrder) {
         for (const card of state.players[who][area]) {
-          if (card[StateSymbol] === "entity" && card.entered === false) {
+          if (
+            card[StateSymbol] === "entity" &&
+            card.entryStatus !== EntryStatus.SETTLED
+          ) {
             this.enqueue(
               "onHandCardInserted",
               state,
               who,
               card,
-              card.handEntryReason ?? "create",
               area === "removedEntities",
             );
             hasPendingHandCards = true;

@@ -37,6 +37,7 @@ import {
   type EntityType,
   type EntityState,
   StateSymbol,
+  EntryStatus,
   PlungingStatus,
   stringifyState,
 } from "../base/state";
@@ -593,7 +594,9 @@ export class PrimitiveOperations {
       [StateSymbol]: "entity",
       id: 0,
       definition,
-      entered: opt.forImmediatePlay ?? false,
+      entryStatus: opt.forImmediatePlay
+        ? EntryStatus.SETTLED
+        : EntryStatus.PENDING,
       variables: Object.fromEntries(
         Object.entries(definition.varConfigs).map(
           ([name, { initialValue }]) => [name, initialValue] as const,
@@ -848,7 +851,7 @@ export class PrimitiveOperations {
           [StateSymbol]: "entity",
           id: 0,
           definition,
-          entered: true,
+          entryStatus: EntryStatus.SETTLED,
           variables: newVariables,
           attachments: [],
         };

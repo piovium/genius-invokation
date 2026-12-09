@@ -34,6 +34,7 @@ import {
   getDefaultGameConfig,
   getVersionBehavior,
   StateSymbol,
+  EntryStatus,
   stringifyState,
   PlungingStatus,
   type EntityState,
@@ -185,7 +186,7 @@ function initPlayerState(
       [StateSymbol]: "entity",
       id: idIter.id,
       definition,
-      entered: false,
+      entryStatus: EntryStatus.PENDING,
       variables: Object.fromEntries(
         Object.entries(definition.varConfigs).map(
           ([name, { initialValue }]) => [name, initialValue],

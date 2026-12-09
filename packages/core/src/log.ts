@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type { Draft } from "immer";
-import type { EntityState, GameState } from "./base/state";
+import { EntryStatus, type EntityState, type GameState } from "./base/state";
 import type { GameData } from "./data";
 import { CORE_VERSION, StateSymbol } from "./index";
 import type { ResolutionMode } from "./base/skill";
@@ -227,7 +227,7 @@ export function deserializeGameStateLog(
       for (const ch of player.characters) {
         ch[StateSymbol] = "character";
         for (const [index, entity] of ch.entities.entries()) {
-          ch.entities[index] = restoreEntityState(entity, true);
+          ch.entities[index] = restoreEntityState(entity, EntryStatus.SETTLED);
         }
       }
       for (const area of [
@@ -238,12 +238,18 @@ export function deserializeGameStateLog(
         "pile",
       ] as const) {
         for (const [index, entity] of player[area].entries()) {
-          player[area][index] = restoreEntityState(entity, area !== "pile");
+          player[area][index] = restoreEntityState(
+            entity,
+            area === "pile" ? EntryStatus.PENDING : EntryStatus.SETTLED,
+          );
         }
       }
       for (const [index, entity] of (player.removedEntities ?? []).entries()) {
         if ("attachments" in entity) {
-          player.removedEntities[index] = restoreEntityState(entity, true);
+          player.removedEntities[index] = restoreEntityState(
+            entity,
+            EntryStatus.SETTLED,
+          );
         }
       }
     }
@@ -261,15 +267,32 @@ export function deserializeGameStateLog(
   return result;
 }
 
-function restoreEntityState(entity: Draft<EntityState>, entered: boolean) {
-  // Older logs can share a card object between pile and hand snapshots.
-  const restored =
-    typeof entity.entered === "undefined" ? { ...entity, entered } : entity;
-  restored[StateSymbol] = "entity";
-  for (const attachment of restored.attachments) {
+function restoreEntityState(
+  entity: Draft<EntityState> & { entered?: boolean; handEntryReason?: string },
+  defaultEntryStatus: EntryStatus,
+) {
+  entity[StateSymbol] = "entity";
+  for (const attachment of entity.attachments) {
     attachment[StateSymbol] = "attachment";
   }
-  return restored;
+  if (typeof entity.entryStatus !== "undefined") {
+    return entity;
+  }
+  const { entered, handEntryReason, ...legacyEntity } = entity;
+  const pendingStatus =
+    handEntryReason === "draw" || handEntryReason === "switch"
+      ? EntryStatus.PENDING_FROM_RESERVE
+      : EntryStatus.PENDING;
+  // Older logs can share a card object between pile and hand snapshots.
+  return {
+    ...legacyEntity,
+    entryStatus:
+      typeof entered === "undefined"
+        ? defaultEntryStatus
+        : entered
+          ? EntryStatus.SETTLED
+          : pendingStatus,
+  };
 }
 
 export enum DetailLogType {

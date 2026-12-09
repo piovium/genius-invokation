@@ -36,11 +36,12 @@ import {
   ModifyAction4EventArg,
   type SkillContextOptions,
 } from "../base/skill";
-import type {
-  AnyState,
-  CharacterState,
-  EntityState,
-  GameState,
+import {
+  EntryStatus,
+  type AnyState,
+  type CharacterState,
+  type EntityState,
+  type GameState,
 } from "../base/state";
 import {
   type CallingAreaType,
@@ -57,7 +58,7 @@ import {
   isSkillDisabled,
 } from "../utils";
 import { GiTcgDataError } from "../error";
-import type { ApplyReactive } from "./reactive";
+import { getRaw, type ApplyReactive } from "./reactive";
 import type { CustomEvent } from "../base/custom_event";
 
 export type InitiativeSkillTargetKind = readonly (
@@ -455,7 +456,8 @@ export const detailedEventDictionary = {
     const area = getEntityArea(curState, e.card.id);
     return (
       checkRelative(e.onTimeState, { who: e.who }, r) &&
-      ["draw", "switch"].includes(e.reason) &&
+      // 当前状态已标记为 SETTLED，用事件生成时的状态判定是否为抽牌。
+      getRaw(e.card).entryStatus === EntryStatus.PENDING_FROM_RESERVE &&
       (area.type === "hands" || e.overflowed)
     );
   }),

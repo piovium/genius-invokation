@@ -56,7 +56,7 @@ export interface PlainCharacterState extends Omit<
 }
 export interface PlainEntityState extends Omit<
   EntityState,
-  StateSymbol | "attachments" | "handEntryReason"
+  StateSymbol | "attachments"
 > {
   readonly attachments: readonly PlainAttachmentState[];
 }

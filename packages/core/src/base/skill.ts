@@ -71,7 +71,7 @@ import type {
 } from "./custom_event";
 import { getRaw, NoReactiveSymbol } from "../runtime/reactive";
 import type { PlainCharacterState } from "../runtime/reactive/utils";
-import type { MoveEntityM, RemoveEntityM } from "./mutation";
+import type { RemoveEntityM } from "./mutation";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
 import type { PrimitiveOperations } from "../engine/primitive_operations";
@@ -1257,7 +1257,6 @@ export class HandCardInsertedEventArg extends PlayerEventArg {
     state: GameState,
     who: 0 | 1,
     public readonly card: EntityState,
-    public readonly reason: MoveEntityM["reason"] | "create",
     public readonly overflowed: boolean,
   ) {
     super(state, who);

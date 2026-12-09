@@ -1,11 +1,12 @@
 import { For, createMemo, createSignal } from "solid-js";
 
-import type {
-  GameState,
-  EntityDefinition,
-  EntityState,
-  CharacterState,
-  EntityTag,
+import {
+  EntryStatus,
+  type GameState,
+  type EntityDefinition,
+  type EntityState,
+  type CharacterState,
+  type EntityTag,
 } from "@gi-tcg/core";
 
 import { ActionButton, Surface } from "./Fields";
@@ -126,7 +127,7 @@ export function PileEditor(props: CollectionContentProps) {
       const newCard = createEntityState(
         definition,
         allocateId(draft),
-        false,
+        EntryStatus.PENDING,
       ) as Draft<EntityState>;
       if (insertPos === "start") {
         target.pile.unshift(newCard);
@@ -210,7 +211,7 @@ function PileCardListItem(props: PileCardListItemProps) {
     }
     const [item] = target.pile.splice(props.index, 1);
     if (item) {
-      item.entered = true;
+      item.entryStatus = EntryStatus.SETTLED;
       target.hands.push(item);
     }
   };
@@ -387,8 +388,7 @@ function HandsCardListItem(props: HandsCardListItemProps) {
     }
     const [item] = target.hands.splice(props.index, 1);
     if (item) {
-      item.entered = false;
-      delete item.handEntryReason;
+      item.entryStatus = EntryStatus.PENDING;
       target.pile.push(item);
     }
   };
@@ -400,8 +400,7 @@ function HandsCardListItem(props: HandsCardListItemProps) {
     }
     const [item] = target.hands.splice(props.index, 1);
     if (item) {
-      item.entered = true;
-      delete item.handEntryReason;
+      item.entryStatus = EntryStatus.SETTLED;
       target.supports.push(item);
     }
   };
@@ -436,8 +435,7 @@ function HandsCardListItem(props: HandsCardListItemProps) {
       }
     }
 
-    item.entered = true;
-    delete item.handEntryReason;
+    item.entryStatus = EntryStatus.SETTLED;
     destination.entities.push(item);
   };
 
