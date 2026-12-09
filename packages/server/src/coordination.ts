@@ -58,11 +58,16 @@ export function createDeployCoordinator(
     async trackActiveRoom(roomId, config) {
       const id = String(roomId);
       try {
-        await redis
+        const results = await redis
           .multi()
           .hset(ACTIVE_ROOMS_KEY, id, JSON.stringify(config))
           .hexpire(ACTIVE_ROOMS_KEY, KEY_TTL_SECONDS, "FIELDS", 1, id)
           .exec();
+        if (results === null || results.some(([error]) => error !== null)) {
+          console.warn(
+            `Partial or aborted Redis MULTI/EXEC updating ${ACTIVE_ROOMS_KEY} for room ${roomId}`,
+          );
+        }
       } catch (error) {
         console.warn(
           `Failed to update ${ACTIVE_ROOMS_KEY} for room ${roomId}: ${error}`,

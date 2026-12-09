@@ -19,6 +19,7 @@ import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { CURRENT_VERSION } from "@gi-tcg/core";
 import {
   base64Encode,
+  DiceType,
   Notification as PbNotification,
   RpcRequest as PbRpcRequest,
   RpcResponse as PbRpcResponse,
@@ -265,7 +266,7 @@ describe("Room & PlayerSession typestate", () => {
     host.bind(0, game, guest, roomConfig, controller.signal);
     guest.bind(1, game, host, roomConfig, controller.signal);
 
-    // Exercise idempotent receiveResponse with an active RPC.
+    // Exercise same-tick double-submit linear consumption & post-close idempotent final-move retry.
     const rpcPromise = host.rpc(
       PbRpcRequest.fromPartial({
         request: { $case: "rerollDice", value: {} },
@@ -278,16 +279,48 @@ describe("Room & PlayerSession typestate", () => {
         }),
       ).finish(),
     );
+    const differentPayload = base64Encode(
+      PbRpcResponse.encode(
+        PbRpcResponse.fromPartial({
+          response: {
+            $case: "rerollDice",
+            value: { diceToReroll: [DiceType.Omni] },
+          },
+        }),
+      ).finish(),
+    );
     host.receiveResponse({ id: 0, response: payload });
-    await rpcPromise;
+    // Conflicting payload in the same tick before awaiting rpcPromise must fail immediately.
+    assert.throws(
+      () => host.receiveResponse({ id: 0, response: differentPayload }),
+      (error: unknown) =>
+        error instanceof DomainError && error.kind === "not_found",
+    );
+    const resolvedRpc = await rpcPromise;
+    assert.equal(resolvedRpc.response?.$case, "rerollDice");
+    assert.deepEqual(resolvedRpc.response.value.diceToReroll, []);
 
     // Duplicate retry after activeRpc cleared must succeed idempotently.
     assert.doesNotThrow(() =>
       host.receiveResponse({ id: 0, response: payload }),
     );
-    // Different payload or wrong id still fails.
+    // Retrying the final accepted payload even after close() still succeeds idempotently.
+    const pendingBeforeClose = host.rpc(
+      PbRpcRequest.fromPartial({
+        request: { $case: "rerollDice", value: {} },
+      }),
+    );
+    host.close();
+    await assert.rejects(
+      () => pendingBeforeClose,
+      (error: unknown) =>
+        error instanceof Error && error.message === "Room terminated",
+    );
+    assert.doesNotThrow(() =>
+      host.receiveResponse({ id: 0, response: payload }),
+    );
     assert.throws(
-      () => host.receiveResponse({ id: 0, response: "AAAA" }),
+      () => host.receiveResponse({ id: 0, response: differentPayload }),
       (error: unknown) =>
         error instanceof DomainError && error.kind === "not_found",
     );
@@ -382,10 +415,10 @@ describe("RoomManager lifecycle", () => {
     });
     assert.equal(created.room.status, "waiting");
 
-    // waitForShutdown must immediately stop waiting rooms instead of waiting for IDLE_ROOM_TIMEOUT_MS.
-    await manager.waitForShutdown();
+    // waitForShutdown must immediately stop waiting rooms and never invoke Redis untrack for cancelled rooms.
+    await Promise.all([manager.waitForShutdown(), manager.waitForShutdown()]);
     await tasks.drain();
-    assert.equal(untrackCalls.includes(created.room.id), true);
+    assert.deepEqual(untrackCalls, []);
 
     await assert.rejects(
       () =>
@@ -420,7 +453,7 @@ describe("RoomManager lifecycle", () => {
     );
   });
 
-  it("reconciles Redis untrack when a room finishes before trackActiveRoom resolves", async () => {
+  it("enforces strict Redis track -> untrack -> shutdown happens-before ordering", async () => {
     await using tasks = new TaskScope();
     const events: string[] = [];
     const trackGate = Promise.withResolvers<void>();
@@ -462,24 +495,78 @@ describe("RoomManager lifecycle", () => {
       1 as never,
     );
 
-    // Wait a tick for commitJoinRoom to start the game, then immediately give up before trackActiveRoom resolves.
+    // Wait a tick for commitJoinRoom to start the game, then immediately give up while trackGate is still blocked.
     await new Promise((resolve) => setTimeout(resolve, 10));
     manager.receivePlayerGiveUp(created.room.id, asUserId(1));
-    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    let shutdownResolved = false;
+    const shutdownPromise = Promise.all([
+      manager.waitForShutdown(),
+      manager.waitForShutdown(),
+    ]).then(() => {
+      shutdownResolved = true;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    // Must strictly wait for trackActiveRoom before running untrackActiveRoom or completing shutdown.
+    assert.equal(shutdownResolved, false);
+    assert.deepEqual(events, []);
+
     trackGate.resolve();
     await joinPromise;
-    await manager.waitForShutdown();
+    await shutdownPromise;
     await tasks.drain();
 
-    const lastTrackIdx = events.lastIndexOf(`track:${created.room.id}`);
-    const lastUntrackIdx = events.lastIndexOf(`untrack:${created.room.id}`);
-    assert.ok(lastTrackIdx !== -1);
-    assert.ok(lastUntrackIdx > lastTrackIdx);
+    assert.equal(shutdownResolved, true);
+    assert.deepEqual(events, [
+      `track:${created.room.id}`,
+      `untrack:${created.room.id}`,
+    ]);
+  });
+
+  it("cools down recycled room IDs with FIFO ordering to prevent ABA reuse", async () => {
+    await using tasks = new TaskScope();
+    const manager = new RoomManager({
+      profiles: { get: () => profile },
+      findUser: async (id) => ({
+        id,
+        login: `user-${id}`,
+        name: `User ${id}`,
+        avatarUrl: "",
+        settings: {},
+      }),
+      findDeck: async () => dummyDeck as never,
+      coordinator: {
+        isDeploying: async () => false,
+        trackActiveRoom: async () => {},
+        untrackActiveRoom: async () => {},
+        probeHealthz: async () => ({ ok: true }),
+      },
+      archiver: {
+        sendDebugLog: () => {},
+        archiveFinishedRoom: () => {},
+      },
+      tasks,
+      signGuestToken: async () => "token",
+    });
+
+    const first = await manager.createRoomFromUser(asUserId(1), {
+      hostDeckId: 1 as never,
+    });
+    manager.deleteRoom(asUserId(1), first.room.id);
+    await tasks.drain();
+
+    const second = await manager.createRoomFromUser(asUserId(1), {
+      hostDeckId: 1 as never,
+    });
+    assert.notEqual(second.room.id, first.room.id);
+
+    await manager.waitForShutdown();
   });
 });
 
 describe("DeployCoordinator", () => {
-  it("tracks active rooms atomically with multi().hset().hexpire().exec()", async () => {
+  it("tracks active rooms atomically with multi().hset().hexpire().exec() and handles partial command errors", async () => {
     const ops: string[] = [];
     const chain = {
       hset: (key: string, field: string) => {
@@ -492,7 +579,10 @@ describe("DeployCoordinator", () => {
       },
       exec: async () => {
         ops.push("exec");
-        return [];
+        return [
+          [null, 1],
+          [new Error("WRONGTYPE"), null],
+        ];
       },
     };
     const fakeRedis = {
@@ -503,7 +593,9 @@ describe("DeployCoordinator", () => {
     } as unknown as Redis;
 
     const coordinator = createDeployCoordinator(fakeRedis);
-    await coordinator.trackActiveRoom(asRoomId(42), roomConfig);
+    await assert.doesNotReject(() =>
+      coordinator.trackActiveRoom(asRoomId(42), roomConfig),
+    );
 
     assert.deepEqual(ops, [
       "multi",

@@ -30,6 +30,7 @@ import {
   Notification as PbNotification,
   RpcRequest as PbRpcRequest,
   RpcResponse as PbRpcResponse,
+  type RpcMethod,
 } from "@gi-tcg/typings";
 import { DomainError } from "../errors.ts";
 import { TurnClock } from "./clock.ts";
@@ -60,13 +61,33 @@ const EMPTY_OPP_RPC_FRAME = JSON.stringify({
   oppTimer: null,
 } satisfies SSEPayload);
 
-interface ActiveRpc {
+interface AcceptedRpc {
   readonly id: number;
-  readonly request: RpcRequest;
-  readonly deadlineMs: number;
-  readonly totalTimeout: number;
-  resolve(response: RpcResponse): void;
+  readonly payload: string;
 }
+
+type RpcOutcome =
+  | {
+      readonly kind: "answered";
+      readonly response: RpcResponse;
+      readonly accepted: AcceptedRpc;
+    }
+  | { readonly kind: "timed_out" }
+  | { readonly kind: "aborted" };
+
+type RpcSlot =
+  | { readonly kind: "idle"; readonly lastAccepted: AcceptedRpc | null }
+  | {
+      readonly kind: "pending";
+      readonly id: number;
+      readonly request: RpcRequest;
+      readonly deadlineMs: number;
+      readonly totalTimeout: number;
+      readonly lastAccepted: AcceptedRpc | null;
+      readonly settle: (outcome: RpcOutcome) => void;
+    };
+
+type PendingRpc = Extract<RpcSlot, { readonly kind: "pending" }>;
 
 type SessionState =
   | { readonly kind: "waiting" }
@@ -77,10 +98,124 @@ type SessionState =
       readonly opp: PlayerSession;
       readonly clock: TurnClock;
       readonly roomSignal: AbortSignal;
-      activeRpc: ActiveRpc | null;
+      rpc: RpcSlot;
       contiguousTimeouts: number;
     }
-  | { readonly kind: "closed" };
+  | { readonly kind: "closed"; readonly lastAccepted: AcceptedRpc | null };
+
+function parseRpcResponse(
+  encoded: string,
+  expectedCase: RpcMethod | undefined,
+): RpcResponse {
+  let decoded: RpcResponse;
+  try {
+    decoded = PbRpcResponse.decode(base64Decode(encoded));
+  } catch {
+    throw new DomainError("bad_request", "Invalid RPC response");
+  }
+  if (!decoded.response || decoded.response.$case !== expectedCase) {
+    throw new DomainError("bad_request", "Invalid RPC response");
+  }
+  return decoded;
+}
+
+type ChannelWaitResult =
+  | { readonly kind: "frame"; readonly frame: string }
+  | { readonly kind: "keepalive" }
+  | { readonly kind: "ended" };
+
+/**
+ * Bounded single-consumer FIFO channel for SSE backpressure.
+ * Overflow marks the channel permanently overflowed so the stream closes without CLOSED_FRAME,
+ * letting the client reconnect and synchronize via a fresh snapshot.
+ */
+class BoundedFrameChannel {
+  private readonly capacity: number;
+  private readonly queue: string[] = [];
+  private head = 0;
+  private overflowed = false;
+  private wakeup: (() => void) | null = null;
+
+  constructor(capacity: number) {
+    this.capacity = capacity;
+  }
+
+  get isOverflowed(): boolean {
+    return this.overflowed;
+  }
+
+  readonly push = (frame: string): void => {
+    if (this.overflowed) {
+      return;
+    }
+    if (this.queue.length - this.head >= this.capacity) {
+      this.overflowed = true;
+      this.queue.length = 0;
+      this.head = 0;
+      this.wake();
+      return;
+    }
+    this.queue.push(frame);
+    this.wake();
+  };
+
+  readonly wake = (): void => {
+    this.wakeup?.();
+    this.wakeup = null;
+  };
+
+  drainBuffered(): string | null {
+    if (this.overflowed || this.head >= this.queue.length) {
+      if (this.head > 0) {
+        this.queue.length = 0;
+        this.head = 0;
+      }
+      return null;
+    }
+    const frame = this.queue[this.head++]!;
+    if (this.head === this.queue.length) {
+      this.queue.length = 0;
+      this.head = 0;
+    }
+    return frame;
+  }
+
+  async waitNext(
+    keepaliveMs: number,
+    shouldPing: () => boolean,
+  ): Promise<ChannelWaitResult> {
+    const buffered = this.drainBuffered();
+    if (buffered !== null) {
+      return { kind: "frame", frame: buffered };
+    }
+    if (this.overflowed) {
+      return { kind: "ended" };
+    }
+
+    const timedOut = await new Promise<boolean>((resolve) => {
+      const pingTimer = setTimeout(() => {
+        this.wakeup = null;
+        resolve(true);
+      }, keepaliveMs);
+      this.wakeup = () => {
+        clearTimeout(pingTimer);
+        resolve(false);
+      };
+    });
+
+    const next = this.drainBuffered();
+    if (next !== null) {
+      return { kind: "frame", frame: next };
+    }
+    if (this.overflowed) {
+      return { kind: "ended" };
+    }
+    if (timedOut && shouldPing()) {
+      return { kind: "keepalive" };
+    }
+    return { kind: "ended" };
+  }
+}
 
 export class PlayerSession implements PlayerIO {
   readonly info: PlayerInfo;
@@ -90,10 +225,6 @@ export class PlayerSession implements PlayerIO {
   private initializedFrame = WAITING_FRAME;
   private latestNotificationFrame: string | null = null;
   private latestErrorFrame: string | null = null;
-  private lastAcceptedRpc: {
-    readonly id: number;
-    readonly payload: string;
-  } | null = null;
   private nextRpcId = 0;
 
   constructor(info: PlayerInfo) {
@@ -106,31 +237,44 @@ export class PlayerSession implements PlayerIO {
     }
   }
 
-  private timerOf(active: ActiveRpc): RpcTimer {
-    const current = Number.isFinite(active.deadlineMs)
-      ? Math.max(0, Math.ceil((active.deadlineMs - performance.now()) / 1000))
+  private getLastAccepted(): AcceptedRpc | null {
+    if (this.state.kind === "active") {
+      return this.state.rpc.lastAccepted;
+    }
+    if (this.state.kind === "closed") {
+      return this.state.lastAccepted;
+    }
+    return null;
+  }
+
+  private timerOf(pending: PendingRpc): RpcTimer {
+    const current = Number.isFinite(pending.deadlineMs)
+      ? Math.max(0, Math.ceil((pending.deadlineMs - performance.now()) / 1000))
       : Number.POSITIVE_INFINITY;
-    return { current, total: active.totalTimeout };
+    return { current, total: pending.totalTimeout };
   }
 
   getTimer(): RpcTimer | null {
-    if (this.state.kind !== "active" || !this.state.activeRpc) {
+    if (this.state.kind !== "active" || this.state.rpc.kind !== "pending") {
       return null;
     }
-    return this.timerOf(this.state.activeRpc);
+    return this.timerOf(this.state.rpc);
   }
 
   hasListenerCapacity(): boolean {
     return this.listeners.size < MAX_LISTENERS_PER_SESSION;
   }
 
-  private encodeActiveRpc(active: ActiveRpc, timer = this.timerOf(active)): string {
+  private encodePendingRpc(
+    pending: PendingRpc,
+    timer = this.timerOf(pending),
+  ): string {
     return JSON.stringify({
       type: "rpc",
       data: {
-        id: active.id,
+        id: pending.id,
         timer,
-        request: base64Encode(PbRpcRequest.encode(active.request).finish()),
+        request: base64Encode(PbRpcRequest.encode(pending.request).finish()),
       },
     } satisfies SSERpc);
   }
@@ -147,6 +291,31 @@ export class PlayerSession implements PlayerIO {
     }
   }
 
+  private buildSnapshot(): string[] {
+    const snapshot: string[] = [this.initializedFrame];
+    if (this.latestNotificationFrame) {
+      snapshot.push(this.latestNotificationFrame);
+    }
+    if (this.latestErrorFrame) {
+      snapshot.push(this.latestErrorFrame);
+    }
+    const pendingRpc =
+      this.state.kind === "active" && this.state.rpc.kind === "pending"
+        ? this.state.rpc
+        : null;
+    snapshot.push(
+      pendingRpc ? this.encodePendingRpc(pendingRpc) : EMPTY_RPC_FRAME,
+    );
+    const oppTimer =
+      this.state.kind === "active" ? this.state.opp.getTimer() : null;
+    snapshot.push(
+      oppTimer
+        ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
+        : EMPTY_OPP_RPC_FRAME,
+    );
+    return snapshot;
+  }
+
   async *stream(
     roomSignal: AbortSignal,
     clientSignal: AbortSignal,
@@ -155,23 +324,8 @@ export class PlayerSession implements PlayerIO {
       return;
     }
 
-    // Capture the deterministic snapshot synchronously before yielding so live frames cannot slip through a gap.
-    const snapshot: string[] = [this.initializedFrame];
-    if (this.latestNotificationFrame) {
-      snapshot.push(this.latestNotificationFrame);
-    }
-    if (this.latestErrorFrame) {
-      snapshot.push(this.latestErrorFrame);
-    }
-    const activeRpc = this.state.kind === "active" ? this.state.activeRpc : null;
-    snapshot.push(activeRpc ? this.encodeActiveRpc(activeRpc) : EMPTY_RPC_FRAME);
-    const oppTimer =
-      this.state.kind === "active" ? this.state.opp.getTimer() : null;
-    snapshot.push(
-      oppTimer
-        ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
-        : EMPTY_OPP_RPC_FRAME,
-    );
+    // Capture the snapshot synchronously before yielding so live frames cannot slip through a gap.
+    const snapshot = this.buildSnapshot();
 
     // Emit the terminal closed frame only on room end so clients stop reconnecting permanently.
     if (roomSignal.aborted || this.isClosed) {
@@ -194,72 +348,53 @@ export class PlayerSession implements PlayerIO {
       );
     }
 
-    const queue: string[] = [];
-    let head = 0;
-    let overflowed = false;
-    let wakeup: (() => void) | null = null;
-    const signalWakeup = () => {
-      wakeup?.();
-      wakeup = null;
-    };
-    const push = (frame: string) => {
-      if (queue.length - head >= MAX_SSE_QUEUE_SIZE) {
-        overflowed = true;
-        signalWakeup();
-        return;
-      }
-      queue.push(frame);
-      signalWakeup();
-    };
-
+    const channel = new BoundedFrameChannel(MAX_SSE_QUEUE_SIZE);
     const combinedSignal = AbortSignal.any([roomSignal, clientSignal]);
     // Register live listener synchronously with snapshot capture to guarantee zero missed frames.
-    this.listeners.add(push);
-    combinedSignal.addEventListener("abort", signalWakeup, { once: true });
+    this.listeners.add(channel.push);
+    combinedSignal.addEventListener("abort", channel.wake, { once: true });
 
-    // On queue overflow, close the HTTP stream without CLOSED_FRAME so clients reconnect and resync.
     try {
       for (const frame of snapshot) {
-        if (clientSignal.aborted || overflowed) {
+        if (clientSignal.aborted || channel.isOverflowed) {
           return;
         }
         yield frame;
       }
 
-      while (!clientSignal.aborted && !overflowed) {
-        while (head < queue.length) {
-          if (clientSignal.aborted || overflowed) {
+      while (!clientSignal.aborted && !channel.isOverflowed) {
+        let buffered: string | null;
+        while ((buffered = channel.drainBuffered()) !== null) {
+          if (clientSignal.aborted || channel.isOverflowed) {
             return;
           }
-          yield queue[head++]!;
+          yield buffered;
         }
-        queue.length = 0;
-        head = 0;
 
-        if (clientSignal.aborted || overflowed) {
+        if (clientSignal.aborted || channel.isOverflowed) {
           return;
         }
         if (roomSignal.aborted || this.isClosed) {
           yield CLOSED_FRAME;
           return;
         }
-        const timedOut = await new Promise<boolean>((resolve) => {
-          const pingTimer = setTimeout(() => {
-            wakeup = null;
-            resolve(true);
-          }, KEEPALIVE_PING_INTERVAL_MS);
-          wakeup = () => {
-            clearTimeout(pingTimer);
-            resolve(false);
-          };
-        });
-        if (timedOut && !combinedSignal.aborted && head === queue.length) {
+
+        const step = await channel.waitNext(
+          KEEPALIVE_PING_INTERVAL_MS,
+          () => !combinedSignal.aborted,
+        );
+        if (clientSignal.aborted || channel.isOverflowed) {
+          return;
+        }
+        if (step.kind === "frame") {
+          yield step.frame;
+        } else if (step.kind === "keepalive") {
           yield PING_FRAME;
         }
       }
     } finally {
-      this.listeners.delete(push);
-      combinedSignal.removeEventListener("abort", signalWakeup);
+      this.listeners.delete(channel.push);
+      combinedSignal.removeEventListener("abort", channel.wake);
     }
   }
 
@@ -282,35 +417,31 @@ export class PlayerSession implements PlayerIO {
   }
 
   receiveResponse(response: PlayerActionResponse) {
+    const lastAccepted = this.getLastAccepted();
     if (
-      this.lastAcceptedRpc !== null &&
-      this.lastAcceptedRpc.id === response.id &&
-      this.lastAcceptedRpc.payload === response.response
+      lastAccepted !== null &&
+      lastAccepted.id === response.id &&
+      lastAccepted.payload === response.response
     ) {
       return;
     }
-    if (this.state.kind !== "active" || !this.state.activeRpc) {
+    if (this.state.kind !== "active" || this.state.rpc.kind !== "pending") {
       throw new DomainError("not_found", "No rpc now");
     }
-    const { activeRpc } = this.state;
-    if (activeRpc.id !== response.id) {
-      console.error(activeRpc, response);
+    const { rpc } = this.state;
+    if (rpc.id !== response.id) {
+      console.error(rpc, response);
       throw new DomainError("not_found", "Rpc id not match");
     }
-    let decoded: RpcResponse;
-    try {
-      decoded = PbRpcResponse.decode(base64Decode(response.response));
-    } catch {
-      throw new DomainError("bad_request", "Invalid RPC response");
-    }
-    if (
-      !decoded.response ||
-      decoded.response.$case !== activeRpc.request.request?.$case
-    ) {
-      throw new DomainError("bad_request", "Invalid RPC response");
-    }
-    this.lastAcceptedRpc = { id: response.id, payload: response.response };
-    activeRpc.resolve(decoded);
+    const decoded = parseRpcResponse(
+      response.response,
+      rpc.request.request?.$case,
+    );
+    rpc.settle({
+      kind: "answered",
+      response: decoded,
+      accepted: { id: response.id, payload: response.response },
+    });
   }
 
   private handleTimeout(
@@ -330,74 +461,88 @@ export class PlayerSession implements PlayerIO {
       throw new Error("Room terminated");
     }
     const activeState = this.state;
+    if (activeState.rpc.kind !== "idle") {
+      throw new DomainError("conflict", "Concurrent RPC is not supported");
+    }
     const id = this.nextRpcId++;
+    const prevLastAccepted = activeState.rpc.lastAccepted;
     const turn = activeState.clock.beginTurn(request.request?.$case);
     const deadlineMs = Number.isFinite(turn.timeoutSeconds)
       ? performance.now() + turn.timeoutSeconds * 1000
       : Number.POSITIVE_INFINITY;
     const rpcAbort = new AbortController();
 
-    try {
-      return await new Promise<RpcResponse>((resolve, reject) => {
-        let settled = false;
-        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-        const settle = (action: () => void) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          clearTimeout(timeoutHandle);
-          rpcAbort.abort();
-          action();
-        };
+    return await new Promise<RpcResponse>((resolve, reject) => {
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
 
-        const active: ActiveRpc = {
-          id,
-          request,
-          deadlineMs,
-          totalTimeout: turn.totalSeconds,
-          resolve: (response) =>
-            settle(() => {
-              const remaining = Number.isFinite(deadlineMs)
-                ? Math.ceil((deadlineMs - performance.now()) / 1000)
-                : Number.POSITIVE_INFINITY;
-              turn.finish(remaining);
-              activeState.contiguousTimeouts = 0;
-              resolve(response);
-            }),
-        };
-
-        activeState.activeRpc = active;
-        const timer = this.timerOf(active);
-        this.emitFrame(this.encodeActiveRpc(active, timer));
-        activeState.opp.sendOppRpc(timer);
-
-        if (Number.isFinite(turn.timeoutSeconds)) {
-          timeoutHandle = setTimeout(
-            () =>
-              settle(() => {
-                turn.finish(0);
-                Promise.try(() => this.handleTimeout(activeState, request)).then(
-                  resolve,
-                  reject,
-                );
-              }),
-            Math.max(0, (turn.timeoutSeconds + RPC_GRACE_SECONDS) * 1000),
-          );
+      const settle = (outcome: RpcOutcome) => {
+        // Linearly consume the pending RPC slot before resolving or invoking turn/game callbacks.
+        if (activeState.rpc.kind !== "pending" || activeState.rpc.id !== id) {
+          return;
         }
+        activeState.rpc = {
+          kind: "idle",
+          lastAccepted:
+            outcome.kind === "answered" ? outcome.accepted : prevLastAccepted,
+        };
+        clearTimeout(timeoutHandle);
+        rpcAbort.abort();
+        this.emitFrame(EMPTY_RPC_FRAME);
+        activeState.opp.sendOppRpc(null);
 
-        activeState.roomSignal.addEventListener(
-          "abort",
-          () => settle(() => reject(new Error("Room terminated"))),
-          { once: true, signal: rpcAbort.signal },
+        switch (outcome.kind) {
+          case "answered": {
+            const remaining = Number.isFinite(deadlineMs)
+              ? Math.ceil((deadlineMs - performance.now()) / 1000)
+              : Number.POSITIVE_INFINITY;
+            turn.finish(remaining);
+            activeState.contiguousTimeouts = 0;
+            resolve(outcome.response);
+            break;
+          }
+          case "timed_out": {
+            turn.finish(0);
+            Promise.try(() => this.handleTimeout(activeState, request)).then(
+              resolve,
+              reject,
+            );
+            break;
+          }
+          case "aborted": {
+            reject(new Error("Room terminated"));
+            break;
+          }
+        }
+      };
+
+      const pending: PendingRpc = {
+        kind: "pending",
+        id,
+        request,
+        deadlineMs,
+        totalTimeout: turn.totalSeconds,
+        lastAccepted: prevLastAccepted,
+        settle,
+      };
+      activeState.rpc = pending;
+
+      const timer = this.timerOf(pending);
+      this.emitFrame(this.encodePendingRpc(pending, timer));
+      activeState.opp.sendOppRpc(timer);
+
+      if (Number.isFinite(turn.timeoutSeconds)) {
+        timeoutHandle = setTimeout(
+          () => settle({ kind: "timed_out" }),
+          Math.max(0, (turn.timeoutSeconds + RPC_GRACE_SECONDS) * 1000),
         );
-      });
-    } finally {
-      rpcAbort.abort();
-      activeState.activeRpc = null;
-      this.emitFrame(EMPTY_RPC_FRAME);
-      activeState.opp.sendOppRpc(null);
-    }
+      }
+
+      activeState.roomSignal.addEventListener(
+        "abort",
+        () => settle({ kind: "aborted" }),
+        { once: true, signal: rpcAbort.signal },
+      );
+    });
   }
 
   onError(error: unknown) {
@@ -432,7 +577,7 @@ export class PlayerSession implements PlayerIO {
       opp,
       clock: new TurnClock(config),
       roomSignal,
-      activeRpc: null,
+      rpc: { kind: "idle", lastAccepted: null },
       contiguousTimeouts: 0,
     };
     this.initializedFrame = this.emit(initialized);
@@ -443,7 +588,11 @@ export class PlayerSession implements PlayerIO {
   }
 
   close() {
-    this.state = { kind: "closed" };
+    const lastAccepted = this.getLastAccepted();
+    if (this.state.kind === "active" && this.state.rpc.kind === "pending") {
+      this.state.rpc.settle({ kind: "aborted" });
+    }
+    this.state = { kind: "closed", lastAccepted };
     this.listeners.clear();
   }
 }

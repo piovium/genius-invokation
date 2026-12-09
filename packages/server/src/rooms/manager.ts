@@ -75,35 +75,107 @@ function toShuffled<T>(array: readonly T[]): T[] {
   return result;
 }
 
+/**
+ * FIFO circular pool of room IDs.
+ * Recycled IDs enqueue at the tail so recently closed room IDs go through a full cycle
+ * before reuse, preventing ABA races in URLs, logs, and Redis coordination keys.
+ */
+class RoomIdPool {
+  private readonly buffer: (RoomId | undefined)[];
+  private head = 0;
+  private tail = 0;
+  private count: number;
+
+  constructor(ids: readonly RoomId[]) {
+    this.buffer = [...ids];
+    this.count = ids.length;
+  }
+
+  take(): RoomId | undefined {
+    if (this.count === 0) {
+      return undefined;
+    }
+    const id = this.buffer[this.head];
+    this.buffer[this.head] = undefined;
+    this.head = (this.head + 1) % this.buffer.length;
+    this.count--;
+    return id;
+  }
+
+  release(id: RoomId): void {
+    if (this.count === this.buffer.length) {
+      return;
+    }
+    this.buffer[this.tail] = id;
+    this.tail = (this.tail + 1) % this.buffer.length;
+    this.count++;
+  }
+}
+
+type ManagerLifecycle =
+  | { readonly kind: "running"; readonly stopController: AbortController }
+  | {
+      readonly kind: "draining";
+      readonly stopSignal: AbortSignal;
+      readonly done: Promise<void>;
+      readonly resolve: () => void;
+    };
+
 export class RoomManager implements AsyncDisposable {
   private readonly deps: RoomManagerDeps;
-  private readonly roomIdPool = toShuffled(
-    Array.from({ length: 10000 }, (_, i) => i)
-      .filter((id) => !BLOCKED_ROOM_IDS.has(id))
-      .map(asRoomId),
+  private readonly roomIdPool = new RoomIdPool(
+    toShuffled(
+      Array.from({ length: 10000 }, (_, i) => i)
+        .filter((id) => !BLOCKED_ROOM_IDS.has(id))
+        .map(asRoomId),
+    ),
   );
   private readonly rooms = new Map<RoomId, Room>();
+  private readonly roomTrackTasks = new Map<Room, Promise<void>>();
   private readonly activePlayerRooms = new Map<PlayerId, Room>();
-  private readonly shutdownAbort = new AbortController();
-  private shutdownResolvers: PromiseWithResolvers<void> | null = null;
+  private lifecycle: ManagerLifecycle = {
+    kind: "running",
+    stopController: new AbortController(),
+  };
 
   constructor(deps: RoomManagerDeps) {
     this.deps = deps;
   }
 
-  async waitForShutdown() {
+  private get isDraining(): boolean {
+    return this.lifecycle.kind === "draining";
+  }
+
+  private get shutdownSignal(): AbortSignal {
+    return this.lifecycle.kind === "running"
+      ? this.lifecycle.stopController.signal
+      : this.lifecycle.stopSignal;
+  }
+
+  waitForShutdown(): Promise<void> {
+    if (this.lifecycle.kind === "draining") {
+      return this.lifecycle.done;
+    }
     console.log(`Waiting for ${this.rooms.size} rooms to stop...`);
-    this.shutdownAbort.abort();
+    const { stopController } = this.lifecycle;
+    const { promise: done, resolve } = Promise.withResolvers<void>();
+    this.lifecycle = {
+      kind: "draining",
+      stopSignal: stopController.signal,
+      done,
+      resolve,
+    };
+    stopController.abort();
     // Waiting rooms have no active game to preserve; stop them immediately so shutdown doesn't block on idle timeout.
     for (const room of [...this.rooms.values()]) {
       if (room.status === "waiting") {
         room.stop();
       }
     }
-    if (!this.shutdownResolvers && this.rooms.size !== 0) {
-      this.shutdownResolvers = Promise.withResolvers();
+    if (this.rooms.size === 0) {
+      resolve();
     }
-    await this.shutdownResolvers?.promise;
+    return done;
   }
 
   [Symbol.asyncDispose]() {
@@ -191,10 +263,7 @@ export class RoomManager implements AsyncDisposable {
   }
 
   private async assertNotDeploying() {
-    if (
-      this.shutdownAbort.signal.aborted ||
-      (await this.deps.coordinator.isDeploying())
-    ) {
+    if (this.isDraining || (await this.deps.coordinator.isDeploying())) {
       throw new DomainError(
         "conflict",
         "Creating room is disabled now; we are planning a maintenance",
@@ -235,7 +304,7 @@ export class RoomManager implements AsyncDisposable {
     params: CreateRoomParams,
     compiledProfile: CompiledProfile,
   ): RoomInfo {
-    if (this.shutdownAbort.signal.aborted) {
+    if (this.isDraining) {
       throw new DomainError(
         "conflict",
         "Creating room is disabled now; we are planning a maintenance",
@@ -248,7 +317,7 @@ export class RoomManager implements AsyncDisposable {
       );
     }
 
-    const roomId = this.roomIdPool.at(-1);
+    const roomId = this.roomIdPool.take();
     if (typeof roomId === "undefined") {
       throw new DomainError("internal", "no room available");
     }
@@ -283,7 +352,6 @@ export class RoomManager implements AsyncDisposable {
       IDLE_ROOM_TIMEOUT_MS,
       this.deps.tasks,
     );
-    this.roomIdPool.pop();
     this.rooms.set(roomId, room);
     this.activePlayerRooms.set(playerInfo.id, room);
     console.log(`Room ${room.id} created, host is ${playerInfo.name}`);
@@ -319,33 +387,41 @@ export class RoomManager implements AsyncDisposable {
     phase: string | undefined,
     wasWaiting: boolean,
   ) {
+    const trackTask = this.roomTrackTasks.get(room);
+    this.roomTrackTasks.delete(room);
     try {
       if (wasWaiting) {
         console.log(
           `Room ${room.id} stopped while waiting, removing immediately`,
         );
-      } else if (!this.shutdownAbort.signal.aborted) {
-        const deploying = await this.deps.coordinator.isDeploying();
-        const keepDuration =
-          this.shutdownAbort.signal.aborted || deploying
-            ? DEPLOYING_ROOM_KEEP_MS
-            : FINISHED_ROOM_KEEP_MS;
-        console.log(
-          `Room ${room.id} stopped, status ${room.status}, keep it for ${keepDuration} ms`,
-        );
-        console.log(`Room ${room.id} game phase: ${phase}`);
-        await sleep(keepDuration, undefined, {
-          signal: this.shutdownAbort.signal,
-        }).catch(() => {});
+      } else {
+        if (!this.isDraining) {
+          const deploying = await this.deps.coordinator.isDeploying();
+          const keepDuration =
+            this.isDraining || deploying
+              ? DEPLOYING_ROOM_KEEP_MS
+              : FINISHED_ROOM_KEEP_MS;
+          console.log(
+            `Room ${room.id} stopped, status ${room.status}, keep it for ${keepDuration} ms`,
+          );
+          console.log(`Room ${room.id} game phase: ${phase}`);
+          await sleep(keepDuration, undefined, {
+            signal: this.shutdownSignal,
+          }).catch(() => {});
+        }
+        // Enforce strict happens-before: Redis track(r) precedes untrack(r) precedes pool/shutdown release.
+        if (trackTask) {
+          await trackTask;
+        }
+        await this.deps.coordinator.untrackActiveRoom(room.id);
       }
 
       console.log(`Room ${room.id} removed`);
-      await this.deps.coordinator.untrackActiveRoom(room.id);
     } finally {
       this.rooms.delete(room.id);
-      this.roomIdPool.push(room.id);
-      if (this.rooms.size === 0) {
-        this.shutdownResolvers?.resolve();
+      this.roomIdPool.release(room.id);
+      if (this.rooms.size === 0 && this.lifecycle.kind === "draining") {
+        this.lifecycle.resolve();
       }
     }
   }
@@ -368,7 +444,7 @@ export class RoomManager implements AsyncDisposable {
   }
 
   private assertJoinable(roomId: RoomId, isGuest: boolean): Room {
-    if (this.shutdownAbort.signal.aborted) {
+    if (this.isDraining) {
       throw new DomainError(
         "conflict",
         "Joining room is disabled now; we are planning a maintenance",
@@ -405,10 +481,9 @@ export class RoomManager implements AsyncDisposable {
       deckId,
       targetRoom.compiledProfile,
     );
-    const room = this.commitJoinRoom(playerInfo, roomId);
-    await this.deps.coordinator.trackActiveRoom(roomId, room.config);
-    if (room.status === "finished") {
-      await this.deps.coordinator.untrackActiveRoom(roomId);
+    const trackTask = this.commitJoinRoom(playerInfo, roomId);
+    if (trackTask) {
+      await trackTask;
     }
   }
 
@@ -418,16 +493,18 @@ export class RoomManager implements AsyncDisposable {
       params,
       targetRoom.compiledProfile,
     );
-    const room = this.commitJoinRoom(guest.playerInfo, roomId);
-    await this.deps.coordinator.trackActiveRoom(roomId, room.config);
-    if (room.status === "finished") {
-      await this.deps.coordinator.untrackActiveRoom(roomId);
+    const trackTask = this.commitJoinRoom(guest.playerInfo, roomId);
+    if (trackTask) {
+      await trackTask;
     }
     return { accessToken: guest.accessToken, playerId: guest.playerId };
   }
 
-  // Synchronous critical section: re-check room/seat invariants and start immediately.
-  private commitJoinRoom(playerInfo: PlayerInfo, roomId: RoomId): Room {
+  // Synchronous critical section: re-check room/seat invariants, start loop, and initiate Redis tracking.
+  private commitJoinRoom(
+    playerInfo: PlayerInfo,
+    roomId: RoomId,
+  ): Promise<void> | null {
     const room = this.preflightJoin(playerInfo.isGuest, playerInfo.id, roomId);
     room.joinAndStart(new PlayerSession(playerInfo), (error) => {
       this.deps.archiver.sendDebugLog("gameErrorLog", {
@@ -435,8 +512,17 @@ export class RoomManager implements AsyncDisposable {
         ...room.getStateLog(),
       });
     });
+    if (room.status !== "playing") {
+      return null;
+    }
     this.activePlayerRooms.set(playerInfo.id, room);
-    return room;
+    const trackTask = this.deps.coordinator.trackActiveRoom(
+      roomId,
+      room.config,
+    );
+    this.roomTrackTasks.set(room, trackTask);
+    this.deps.tasks.spawn(`redis-track:${roomId}`, () => trackTask);
+    return trackTask;
   }
 
   prepareNotification(

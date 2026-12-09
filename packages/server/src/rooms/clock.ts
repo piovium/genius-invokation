@@ -40,12 +40,15 @@ export class TurnClock {
   }
 
   addMutationBonus(mutationCount: number) {
-    this.mutationExtraTimeout += 0.5 * mutationCount;
+    if (mutationCount > 0) {
+      this.mutationExtraTimeout += 0.5 * mutationCount;
+    }
   }
 
   beginTurn(method: RpcMethod | undefined): TurnBudget {
     const roundTimeout = this.roundTimeout;
     const extraTimeout = Math.ceil(this.mutationExtraTimeout);
+    let finished = false;
 
     if (method === "rerollDice") {
       const actionTimeout = this.config.rerollTime;
@@ -53,6 +56,10 @@ export class TurnClock {
         timeoutSeconds: extraTimeout + actionTimeout,
         totalSeconds: this.initialRoundTimeout + actionTimeout,
         finish: () => {
+          if (finished) {
+            return;
+          }
+          finished = true;
           this.mutationExtraTimeout = 0;
         },
       };
@@ -63,6 +70,10 @@ export class TurnClock {
       timeoutSeconds: extraTimeout + roundTimeout + actionTimeout,
       totalSeconds: this.initialRoundTimeout + actionTimeout,
       finish: (remainingSeconds: number) => {
+        if (finished) {
+          return;
+        }
+        finished = true;
         // Clamp to 0 so responses arriving inside RPC grace never make roundTimeout negative.
         this.roundTimeout = Math.max(
           0,
