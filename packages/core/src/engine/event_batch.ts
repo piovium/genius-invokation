@@ -203,7 +203,7 @@ export class EventBatch {
     const { config } = state;
     const firstWho = config.hostRelatedExecution ? config.hostWho : 0;
     const playerOrder = [firstWho, flip(firstWho)];
-    // 爆牌立即离开手牌区，保留待结算状态并排在手牌区的 HCI 之后。
+    // 爆牌的在 removedEntities 区域保持 EntryStatus.Pending[FromDrawn]，收入以触发抓牌后
     for (const area of ["hands", "removedEntities"] as const) {
       for (const who of playerOrder) {
         for (const card of state.players[who][area]) {

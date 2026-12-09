@@ -32,7 +32,6 @@ import {
   type GameState,
   type AttachmentState,
   stringifyState,
-  PlungingStatus,
   EntryStatus,
 } from "./state";
 import {

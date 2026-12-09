@@ -37,7 +37,6 @@ import {
   type SkillContextOptions,
 } from "../base/skill";
 import {
-  EntryStatus,
   type AnyState,
   type CharacterState,
   type EntityState,
@@ -58,7 +57,7 @@ import {
   isSkillDisabled,
 } from "../utils";
 import { GiTcgDataError } from "../error";
-import { getRaw, type ApplyReactive } from "./reactive";
+import type { ApplyReactive } from "./reactive";
 import type { CustomEvent } from "../base/custom_event";
 
 export type InitiativeSkillTargetKind = readonly (

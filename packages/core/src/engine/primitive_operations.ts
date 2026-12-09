@@ -548,7 +548,10 @@ export class PrimitiveOperations {
       this.mutator.mutate({
         type: "removeEntity",
         from: payload.target,
-        oldState: getEntityById(this.state, payload.value.id),
+        oldState: {
+          ...payload.value,
+          [StateSymbol]: "entity",
+        },
         reason: "overflow",
       });
     }
