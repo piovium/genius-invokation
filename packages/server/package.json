@@ -7,12 +7,14 @@
     "#custom-data-loader": "@gi-tcg/custom-data-loader/gts/data"
   },
   "scripts": {
-    "dev": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --enable-source-maps --watch src/main.ts",
-    "start": "NODE_ENV=production node --experimental-vm-modules --enable-source-maps src/main.ts",
+    ".run": "node --experimental-vm-modules --enable-source-maps",
+    ".dev": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 pnpm .run --env-file-if-exists=.env --watch",
+    "dev": "pnpm .dev src/main.ts",
+    "debug": "pnpm .dev --inspect=127.0.0.1:9229 src/main.ts",
+    "start": "NODE_ENV=production pnpm .run src/main.ts",
     "check": "tsc --noEmit",
-    "debug": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --enable-source-maps --inspect=127.0.0.1:9229 --watch src/main.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
+    "db:migrate": "node scripts/migrate.ts",
     "generate:schemas": "node scripts/generate-schemas.ts",
     "test": "vitest"
   },

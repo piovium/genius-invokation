@@ -17,8 +17,8 @@
 import console from "node:console";
 import { CORE_VERSION, type Game as InternalGame } from "@gi-tcg/core";
 import { AwsClient } from "aws4fetch";
-import type { S3Config } from "../env.ts";
-import type { AddGameOption } from "../games.ts";
+import type { S3Config, ServerEnv } from "../env.ts";
+import type { GamesService } from "../games.ts";
 import type { UserId } from "../ids.ts";
 import type { TaskScope } from "../tasks.ts";
 import type { PlayerSession } from "./player_session.ts";
@@ -40,12 +40,12 @@ function buildObjectUrl(config: S3Config, key: string) {
 }
 
 export function createRoomArchiver(deps: {
-  s3: S3Config | null;
-  debugLogReceiveUrl: string | null;
-  addGame: (option: AddGameOption) => Promise<unknown>;
+  env: ServerEnv;
+  games: Pick<GamesService, "addGame">;
   tasks: TaskScope;
 }) {
-  const { debugLogReceiveUrl, addGame, s3: s3Config, tasks } = deps;
+  const { env, games, tasks } = deps;
+  const { debugLogReceiveUrl, s3: s3Config } = env;
   const s3Client = s3Config
     ? new AwsClient({
         accessKeyId: s3Config.accessKeyId,
@@ -131,7 +131,7 @@ export function createRoomArchiver(deps: {
         winnerWho === null ? null : registeredPlayerIds[winnerWho];
 
       tasks.spawn(`db-archive:${room.id}`, async () => {
-        await addGame({
+        await games.addGame({
           coreVersion: CORE_VERSION,
           gameVersion: room.compiledProfile.profile.id,
           profile: room.compiledProfile.profile,

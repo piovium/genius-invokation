@@ -25,7 +25,7 @@
   "include": [
     "src",
     "scripts",
-    "test",
+    "__tests__",
     "drizzle.config.ts"
   ]
 }

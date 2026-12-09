@@ -386,13 +386,17 @@ describe("RoomManager lifecycle", () => {
     const untrackCalls: number[] = [];
     const manager = new RoomManager({
       profiles: { get: () => profile },
-      findUser: async (id) => ({
-        id,
-        login: `user-${id}`,
-        name: `User ${id}`,
-        avatarUrl: "",
-      }),
-      findDeck: async () => dummyDeckModel,
+      users: {
+        findById: async (id) => ({
+          id,
+          login: `user-${id}`,
+          name: `User ${id}`,
+          avatarUrl: "",
+        }),
+      },
+      decks: {
+        getDeck: async () => dummyDeckModel,
+      },
       coordinator: {
         isDeploying: async () => false,
         trackActiveRoom: async () => {},
@@ -406,7 +410,7 @@ describe("RoomManager lifecycle", () => {
         archiveFinishedRoom: () => {},
       },
       tasks,
-      signGuestToken: async () => "token",
+      jwtSecret: "test-secret",
     });
 
     const created = await manager.createRoomFromUser(hostId, {
@@ -448,13 +452,17 @@ describe("RoomManager lifecycle", () => {
     const trackGate = Promise.withResolvers<void>();
     const manager = new RoomManager({
       profiles: { get: () => profile },
-      findUser: async (id) => ({
-        id,
-        login: `user-${id}`,
-        name: `User ${id}`,
-        avatarUrl: "",
-      }),
-      findDeck: async () => dummyDeckModel,
+      users: {
+        findById: async (id) => ({
+          id,
+          login: `user-${id}`,
+          name: `User ${id}`,
+          avatarUrl: "",
+        }),
+      },
+      decks: {
+        getDeck: async () => dummyDeckModel,
+      },
       coordinator: {
         isDeploying: async () => false,
         trackActiveRoom: async (id) => {
@@ -471,7 +479,7 @@ describe("RoomManager lifecycle", () => {
         archiveFinishedRoom: () => {},
       },
       tasks,
-      signGuestToken: async () => "token",
+      jwtSecret: "test-secret",
     });
 
     const created = await manager.createRoomFromUser(asUserId(1), {
@@ -516,13 +524,17 @@ describe("RoomManager lifecycle", () => {
     await using tasks = new TaskScope();
     const manager = new RoomManager({
       profiles: { get: () => profile },
-      findUser: async (id) => ({
-        id,
-        login: `user-${id}`,
-        name: `User ${id}`,
-        avatarUrl: "",
-      }),
-      findDeck: async () => dummyDeckModel,
+      users: {
+        findById: async (id) => ({
+          id,
+          login: `user-${id}`,
+          name: `User ${id}`,
+          avatarUrl: "",
+        }),
+      },
+      decks: {
+        getDeck: async () => dummyDeckModel,
+      },
       coordinator: {
         isDeploying: async () => false,
         trackActiveRoom: async () => {},
@@ -534,7 +546,7 @@ describe("RoomManager lifecycle", () => {
         archiveFinishedRoom: () => {},
       },
       tasks,
-      signGuestToken: async () => "token",
+      jwtSecret: "test-secret",
     });
 
     const first = await manager.createRoomFromUser(asUserId(1), {

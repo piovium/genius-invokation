@@ -17,7 +17,6 @@ import console from "node:console";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { setAsyncContext } from "@gi-tcg/core";
 import Redis from "ioredis";
-import { signGuestToken } from "./auth.ts";
 import { createDeployCoordinator } from "./coordination.ts";
 import { connectDatabase } from "./db/client.ts";
 import { createDecksService } from "./decks/index.ts";
@@ -69,20 +68,19 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
   const games = createGamesService({ db: dbHandle.db });
 
   const archiver = createRoomArchiver({
-    s3: env.s3,
-    debugLogReceiveUrl: env.debugLogReceiveUrl,
-    addGame: games.addGame,
+    env,
+    games,
     tasks,
   });
 
   const rooms = new RoomManager({
     profiles,
-    findUser: users.findById,
-    findDeck: decks.getDeck,
+    users,
+    decks,
     coordinator,
     archiver,
     tasks,
-    signGuestToken: (guestId) => signGuestToken(guestId, env.jwtSecret),
+    jwtSecret: env.jwtSecret,
   });
 
   return {

@@ -176,10 +176,7 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
       }
       return c.body(null, 200);
     })
-    .route(
-      "/auth",
-      createAuthRoutes({ env, github, upsertUser: users.upsertUser }),
-    )
+    .route("/auth", createAuthRoutes({ env, github, users }))
     .route("/users", createUsersRoutes({ users, auth }))
     .route("/profiles", createProfilesRoutes(profiles))
     .route("/games", createGamesRoutes({ games, auth }))

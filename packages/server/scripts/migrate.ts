@@ -13,7 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { existsSync } from "node:fs";
 import { runMigrations } from "../src/db/client.ts";
+
+if (existsSync(".env")) {
+  process.loadEnvFile(".env");
+}
 
 await runMigrations({
   databaseUrl: process.env.DATABASE_URL || null,

@@ -30,6 +30,7 @@ import {
   validate,
 } from "./http.ts";
 import { asUserId, isGuestId, type GuestId, type UserId } from "./ids.ts";
+import type { UsersService } from "./users.ts";
 
 const TOKEN_TTL_SECONDS = 42 * 24 * 60 * 60;
 const JWT_ALG = "HS256" as const;
@@ -139,16 +140,16 @@ const githubCallbackQuery = type({
 export function createAuthRoutes(deps: {
   env: ServerEnv;
   github: GitHubClient;
-  upsertUser: (id: UserId, ghToken: string) => Promise<void>;
+  users: Pick<UsersService, "upsertUser">;
 }) {
-  const { env, github, upsertUser } = deps;
+  const { env, github, users } = deps;
 
   return apiFactory.createApp().get(
     "/github/callback",
     apiFactory.defineHandler({ query: validate(githubCallbackQuery) })(
       async (_c, { query: { code } }) => {
         const { id, ghToken } = await github.exchangeCode(code);
-        await upsertUser(id, ghToken);
+        await users.upsertUser(id, ghToken);
         const accessToken = await signUserToken(id, env.jwtSecret);
         const originExpr = env.isProduction ? "window.location.origin" : '"*"';
         return `<!DOCTYPE html>

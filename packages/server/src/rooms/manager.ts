@@ -17,23 +17,23 @@
 import console from "node:console";
 import { setTimeout as sleep } from "node:timers/promises";
 import { inspect } from "node:util";
+import { signGuestToken } from "../auth.ts";
 import type { DeployCoordinator } from "../coordination.ts";
-import type { DeckWithDeckModel } from "../decks/index.ts";
+import type { DecksService } from "../decks/index.ts";
 import { verifyDeckForProfile } from "../decks/verify.ts";
 import { DomainError } from "../errors.ts";
 import {
   asRoomId,
   createGuestId,
   type DeckId,
-  type GuestId,
   type PlayerId,
   type RoomId,
   type UserId,
 } from "../ids.ts";
 import type { ProfileRegistry } from "../profiles/index.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
-import type { UserInfo } from "../users.ts";
 import type { TaskScope } from "../tasks.ts";
+import type { UsersService } from "../users.ts";
 import type { RoomArchiver } from "./archive.ts";
 import { PlayerSession } from "./player_session.ts";
 import { Room } from "./room.ts";
@@ -55,15 +55,12 @@ const DEPLOYING_ROOM_KEEP_MS = 60 * 1000;
 
 export interface RoomManagerDeps {
   readonly profiles: Pick<ProfileRegistry, "get">;
-  readonly findUser: (id: UserId) => Promise<UserInfo | null>;
-  readonly findDeck: (
-    userId: UserId,
-    deckId: DeckId,
-  ) => Promise<DeckWithDeckModel | null>;
+  readonly users: Pick<UsersService, "findById">;
+  readonly decks: Pick<DecksService, "getDeck">;
   readonly coordinator: DeployCoordinator;
   readonly archiver: RoomArchiver;
   readonly tasks: TaskScope;
-  readonly signGuestToken: (guestId: GuestId) => Promise<string>;
+  readonly jwtSecret: string;
 }
 
 function toShuffled<T>(array: readonly T[]): T[] {
@@ -185,8 +182,8 @@ export class RoomManager implements AsyncDisposable {
     compiledProfile: CompiledProfile,
   ): Promise<PlayerInfo> {
     const [user, deck] = await Promise.all([
-      this.deps.findUser(userId),
-      this.deps.findDeck(userId, deckId),
+      this.deps.users.findById(userId),
+      this.deps.decks.getDeck(userId, deckId),
     ]);
     if (!user) {
       throw new DomainError("not_found", `User ${userId} not found`);
@@ -209,7 +206,7 @@ export class RoomManager implements AsyncDisposable {
     const playerId = createGuestId();
     const [deck, accessToken] = await Promise.all([
       verifyDeckForProfile(params.deck, compiledProfile),
-      this.deps.signGuestToken(playerId),
+      signGuestToken(playerId, this.deps.jwtSecret),
     ]);
     return {
       accessToken,
