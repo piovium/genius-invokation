@@ -75,7 +75,6 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     tasks,
   });
 
-  // Narrow capability injection (POLA): RoomManager only sees required operations.
   const rooms = new RoomManager({
     profiles,
     findUser: users.findById,

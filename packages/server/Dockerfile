@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM node:26 AS build
-COPY --from=ghcr.io/pnpm/pnpm:latest /usr/local/bin/pnpm /usr/local/bin/pnpm
+COPY --from=ghcr.io/pnpm/pnpm:12.13.0 /usr/local/bin/pnpm /usr/local/bin/pnpm
 WORKDIR /app
 ARG DEFAULT_STATIC_DATA_API_BASE_URL
 COPY . .
@@ -17,4 +17,4 @@ COPY --from=build --chown=65532:65532 /app/packages/web-client/dist/ ./public/
 EXPOSE 3000
 # Clear Distroless's node ENTRYPOINT so Railway preDeployCommand and compose work identically.
 ENTRYPOINT []
-CMD ["node", "--experimental-vm-modules", "src/main.ts"]
+CMD ["node", "--experimental-vm-modules", "--enable-source-maps", "src/main.ts"]

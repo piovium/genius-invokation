@@ -75,43 +75,6 @@ function toShuffled<T>(array: readonly T[]): T[] {
   return result;
 }
 
-/**
- * FIFO circular pool of room IDs.
- * Recycled IDs enqueue at the tail so recently closed room IDs go through a full cycle
- * before reuse, preventing ABA races in URLs, logs, and Redis coordination keys.
- */
-class RoomIdPool {
-  private readonly buffer: (RoomId | undefined)[];
-  private head = 0;
-  private tail = 0;
-  private count: number;
-
-  constructor(ids: readonly RoomId[]) {
-    this.buffer = [...ids];
-    this.count = ids.length;
-  }
-
-  take(): RoomId | undefined {
-    if (this.count === 0) {
-      return undefined;
-    }
-    const id = this.buffer[this.head];
-    this.buffer[this.head] = undefined;
-    this.head = (this.head + 1) % this.buffer.length;
-    this.count--;
-    return id;
-  }
-
-  release(id: RoomId): void {
-    if (this.count === this.buffer.length) {
-      return;
-    }
-    this.buffer[this.tail] = id;
-    this.tail = (this.tail + 1) % this.buffer.length;
-    this.count++;
-  }
-}
-
 type ManagerLifecycle =
   | { readonly kind: "running"; readonly stopController: AbortController }
   | {
@@ -123,12 +86,11 @@ type ManagerLifecycle =
 
 export class RoomManager implements AsyncDisposable {
   private readonly deps: RoomManagerDeps;
-  private readonly roomIdPool = new RoomIdPool(
-    toShuffled(
-      Array.from({ length: 10000 }, (_, i) => i)
-        .filter((id) => !BLOCKED_ROOM_IDS.has(id))
-        .map(asRoomId),
-    ),
+  // FIFO queue: take from front with shift() and recycle to back with push() so IDs cool down before reuse.
+  private readonly roomIdPool = toShuffled(
+    Array.from({ length: 10000 }, (_, i) => i)
+      .filter((id) => !BLOCKED_ROOM_IDS.has(id))
+      .map(asRoomId),
   );
   private readonly rooms = new Map<RoomId, Room>();
   private readonly roomTrackTasks = new Map<Room, Promise<void>>();
@@ -317,7 +279,7 @@ export class RoomManager implements AsyncDisposable {
       );
     }
 
-    const roomId = this.roomIdPool.take();
+    const roomId = this.roomIdPool.shift();
     if (typeof roomId === "undefined") {
       throw new DomainError("internal", "no room available");
     }
@@ -409,7 +371,7 @@ export class RoomManager implements AsyncDisposable {
             signal: this.shutdownSignal,
           }).catch(() => {});
         }
-        // Enforce strict happens-before: Redis track(r) precedes untrack(r) precedes pool/shutdown release.
+        // Wait for any in-flight trackActiveRoom before removing the Redis entry.
         if (trackTask) {
           await trackTask;
         }
@@ -419,7 +381,7 @@ export class RoomManager implements AsyncDisposable {
       console.log(`Room ${room.id} removed`);
     } finally {
       this.rooms.delete(room.id);
-      this.roomIdPool.release(room.id);
+      this.roomIdPool.push(room.id);
       if (this.rooms.size === 0 && this.lifecycle.kind === "draining") {
         this.lifecycle.resolve();
       }

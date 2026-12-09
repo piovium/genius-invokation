@@ -13,8 +13,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { CURRENT_VERSION } from "@gi-tcg/core";
 import {
@@ -25,10 +23,12 @@ import {
   RpcResponse as PbRpcResponse,
 } from "@gi-tcg/typings";
 import type Redis from "ioredis";
+import { describe, expect, it } from "vitest";
 import { createDeployCoordinator } from "../src/coordination.ts";
+import type { DeckWithDeckModel } from "../src/decks/index.ts";
 import type { VerifiedDeck } from "../src/decks/verify.ts";
 import { DomainError } from "../src/errors.ts";
-import { asRoomId, asUserId, createGuestId } from "../src/ids.ts";
+import { asDeckId, asRoomId, asUserId, createGuestId } from "../src/ids.ts";
 import { officialProfile } from "../src/profiles/compiler.ts";
 import { TurnClock } from "../src/rooms/clock.ts";
 import { RoomManager } from "../src/rooms/manager.ts";
@@ -61,27 +61,49 @@ const dummyDeck = {
   ],
 } as VerifiedDeck;
 
+const dummyDeckModel: DeckWithDeckModel = {
+  id: 1,
+  name: "Test Deck",
+  characters: dummyDeck.characters,
+  cards: dummyDeck.cards,
+  requiredVersion: 0,
+  ownerUserId: 1,
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  code: "",
+};
+
+function expectDomainError(fn: () => unknown, kind: DomainError["kind"]) {
+  try {
+    fn();
+    expect.unreachable(`Expected DomainError(${kind}) to be thrown`);
+  } catch (error) {
+    expect(error).toBeInstanceOf(DomainError);
+    expect((error as DomainError).kind).toBe(kind);
+  }
+}
+
 describe("TurnClock", () => {
   it("tracks action budget, mutation bonus, and reroll turns", () => {
     const clock = new TurnClock(roomConfig);
     clock.addMutationBonus(3);
 
     const reroll = clock.beginTurn("rerollDice");
-    assert.equal(reroll.timeoutSeconds, 42);
-    assert.equal(reroll.totalSeconds, 85);
+    expect(reroll.timeoutSeconds).toBe(42);
+    expect(reroll.totalSeconds).toBe(85);
     reroll.finish(10);
 
     const action = clock.beginTurn("action");
-    assert.equal(action.timeoutSeconds, 70);
-    assert.equal(action.totalSeconds, 70);
+    expect(action.timeoutSeconds).toBe(70);
+    expect(action.totalSeconds).toBe(70);
     action.finish(20);
 
     const nextAction = clock.beginTurn("action");
-    assert.equal(nextAction.timeoutSeconds, 46);
+    expect(nextAction.timeoutSeconds).toBe(46);
 
     clock.resetRound();
     const afterReset = clock.beginTurn("action");
-    assert.equal(afterReset.totalSeconds, 85);
+    expect(afterReset.totalSeconds).toBe(85);
   });
 
   it("clamps roundTimeout at zero when finish receives negative remainingSeconds during grace", () => {
@@ -90,7 +112,7 @@ describe("TurnClock", () => {
     turn.finish(-2);
 
     const next = clock.beginTurn("action");
-    assert.equal(next.timeoutSeconds, roomConfig.actionTime);
+    expect(next.timeoutSeconds).toBe(roomConfig.actionTime);
   });
 });
 
@@ -114,11 +136,11 @@ describe("Room & PlayerSession typestate", () => {
     const clientAbort = new AbortController();
     const frames: string[] = [];
     for await (const frame of host.stream(room.signal, clientAbort.signal)) {
-      frames.push(JSON.parse(frame).type);
+      frames.push((JSON.parse(frame) as { type: string }).type);
     }
 
-    assert.equal(room.status, "finished");
-    assert.deepEqual(frames, ["waiting", "rpc", "oppRpc", "closed"]);
+    expect(room.status).toBe("finished");
+    expect(frames).toEqual(["waiting", "rpc", "oppRpc", "closed"]);
   });
 
   it("caches serialized stateLog once finished", () => {
@@ -139,9 +161,9 @@ describe("Room & PlayerSession typestate", () => {
 
     const first = room.getSerializedStateLog();
     const second = room.getSerializedStateLog();
-    assert.equal(first, second);
-    assert.deepEqual(room.getStateLog(), JSON.parse(first));
-    assert.equal(host.hasListenerCapacity(), true);
+    expect(first).toBe(second);
+    expect(room.getStateLog()).toEqual(JSON.parse(first));
+    expect(host.hasListenerCapacity()).toBe(true);
   });
 
   it("enforces watch and gameLog visibility rules", () => {
@@ -160,25 +182,16 @@ describe("Room & PlayerSession typestate", () => {
       host,
     );
 
-    assert.equal(room.assertCanWatch(hostId, hostId), host);
-    assert.throws(
+    expect(room.assertCanWatch(hostId, hostId)).toBe(host);
+    expectDomainError(
       () => room.assertCanWatch(otherId, hostId),
-      (error: unknown) =>
-        error instanceof DomainError && error.kind === "unauthorized",
+      "unauthorized",
     );
-    assert.throws(
-      () => room.assertCanReadGameLog(hostId),
-      (error: unknown) =>
-        error instanceof DomainError && error.kind === "conflict",
-    );
+    expectDomainError(() => room.assertCanReadGameLog(hostId), "conflict");
 
     room.stop();
-    assert.doesNotThrow(() => room.assertCanReadGameLog(hostId));
-    assert.throws(
-      () => room.assertCanReadGameLog(otherId),
-      (error: unknown) =>
-        error instanceof DomainError && error.kind === "unauthorized",
-    );
+    expect(() => room.assertCanReadGameLog(hostId)).not.toThrow();
+    expectDomainError(() => room.assertCanReadGameLog(otherId), "unauthorized");
   });
 
   it("rejects RPC calls outside active state", async () => {
@@ -188,16 +201,11 @@ describe("Room & PlayerSession typestate", () => {
       name: "Guest",
       deck: dummyDeck,
     });
-    assert.throws(
+    expectDomainError(
       () => session.receiveResponse({ id: 0, response: "AA==" }),
-      (error: unknown) =>
-        error instanceof DomainError && error.kind === "not_found",
+      "not_found",
     );
-    await assert.rejects(
-      () => session.rpc({}),
-      (error: unknown) =>
-        error instanceof Error && error.message === "Room terminated",
-    );
+    await expect(session.rpc({})).rejects.toThrow("Room terminated");
   });
 
   it("delivers frames emitted between snapshot capture and live consumption", async () => {
@@ -213,8 +221,8 @@ describe("Room & PlayerSession typestate", () => {
 
     // Pull only the first snapshot frame so the live loop has not started yet.
     const first = await iter.next();
-    assert.equal(first.done, false);
-    assert.equal(JSON.parse(first.value).type, "waiting");
+    expect(first.done).toBe(false);
+    expect((JSON.parse(first.value) as { type: string }).type).toBe("waiting");
 
     // Emit a notification while the generator is suspended mid-snapshot.
     host.notify(PbNotification.fromPartial({ mutation: [] }));
@@ -228,7 +236,7 @@ describe("Room & PlayerSession typestate", () => {
       }
     }
 
-    assert.deepEqual(receivedTypes, ["rpc", "oppRpc", "notification"]);
+    expect(receivedTypes).toEqual(["rpc", "oppRpc", "notification"]);
   });
 
   it("handles RPC response retries idempotently, makes giveUp idempotent once completed, and emits discriminated stop events", async () => {
@@ -291,19 +299,20 @@ describe("Room & PlayerSession typestate", () => {
     );
     host.receiveResponse({ id: 0, response: payload });
     // Conflicting payload in the same tick before awaiting rpcPromise must fail immediately.
-    assert.throws(
+    expectDomainError(
       () => host.receiveResponse({ id: 0, response: differentPayload }),
-      (error: unknown) =>
-        error instanceof DomainError && error.kind === "not_found",
+      "not_found",
     );
     const resolvedRpc = await rpcPromise;
-    assert.equal(resolvedRpc.response?.$case, "rerollDice");
-    assert.deepEqual(resolvedRpc.response.value.diceToReroll, []);
+    expect(resolvedRpc.response?.$case).toBe("rerollDice");
+    if (resolvedRpc.response?.$case === "rerollDice") {
+      expect(resolvedRpc.response.value.diceToReroll).toEqual([]);
+    }
 
     // Duplicate retry after activeRpc cleared must succeed idempotently.
-    assert.doesNotThrow(() =>
+    expect(() =>
       host.receiveResponse({ id: 0, response: payload }),
-    );
+    ).not.toThrow();
     // Retrying the final accepted payload even after close() still succeeds idempotently.
     const pendingBeforeClose = host.rpc(
       PbRpcRequest.fromPartial({
@@ -311,18 +320,13 @@ describe("Room & PlayerSession typestate", () => {
       }),
     );
     host.close();
-    await assert.rejects(
-      () => pendingBeforeClose,
-      (error: unknown) =>
-        error instanceof Error && error.message === "Room terminated",
-    );
-    assert.doesNotThrow(() =>
+    await expect(pendingBeforeClose).rejects.toThrow("Room terminated");
+    expect(() =>
       host.receiveResponse({ id: 0, response: payload }),
-    );
-    assert.throws(
+    ).not.toThrow();
+    expectDomainError(
       () => host.receiveResponse({ id: 0, response: differentPayload }),
-      (error: unknown) =>
-        error instanceof DomainError && error.kind === "not_found",
+      "not_found",
     );
 
     // Join and start a real room so giveUp + stop transition through "playing" -> "completed".
@@ -356,25 +360,21 @@ describe("Room & PlayerSession typestate", () => {
     liveRoom.giveUp(host2.info.id);
     await tasks.drain();
 
-    assert.equal(liveRoom.status, "finished");
-    assert.equal(liveStops.length, 1);
-    assert.equal(liveStops[0]?.kind, "completed");
+    expect(liveRoom.status).toBe("finished");
+    expect(liveStops).toHaveLength(1);
+    expect(liveStops[0]?.kind).toBe("completed");
 
     // Repeated giveUp by a participant after room completion is idempotent.
-    assert.doesNotThrow(() => liveRoom.giveUp(host2.info.id));
-    assert.doesNotThrow(() => liveRoom.giveUp(joiner2.info.id));
+    expect(() => liveRoom.giveUp(host2.info.id)).not.toThrow();
+    expect(() => liveRoom.giveUp(joiner2.info.id)).not.toThrow();
     // Non-participant still receives not_found.
-    assert.throws(
-      () => liveRoom.giveUp(outsiderId),
-      (error: unknown) =>
-        error instanceof DomainError && error.kind === "not_found",
-    );
+    expectDomainError(() => liveRoom.giveUp(outsiderId), "not_found");
 
     // Cancelled waiting room emits { kind: "cancelled" }.
     room.stop();
-    assert.equal(stopEvents.length, 1);
-    assert.equal(stopEvents[0]?.kind, "cancelled");
-    assert.equal(stopEvents[0]?.room, room);
+    expect(stopEvents).toHaveLength(1);
+    expect(stopEvents[0]?.kind).toBe("cancelled");
+    expect(stopEvents[0]?.room).toBe(room);
   });
 });
 
@@ -391,9 +391,8 @@ describe("RoomManager lifecycle", () => {
         login: `user-${id}`,
         name: `User ${id}`,
         avatarUrl: "",
-        settings: {},
       }),
-      findDeck: async () => dummyDeck as never,
+      findDeck: async () => dummyDeckModel,
       coordinator: {
         isDeploying: async () => false,
         trackActiveRoom: async () => {},
@@ -411,46 +410,36 @@ describe("RoomManager lifecycle", () => {
     });
 
     const created = await manager.createRoomFromUser(hostId, {
-      hostDeckId: 1 as never,
+      hostDeckId: asDeckId(1),
     });
-    assert.equal(created.room.status, "waiting");
+    expect(created.room.status).toBe("waiting");
 
     // waitForShutdown must immediately stop waiting rooms and never invoke Redis untrack for cancelled rooms.
     await Promise.all([manager.waitForShutdown(), manager.waitForShutdown()]);
     await tasks.drain();
-    assert.deepEqual(untrackCalls, []);
+    expect(untrackCalls).toEqual([]);
 
-    await assert.rejects(
-      () =>
-        manager.createRoomFromUser(hostId, { hostDeckId: 1 as never }),
-      (error: unknown) =>
-        error instanceof DomainError &&
-        error.kind === "conflict" &&
-        error.message.includes("maintenance"),
-    );
-    await assert.rejects(
-      () =>
-        manager.createRoomFromGuest({
-          name: "Guest",
-          deck: dummyDeck,
-        }),
-      (error: unknown) =>
-        error instanceof DomainError &&
-        error.kind === "conflict" &&
-        error.message.includes("maintenance"),
-    );
-    await assert.rejects(
-      () =>
-        manager.joinRoomFromUser(
-          guestJoinerId,
-          created.room.id,
-          1 as never,
-        ),
-      (error: unknown) =>
-        error instanceof DomainError &&
-        error.kind === "conflict" &&
-        error.message.includes("maintenance"),
-    );
+    await expect(
+      manager.createRoomFromUser(hostId, { hostDeckId: asDeckId(1) }),
+    ).rejects.toMatchObject({
+      kind: "conflict",
+      message: expect.stringContaining("maintenance"),
+    });
+    await expect(
+      manager.createRoomFromGuest({
+        name: "Guest",
+        deck: dummyDeck,
+      }),
+    ).rejects.toMatchObject({
+      kind: "conflict",
+      message: expect.stringContaining("maintenance"),
+    });
+    await expect(
+      manager.joinRoomFromUser(guestJoinerId, created.room.id, asDeckId(1)),
+    ).rejects.toMatchObject({
+      kind: "conflict",
+      message: expect.stringContaining("maintenance"),
+    });
   });
 
   it("enforces strict Redis track -> untrack -> shutdown happens-before ordering", async () => {
@@ -464,9 +453,8 @@ describe("RoomManager lifecycle", () => {
         login: `user-${id}`,
         name: `User ${id}`,
         avatarUrl: "",
-        settings: {},
       }),
-      findDeck: async () => dummyDeck as never,
+      findDeck: async () => dummyDeckModel,
       coordinator: {
         isDeploying: async () => false,
         trackActiveRoom: async (id) => {
@@ -487,12 +475,12 @@ describe("RoomManager lifecycle", () => {
     });
 
     const created = await manager.createRoomFromUser(asUserId(1), {
-      hostDeckId: 1 as never,
+      hostDeckId: asDeckId(1),
     });
     const joinPromise = manager.joinRoomFromUser(
       asUserId(2),
       created.room.id,
-      1 as never,
+      asDeckId(1),
     );
 
     // Wait a tick for commitJoinRoom to start the game, then immediately give up while trackGate is still blocked.
@@ -508,17 +496,17 @@ describe("RoomManager lifecycle", () => {
     });
 
     await new Promise((resolve) => setTimeout(resolve, 15));
-    // Must strictly wait for trackActiveRoom before running untrackActiveRoom or completing shutdown.
-    assert.equal(shutdownResolved, false);
-    assert.deepEqual(events, []);
+    // Must wait for trackActiveRoom before running untrackActiveRoom or completing shutdown.
+    expect(shutdownResolved).toBe(false);
+    expect(events).toEqual([]);
 
     trackGate.resolve();
     await joinPromise;
     await shutdownPromise;
     await tasks.drain();
 
-    assert.equal(shutdownResolved, true);
-    assert.deepEqual(events, [
+    expect(shutdownResolved).toBe(true);
+    expect(events).toEqual([
       `track:${created.room.id}`,
       `untrack:${created.room.id}`,
     ]);
@@ -533,9 +521,8 @@ describe("RoomManager lifecycle", () => {
         login: `user-${id}`,
         name: `User ${id}`,
         avatarUrl: "",
-        settings: {},
       }),
-      findDeck: async () => dummyDeck as never,
+      findDeck: async () => dummyDeckModel,
       coordinator: {
         isDeploying: async () => false,
         trackActiveRoom: async () => {},
@@ -551,15 +538,15 @@ describe("RoomManager lifecycle", () => {
     });
 
     const first = await manager.createRoomFromUser(asUserId(1), {
-      hostDeckId: 1 as never,
+      hostDeckId: asDeckId(1),
     });
     manager.deleteRoom(asUserId(1), first.room.id);
     await tasks.drain();
 
     const second = await manager.createRoomFromUser(asUserId(1), {
-      hostDeckId: 1 as never,
+      hostDeckId: asDeckId(1),
     });
-    assert.notEqual(second.room.id, first.room.id);
+    expect(second.room.id).not.toBe(first.room.id);
 
     await manager.waitForShutdown();
   });
@@ -593,11 +580,11 @@ describe("DeployCoordinator", () => {
     } as unknown as Redis;
 
     const coordinator = createDeployCoordinator(fakeRedis);
-    await assert.doesNotReject(() =>
+    await expect(
       coordinator.trackActiveRoom(asRoomId(42), roomConfig),
-    );
+    ).resolves.toBeUndefined();
 
-    assert.deepEqual(ops, [
+    expect(ops).toEqual([
       "multi",
       "hset:meta:active_rooms:42",
       "hexpire:meta:active_rooms:3600:FIELDS:1:42",

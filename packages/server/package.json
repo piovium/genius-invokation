@@ -7,14 +7,14 @@
     "#custom-data-loader": "@gi-tcg/custom-data-loader/gts/data"
   },
   "scripts": {
-    "dev": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --watch src/main.ts",
-    "start": "NODE_ENV=production node --experimental-vm-modules src/main.ts",
+    "dev": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --enable-source-maps --watch src/main.ts",
+    "start": "NODE_ENV=production node --experimental-vm-modules --enable-source-maps src/main.ts",
     "check": "tsc --noEmit",
-    "debug": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --inspect=127.0.0.1:9229 --watch src/main.ts",
+    "debug": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --enable-source-maps --inspect=127.0.0.1:9229 --watch src/main.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
     "generate:schemas": "node scripts/generate-schemas.ts",
-    "test": "node --experimental-vm-modules --test test/*.test.ts"
+    "test": "vitest"
   },
   "dependencies": {
     "@gi-tcg/assets-manager": "workspace:*",

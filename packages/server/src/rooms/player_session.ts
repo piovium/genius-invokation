@@ -119,104 +119,6 @@ function parseRpcResponse(
   return decoded;
 }
 
-type ChannelWaitResult =
-  | { readonly kind: "frame"; readonly frame: string }
-  | { readonly kind: "keepalive" }
-  | { readonly kind: "ended" };
-
-/**
- * Bounded single-consumer FIFO channel for SSE backpressure.
- * Overflow marks the channel permanently overflowed so the stream closes without CLOSED_FRAME,
- * letting the client reconnect and synchronize via a fresh snapshot.
- */
-class BoundedFrameChannel {
-  private readonly capacity: number;
-  private readonly queue: string[] = [];
-  private head = 0;
-  private overflowed = false;
-  private wakeup: (() => void) | null = null;
-
-  constructor(capacity: number) {
-    this.capacity = capacity;
-  }
-
-  get isOverflowed(): boolean {
-    return this.overflowed;
-  }
-
-  readonly push = (frame: string): void => {
-    if (this.overflowed) {
-      return;
-    }
-    if (this.queue.length - this.head >= this.capacity) {
-      this.overflowed = true;
-      this.queue.length = 0;
-      this.head = 0;
-      this.wake();
-      return;
-    }
-    this.queue.push(frame);
-    this.wake();
-  };
-
-  readonly wake = (): void => {
-    this.wakeup?.();
-    this.wakeup = null;
-  };
-
-  drainBuffered(): string | null {
-    if (this.overflowed || this.head >= this.queue.length) {
-      if (this.head > 0) {
-        this.queue.length = 0;
-        this.head = 0;
-      }
-      return null;
-    }
-    const frame = this.queue[this.head++]!;
-    if (this.head === this.queue.length) {
-      this.queue.length = 0;
-      this.head = 0;
-    }
-    return frame;
-  }
-
-  async waitNext(
-    keepaliveMs: number,
-    shouldPing: () => boolean,
-  ): Promise<ChannelWaitResult> {
-    const buffered = this.drainBuffered();
-    if (buffered !== null) {
-      return { kind: "frame", frame: buffered };
-    }
-    if (this.overflowed) {
-      return { kind: "ended" };
-    }
-
-    const timedOut = await new Promise<boolean>((resolve) => {
-      const pingTimer = setTimeout(() => {
-        this.wakeup = null;
-        resolve(true);
-      }, keepaliveMs);
-      this.wakeup = () => {
-        clearTimeout(pingTimer);
-        resolve(false);
-      };
-    });
-
-    const next = this.drainBuffered();
-    if (next !== null) {
-      return { kind: "frame", frame: next };
-    }
-    if (this.overflowed) {
-      return { kind: "ended" };
-    }
-    if (timedOut && shouldPing()) {
-      return { kind: "keepalive" };
-    }
-    return { kind: "ended" };
-  }
-}
-
 export class PlayerSession implements PlayerIO {
   readonly info: PlayerInfo;
   private readonly listeners = new Set<(frame: string) => void>();
@@ -348,30 +250,54 @@ export class PlayerSession implements PlayerIO {
       );
     }
 
-    const channel = new BoundedFrameChannel(MAX_SSE_QUEUE_SIZE);
-    const combinedSignal = AbortSignal.any([roomSignal, clientSignal]);
-    // Register live listener synchronously with snapshot capture to guarantee zero missed frames.
-    this.listeners.add(channel.push);
-    combinedSignal.addEventListener("abort", channel.wake, { once: true });
+    const queue: string[] = [];
+    let head = 0;
+    let overflowed = false;
+    let wakeup: (() => void) | null = null;
+    const wake = () => {
+      wakeup?.();
+      wakeup = null;
+    };
+    const push = (frame: string) => {
+      if (overflowed) {
+        return;
+      }
+      if (queue.length - head >= MAX_SSE_QUEUE_SIZE) {
+        overflowed = true;
+        queue.length = 0;
+        head = 0;
+        wake();
+        return;
+      }
+      queue.push(frame);
+      wake();
+    };
 
+    const combinedSignal = AbortSignal.any([roomSignal, clientSignal]);
+    // Register live listener synchronously with snapshot capture so no frames slip through a gap.
+    this.listeners.add(push);
+    combinedSignal.addEventListener("abort", wake, { once: true });
+
+    // On queue overflow, close without CLOSED_FRAME so clients reconnect and resync.
     try {
       for (const frame of snapshot) {
-        if (clientSignal.aborted || channel.isOverflowed) {
+        if (clientSignal.aborted || overflowed) {
           return;
         }
         yield frame;
       }
 
-      while (!clientSignal.aborted && !channel.isOverflowed) {
-        let buffered: string | null;
-        while ((buffered = channel.drainBuffered()) !== null) {
-          if (clientSignal.aborted || channel.isOverflowed) {
+      while (!clientSignal.aborted && !overflowed) {
+        while (head < queue.length) {
+          if (clientSignal.aborted || overflowed) {
             return;
           }
-          yield buffered;
+          yield queue[head++]!;
         }
+        queue.length = 0;
+        head = 0;
 
-        if (clientSignal.aborted || channel.isOverflowed) {
+        if (clientSignal.aborted || overflowed) {
           return;
         }
         if (roomSignal.aborted || this.isClosed) {
@@ -379,22 +305,23 @@ export class PlayerSession implements PlayerIO {
           return;
         }
 
-        const step = await channel.waitNext(
-          KEEPALIVE_PING_INTERVAL_MS,
-          () => !combinedSignal.aborted,
-        );
-        if (clientSignal.aborted || channel.isOverflowed) {
-          return;
-        }
-        if (step.kind === "frame") {
-          yield step.frame;
-        } else if (step.kind === "keepalive") {
+        const timedOut = await new Promise<boolean>((resolve) => {
+          const pingTimer = setTimeout(() => {
+            wakeup = null;
+            resolve(true);
+          }, KEEPALIVE_PING_INTERVAL_MS);
+          wakeup = () => {
+            clearTimeout(pingTimer);
+            resolve(false);
+          };
+        });
+        if (timedOut && !combinedSignal.aborted && head === queue.length) {
           yield PING_FRAME;
         }
       }
     } finally {
-      this.listeners.delete(channel.push);
-      combinedSignal.removeEventListener("abort", channel.wake);
+      this.listeners.delete(push);
+      combinedSignal.removeEventListener("abort", wake);
     }
   }
 
@@ -476,7 +403,7 @@ export class PlayerSession implements PlayerIO {
       let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
 
       const settle = (outcome: RpcOutcome) => {
-        // Linearly consume the pending RPC slot before resolving or invoking turn/game callbacks.
+        // Consume the pending slot before resolving or running turn/game callbacks.
         if (activeState.rpc.kind !== "pending" || activeState.rpc.id !== id) {
           return;
         }

@@ -105,22 +105,24 @@ export type Principal =
   | { readonly kind: "user"; readonly userId: UserId }
   | { readonly kind: "guest"; readonly guestId: GuestId };
 
+export interface AppVariables {
+  principal: Principal | null;
+}
+
 export type AppEnv = {
-  Variables: {
-    principal: Principal | null;
-  };
+  Variables: AppVariables;
 };
 
 export const apiFactory = createFactory<AppEnv>();
 
 export type UserEnv = {
-  Variables: AppEnv["Variables"] & {
+  Variables: AppVariables & {
     userId: UserId;
   };
 };
 
 export type PlayerEnv = {
-  Variables: AppEnv["Variables"] & {
+  Variables: AppVariables & {
     playerId: PlayerId;
   };
 };

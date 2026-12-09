@@ -16,9 +16,7 @@
 import console from "node:console";
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import pg from "pg";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
 
@@ -54,7 +52,11 @@ export async function runMigrations(
   migrationsFolder = path.resolve(import.meta.dirname, "../../drizzle"),
 ): Promise<void> {
   if (target.databaseUrl) {
-    const { migrate } = await import("drizzle-orm/node-postgres/migrator");
+    const [{ drizzle }, { migrate }, { default: pg }] = await Promise.all([
+      import("drizzle-orm/node-postgres"),
+      import("drizzle-orm/node-postgres/migrator"),
+      import("pg"),
+    ]);
     const pool = new pg.Pool({ connectionString: target.databaseUrl, max: 1 });
     await using stack = new AsyncDisposableStack();
     stack.defer(() => pool.end());
@@ -89,6 +91,10 @@ async function openConnection(
   env: DatabaseTarget,
 ): Promise<{ db: Database; close: () => Promise<void> }> {
   if (env.databaseUrl) {
+    const [{ drizzle }, { default: pg }] = await Promise.all([
+      import("drizzle-orm/node-postgres"),
+      import("pg"),
+    ]);
     const pool = new pg.Pool({
       connectionString: env.databaseUrl,
       max: env.databaseConnectionLimit,

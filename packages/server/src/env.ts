@@ -80,6 +80,31 @@ const rawEnvSchema = type({
   };
 });
 
+export interface GitHubOAuthConfig {
+  clientId: string | undefined;
+  clientSecret: string | undefined;
+  codeExchangeUrl: string;
+  getUserApiUrl: string;
+}
+
+export interface S3Config {
+  endpoint: string;
+  region: string | undefined;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  prefix: string | undefined;
+}
+
+export interface RailwayMetadata {
+  serviceName: string;
+  publicDomain: string;
+  commitMessage: string;
+  commitSha: string;
+  author: string;
+  branch: string;
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
   // Omit empty env vars instead of mapping to undefined: with exactOptionalPropertyTypes,
   // ArkType rejects explicit `undefined` rather than applying `.default(...)`.
@@ -91,6 +116,33 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
   );
   const parsed = rawEnvSchema.assert(normalized);
 
+  const github: GitHubOAuthConfig = {
+    clientId: parsed.GH_CLIENT_ID,
+    clientSecret: parsed.GH_CLIENT_SECRET,
+    codeExchangeUrl: parsed.GH_CODE_EXCHANGE_URL,
+    getUserApiUrl: parsed.GH_GET_USER_API_URL,
+  };
+  const s3: S3Config | null = parsed.S3_ENDPOINT
+    ? {
+        endpoint: parsed.S3_ENDPOINT,
+        region: parsed.S3_REGION,
+        bucket: parsed.S3_BUCKET!,
+        accessKeyId: parsed.S3_ACCESS_KEY_ID!,
+        secretAccessKey: parsed.S3_SECRET_ACCESS_KEY!,
+        prefix: parsed.S3_PREFIX,
+      }
+    : null;
+  const railway: RailwayMetadata | null = parsed.RAILWAY_SERVICE_NAME
+    ? {
+        serviceName: parsed.RAILWAY_SERVICE_NAME,
+        publicDomain: parsed.RAILWAY_PUBLIC_DOMAIN,
+        commitMessage: parsed.RAILWAY_GIT_COMMIT_MESSAGE,
+        commitSha: parsed.RAILWAY_GIT_COMMIT_SHA,
+        author: parsed.RAILWAY_GIT_AUTHOR,
+        branch: parsed.RAILWAY_GIT_BRANCH,
+      }
+    : null;
+
   return {
     isProduction: parsed.NODE_ENV === "production",
     port: parsed.PORT,
@@ -101,36 +153,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     redisUrl: parsed.REDIS_URL ?? null,
     healthzHost: parsed.HEALTHZ_HOST ?? null,
     debugLogReceiveUrl: parsed.DEBUG_LOG_RECEIVE_URL ?? null,
-    github: {
-      clientId: parsed.GH_CLIENT_ID,
-      clientSecret: parsed.GH_CLIENT_SECRET,
-      codeExchangeUrl: parsed.GH_CODE_EXCHANGE_URL,
-      getUserApiUrl: parsed.GH_GET_USER_API_URL,
-    },
-    s3: parsed.S3_ENDPOINT
-      ? {
-          endpoint: parsed.S3_ENDPOINT,
-          region: parsed.S3_REGION,
-          bucket: parsed.S3_BUCKET!,
-          accessKeyId: parsed.S3_ACCESS_KEY_ID!,
-          secretAccessKey: parsed.S3_SECRET_ACCESS_KEY!,
-          prefix: parsed.S3_PREFIX,
-        }
-      : null,
-    railway: parsed.RAILWAY_SERVICE_NAME
-      ? {
-          serviceName: parsed.RAILWAY_SERVICE_NAME,
-          publicDomain: parsed.RAILWAY_PUBLIC_DOMAIN,
-          commitMessage: parsed.RAILWAY_GIT_COMMIT_MESSAGE,
-          commitSha: parsed.RAILWAY_GIT_COMMIT_SHA,
-          author: parsed.RAILWAY_GIT_AUTHOR,
-          branch: parsed.RAILWAY_GIT_BRANCH,
-        }
-      : null,
+    github,
+    s3,
+    railway,
   };
 }
 
 export type ServerEnv = ReturnType<typeof loadEnv>;
-export type S3Config = NonNullable<ServerEnv["s3"]>;
-export type RailwayMetadata = NonNullable<ServerEnv["railway"]>;
-export type GitHubOAuthConfig = ServerEnv["github"];
