@@ -38,6 +38,7 @@ export interface StandaloneParentProps {
   deck0: string;
   deck1: string;
   version: Version;
+  onEditState?: (state: GameState) => void;
 }
 
 const CHILD_WHO = 0;
@@ -271,6 +272,12 @@ export function StandaloneParent(props: StandaloneParentProps) {
       startGame();
     }
     return () => {
+      const activeGame = game;
+      game = null;
+      childIo.cancelRpc?.();
+      uiIo.cancelRpc?.();
+      activeGame?.terminate();
+      closePopup();
       window.removeEventListener("beforeunload", closePopup);
       window.removeEventListener("message", childGiveUpHandler);
     };
@@ -302,6 +309,11 @@ export function StandaloneParent(props: StandaloneParentProps) {
                 when={viewingLogIndex() <= maxLogIndex() && state().canResume}
               >
                 <button onClick={resumeGame}>从此处继续</button>
+              </Show>
+              <Show when={props.onEditState}>
+                <button onClick={() => props.onEditState?.(state().state)}>
+                  在状态编辑器中编辑
+                </button>
               </Show>
               <button onClick={() => setViewingWho((i) => (1 - i) as 0 | 1)}>
                 切换玩家

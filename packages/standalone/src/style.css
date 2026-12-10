@@ -32,10 +32,10 @@ html {
 }
 
 .editor-back-button {
-  border: 1px solid var(--gi-editor-border-strong, rgb(165 243 252 / 0.3));
+  border: 1px solid var(--gi-editor-border-strong, rgba(60, 60, 67, 0.24));
   border-radius: 8px;
-  background: var(--gi-editor-control-bg, rgb(103 232 249 / 0.1));
-  color: var(--gi-editor-text, #ecfeff);
+  background: var(--gi-editor-control-bg, rgba(120, 120, 128, 0.11));
+  color: var(--gi-editor-text, #1c1c1e);
   padding: 0.375rem 0.75rem;
   font-size: 0.8125rem;
   line-height: 1.25rem;
@@ -47,13 +47,26 @@ html {
 }
 
 .editor-back-button:hover {
-  background: var(--gi-editor-control-hover, rgb(30 41 59 / 0.95));
+  background: var(--gi-editor-control-hover, rgba(120, 120, 128, 0.18));
 }
 
 .editor-back-button:focus-visible {
-  outline: 2px solid var(--gi-editor-accent, #0a84ff);
+  outline: 2px solid var(--gi-editor-accent, #007aff);
   outline-offset: 2px;
-  background: var(--gi-editor-control-hover, rgb(30 41 59 / 0.95));
+  background: var(--gi-editor-control-hover, rgba(120, 120, 128, 0.18));
+}
+
+@media (prefers-color-scheme: dark) {
+  .editor-back-button {
+    border-color: var(--gi-editor-border-strong, rgba(255, 255, 255, 0.18));
+    background: var(--gi-editor-control-bg, rgba(255, 255, 255, 0.08));
+    color: var(--gi-editor-text, #f5f5f7);
+  }
+
+  .editor-back-button:hover,
+  .editor-back-button:focus-visible {
+    background: var(--gi-editor-control-hover, rgba(255, 255, 255, 0.14));
+  }
 }
 
 .title {

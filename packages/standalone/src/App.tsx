@@ -20,6 +20,7 @@ import {
   GameStateLogEntry,
   Version,
   deserializeGameStateLog,
+  getVersionBehavior,
   VERSIONS,
   Deck,
   Game,
@@ -56,6 +57,8 @@ export function App() {
   }
   const [mode, setMode] = createSignal<GameMode>(GameMode.NotStarted);
   const [logs, setLogs] = createSignal<GameStateLogEntry[]>();
+  const [editorState, setEditorState] = createSignal<GameState>();
+  const [editorDirty, setEditorDirty] = createSignal(false);
   const [deck0, setDeck0] = createSignal(INIT_DECK0);
   const [deck1, setDeck1] = createSignal(INIT_DECK1);
   const [version, setVersion] = createSignal<Version>(CURRENT_VERSION);
@@ -133,25 +136,47 @@ export function App() {
     }
   };
 
-  const editorInitialState = () => {
-    const d0 = deck0();
-    const d1 = deck1();
+  const editorInitialState = (): GameState | undefined => {
     try {
-      const deck0 = DEFAULT_ASSETS_MANAGER.decode(d0);
-      const deck1 = DEFAULT_ASSETS_MANAGER.decode(d1);
-      return Game.createInitialState({
-        decks: [deck0, deck1],
+      const parsedDeck0 = DEFAULT_ASSETS_MANAGER.decode(deck0());
+      const parsedDeck1 = DEFAULT_ASSETS_MANAGER.decode(deck1());
+      const initial = Game.createInitialState({
+        decks: [parsedDeck0, parsedDeck1],
         data: getData(version()),
+        versionBehavior: getVersionBehavior(version()),
       });
+      return {
+        ...initial,
+        phase: "action",
+        prevPhase: "roll",
+        roundNumber: 1,
+        players: [
+          {
+            ...initial.players[0],
+            activeCharacterId: initial.players[0].characters[0]?.id ?? 0,
+          },
+          {
+            ...initial.players[1],
+            activeCharacterId: initial.players[1].characters[0]?.id ?? 0,
+          },
+        ],
+      };
     } catch (e) {
       if (e instanceof Error) {
         alert(e.message);
       }
       console.error(e);
+      return undefined;
     }
+  };
+  const openEditorWithState = (state: GameState) => {
+    setEditorDirty(false);
+    setEditorState(state);
+    setMode(GameMode.Editor);
   };
   const onEditorSubmit = (state: GameState) => {
     console.log(state);
+    setEditorDirty(false);
     setLogs([{ state, canResume: true }]);
     setMode(GameMode.Standalone);
   };
@@ -224,7 +249,16 @@ export function App() {
                 >
                   导入日志
                 </button>
-                <button onClick={() => setMode(GameMode.Editor)}>摆盘器</button>
+                <button
+                  onClick={() => {
+                    const initial = editorInitialState();
+                    if (initial) {
+                      openEditorWithState(initial);
+                    }
+                  }}
+                >
+                  摆盘器
+                </button>
               </div>
             </div>
             <input
@@ -333,17 +367,28 @@ export function App() {
             deck0={deck0()}
             deck1={deck1()}
             version={version()}
+            onEditState={openEditorWithState}
           />
         </Match>
         <Match when={mode() === GameMode.Editor}>
           <GameStateEditor
-            initialValue={editorInitialState()}
+            initialValue={editorState()}
             onSubmit={onEditorSubmit}
+            onDirtyChange={setEditorDirty}
           >
             <button
               class="editor-back-button"
               type="button"
-              onClick={() => setMode(GameMode.NotStarted)}
+              onClick={() => {
+                if (
+                  editorDirty() &&
+                  !window.confirm("当前有未提交的修改，确定要放弃并返回首页吗？")
+                ) {
+                  return;
+                }
+                setEditorDirty(false);
+                setMode(GameMode.NotStarted);
+              }}
             >
               返回首页
             </button>
