@@ -26,8 +26,6 @@ import {
   clearBattlefield,
   fillAllEnergy,
   healAllCharacters,
-  prepareNewRound,
-  swapPlayers,
 } from "../state/mutations";
 import {
   Button,
@@ -39,14 +37,12 @@ import {
   Switch,
 } from "../ui/Controls";
 import { EntityRow } from "../ui/EntityRow";
-import { CodeIcon, SwapIcon } from "../ui/Icons";
 import {
   DisclosureSection,
   GroupedSection,
   InspectorHeader,
 } from "../ui/Surface";
 import { ExtensionModal } from "./modals/ExtensionModal";
-import { SnapshotModal } from "./modals/SnapshotModal";
 
 type NumericConfigKey = {
   [K in keyof GameConfig]: GameConfig[K] extends number ? K : never;
@@ -68,15 +64,8 @@ const NUMERIC_CONFIG_FIELDS: readonly {
 ];
 
 export function GlobalInspector(props: { hasInitialValue: boolean }) {
-  const {
-    gameState,
-    updateState,
-    openModal,
-    isDirty,
-    notify,
-    resetToInitial,
-    t,
-  } = useStateEditorContext();
+  const { gameState, updateState, openModal, notify, t } =
+    useStateEditorContext();
 
   const phaseOptions = createMemo(() =>
     EDITABLE_PHASES.map((phase) => ({
@@ -308,26 +297,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       </DisclosureSection>
 
       <GroupedSection title={t("scenarioToolsTitle")}>
-        <div class="py-2 grid grid-cols-2 gap-2">
-          <Button
-            size="sm"
-            onClick={() => {
-              updateState(swapPlayers);
-              notify(t("toast.swappedPlayers"));
-            }}
-          >
-            <SwapIcon class="w-3.5 h-3.5" />
-            <span>{t("swapPlayers")}</span>
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              updateState(prepareNewRound);
-              notify(t("toast.newRound"));
-            }}
-          >
-            {t("prepareNewRound")}
-          </Button>
+        <div class="py-2 grid grid-cols-3 gap-2">
           <Button
             size="sm"
             onClick={() => {
@@ -355,22 +325,6 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             }}
           >
             {t("clearBattlefield")}
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => openModal(() => <SnapshotModal />)}
-          >
-            <CodeIcon class="w-3.5 h-3.5" />
-            <span>{t("openSnapshotModal")}</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="danger"
-            class="col-span-2"
-            disabled={!isDirty()}
-            onClick={resetToInitial}
-          >
-            {t("resetToInitial")}
           </Button>
         </div>
       </GroupedSection>
@@ -402,18 +356,6 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
                       <ExtensionModal extensionId={extensionId} />
                     ));
                   }}
-                  actions={[
-                    {
-                      label: t("edit"),
-                      tone: "accent",
-                      onClick: () => {
-                        const extensionId = extension().definition.id;
-                        openModal(() => (
-                          <ExtensionModal extensionId={extensionId} />
-                        ));
-                      },
-                    },
-                  ]}
                 />
               )}
             </For>

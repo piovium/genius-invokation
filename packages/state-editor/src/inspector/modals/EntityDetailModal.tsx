@@ -38,7 +38,7 @@ import { isRecord } from "../../state/schema";
 import type { EditorEntityArea } from "../../state/types";
 import { Badge, Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { EntityRow } from "../../ui/EntityRow";
-import { ArrowDownIcon, ArrowUpIcon } from "../../ui/Icons";
+import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "../../ui/Icons";
 import { ConfirmModal, Modal } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
 import { VariableGrid } from "../VariableGrid";
@@ -353,9 +353,38 @@ export function EntityDetailModal(props: {
                               }}
                               actions={[
                                 {
-                                  label: t("moveUp"),
+                                  label: t("remove"),
+                                  icon: <TrashIcon class="w-3.5 h-3.5" />,
+                                  tone: "danger",
+                                  onClick: () => {
+                                    const targetId = current().id;
+                                    const attIndex = index();
+                                    updateState((draft) => {
+                                      removeAttachment(
+                                        draft,
+                                        targetId,
+                                        attIndex,
+                                      );
+                                    });
+                                  },
+                                },
+                              ]}
+                              menuActions={[
+                                {
+                                  label: t("edit"),
+                                  tone: "accent",
+                                  onClick: () => {
+                                    const attId = attachment().id;
+                                    openModal(() => (
+                                      <AttachmentDetailModal
+                                        attachmentId={attId}
+                                      />
+                                    ));
+                                  },
+                                },
+                                {
+                                  label: t("moveUpTitle"),
                                   icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
-                                  title: t("moveUpTitle"),
                                   disabled: index() === 0,
                                   onClick: () => {
                                     const targetId = current().id;
@@ -371,9 +400,8 @@ export function EntityDetailModal(props: {
                                   },
                                 },
                                 {
-                                  label: t("moveDown"),
+                                  label: t("moveDownTitle"),
                                   icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
-                                  title: t("moveDownTitle"),
                                   disabled:
                                     index() >=
                                     current().attachments.length - 1,
@@ -386,33 +414,6 @@ export function EntityDetailModal(props: {
                                         targetId,
                                         fromIndex,
                                         fromIndex + 1,
-                                      );
-                                    });
-                                  },
-                                },
-                                {
-                                  label: t("edit"),
-                                  tone: "accent",
-                                  onClick: () => {
-                                    const attId = attachment().id;
-                                    openModal(() => (
-                                      <AttachmentDetailModal
-                                        attachmentId={attId}
-                                      />
-                                    ));
-                                  },
-                                },
-                                {
-                                  label: t("remove"),
-                                  tone: "danger",
-                                  onClick: () => {
-                                    const targetId = current().id;
-                                    const attIndex = index();
-                                    updateState((draft) => {
-                                      removeAttachment(
-                                        draft,
-                                        targetId,
-                                        attIndex,
                                       );
                                     });
                                   },

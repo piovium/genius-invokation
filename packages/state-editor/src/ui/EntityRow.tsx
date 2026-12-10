@@ -29,7 +29,7 @@ import {
 } from "../i18n";
 import type { EditorDragItem } from "../state/types";
 import { Badge, ActionMenu } from "./Controls";
-import { GripIcon } from "./Icons";
+import { ChevronRightIcon, GripIcon } from "./Icons";
 import { applyCardDragImage, createInlineReorderHandlers } from "./dnd";
 
 type RowEntityDefinition = {
@@ -160,7 +160,7 @@ export function EntityRow(props: EntityRowProps) {
       onDragLeave={reorder.onDragLeave}
       onDrop={reorder.onDrop}
       class={[
-        "gi-entity-row relative py-2.5 border-b border-[var(--gi-editor-separator)] last:border-b-0 transition",
+        "gi-entity-row group/row relative py-2.5 border-b border-[var(--gi-editor-separator)] last:border-b-0 transition",
         props.dragItem ? "select-none" : "",
         isDraggingSelf() ? "gi-dragging" : "",
         reorder.insertClass(),
@@ -188,7 +188,7 @@ export function EntityRow(props: EntityRowProps) {
               }
             }}
             class={[
-              "flex-1 min-w-[140px] flex items-center gap-3 rounded-[7px]",
+              "group/inspect flex-1 min-w-[140px] flex items-center gap-3 rounded-[7px]",
               props.onInspect
                 ? "cursor-pointer hover:bg-[var(--gi-editor-zone-bg)] transition-colors -mx-1 px-1 py-0.5"
                 : "",
@@ -240,6 +240,11 @@ export function EntityRow(props: EntityRowProps) {
             when={
               (props.actions && props.actions.length > 0) ||
               (props.menuActions && props.menuActions.length > 0)
+            }
+            fallback={
+              <Show when={props.onInspect}>
+                <ChevronRightIcon class="w-3.5 h-3.5 shrink-0 text-[var(--gi-editor-text-tertiary)] group-hover/row:text-[var(--gi-editor-text-secondary)] transition-colors" />
+              </Show>
             }
           >
             <div class="flex shrink-0 items-center gap-1">

@@ -107,9 +107,9 @@ function PlayerEdgeDock(props: {
           <span
             aria-hidden="true"
             class={[
-              "w-2 h-2 rounded-full transition-colors",
+              "w-2 h-2 rounded-full transition-all",
               isCurrentTurn()
-                ? "bg-[var(--gi-editor-success)] shadow-[0_0_6px_var(--gi-editor-success)]"
+                ? "gi-turn-dot-active bg-[var(--gi-editor-success)]"
                 : "bg-[var(--gi-editor-border-strong)]",
             ]}
           />

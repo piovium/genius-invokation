@@ -205,13 +205,29 @@
   }
 }
 
+@keyframes gi-popover-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .gi-state-editor .gi-inspector-enter {
   animation: gi-inspector-fade-in 180ms var(--gi-ease-spring) backwards;
 }
 
 .gi-state-editor .gi-popover-enter {
   transform-origin: top right;
-  animation: gi-popover-fade 160ms var(--gi-ease-spring) both;
+  animation: gi-popover-fade 160ms var(--gi-ease-spring) backwards;
+}
+
+.gi-state-editor .gi-popover-enter-up {
+  transform-origin: bottom right;
+  animation: gi-popover-fade-up 160ms var(--gi-ease-spring) backwards;
 }
 
 .gi-state-editor .gi-editor-sheet {
@@ -231,7 +247,7 @@
 }
 
 .gi-state-editor .gi-editor-sheet[open] {
-  animation: gi-sheet-enter 220ms var(--gi-ease-spring) both;
+  animation: gi-sheet-enter 220ms var(--gi-ease-spring) backwards;
 }
 
 .gi-state-editor .gi-editor-sheet::backdrop {
@@ -368,7 +384,7 @@
   backdrop-filter: blur(8px);
 }
 
-.gi-state-editor .gi-char-hp-badge {
+.gi-state-editor .gi-char-hp-badge:not(.bg-black\/65) {
   background: rgba(196, 36, 36, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.24);
 }
@@ -456,8 +472,8 @@
   .gi-state-editor .gi-char-hp-badge:focus-within .gi-char-quick-step,
   .gi-state-editor .gi-round-capsule:hover .gi-round-step,
   .gi-state-editor .gi-round-capsule:focus-within .gi-round-step {
-    width: 0.95rem;
-    max-width: 0.95rem;
+    width: 0.85rem;
+    max-width: 0.85rem;
     opacity: 1;
     pointer-events: auto;
   }
@@ -503,9 +519,9 @@
 @media (hover: none) {
   .gi-state-editor .gi-char-quick-step,
   .gi-state-editor .gi-round-step {
-    width: 0.95rem;
-    max-width: 0.95rem;
-    height: 0.95rem;
+    width: 0.85rem;
+    max-width: 0.85rem;
+    height: 0.85rem;
   }
 }
 
@@ -542,6 +558,7 @@
   border: 1px dashed var(--gi-editor-border-strong);
   background: light-dark(rgba(60, 60, 67, 0.025), rgba(255, 255, 255, 0.02));
   box-shadow: inset 0 1px 2px light-dark(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.18));
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 
 .gi-state-editor .gi-char-empty-slot {
@@ -554,9 +571,28 @@
   height: clamp(14px, 1.5cqi, 20px);
   border: 1px dashed var(--gi-editor-border-strong);
   background: light-dark(rgba(60, 60, 67, 0.03), rgba(255, 255, 255, 0.02));
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.gi-state-editor .gi-zone-shell:hover .gi-zone-empty-slot,
+.gi-state-editor .gi-hands-dock:hover .gi-zone-empty-slot,
+.gi-state-editor .gi-dice-rail:hover .gi-dice-empty-socket {
+  border-color: color-mix(in srgb, var(--gi-editor-accent) 45%, var(--gi-editor-border-strong));
+}
+
+.gi-state-editor .gi-turn-dot-active {
+  box-shadow: 0 0 0 3px light-dark(rgba(40, 205, 65, 0.24), rgba(48, 209, 88, 0.26));
 }
 
 /* Hand Card Fan Physics */
+.gi-state-editor .gi-hand-strip {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.gi-state-editor .gi-hand-strip::-webkit-scrollbar {
+  display: none;
+}
 .gi-state-editor .gi-hand-fan-dense {
   padding-inline: 4px;
 }
@@ -647,7 +683,7 @@
   --gi-hand-card-w: clamp(24px, min(3.4cqi, 4.4cqh), 50px);
   --gi-pile-card-w: clamp(24px, min(3.2cqi, 4.3cqh), 46px);
   --gi-status-icon-size: clamp(18px, min(2cqi, 1.8cqh), 28px);
-  --gi-dice-icon-size: clamp(18px, min(2cqi, 2.3cqh), 28px);
+  --gi-dice-icon-size: clamp(16px, min(1.9cqi, 2.2cqh), 26px);
   --gi-aura-icon-size: clamp(13px, min(1.4cqi, 1.4cqh), 20px);
   --gi-char-entity-icon-size: clamp(15px, min(1.7cqi, 1.6cqh), 24px);
 
@@ -714,7 +750,6 @@
 
 .gi-state-editor .gi-global-bar {
   flex: 0 1 auto;
-  min-width: min(100%, 400px);
   backdrop-filter: blur(12px);
 }
 
@@ -765,6 +800,8 @@
 
 .gi-state-editor .gi-hand-strip-height {
   min-height: calc(var(--gi-hand-card-w) * 12 / 7 + 4px);
+  padding-block: 11px;
+  margin-block: -9px;
 }
 
 .gi-state-editor .gi-status-icon {
@@ -925,8 +962,7 @@
   }
 
   .gi-state-editor .gi-global-bar {
-    padding: 0.55rem 1.25rem;
-    border-radius: 14px;
+    padding: 0.4rem 1rem;
   }
 
   .gi-state-editor .gi-board-player-title {
@@ -1000,8 +1036,8 @@
   }
 
   .gi-state-editor .gi-player-identity {
-    width: 100%;
-    justify-content: space-between;
+    width: fit-content;
+    justify-content: flex-start;
   }
 }
 

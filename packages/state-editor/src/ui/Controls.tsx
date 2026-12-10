@@ -288,7 +288,7 @@ export function Switch(props: {
     >
       <span
         class={[
-          "pointer-events-none inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-150",
+          "pointer-events-none inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-200 ease-[var(--gi-ease-bounce)]",
           props.checked ? "translate-x-4" : "translate-x-0",
         ]}
       />
@@ -319,13 +319,13 @@ export function SegmentedControl<T extends string | number>(props: {
               disabled={props.disabled}
               onClick={() => props.onChange(option().value)}
               class={[
-                "rounded-[6px] font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
+                "rounded-[6px] border font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
                 props.size === "sm"
                   ? "px-2 py-0.5 text-[11px]"
                   : "px-2.5 py-1 text-[12px]",
                 active()
-                  ? "bg-[var(--gi-editor-surface-elevated)] text-[var(--gi-editor-text)] shadow-xs"
-                  : "text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                  ? "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-elevated)] text-[var(--gi-editor-text)] shadow-xs"
+                  : "border-transparent text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
               ]}
             >
               {option().label}
@@ -477,7 +477,7 @@ export function Button(props: ButtonProps) {
       type="button"
       {...rest}
       class={[
-        "gi-editor-control inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+        "gi-editor-control inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-all active:enabled:scale-[0.97] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
         sizeClass(),
         variantClass(),
         props.class,
@@ -612,12 +612,9 @@ export function ActionMenu(props: {
   let triggerRef!: HTMLButtonElement;
   let menuRef: HTMLDivElement | undefined;
 
-  const updateCoords = (host: HTMLElement | null) => {
-    if (!triggerRef) {
-      return;
-    }
+  const resolveCoords = (host: HTMLElement | null) => {
     const rect = triggerRef.getBoundingClientRect();
-    if (host) {
+    if (host && host.tagName !== "DIALOG") {
       const hostRect = host.getBoundingClientRect();
       const spaceBelow = hostRect.bottom - rect.bottom;
       const spaceAbove = rect.top - hostRect.top;
@@ -629,8 +626,7 @@ export function ActionMenu(props: {
         props.align === "left"
           ? { left: Math.max(8, rect.left - hostRect.left) }
           : { right: Math.max(8, hostRect.right - rect.right) };
-      setCoords({ position: "absolute", ...baseY, ...baseX, dropUp });
-      return;
+      return { position: "absolute" as const, ...baseY, ...baseX, dropUp };
     }
     const spaceBelow = window.innerHeight - rect.bottom;
     const dropUp = spaceBelow < 220 && rect.top > spaceBelow;
@@ -641,16 +637,24 @@ export function ActionMenu(props: {
       props.align === "left"
         ? { left: Math.max(8, rect.left) }
         : { right: Math.max(8, window.innerWidth - rect.right) };
-    setCoords({ position: "fixed", ...baseY, ...baseX, dropUp });
+    return { position: "fixed" as const, ...baseY, ...baseX, dropUp };
+  };
+
+  const openMenu = () => {
+    if (!triggerRef) {
+      return;
+    }
+    const host = (triggerRef.closest("dialog[open]") ??
+      triggerRef.closest(".gi-state-editor")) as HTMLElement | null;
+    setMountHost(host);
+    setCoords(resolveCoords(host));
+    setOpen(true);
   };
 
   createEffect(open, (isOpen) => {
     if (!isOpen) {
       return;
     }
-    const host = triggerRef?.closest(".gi-state-editor") as HTMLElement | null;
-    setMountHost(host);
-    updateCoords(host);
     const onPointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) {
         return;
@@ -667,6 +671,37 @@ export function ActionMenu(props: {
       if (event.key === "Escape") {
         setOpen(false);
         triggerRef?.focus();
+        return;
+      }
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      ) {
+        return;
+      }
+      const items = Array.from(
+        menuRef?.querySelectorAll<HTMLButtonElement>(
+          '[role="menuitem"]:not(:disabled)',
+        ) ?? [],
+      );
+      if (items.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const activeIdx =
+        document.activeElement instanceof HTMLButtonElement
+          ? items.indexOf(document.activeElement)
+          : -1;
+      if (event.key === "Home") {
+        items[0].focus();
+      } else if (event.key === "End") {
+        items[items.length - 1].focus();
+      } else if (event.key === "ArrowDown") {
+        items[(activeIdx + 1) % items.length].focus();
+      } else {
+        items[activeIdx <= 0 ? items.length - 1 : activeIdx - 1].focus();
       }
     };
     const onScroll = (event: Event) => {
@@ -710,7 +745,11 @@ export function ActionMenu(props: {
         title={props.title ?? props.ariaLabel ?? t("moreActions")}
         onClick={(event) => {
           event.stopPropagation();
-          setOpen((prev) => !prev);
+          if (open()) {
+            setOpen(false);
+          } else {
+            openMenu();
+          }
         }}
         class={[
           "inline-flex items-center justify-center rounded-[7px] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)] transition-colors cursor-pointer",
@@ -738,8 +777,8 @@ export function ActionMenu(props: {
               ...(typeof coords().right === "number" ? { right: `${coords().right}px` } : {}),
             }}
             class={[
-              "gi-popover-enter z-50 min-w-[11.5rem] max-w-[min(18rem,calc(100vw-1rem))] rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/96 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] p-1.5 space-y-0.5",
-              coords().dropUp ? "origin-bottom-right" : "origin-top-right",
+              "z-50 min-w-[11.5rem] max-w-[min(18rem,calc(100vw-1rem))] rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/96 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] p-1.5 space-y-0.5",
+              coords().dropUp ? "gi-popover-enter-up" : "gi-popover-enter",
             ]}
           >
             <For each={props.items} keyed={(item) => item.label}>

@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { CharacterState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
@@ -210,6 +210,7 @@ export function CharacterTile(props: {
       >
         {(character) => {
           const name = () => getDefinitionName(character().definition, locale());
+          const [scrubbingHp, setScrubbingHp] = createSignal(false);
           const adjustHp = (delta: number) => {
             if (delta === 0) {
               return;
@@ -276,9 +277,11 @@ export function CharacterTile(props: {
             ) {
               return;
             }
+            event.preventDefault();
             event.stopPropagation();
             const target = event.currentTarget as HTMLElement;
             target.setPointerCapture(event.pointerId);
+            setScrubbingHp(true);
             const startX = event.clientX;
             const lastAppliedStep = { value: 0 };
 
@@ -292,6 +295,7 @@ export function CharacterTile(props: {
             };
 
             const onPointerEnd = () => {
+              setScrubbingHp(false);
               target.removeEventListener("pointermove", onPointerMove);
               target.removeEventListener("pointerup", onPointerEnd);
               target.removeEventListener("pointercancel", onPointerEnd);
@@ -338,7 +342,9 @@ export function CharacterTile(props: {
               {/* Top-left: GI-TCG Crimson HP Pill (wheel + drag-scrub + hover steps) */}
               <div
                 data-no-drag
+                draggable="false"
                 title={t("board.hpScrubHint")}
+                onClick={(event) => event.stopPropagation()}
                 onPointerDown={handleHpPointerDown}
                 onWheel={(event) => {
                   event.preventDefault();
@@ -346,7 +352,13 @@ export function CharacterTile(props: {
                   adjustHp(event.deltaY < 0 ? 1 : -1);
                 }}
                 onDblClick={(event) => event.stopPropagation()}
-                class="gi-char-hud-pill gi-char-hp-badge absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm gi-tabular cursor-ew-resize"
+                class={[
+                  "gi-char-hud-pill gi-char-hp-badge absolute top-1.5 left-1.5 z-20 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold shadow-sm gi-tabular cursor-ew-resize transition-transform duration-100",
+                  defeated()
+                    ? "bg-black/65 border border-white/20 text-white/75"
+                    : "text-white",
+                  scrubbingHp() ? "scale-110 ring-2 ring-white/50" : "",
+                ]}
               >
                 <Show when={!defeated()}>
                   <button
@@ -423,6 +435,8 @@ export function CharacterTile(props: {
                     fallback={
                       <div
                         data-no-drag
+                        draggable="false"
+                        onClick={(event) => event.stopPropagation()}
                         onWheel={(event) => {
                           if (defeated()) {
                             return;
@@ -447,6 +461,8 @@ export function CharacterTile(props: {
                   >
                     <div
                       data-no-drag
+                      draggable="false"
+                      onClick={(event) => event.stopPropagation()}
                       onWheel={(event) => {
                         if (defeated()) {
                           return;

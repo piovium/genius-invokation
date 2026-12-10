@@ -349,7 +349,7 @@ export function CombatStatusZoneCard(props: {
 
       <div
         onClick={() => props.onClick()}
-        class="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden cursor-pointer"
+        class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-clip py-0.5 -my-0.5 cursor-pointer"
       >
         <Show when={props.items.length > 0}>
           <For each={display().items} keyed={(item) => item.id}>
@@ -525,7 +525,7 @@ export function HandsDockCard(props: {
       >
         <div
           class={[
-            "gi-hand-strip-height flex-1 min-w-0 flex items-center justify-center overflow-x-auto overflow-y-visible gi-editor-scroll",
+            "gi-hand-strip gi-hand-strip-height flex-1 min-w-0 flex items-center justify-center",
             props.mirrored ? "gi-hand-fan-opp" : "gi-hand-fan-self",
             props.items.length > 4 ? "gi-hand-fan-dense" : "gap-1",
           ]}
@@ -637,6 +637,7 @@ export function PileStackCard(props: {
 
   return (
     <div
+      title={`${t("pile")} ${props.items.length}/${props.max}`}
       onClick={() => props.onClick()}
       onDragEnter={drop.onDragEnter}
       onDragOver={drop.onDragOver}
@@ -709,7 +710,9 @@ export function PileStackCard(props: {
         </div>
         <div class="flex items-center gap-1.5">
           <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
-            {props.items.length}/{props.max}
+            {props.items.length > props.max
+              ? `${props.items.length}/${props.max}`
+              : props.items.length}
           </span>
           <Show when={props.canDrawOne && props.onDrawOne}>
             <button
@@ -739,7 +742,7 @@ export function DiceRailCard(props: {
 }) {
   const { t } = useStateEditorContext();
   const sorted = createMemo(() => sortDiceList(props.dice));
-  const maxVisible = 7;
+  const maxVisible = 8;
 
   return (
     <button

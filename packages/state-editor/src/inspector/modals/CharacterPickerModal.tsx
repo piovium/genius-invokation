@@ -244,7 +244,7 @@ export function CharacterPickerModal(props: {
             }
           >
             <div
-              class="grid gap-2.5"
+              class="grid gap-2.5 p-0.5"
               style={{
                 "grid-template-columns":
                   "repeat(auto-fill, minmax(clamp(88px, 6vw, 144px), 1fr))",
