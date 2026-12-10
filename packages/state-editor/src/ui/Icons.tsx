@@ -225,3 +225,12 @@ export function TrashIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function LinkIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M6.5 9.5a3.2 3.2 0 0 0 4.5 0l2-2a3.2 3.2 0 0 0-4.5-4.5l-1 1" />
+      <path d="M9.5 6.5a3.2 3.2 0 0 0-4.5 0l-2 2a3.2 3.2 0 0 0 4.5 4.5l1-1" />
+    </SvgIcon>
+  );
+}

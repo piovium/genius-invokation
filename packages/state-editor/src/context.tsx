@@ -45,6 +45,7 @@ export interface StateEditorContextValue {
   readonly isDirty: Accessor<boolean>;
   readonly resetToInitial: () => void;
   readonly notify: (message: string) => void;
+  readonly copyShareLink?: () => Promise<void>;
 }
 
 export const StateEditorContext = createContext<StateEditorContextValue>();

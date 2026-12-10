@@ -42,13 +42,11 @@ import { DiceInspector } from "./inspector/DiceInspector";
 import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
-import {
-  buildBaseEditorCatalog,
-  prioritizeEditorCatalog,
-} from "./state/catalog";
+import { buildBaseEditorCatalog, prioritizeEditorCatalog } from "./state/catalog";
 import { cloneGameState, createDefaultGameState } from "./state/factory";
 import { prepareNewRound, swapPlayers } from "./state/mutations";
 import { formatSectionLabel, sectionKey } from "./state/section";
+import { encodeStateUrlToken } from "./state/url";
 import type {
   EditorDragItem,
   EditorSection,
@@ -70,6 +68,8 @@ export interface GameStateEditorProps
   readonly onSubmit: (state: GameState) => void;
   /** Invoked whenever the dirty status changes. */
   readonly onDirtyChange?: (dirty: boolean) => void;
+  /** Optional builder that turns an encoded state token into a shareable URL. */
+  readonly shareUrlBuilder?: (token: string) => string;
   readonly children?: JSX.Element;
 }
 
@@ -126,6 +126,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
     "locale",
     "onSubmit",
     "onDirtyChange",
+    "shareUrlBuilder",
     "children",
     "class",
   );
@@ -405,6 +406,51 @@ export function GameStateEditor(props: GameStateEditorProps) {
     notify(t("toast.newRound"));
   };
 
+  const copyShareLink = async () => {
+    const builder = props.shareUrlBuilder;
+    if (!builder) {
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.clipboard) {
+      notify(t("toast.clipboardFailed"));
+      return;
+    }
+    let urlLength = 0;
+    let buildFailed = false;
+    const resolveUrl = async () => {
+      try {
+        const token = await encodeStateUrlToken(
+          cloneGameState(snapshot(state)),
+          snapshotVersion(),
+        );
+        const url = builder(token);
+        urlLength = url.length;
+        return url;
+      } catch (error) {
+        buildFailed = true;
+        throw error;
+      }
+    };
+    try {
+      if (
+        typeof ClipboardItem !== "undefined" &&
+        typeof navigator.clipboard.write === "function"
+      ) {
+        const item = new ClipboardItem({
+          "text/plain": resolveUrl().then(
+            (url) => new Blob([url], { type: "text/plain" }),
+          ),
+        });
+        await navigator.clipboard.write([item]);
+      } else {
+        await navigator.clipboard.writeText(await resolveUrl());
+      }
+      notify(t("toast.copiedShareLink", { length: urlLength }));
+    } catch {
+      notify(t(buildFailed ? "toast.shareLinkFailed" : "toast.clipboardFailed"));
+    }
+  };
+
   createEffect(
     () => issues().length === 0 && formValid(),
     (allClear) => {
@@ -585,6 +631,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
           isDirty,
           resetToInitial,
           notify,
+          copyShareLink: props.shareUrlBuilder ? copyShareLink : undefined,
         }}
       >
         <form

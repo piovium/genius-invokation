@@ -18,7 +18,7 @@
 import "./index";
 
 import { makePersisted } from "@solid-primitives/storage";
-import { For, createMemo, createSignal } from "solid-js";
+import { For, createMemo, createSignal, onSettled } from "solid-js";
 import { render } from "@solidjs/web";
 import getData from "@gi-tcg/data";
 import { CURRENT_VERSION, Game, type GameState } from "@gi-tcg/core";
@@ -26,12 +26,15 @@ import { Aura, DiceType } from "@gi-tcg/typings";
 import { GameStateEditor } from "./GameStateEditor";
 import {
   addEntity,
+  buildStateShareUrl,
   canEquipToCharacter,
   cloneGameState,
   createDefaultGameState,
   createEntityState,
+  decodeStateUrlToken,
   normalizeEditableInitialState,
   parseStateSnapshot,
+  readStateHashParam,
   serializeStateSnapshot,
   setDicePreset,
   type MutableDraft,
@@ -186,6 +189,44 @@ function App() {
     return parsed.ok ? parsed.value : undefined;
   });
 
+  const clearStateHash = () => {
+    if (readStateHashParam(window.location.hash)) {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
+  };
+
+  const loadFromHash = async (hash: string) => {
+    const entry = readStateHashParam(hash);
+    if (!entry) {
+      return;
+    }
+    const result = await decodeStateUrlToken(
+      entry.token,
+      getData(CURRENT_VERSION),
+    );
+    if (result.ok) {
+      setSessionSeed((prev) => ({
+        key: prev.key + 1,
+        state: result.value,
+      }));
+    }
+  };
+
+  onSettled(() => {
+    void loadFromHash(window.location.hash);
+    const onHashChange = () => {
+      void loadFromHash(window.location.hash);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  });
+
   const handleSubmit = (state: GameState) => {
     const serialized = serializeStateSnapshot(state);
     setPersistedState(serialized);
@@ -193,6 +234,7 @@ function App() {
   };
 
   const loadSample = () => {
+    clearStateHash();
     setSessionSeed((prev) => ({
       key: prev.key + 1,
       state: createSampleMatchState(),
@@ -200,6 +242,7 @@ function App() {
   };
 
   const resetBlank = () => {
+    clearStateHash();
     setPersistedState(null);
     setSessionSeed((prev) => ({
       key: prev.key + 1,
@@ -213,6 +256,9 @@ function App() {
         <GameStateEditor
           initialValue={initialState()}
           onSubmit={handleSubmit}
+          shareUrlBuilder={(token) =>
+            buildStateShareUrl(window.location.href, token, "state")
+          }
         >
           <div class="flex items-center gap-1">
             <Button size="sm" variant="accentSoft" onClick={loadSample}>

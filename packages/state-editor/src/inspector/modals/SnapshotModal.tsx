@@ -13,7 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show, createMemo, createSignal, snapshot, untrack } from "solid-js";
+import {
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  snapshot,
+  untrack,
+} from "solid-js";
 import { type GameState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { getDefinitionName } from "../../state/catalog";
@@ -21,10 +28,15 @@ import { getPhaseLabel } from "../../state/constants";
 import {
   parseStateSnapshot,
   serializeStateSnapshot,
+  type SnapshotParseResult,
 } from "../../state/snapshot";
+import {
+  decodeStateUrlToken,
+  extractStateTokenFromInput,
+} from "../../state/url";
 import type { PlayerIndex } from "../../state/types";
 import { Button, SegmentedControl } from "../../ui/Controls";
-import { CopyIcon, DownloadIcon, UploadIcon } from "../../ui/Icons";
+import { CopyIcon, DownloadIcon, LinkIcon, UploadIcon } from "../../ui/Icons";
 import { Modal } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
 
@@ -41,16 +53,26 @@ function summarizePlayers(
 }
 
 export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
-  const { gameState, snapshotVersion, locale, t, notify, replaceState } =
-    useStateEditorContext();
+  const {
+    gameState,
+    snapshotVersion,
+    locale,
+    t,
+    notify,
+    replaceState,
+    copyShareLink,
+  } = useStateEditorContext();
   let dialogRef!: HTMLDialogElement;
   let fileInputRef!: HTMLInputElement;
+  let decodeSeq = 0;
 
   const [tab, setTab] = createSignal<"export" | "import">(
     untrack(() => props.initialTab ?? "export"),
   );
   const [importText, setImportText] = createSignal("");
   const [fileError, setFileError] = createSignal<string | null>(null);
+  const [tokenResult, setTokenResult] =
+    createSignal<SnapshotParseResult | null>(null);
 
   const tabOptions = createMemo(() => [
     { value: "export" as const, label: t("snapshot.tabExport") },
@@ -74,10 +96,33 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     });
   });
 
+  const extractedToken = createMemo(() =>
+    extractStateTokenFromInput(importText()),
+  );
+
+  createEffect(extractedToken, (token) => {
+    decodeSeq += 1;
+    const seq = decodeSeq;
+    if (!token) {
+      setTokenResult(null);
+      return;
+    }
+    setTokenResult(null);
+    const fallbackData = untrack(() => gameState().data);
+    void decodeStateUrlToken(token, fallbackData).then((result) => {
+      if (seq === decodeSeq) {
+        setTokenResult(result);
+      }
+    });
+  });
+
   const parsedResult = createMemo(() => {
     const raw = importText().trim();
     if (!raw) {
       return null;
+    }
+    if (extractedToken()) {
+      return tokenResult();
     }
     return parseStateSnapshot(raw, gameState().data);
   });
@@ -194,7 +239,17 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
               </>
             }
           >
-            <div class="flex items-center gap-2 ml-auto">
+            <div class="flex flex-wrap items-center gap-2 ml-auto">
+              <Show when={copyShareLink}>
+                <Button
+                  onClick={() => {
+                    void copyShareLink?.();
+                  }}
+                >
+                  <LinkIcon class="w-3.5 h-3.5" />
+                  <span>{t("copyShareLink")}</span>
+                </Button>
+              </Show>
               <Button onClick={handleDownloadJson}>
                 <DownloadIcon class="w-3.5 h-3.5" />
                 <span>{t("snapshot.downloadJson")}</span>

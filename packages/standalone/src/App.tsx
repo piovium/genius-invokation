@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onSettled } from "solid-js";
 import getData from "@gi-tcg/data";
 import {
   CURRENT_VERSION,
@@ -33,7 +33,13 @@ import { DeckBuilder } from "@gi-tcg/deck-builder";
 import "@gi-tcg/deck-builder/style.css";
 import "@gi-tcg/state-editor/style.css";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
-import { GameStateEditor, normalizeEditableInitialState } from "@gi-tcg/state-editor";
+import {
+  GameStateEditor,
+  buildStateShareUrl,
+  decodeStateUrlToken,
+  normalizeEditableInitialState,
+  readStateHashParam,
+} from "@gi-tcg/state-editor";
 
 enum GameMode {
   NotStarted = 0,
@@ -165,6 +171,54 @@ export function App() {
     setLogs([{ state, canResume: true }]);
     setMode(GameMode.Standalone);
   };
+
+  const clearStateHash = () => {
+    if (readStateHashParam(window.location.hash)) {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
+  };
+
+  const loadStateFromHash = async (hash: string) => {
+    const entry = readStateHashParam(hash);
+    if (!entry) {
+      return;
+    }
+    const result = await decodeStateUrlToken(
+      entry.token,
+      getData(CURRENT_VERSION),
+    );
+    if (!result.ok) {
+      alert(`无法加载分享链接中的对局状态：${result.error}`);
+      return;
+    }
+    if (result.versionWarning) {
+      alert(
+        `分享链接的游戏版本（${result.versionWarning}）不受支持，已回退使用当前游戏数据。`,
+      );
+    }
+    if (entry.mode === "play") {
+      setEditorDirty(false);
+      setLogs([{ state: result.value, canResume: true }]);
+      setMode(GameMode.Standalone);
+      return;
+    }
+    openEditorWithState(result.value);
+  };
+
+  onSettled(() => {
+    void loadStateFromHash(window.location.hash);
+    const onHashChange = () => {
+      void loadStateFromHash(window.location.hash);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  });
 
   return (
     <div>
@@ -360,6 +414,9 @@ export function App() {
             initialValue={editorState()}
             onSubmit={onEditorSubmit}
             onDirtyChange={setEditorDirty}
+            shareUrlBuilder={(token) =>
+              buildStateShareUrl(window.location.href, token, "editor")
+            }
           >
             <button
               class="editor-back-button"
@@ -372,6 +429,7 @@ export function App() {
                   return;
                 }
                 setEditorDirty(false);
+                clearStateHash();
                 setMode(GameMode.NotStarted);
               }}
             >

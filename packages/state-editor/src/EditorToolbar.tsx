@@ -38,6 +38,7 @@ import {
 } from "./ui/Controls";
 import {
   CodeIcon,
+  LinkIcon,
   NextRoundIcon,
   RedoIcon,
   SwapIcon,
@@ -72,6 +73,7 @@ export function EditorToolbar(props: EditorToolbarProps) {
     isDirty,
     resetToInitial,
     selectSection,
+    copyShareLink,
   } = useStateEditorContext();
 
   let validationAnchorRef!: HTMLDivElement;
@@ -150,6 +152,17 @@ export function EditorToolbar(props: EditorToolbarProps) {
       icon: <NextRoundIcon class="w-3.5 h-3.5" />,
       onClick: () => props.onPrepareNewRound(),
     },
+    ...(copyShareLink
+      ? [
+          {
+            label: t("copyShareLink"),
+            icon: <LinkIcon class="w-3.5 h-3.5" />,
+            onClick: () => {
+              void copyShareLink();
+            },
+          },
+        ]
+      : []),
     {
       label: t("openSnapshotModal"),
       icon: <CodeIcon class="w-3.5 h-3.5" />,

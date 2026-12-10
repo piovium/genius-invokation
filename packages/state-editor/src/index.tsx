@@ -21,4 +21,11 @@ export {
   type GameStateEditorProps,
 } from "./GameStateEditor";
 export { normalizeEditableInitialState } from "./state/factory";
+export {
+  buildStateShareUrl,
+  decodeStateUrlToken,
+  encodeStateUrlToken,
+  extractStateTokenFromInput,
+  readStateHashParam,
+} from "./state/url";
 export type { Locale } from "./i18n";

@@ -479,6 +479,8 @@ export default {
   "toast.importedSnapshot": "Loaded JSON state snapshot",
   "toast.copiedJson": "Copied state snapshot JSON",
   "toast.copiedShareCode": "Copied Player {{who}} deck share code",
+  "toast.copiedShareLink": "Copied shareable link ({{length}} chars)",
+  "toast.shareLinkFailed": "Failed to create shareable state link",
   "toast.clipboardFailed": "Failed to write to clipboard; please copy manually",
   "toast.fileReadFailed": "Failed to read file",
   "toast.drewCard": "Drew 1 card from Player {{who}} deck top",
@@ -494,7 +496,8 @@ export default {
   "snapshot.downloadJson": "Download .json",
   "snapshot.uploadJson": "Upload .json",
   "snapshot.loadButton": "Load Snapshot",
-  "snapshot.placeholder": "Paste exported game state snapshot or log JSON here…",
+  "snapshot.placeholder": "Paste state JSON, game log, or shareable state link…",
+  copyShareLink: "Copy Share Link",
   "snapshot.summary": "Round {{round}} · {{phase}} · P0: {{p0}} / P1: {{p1}}",
   "snapshot.previewTitle": "Parsed Snapshot Preview",
   "snapshot.versionWarning":
