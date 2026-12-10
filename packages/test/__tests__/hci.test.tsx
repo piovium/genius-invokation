@@ -28,9 +28,19 @@ import {
   $,
 } from "#test";
 import { describe, test, expect } from "vitest";
-import { VeteransVisage } from "@gi-tcg/data/internal/cards/equipment/artifacts.gts";
+import {
+  BrokenRimesEcho,
+  VeteransVisage,
+} from "@gi-tcg/data/internal/cards/equipment/artifacts.gts";
 import { PortablePowerSaw } from "@gi-tcg/data/internal/cards/equipment/weapon/claymore.gts";
-import { CountdownToTheShow2, NatureAndWisdom, Strategize, TheNarzissenkreuzAdventure, UnderseaTreasure } from "@gi-tcg/data/internal/cards/event/other.gts";
+import {
+  CountdownToTheShow2,
+  Lyresong,
+  NatureAndWisdom,
+  Strategize,
+  TheNarzissenkreuzAdventure,
+  UnderseaTreasure,
+} from "@gi-tcg/data/internal/cards/event/other.gts";
 import {
   Chasca,
   ShadowhuntShell,
@@ -63,6 +73,30 @@ import { TowerOfIpsissimus } from "@gi-tcg/data/internal/cards/support/adventure
 import { Paimon } from "@gi-tcg/data/internal/cards/support/ally.gts";
 
 describe("HCI stuff", () => {
+  test("Lyresong returning an artifact from outside the starting deck triggers Puff Pops", async () => {
+    const target = ref();
+    const artifact = ref();
+    const puffPops = ref();
+    const c = setup(
+      <State>
+        <Character my active ref={target} health={5}>
+          <Status def={PuffPopsInEffect} ref={puffPops} />
+        </Character>
+        <Card my def={BrokenRimesEcho} notInitial ref={artifact} />
+        <Card my def={Lyresong} />
+      </State>,
+    );
+
+    await c.me.card(artifact, target);
+    c.expect($.my.equipped.def(BrokenRimesEcho)).toBe(artifact);
+    c.expect(target).toHaveVariable({ health: 5 });
+
+    await c.me.card(Lyresong, target);
+    c.expect($.my.hand.def(BrokenRimesEcho)).toBe(artifact);
+    c.expect(target).toHaveVariable({ health: 6 });
+    c.expect(puffPops).toHaveVariable({ usage: 2 });
+  });
+
   test("overflowed draws do not trigger onHandCardInserted but still trigger onDrawCard", async () => {
     const myActive = ref();
     const puffPops = ref();

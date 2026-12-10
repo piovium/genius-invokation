@@ -253,6 +253,7 @@ export class PrimitiveOperations {
       oldState: target,
       reason,
     });
+    // 舍弃和弃置标记已入场，但爆牌不标记，从而正确响应爆牌的 HCI
     this.mutator.mutate({
       type: "markEntrySettled",
       value: target as EntityState,
