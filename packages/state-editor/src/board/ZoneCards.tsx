@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, children, createMemo } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { EntityState } from "@gi-tcg/core";
 import type { DiceType } from "@gi-tcg/typings";
@@ -21,10 +21,47 @@ import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
 import { sortDiceList } from "../state/rules";
-import type { EditorDragItem, PlayerIndex } from "../state/types";
+import type {
+  EditorDragItem,
+  EntityListTarget,
+  PlayerIndex,
+} from "../state/types";
 import { IssueBadge } from "../ui/Controls";
 import { DiceIcon } from "../ui/DiceIcon";
 import { createZoneDropHandlers } from "../ui/dnd";
+
+function startEntityDrag(
+  event: DragEvent,
+  setDragItem: (item: EditorDragItem | null) => void,
+  target: EntityListTarget,
+  index: number,
+  entityId: number,
+) {
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(entityId));
+  }
+  setDragItem({
+    kind: "entity",
+    target,
+    index,
+    entityId,
+  });
+}
+
+function isDraggingEntity(
+  active: EditorDragItem | null,
+  entityId: number,
+): boolean {
+  return Boolean(
+    active && active.kind === "entity" && active.entityId === entityId,
+  );
+}
+
+function getEntityCounterValue(entity: EntityState): number | undefined {
+  const varName = entity.definition.visibleVarName;
+  return varName ? entity.variables[varName] : undefined;
+}
 
 function ZoneShell(props: {
   title: string;
@@ -39,6 +76,7 @@ function ZoneShell(props: {
   class?: string;
 }) {
   const { dragItem, setDragItem } = useStateEditorContext();
+  const resolvedHeaderAction = children(() => props.headerAction);
   const drop = createZoneDropHandlers({
     dragItem,
     setDragItem,
@@ -48,24 +86,12 @@ function ZoneShell(props: {
 
   return (
     <div
-      role="button"
-      tabindex={0}
-      aria-pressed={props.isSelected ? "true" : "false"}
-      onClick={() => props.onClick()}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) {
-          return;
-        }
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          props.onClick();
-        }
-      }}
+      onDragEnter={drop.onDragEnter}
       onDragOver={drop.onDragOver}
       onDragLeave={drop.onDragLeave}
       onDrop={drop.onDrop}
       class={[
-        "gi-zone-shell w-full flex flex-col rounded-[10px] border p-2.5 text-left transition-all cursor-pointer min-w-0",
+        "gi-zone-shell w-full flex flex-col rounded-[10px] border text-left transition-all min-w-0",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
@@ -74,14 +100,21 @@ function ZoneShell(props: {
       ]}
     >
       <div class="flex items-center justify-between gap-2 w-full min-w-0">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
+        <button
+          type="button"
+          aria-pressed={props.isSelected ? "true" : "false"}
+          onClick={() => props.onClick()}
+          class="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
+        >
+          <span class="gi-board-zone-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap truncate">
             {props.title}
           </span>
           <IssueBadge count={props.issueCount} />
-        </div>
+        </button>
         <div class="flex items-center gap-1.5 shrink-0">
-          <Show when={props.headerAction}>{props.headerAction}</Show>
+          <Show when={resolvedHeaderAction()}>
+            {(action) => action()}
+          </Show>
           <Show when={props.meta}>
             <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
               {props.meta}
@@ -89,7 +122,12 @@ function ZoneShell(props: {
           </Show>
         </div>
       </div>
-      <div class="mt-1.5 w-full min-w-0">{props.children}</div>
+      <div
+        onClick={() => props.onClick()}
+        class="mt-1.5 w-full min-w-0 cursor-pointer flex-1 flex flex-col justify-center"
+      >
+        {props.children}
+      </div>
     </div>
   );
 }
@@ -106,7 +144,12 @@ export function EntityGridZoneCard(props: {
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { setDragItem, locale, t } = useStateEditorContext();
+  const { dragItem, setDragItem, locale } = useStateEditorContext();
+  const slotCount = () => Math.min(4, Math.max(0, props.max));
+  const emptySlots = createMemo(() => {
+    const remaining = Math.max(0, slotCount() - props.items.length);
+    return Array.from({ length: remaining }, (_, idx) => idx);
+  });
 
   return (
     <ZoneShell
@@ -119,65 +162,75 @@ export function EntityGridZoneCard(props: {
       onDropItem={props.onDropItem}
       class="h-full"
     >
-      <Show
-        when={props.items.length > 0}
-        fallback={
-          <div class="py-4 text-center text-[11px] text-[var(--gi-editor-text-tertiary)]">
-            {t("empty")}
-          </div>
-        }
-      >
-        <div class="gi-zone-entity-grid">
-          <For each={props.items} keyed={(item) => item.id}>
-            {(item, index) => {
-              const name = () => getDefinitionName(item().definition, locale());
-              return (
-                <div
-                  draggable="true"
-                  onDragStart={(event) => {
-                    if (event.dataTransfer) {
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", String(item().id));
-                    }
-                    setDragItem({
-                      kind: "entity",
-                      target: {
-                        kind: "area",
-                        who: props.who,
-                        area: props.area,
-                      },
-                      index: index(),
-                      entityId: item().id,
-                    });
-                  }}
-                  onDragEnd={() => setDragItem(null)}
-                  class="aspect-[28/33] rounded-[6px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing"
-                >
-                  <img
-                    src={getImageUrl(item().definition, "card")}
-                    alt={name()}
-                    title={name()}
-                    draggable="false"
-                    class="w-full h-full object-cover object-center block"
-                    loading="lazy"
-                  />
-                </div>
-              );
-            }}
-          </For>
-        </div>
-      </Show>
+      <div class="gi-zone-entity-grid">
+        <For each={props.items} keyed={(item) => item.id}>
+          {(item, index) => {
+            const name = () => getDefinitionName(item().definition, locale());
+            const counter = () => getEntityCounterValue(item());
+            return (
+              <div
+                draggable="true"
+                onDragStart={(event) =>
+                  startEntityDrag(
+                    event,
+                    setDragItem,
+                    { kind: "area", who: props.who, area: props.area },
+                    index(),
+                    item().id,
+                  )
+                }
+                onDragEnd={() => setDragItem(null)}
+                class={[
+                  "relative aspect-[28/33] rounded-[7px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing transition-opacity",
+                  isDraggingEntity(dragItem(), item().id) ? "gi-dragging" : "",
+                ]}
+              >
+                <img
+                  src={getImageUrl(item().definition, "card")}
+                  alt={name()}
+                  title={name()}
+                  draggable="false"
+                  class="w-full h-full object-cover object-center block"
+                  loading="lazy"
+                />
+                <Show when={typeof counter() === "number"}>
+                  <span class="gi-entity-counter gi-entity-counter-lg">
+                    {counter()}
+                  </span>
+                </Show>
+              </div>
+            );
+          }}
+        </For>
+        <For each={emptySlots()} keyed={(idx) => idx}>
+          {() => (
+            <div
+              aria-hidden="true"
+              class="gi-zone-empty-slot aspect-[28/33] rounded-[7px]"
+            />
+          )}
+        </For>
+      </div>
     </ZoneShell>
   );
 }
 
 export function CombatStatusZoneCard(props: {
+  who: PlayerIndex;
   items: readonly EntityState[];
   isSelected: boolean;
   issueCount?: number;
   onClick: () => void;
+  canAcceptDrop?: (item: EditorDragItem) => boolean;
+  onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { locale, t } = useStateEditorContext();
+  const { dragItem, setDragItem, locale, t } = useStateEditorContext();
+  const drop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) => Boolean(props.canAcceptDrop?.(item)),
+    onDrop: (item) => props.onDropItem?.(item),
+  });
   const display = createMemo(() => {
     if (props.items.length <= 8) {
       return { items: props.items, overflow: 0 };
@@ -186,25 +239,35 @@ export function CombatStatusZoneCard(props: {
   });
 
   return (
-    <button
-      type="button"
-      aria-pressed={props.isSelected ? "true" : "false"}
-      onClick={() => props.onClick()}
+    <div
+      onDragEnter={drop.onDragEnter}
+      onDragOver={drop.onDragOver}
+      onDragLeave={drop.onDragLeave}
+      onDrop={drop.onDrop}
       class={[
-        "gi-zone-shell w-full flex items-center justify-between gap-2.5 rounded-[10px] border text-left transition-all cursor-pointer min-w-0",
+        "gi-zone-shell w-full flex items-center justify-between gap-2.5 rounded-[10px] border text-left transition-all min-w-0",
         props.isSelected
           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+        drop.dropClass(),
       ]}
     >
-      <div class="flex items-center gap-1.5 shrink-0">
-        <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
+      <button
+        type="button"
+        aria-pressed={props.isSelected ? "true" : "false"}
+        onClick={() => props.onClick()}
+        class="flex items-center gap-1.5 shrink-0 cursor-pointer"
+      >
+        <span class="gi-board-zone-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
           {t("combatStatuses")}
         </span>
         <IssueBadge count={props.issueCount} />
-      </div>
+      </button>
 
-      <div class="flex-1 min-w-0 flex items-center gap-1 overflow-hidden">
+      <div
+        onClick={() => props.onClick()}
+        class="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden cursor-pointer"
+      >
         <Show
           when={props.items.length > 0}
           fallback={
@@ -214,16 +277,43 @@ export function CombatStatusZoneCard(props: {
           }
         >
           <For each={display().items} keyed={(item) => item.id}>
-            {(item) => {
+            {(item, index) => {
               const name = () => getDefinitionName(item().definition, locale());
+              const counter = () => getEntityCounterValue(item());
               return (
-                <img
-                  src={getImageUrl(item().definition, "icon")}
-                  alt={name()}
-                  title={name()}
-                  class="gi-status-icon shrink-0 rounded-[5px] object-cover object-center border border-[var(--gi-editor-border)] block"
-                  loading="lazy"
-                />
+                <div
+                  draggable="true"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    props.onClick();
+                  }}
+                  onDragStart={(event) =>
+                    startEntityDrag(
+                      event,
+                      setDragItem,
+                      { kind: "area", who: props.who, area: "combatStatuses" },
+                      index(),
+                      item().id,
+                    )
+                  }
+                  onDragEnd={() => setDragItem(null)}
+                  class={[
+                    "relative shrink-0 cursor-grab active:cursor-grabbing transition-opacity",
+                    isDraggingEntity(dragItem(), item().id) ? "gi-dragging" : "",
+                  ]}
+                >
+                  <img
+                    src={getImageUrl(item().definition, "icon")}
+                    alt={name()}
+                    title={name()}
+                    draggable="false"
+                    class="gi-status-icon rounded-[5px] object-cover object-center border border-[var(--gi-editor-border)] block"
+                    loading="lazy"
+                  />
+                  <Show when={typeof counter() === "number"}>
+                    <span class="gi-entity-counter">{counter()}</span>
+                  </Show>
+                </div>
               );
             }}
           </For>
@@ -238,7 +328,7 @@ export function CombatStatusZoneCard(props: {
       <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap shrink-0 gi-tabular">
         {t("countItems", { count: props.items.length })}
       </span>
-    </button>
+    </div>
   );
 }
 
@@ -252,7 +342,7 @@ export function HandsZoneCard(props: {
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { setDragItem, locale, t } = useStateEditorContext();
+  const { dragItem, setDragItem, locale, t } = useStateEditorContext();
 
   return (
     <ZoneShell
@@ -272,31 +362,32 @@ export function HandsZoneCard(props: {
           </div>
         }
       >
-        <div class="gi-hand-strip-height flex items-center gap-1 overflow-x-auto pb-0.5 gi-editor-scroll">
+        <div
+          class={[
+            "gi-hand-strip-height flex items-center overflow-x-auto pb-0.5 pt-1 gi-editor-scroll",
+            props.items.length > 5 ? "gi-hand-fan-dense" : "gap-1",
+          ]}
+        >
           <For each={props.items} keyed={(item) => item.id}>
             {(item, index) => {
               const name = () => getDefinitionName(item().definition, locale());
               return (
                 <div
                   draggable="true"
-                  onDragStart={(event) => {
-                    if (event.dataTransfer) {
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", String(item().id));
-                    }
-                    setDragItem({
-                      kind: "entity",
-                      target: {
-                        kind: "collection",
-                        who: props.who,
-                        area: "hands",
-                      },
-                      index: index(),
-                      entityId: item().id,
-                    });
-                  }}
+                  onDragStart={(event) =>
+                    startEntityDrag(
+                      event,
+                      setDragItem,
+                      { kind: "collection", who: props.who, area: "hands" },
+                      index(),
+                      item().id,
+                    )
+                  }
                   onDragEnd={() => setDragItem(null)}
-                  class="gi-hand-thumb aspect-[7/12] shrink-0 rounded-[5px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing"
+                  class={[
+                    "gi-hand-thumb aspect-[7/12] shrink-0 rounded-[5px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing",
+                    isDraggingEntity(dragItem(), item().id) ? "gi-dragging" : "",
+                  ]}
                 >
                   <img
                     src={getImageUrl(item().definition, "card")}
@@ -328,7 +419,7 @@ export function PileZoneCard(props: {
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { setDragItem, locale, t } = useStateEditorContext();
+  const { dragItem, setDragItem, locale, t } = useStateEditorContext();
   const display = createMemo(() => {
     if (props.items.length <= 8) {
       return { items: props.items, overflow: 0 };
@@ -376,24 +467,23 @@ export function PileZoneCard(props: {
               return (
                 <div
                   draggable="true"
-                  onDragStart={(event) => {
-                    if (event.dataTransfer) {
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", String(item().id));
-                    }
-                    setDragItem({
-                      kind: "entity",
-                      target: {
-                        kind: "collection",
-                        who: props.who,
-                        area: "pile",
-                      },
-                      index: index(),
-                      entityId: item().id,
-                    });
-                  }}
+                  onDragStart={(event) =>
+                    startEntityDrag(
+                      event,
+                      setDragItem,
+                      { kind: "collection", who: props.who, area: "pile" },
+                      index(),
+                      item().id,
+                    )
+                  }
                   onDragEnd={() => setDragItem(null)}
-                  class="gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing"
+                  class={[
+                    "gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing",
+                    index() === 0 && props.items.length > 1
+                      ? "gi-pile-top-stack"
+                      : "",
+                    isDraggingEntity(dragItem(), item().id) ? "gi-dragging" : "",
+                  ]}
                 >
                   <img
                     src={getImageUrl(item().definition, "card")}
@@ -440,15 +530,15 @@ export function DiceStripCard(props: {
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
       ]}
     >
-      <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
+      <span class="gi-board-zone-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
         {t("dice")}
       </span>
       <IssueBadge count={props.issueCount} />
       <Show when={sorted().length > 0}>
         <div class="flex items-center -space-x-1 overflow-hidden">
-          <For each={sorted().slice(0, 10)}>
+          <For each={sorted().slice(0, 10)} keyed={false}>
             {(diceType) => (
-              <DiceIcon type={diceType} class="gi-dice-strip-icon" />
+              <DiceIcon type={diceType()} class="gi-dice-strip-icon" />
             )}
           </For>
           <Show when={sorted().length > 10}>
