@@ -13,27 +13,47 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { createServer } from "node:net";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { describe, expect, it } from "vitest";
+import { signUserToken } from "../src/auth.ts";
 import { createApp } from "../src/app.ts";
 import { runMigrations } from "../src/db/client.ts";
 import { loadEnv } from "../src/env.ts";
+import { DomainError } from "../src/errors.ts";
 import { createFrontendApp } from "../src/frontend.ts";
 import { asUserId } from "../src/ids.ts";
 import { loadReference } from "../src/profiles/reference.ts";
 import { presetSchema } from "../src/profiles/schema.ts";
 import { createRuntime } from "../src/runtime.ts";
 
+const sampleCards = [
+  312101, 312101, 312201, 312201, 312301, 312301, 312401, 312401, 312501,
+  312501, 312601, 312601, 312701, 312701, 312102, 312102, 312202, 312202,
+  312302, 312302, 312402, 312402, 312502, 312502, 312602, 312602, 312702,
+  312702, 312001, 312001,
+];
+
 describe("Hono v5 app", () => {
   it("handles API routing, 405 Method Not Allowed, 404 JSON, validation errors, CORS, and profile ETags", async () => {
+    const closedSocket = createServer();
+    closedSocket.listen(0, "127.0.0.1");
+    await once(closedSocket, "listening");
+    const closedPort = (closedSocket.address() as { port: number }).port;
+    closedSocket.close();
+    await once(closedSocket, "close");
+
     const pgliteDataDir = mkdtempSync(path.join(tmpdir(), "gi-server-test-"));
     const env = loadEnv({
       JWT_SECRET: "test-secret",
       PGLITE_DATA_DIR: pgliteDataDir,
+      GH_CLIENT_ID: "test-client-id",
+      GH_GET_USER_API_URL: `http://127.0.0.1:${closedPort}/user`,
     });
     await runMigrations({
       databaseUrl: null,
@@ -121,13 +141,102 @@ describe("Hono v5 app", () => {
       );
       expect(authMissingCode.status).toBe(400);
 
-      const authCallback = await app.request(
+      const authLogin = await app.request(
+        `${apiBase}/auth/github/login?origin=http://localhost:5173`,
+      );
+      expect(authLogin.status).toBe(302);
+      const authorizeLocation = new URL(authLogin.headers.get("Location")!);
+      expect(authorizeLocation.origin).toBe("https://github.com");
+      expect(authorizeLocation.searchParams.get("client_id")).toBe(
+        "test-client-id",
+      );
+      const oauthState = authorizeLocation.searchParams.get("state");
+      expect(oauthState).toBeTruthy();
+      const setCookieHeader = authLogin.headers.get("Set-Cookie") ?? "";
+      const stateCookie = setCookieHeader.split(";")[0]!;
+      expect(stateCookie).toMatch(/^gh_oauth_state=/);
+      expect(setCookieHeader).toContain("HttpOnly");
+      expect(setCookieHeader).toContain("SameSite=Lax");
+
+      const authMissingState = await app.request(
         `${apiBase}/auth/github/callback?code=ok`,
+        { headers: { Cookie: stateCookie } },
+      );
+      expect(authMissingState.status).toBe(400);
+
+      const authMissingCookie = await app.request(
+        `${apiBase}/auth/github/callback?code=ok&state=${oauthState}`,
+      );
+      expect(authMissingCookie.status).toBe(401);
+
+      const authWrongState = await app.request(
+        `${apiBase}/auth/github/callback?code=ok&state=wrong-state`,
+        { headers: { Cookie: stateCookie } },
+      );
+      expect(authWrongState.status).toBe(401);
+
+      const authCallback = await app.request(
+        `${apiBase}/auth/github/callback?code=ok&state=${oauthState}`,
+        { headers: { Cookie: stateCookie } },
       );
       expect(authCallback.status).toBe(200);
       expect(authCallback.headers.get("Content-Type") ?? "").toMatch(
         /^text\/html\b/,
       );
+      const callbackHtml = await authCallback.text();
+      expect(callbackHtml).toContain("if (window.opener)");
+      expect(callbackHtml).toContain('"http://localhost:5173"');
+      expect(callbackHtml).not.toContain('"*"');
+
+      const userToken = await signUserToken(asUserId(1), env.jwtSecret);
+      const overflowUser = await app.request(`${apiBase}/users/3000000000`, {
+        headers: { Authorization: `Bearer ${userToken}` },
+      });
+      expect(overflowUser.status).toBe(400);
+
+      const emptyDeckPatch = await app.request(`${apiBase}/decks/1`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${userToken}`,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      });
+      expect(emptyDeckPatch.status).toBe(400);
+
+      const upstreamUnavailable = await app.request(`${apiBase}/users/1`, {
+        headers: { Authorization: `Bearer ${userToken}` },
+      });
+      expect(upstreamUnavailable.status).toBe(503);
+
+      const watchableRoom = await runtime.rooms.createRoomFromGuest({
+        name: "SpectatedHost",
+        deck: { characters: [1208, 2504, 1511], cards: sampleCards },
+        watchable: true,
+        allowGuest: false,
+      });
+      const privateGuestRoom = await runtime.rooms.createRoomFromGuest({
+        name: "PrivateHost",
+        deck: { characters: [1208, 2504, 1511], cards: sampleCards },
+        watchable: false,
+        allowGuest: false,
+      });
+      expect(
+        (await app.request(`${apiBase}/rooms/${watchableRoom.room.id}`)).status,
+      ).toBe(200);
+      expect(
+        (await app.request(`${apiBase}/rooms/${privateGuestRoom.room.id}`))
+          .status,
+      ).toBe(401);
+
+      const sseRes = await app.request(
+        `${apiBase}/rooms/${watchableRoom.room.id}/players/${watchableRoom.playerId}/notification`,
+      );
+      expect(sseRes.status).toBe(200);
+      expect(sseRes.headers.get("Cache-Control")).toBe(
+        "no-cache, no-transform",
+      );
+      await sseRes.body?.cancel();
 
       const preflight = await app.request(`${apiBase}/hello`, {
         method: "OPTIONS",
@@ -153,7 +262,7 @@ describe("Hono v5 app", () => {
       await runtime.disposeStack.disposeAsync();
       rmSync(pgliteDataDir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 });
 
 describe("Profile presets", () => {

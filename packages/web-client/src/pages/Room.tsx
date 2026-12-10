@@ -293,18 +293,18 @@ const createReconnectSse = <T,>(
           }
           attempt = 0;
           resetIdleTimer(controller);
-          const payload = parse(value.data);
           try {
+            const payload = parse(value.data);
             await onPayload(payload);
+            if (isTerminal?.(payload)) {
+              clearSseTimers(state);
+              state = { kind: "ended" };
+              controller.abort();
+              return;
+            }
           } catch (e) {
             controller.abort();
             throw e;
-          }
-          if (isTerminal?.(payload)) {
-            clearSseTimers(state);
-            state = { kind: "ended" };
-            controller.abort();
-            return;
           }
         }
 
@@ -318,6 +318,7 @@ const createReconnectSse = <T,>(
         if (!isCurrent(controller)) {
           return;
         }
+        controller.abort();
         clearSseTimers(state);
         state = { kind: "idle" };
         onError?.(error);
@@ -581,10 +582,11 @@ function RoomSession(props: {
         setLoading(false);
         switch (payload.type) {
           case "initialized": {
+            const isFirstInit = !initialized();
             await initializeClient(payload);
             setFailed(null);
             setInitialized(payload);
-            if (payload.config.watchable && allowWatchOpp()) {
+            if (isFirstInit && payload.config.watchable && allowWatchOpp()) {
               setObserverMode(true);
             }
             break;

@@ -58,7 +58,9 @@ function resolveUrl(reference: string, parent: URL): URL {
   if (isRelativePath(reference)) {
     return new URL(reference.replaceAll("\\", "/"), parent);
   }
-  return new URL(import.meta.resolve(reference, parent.href));
+  return new URL(
+    createJiti(parent.href, { fsCache: false }).esmResolve(reference),
+  );
 }
 
 export function resolveReference(reference: string, parent: URL): URL {
@@ -99,6 +101,8 @@ function parseConfigText(extension: string, text: string, source: URL): unknown 
   }
 }
 
+const isExecutableExtension = (ext: string) => /^\.[cm]?[jt]s$/.test(ext);
+
 async function loadExternalReference(
   reference: string,
   parent: URL,
@@ -106,7 +110,7 @@ async function loadExternalReference(
 ): Promise<LoadedReference> {
   const source = resolveReference(reference, parent);
   const extension = extname(source.pathname).toLowerCase();
-  if (/^\.[cm]?[jt]s$/.test(extension)) {
+  if (isExecutableExtension(extension)) {
     if (isRemote(source)) {
       throw new Error("Remote executable configuration is not supported");
     }
@@ -128,8 +132,12 @@ async function loadExternalReference(
       throw new Error(`Cannot load ${source}: HTTP ${response.status}`);
     }
     const finalSource = new URL(response.url);
+    const finalExtension = extname(finalSource.pathname).toLowerCase();
+    if (isExecutableExtension(finalExtension)) {
+      throw new Error("Remote executable configuration is not supported");
+    }
     return {
-      value: parseConfigText(extension, await response.text(), finalSource),
+      value: parseConfigText(finalExtension, await response.text(), finalSource),
       source: finalSource,
     };
   }

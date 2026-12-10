@@ -67,7 +67,7 @@ export function createGamesService(deps: { db: Database }) {
         .from(games)
         .offset(skip)
         .limit(take)
-        .orderBy(desc(games.createdAt)),
+        .orderBy(desc(games.createdAt), desc(games.id)),
       db.select({ count: count() }).from(games),
     ]);
     const players =
@@ -121,7 +121,7 @@ export function createGamesService(deps: { db: Database }) {
         .where(eq(playersOnGames.playerId, userId))
         .offset(skip)
         .limit(take)
-        .orderBy(desc(games.createdAt)),
+        .orderBy(desc(games.createdAt), desc(games.id)),
       db
         .select({ count: count() })
         .from(playersOnGames)

@@ -13,6 +13,19 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { once } from "node:events";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { describe, expect, it } from "vitest";
 import { signGuestToken, signUserToken, verifyToken } from "../src/auth.ts";
@@ -25,13 +38,18 @@ import {
 import { loadEnv } from "../src/env.ts";
 import { DomainError } from "../src/errors.ts";
 import {
+  deckIdParam,
+  gameIdParam,
   intParam,
   paginationQuery,
   parseInput,
+  roomIdParam,
   unicodeLength,
+  userIdParam,
 } from "../src/http.ts";
 import { asDeckId, asUserId, createGuestId, isGuestId } from "../src/ids.ts";
-import { resolveReference } from "../src/profiles/reference.ts";
+import { loadReference, resolveReference } from "../src/profiles/reference.ts";
+import { presetSchema } from "../src/profiles/schema.ts";
 import {
   guestCreateRoomSchema,
   playerActionResponseSchema,
@@ -133,6 +151,14 @@ describe("http & ArkType schemas", () => {
     expect(() => intParam.assert("99999999999999999999999")).toThrow(
       /Expected an integer/,
     );
+    for (const schema of [userIdParam, deckIdParam, gameIdParam, roomIdParam]) {
+      expect(() => schema.assert("0")).toThrow();
+      expect(() => schema.assert("-1")).toThrow();
+      expect(() => schema.assert("3000000000")).toThrow();
+    }
+    expect(() =>
+      parseInput(userCreateRoomSchema, { hostDeckId: 3_000_000_000 }),
+    ).toThrow();
   });
 
   it("counts Unicode code points for string lengths and validates DTOs", () => {
@@ -191,6 +217,9 @@ describe("deck & reference boundaries", () => {
       cards: validCards,
     });
 
+    expect(() => parseInput(updateDeckSchema, {})).toThrow(
+      /At least one field must be provided/,
+    );
     expect(() =>
       parseInput(updateDeckSchema, { characters: [1208, 2504, 1511] }),
     ).toThrow(/characters and cards must be provided together/);
@@ -222,6 +251,24 @@ describe("deck & reference boundaries", () => {
         cards: validCards,
       }),
     ).rejects.toBeInstanceOf(DeckVerificationError);
+
+    // Unknown IDs must resolve from preloaded official assets as NotFoundError without external fetch.
+    await expect(
+      verifyDeck({
+        characters: [9_999_999, 2504, 1511],
+        cards: validCards,
+      }),
+    ).rejects.toMatchObject({
+      code: DeckVerificationErrorCode.NotFoundError,
+    });
+    await expect(
+      verifyDeck({
+        characters: [1208, 2504, 1511],
+        cards: [9_999_999, ...validCards.slice(1)],
+      }),
+    ).rejects.toMatchObject({
+      code: DeckVerificationErrorCode.NotFoundError,
+    });
   });
 
   it("enforces remote vs local rules in resolveReference", () => {
@@ -241,8 +288,81 @@ describe("deck & reference boundaries", () => {
     expect(() => resolveReference("file:///etc/passwd", remoteParent)).toThrow(
       /Unsupported remote configuration protocol/,
     );
+    const tempPkgRoot = mkdtempSync(path.join(tmpdir(), "gi-ref-resolve-"));
+    try {
+      const pkgDir = path.join(tempPkgRoot, "node_modules", "custom-preset-pkg");
+      mkdirSync(pkgDir, { recursive: true });
+      writeFileSync(
+        path.join(pkgDir, "package.json"),
+        JSON.stringify({
+          name: "custom-preset-pkg",
+          exports: { "./preset.yml": "./preset.yml" },
+        }),
+      );
+      writeFileSync(
+        path.join(pkgDir, "preset.yml"),
+        "$schema_version: 1\nid: custom/pkg\nname: Custom\nversion: v5.8.0\n",
+      );
+      const resolvedPkgUrl = resolveReference(
+        "custom-preset-pkg/preset.yml",
+        pathToFileURL(path.join(tempPkgRoot, "entry.yml")),
+      );
+      expect(resolvedPkgUrl.href).toBe(
+        pathToFileURL(path.join(realpathSync(pkgDir), "preset.yml")).href,
+      );
+    } finally {
+      rmSync(tempPkgRoot, { recursive: true, force: true });
+    }
     expect(() => resolveReference("@gi-tcg/core", remoteParent)).toThrow(
       /Remote configuration cannot resolve local packages/,
     );
+  });
+
+  it("uses post-redirect extension and blocks redirects to remote executable configs", async () => {
+    const server = createServer((req, res) => {
+      if (req.url === "/latest") {
+        res.statusCode = 302;
+        res.setHeader("Location", "/v1/preset.yml");
+        res.end();
+        return;
+      }
+      if (req.url === "/v1/preset.yml") {
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/yaml");
+        res.end(
+          "$schema_version: 1\nid: example/redirected\nname: Redirected\nversion: v5.8.0\n",
+        );
+        return;
+      }
+      if (req.url === "/sneaky") {
+        res.statusCode = 302;
+        res.setHeader("Location", "/evil.js");
+        res.end();
+        return;
+      }
+      if (req.url === "/evil.js") {
+        res.statusCode = 200;
+        res.end("export default {};\n");
+        return;
+      }
+      res.statusCode = 404;
+      res.end();
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    const base = new URL(`http://127.0.0.1:${port}/`);
+    try {
+      const loaded = await loadReference("/latest", base, presetSchema);
+      expect(loaded.value.id).toBe("example/redirected");
+      expect(loaded.source.pathname).toBe("/v1/preset.yml");
+
+      await expect(loadReference("/sneaky", base, presetSchema)).rejects.toThrow(
+        /Remote executable configuration is not supported/,
+      );
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
   });
 });

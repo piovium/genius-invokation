@@ -498,7 +498,7 @@ export class PlayerSession implements PlayerIO {
             break;
           }
           case "timed_out": {
-            turn.finish(0);
+            turn.timeout();
             Promise.try(() => this.handleTimeout(activeState, request)).then(
               resolve,
               reject,

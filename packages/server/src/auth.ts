@@ -14,7 +14,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import type { Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { defineMiddleware } from "hono/handler";
 import { sign, verify } from "hono/jwt";
 import { type } from "arktype";
@@ -133,9 +136,48 @@ export function createAuthMiddleware(jwtSecret: string) {
 
 export type AuthMiddleware = ReturnType<typeof createAuthMiddleware>;
 
+const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
+const OAUTH_STATE_COOKIE = "gh_oauth_state";
+const OAUTH_STATE_TTL_SECONDS = 10 * 60;
+const OAUTH_CALLBACK_PATH = `${WEB_CLIENT_BASE_PATH}api/auth/github/callback`;
+
 const githubCallbackQuery = type({
   code: "string >= 1",
+  state: "string >= 1",
 });
+
+function resolveRequestOrigin(c: Context) {
+  const reqUrl = new URL(c.req.url);
+  const proto = (
+    c.req.header("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    reqUrl.protocol.replace(/:$/, "")
+  ).toLowerCase();
+  const host =
+    c.req.header("x-forwarded-host")?.split(",")[0]?.trim() ||
+    c.req.header("host") ||
+    reqUrl.host;
+  return { proto, origin: `${proto}://${host}` };
+}
+
+function resolveDevOpenerOrigin(
+  raw: string | undefined,
+  isProduction: boolean,
+): string | null {
+  if (isProduction || !raw || !URL.canParse(raw)) {
+    return null;
+  }
+  const url = new URL(raw);
+  return (url.protocol === "http:" || url.protocol === "https:") &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+    ? url.origin
+    : null;
+}
+
+function statesEqual(expected: string, actual: string): boolean {
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(actual, "utf8");
+  return a.byteLength === b.byteLength && timingSafeEqual(a, b);
+}
 
 export function createAuthRoutes(deps: {
   env: ServerEnv;
@@ -144,28 +186,94 @@ export function createAuthRoutes(deps: {
 }) {
   const { env, github, users } = deps;
 
-  return apiFactory.createApp().get(
-    "/github/callback",
-    apiFactory.defineHandler({ query: validate(githubCallbackQuery) })(
-      async (_c, { query: { code } }) => {
-        const { id, ghToken } = await github.exchangeCode(code);
-        await users.upsertUser(id, ghToken);
-        const accessToken = await signUserToken(id, env.jwtSecret);
-        const originExpr = env.isProduction ? "window.location.origin" : '"*"';
-        return `<!DOCTYPE html>
+  return apiFactory
+    .createApp()
+    .get("/github/login", (c) => {
+      if (!env.github.clientId) {
+        throw new DomainError(
+          "service_unavailable",
+          "GitHub OAuth is not configured",
+        );
+      }
+      const state = randomBytes(24).toString("base64url");
+      const openerOrigin = resolveDevOpenerOrigin(
+        c.req.query("origin"),
+        env.isProduction,
+      );
+      const { proto, origin } = resolveRequestOrigin(c);
+      setCookie(
+        c,
+        OAUTH_STATE_COOKIE,
+        openerOrigin ? `${state}|${openerOrigin}` : state,
+        {
+          path: OAUTH_CALLBACK_PATH,
+          httpOnly: true,
+          sameSite: "Lax",
+          secure: proto === "https" || env.isProduction,
+          maxAge: OAUTH_STATE_TTL_SECONDS,
+        },
+      );
+      c.header("Cache-Control", "no-store");
+
+      const authorizeUrl = new URL(GITHUB_AUTHORIZE_URL);
+      authorizeUrl.searchParams.set("client_id", env.github.clientId);
+      authorizeUrl.searchParams.set(
+        "redirect_uri",
+        `${origin}${OAUTH_CALLBACK_PATH}`,
+      );
+      authorizeUrl.searchParams.set("state", state);
+      return c.redirect(authorizeUrl.toString(), 302);
+    })
+    .get(
+      "/github/callback",
+      apiFactory.defineHandler({ query: validate(githubCallbackQuery) })(
+        async (c, { query: { code, state } }) => {
+          c.header("Cache-Control", "no-store");
+          const rawCookie = getCookie(c, OAUTH_STATE_COOKIE);
+          deleteCookie(c, OAUTH_STATE_COOKIE, {
+            path: OAUTH_CALLBACK_PATH,
+          });
+          const sepIndex = rawCookie ? rawCookie.indexOf("|") : -1;
+          const expectedState =
+            rawCookie && sepIndex !== -1
+              ? rawCookie.slice(0, sepIndex)
+              : rawCookie;
+          const storedOrigin =
+            rawCookie && sepIndex !== -1
+              ? rawCookie.slice(sepIndex + 1)
+              : undefined;
+          if (!expectedState || !statesEqual(expectedState, state)) {
+            throw new DomainError("unauthorized", "Invalid OAuth state");
+          }
+
+          const { id, ghToken } = await github.exchangeCode(code);
+          await users.upsertUser(id, ghToken);
+          const accessToken = await signUserToken(id, env.jwtSecret);
+          const allowedOrigin = resolveDevOpenerOrigin(
+            storedOrigin,
+            env.isProduction,
+          );
+          const originExpr = allowedOrigin
+            ? JSON.stringify(allowedOrigin)
+            : "window.location.origin";
+          return `<!DOCTYPE html>
 <title>Login Success</title>
 <p>Redirecting back...</p>
 <script>
   window.addEventListener("error", (event) => {
     document.body.innerHTML += \`\${event.type}: \${event.message}\\n\`;
   });
-  window.opener.postMessage(
-    { type: "login", token: ${JSON.stringify(accessToken)} },
-    ${originExpr}
-  );
-  window.close();
+  if (window.opener) {
+    window.opener.postMessage(
+      { type: "login", token: ${JSON.stringify(accessToken)} },
+      ${originExpr}
+    );
+    window.close();
+  } else {
+    document.body.textContent = "Login completed. Please close this tab and return to the app.";
+  }
 </script>`;
-      },
-    ),
-  );
+        },
+      ),
+    );
 }

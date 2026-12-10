@@ -21,7 +21,7 @@ import { unicodeLength } from "../http.ts";
 import { asDeckId, type GuestId, type PlayerId, type RoomId, type UserId } from "../ids.ts";
 import type { ProfileSummary } from "../profiles/types.ts";
 
-const deckIdField = type("number.integer").pipe(asDeckId);
+const deckIdField = type("1 <= number.integer <= 2147483647").pipe(asDeckId);
 
 export const createRoomSchema = type({
   "hostFirst?": "boolean",

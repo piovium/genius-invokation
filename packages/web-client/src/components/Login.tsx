@@ -14,13 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { createSignal } from "solid-js";
-import { GITHUB_AUTH_REDIRECT_URL } from "../config";
+import { BACKEND_BASE_URL } from "../config";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 
 export function Login() {
-  const CLIENT_ID = "Iv23liMGX6EkkrfUax8B";
-  const REDIRECT_URL = encodeURIComponent(GITHUB_AUTH_REDIRECT_URL);
   const { loginGuest } = useAuth();
   const { t } = useI18n();
 
@@ -31,10 +29,14 @@ export function Login() {
   const [guestNameValid, setGuestNameValid] = createSignal(false);
 
   const githubLogin = () => {
+    const loginUrl = new URL(`${BACKEND_BASE_URL}/auth/github/login`);
+    if (loginUrl.origin !== window.location.origin) {
+      loginUrl.searchParams.set("origin", window.location.origin);
+    }
     const popup = window.open(
-      `https://github.com/login/oauth/authorize?client_id=${CLIENT_ID}&redirect_uri=${REDIRECT_URL}`,
-      'githubOAuth',
-      'popup,width=600,height=700'
+      loginUrl.toString(),
+      "githubOAuth",
+      "popup,width=600,height=700",
     );
     if (!popup) {
       window.alert(t("allowPopup"));

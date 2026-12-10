@@ -48,6 +48,15 @@ export const createDeckSchema = deckSchema.merge({
 export const updateDeckSchema = createDeckSchema
   .partial()
   .narrow((patch, ctx) => {
+    if (
+      typeof patch.name === "undefined" &&
+      typeof patch.characters === "undefined" &&
+      typeof patch.cards === "undefined"
+    ) {
+      return ctx.reject({
+        message: "At least one field must be provided",
+      });
+    }
     if (Boolean(patch.characters) !== Boolean(patch.cards)) {
       return ctx.reject({
         message: "characters and cards must be provided together",
@@ -120,7 +129,7 @@ export function createDecksService(deps: {
         .where(where)
         .offset(skip)
         .limit(take)
-        .orderBy(desc(decks.updatedAt)),
+        .orderBy(desc(decks.updatedAt), desc(decks.id)),
       db.select({ count: count() }).from(decks).where(where),
     ]);
     return {

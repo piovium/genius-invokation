@@ -72,9 +72,7 @@ function streamRoomNotification(
   openStream: (clientSignal: AbortSignal) => AsyncIterable<SseFrame>,
 ) {
   c.header("X-Accel-Buffering", "no");
-  // Prevent proxies or CDNs from gzip-buffering SSE chunks and stalling real-time events.
-  c.header("Cache-Control", "no-cache, no-transform");
-  return streamSSE(c, async (stream) => {
+  const response = streamSSE(c, async (stream) => {
     const clientAbort = new AbortController();
     stream.onAbort(() => {
       clientAbort.abort();
@@ -91,6 +89,10 @@ function streamRoomNotification(
       }
     }
   });
+  // Set after streamSSE() because Hono overwrites Cache-Control to plain "no-cache".
+  c.header("Cache-Control", "no-cache, no-transform");
+  response.headers.set("Cache-Control", "no-cache, no-transform");
+  return response;
 }
 
 export function createRoomsRoutes(deps: {
@@ -134,7 +136,11 @@ export function createRoomsRoutes(deps: {
       apiFactory.defineHandler({ param: validate(roomParamSchema) })(
         (c, { param }) => {
           const room = rooms.getRoom(param.roomId);
-          if (c.var.principal?.kind !== "user" && !room.config.allowGuest) {
+          if (
+            c.var.principal?.kind !== "user" &&
+            !room.config.allowGuest &&
+            !room.config.watchable
+          ) {
             throw new DomainError(
               "unauthorized",
               "This room does not allow guests",

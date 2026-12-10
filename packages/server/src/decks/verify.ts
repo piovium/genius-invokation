@@ -76,8 +76,12 @@ function getProfileSets(profile: CompiledProfile) {
   }));
 }
 
-function getData(id: number): Promise<AnyData | undefined> {
-  return DEFAULT_ASSETS_MANAGER.getData(id);
+function getOfficialData(id: number): AnyData | undefined {
+  try {
+    return DEFAULT_ASSETS_MANAGER.getDataSync(id);
+  } catch {
+    return undefined;
+  }
 }
 
 function isCharacterData(data: AnyData | undefined): data is CharacterRawData {
@@ -129,12 +133,15 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
     );
   }
 
+  await DEFAULT_ASSETS_MANAGER.prepareForSync();
+
   const characterSet = new Set(characters);
-  const uniqueIds = [...new Set([...characters, ...cards])];
-  const resolvedEntries = await Promise.all(
-    uniqueIds.map(async (id) => [id, await getData(id)] as const),
+  const dataById = new Map(
+    [...new Set([...characters, ...cards])].map((id) => [
+      id,
+      getOfficialData(id),
+    ]),
   );
-  const dataById = new Map(resolvedEntries);
 
   const characterTagCounts = new Map<string, number>();
   for (const chId of characters) {

@@ -164,9 +164,9 @@ export async function createFrontendApp(isProduction: boolean) {
             asset: prepareAsset(
               rawBuffer,
               getMimeType(name) ?? "application/octet-stream",
-              name === "sw.js"
-                ? "public, no-cache, must-revalidate"
-                : "public, max-age=31536000, immutable",
+              name.startsWith("assets/")
+                ? "public, max-age=31536000, immutable"
+                : "public, no-cache, must-revalidate",
             ),
           })),
         ];

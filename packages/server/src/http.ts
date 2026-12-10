@@ -78,10 +78,12 @@ export const intParam = type.string.pipe((value, ctx) => {
   return parsed;
 });
 
-export const userIdParam = intParam.pipe(asUserId);
-export const deckIdParam = intParam.pipe(asDeckId);
-export const gameIdParam = intParam.pipe(asGameId);
-export const roomIdParam = intParam.pipe(asRoomId);
+const pgInt4Id = intParam.to("1 <= number.integer <= 2147483647");
+
+export const userIdParam = pgInt4Id.pipe(asUserId);
+export const deckIdParam = pgInt4Id.pipe(asDeckId);
+export const gameIdParam = pgInt4Id.pipe(asGameId);
+export const roomIdParam = pgInt4Id.pipe(asRoomId);
 
 export function unicodeLength(min: number, max: number) {
   return type.string.narrow((value, ctx) => {
@@ -96,7 +98,7 @@ export function unicodeLength(min: number, max: number) {
 }
 
 export const paginationQuery = type({
-  "skip?": intParam.to("number.integer >= 0"),
+  "skip?": intParam.to("0 <= number.integer <= 2147483647"),
   "take?": intParam.to("1 <= number.integer <= 30"),
 });
 export type PaginationQuery = typeof paginationQuery.infer;

@@ -188,12 +188,29 @@ describe("TurnClock", () => {
 
     // Even if a prior-round turn settles late or multiple times, it cannot shrink the new round budget.
     prevTurn.finish(0);
+    prevTurn.timeout();
     prevTurn.finish(5);
 
     const freshTurn = clock.beginTurn("action");
     expect(freshTurn.timeoutSeconds).toBe(
       roomConfig.roundTotalActionTime + roomConfig.actionTime,
     );
+  });
+
+  it("zeroes remaining roundTimeout on action timeout() while preserving roundTimeout on reroll timeout()", () => {
+    const clock = new TurnClock(roomConfig);
+    clock.addMutationBonus(2);
+    const reroll = clock.beginTurn("rerollDice");
+    reroll.timeout();
+
+    const firstAction = clock.beginTurn("action");
+    expect(firstAction.timeoutSeconds).toBe(
+      roomConfig.initTotalActionTime + roomConfig.actionTime,
+    );
+    firstAction.timeout();
+
+    const afterTimeout = clock.beginTurn("action");
+    expect(afterTimeout.timeoutSeconds).toBe(roomConfig.actionTime);
   });
 });
 
@@ -922,6 +939,51 @@ describe("RoomManager lifecycle", () => {
       hostDeckId: asDeckId(1),
     });
     expect(second.room.id).not.toBe(first.room.id);
+
+    await manager.waitForShutdown();
+  });
+
+  it("untracks active room immediately when a playing room stops", async () => {
+    await using tasks = new TaskScope();
+    const untracked: number[] = [];
+    const manager = new RoomManager({
+      profiles: { get: () => profile },
+      users: {
+        findById: async (id) => ({
+          id,
+          login: `user-${id}`,
+          name: `User ${id}`,
+          avatarUrl: "",
+        }),
+      },
+      decks: {
+        getDeck: async () => dummyDeckModel,
+      },
+      coordinator: {
+        isDeploying: async () => false,
+        trackActiveRoom: async () => {},
+        untrackActiveRoom: async (id) => {
+          untracked.push(id);
+        },
+        probeHealthz: async () => ({ ok: true }),
+      },
+      archiver: {
+        sendDebugLog: () => {},
+        archiveFinishedRoom: () => {},
+      },
+      tasks,
+      jwtSecret: "test-secret",
+    });
+
+    const created = await manager.createRoomFromUser(asUserId(1), {
+      hostDeckId: asDeckId(1),
+    });
+    await manager.joinRoomFromUser(asUserId(2), created.room.id, asDeckId(1));
+    manager.receivePlayerGiveUp(created.room.id, asUserId(1));
+
+    // Flush microtasks without waiting for FINISHED_ROOM_KEEP_MS or calling waitForShutdown().
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(untracked).toEqual([created.room.id]);
 
     await manager.waitForShutdown();
   });

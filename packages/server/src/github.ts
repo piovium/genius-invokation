@@ -72,15 +72,26 @@ async function parseGitHubResponse<T>(
   };
 }
 
+async function fetchGitHub(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("GitHub API request failed", error);
+    throw new DomainError("service_unavailable", "GitHub API unavailable");
+  }
+}
+
 export function createGitHubClient(config: GitHubOAuthConfig) {
   async function fetchRawUser(ghToken: string) {
-    const response = await fetch(config.getUserApiUrl, {
+    const response = await fetchGitHub(config.getUserApiUrl, {
       headers: {
         Authorization: `Bearer ${ghToken}`,
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
       },
-      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     const parsed = await parseGitHubResponse(response, githubUserSchema);
     return { response, parsed };
@@ -88,7 +99,7 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
 
   return {
     async exchangeCode(code: string): Promise<GitHubExchangeResult> {
-      const tokenResponse = await fetch(config.codeExchangeUrl, {
+      const tokenResponse = await fetchGitHub(config.codeExchangeUrl, {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -99,7 +110,6 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
           client_secret: config.clientSecret,
           code,
         }),
-        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
       });
       const tokenResult = await parseGitHubResponse(
         tokenResponse,

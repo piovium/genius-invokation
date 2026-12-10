@@ -354,6 +354,12 @@ export class RoomManager implements AsyncDisposable {
           `Room ${room.id} stopped while waiting, removing immediately`,
         );
       } else {
+        // Wait for any in-flight trackActiveRoom before removing the Redis entry, and untrack
+        // immediately on completion so post-game retention never blocks deploys or new rooms.
+        if (trackTask) {
+          await trackTask;
+        }
+        await this.deps.coordinator.untrackActiveRoom(room.id);
         if (!this.isDraining) {
           const deploying = await this.deps.coordinator.isDeploying();
           const keepDuration =
@@ -368,11 +374,6 @@ export class RoomManager implements AsyncDisposable {
             signal: this.shutdownSignal,
           }).catch(() => {});
         }
-        // Wait for any in-flight trackActiveRoom before removing the Redis entry.
-        if (trackTask) {
-          await trackTask;
-        }
-        await this.deps.coordinator.untrackActiveRoom(room.id);
       }
 
       console.log(`Room ${room.id} removed`);

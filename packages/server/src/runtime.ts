@@ -33,9 +33,9 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
   await using stack = new AsyncDisposableStack();
 
   await setAsyncContext(true);
-  DEFAULT_ASSETS_MANAGER.prepareForSync();
 
-  const [dbHandle, profiles] = await Promise.all([
+  const [, dbHandle, profiles] = await Promise.all([
+    DEFAULT_ASSETS_MANAGER.prepareForSync(),
     connectDatabase(env).then((handle) => stack.use(handle)),
     ProfileRegistry.load(),
   ]);

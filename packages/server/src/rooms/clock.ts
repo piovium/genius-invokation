@@ -21,6 +21,7 @@ export interface TurnBudget {
   readonly timeoutSeconds: number;
   readonly totalSeconds: number;
   finish(remainingSeconds: number): void;
+  timeout(): void;
 }
 
 export class TurnClock {
@@ -55,16 +56,18 @@ export class TurnClock {
 
     if (method === "rerollDice") {
       const actionTimeout = this.config.rerollTime;
+      const clearMutationExtra = () => {
+        if (finished || epoch !== this.roundEpoch) {
+          return;
+        }
+        finished = true;
+        this.mutationExtraTimeout = 0;
+      };
       return {
         timeoutSeconds: extraTimeout + actionTimeout,
         totalSeconds: this.initialRoundTimeout + actionTimeout,
-        finish: () => {
-          if (finished || epoch !== this.roundEpoch) {
-            return;
-          }
-          finished = true;
-          this.mutationExtraTimeout = 0;
-        },
+        finish: clearMutationExtra,
+        timeout: clearMutationExtra,
       };
     }
 
@@ -82,6 +85,14 @@ export class TurnClock {
           0,
           Math.min(roundTimeout, remainingSeconds + 1),
         );
+        this.mutationExtraTimeout = 0;
+      },
+      timeout: () => {
+        if (finished || epoch !== this.roundEpoch) {
+          return;
+        }
+        finished = true;
+        this.roundTimeout = 0;
         this.mutationExtraTimeout = 0;
       },
     };
