@@ -16,6 +16,7 @@
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { CURRENT_VERSION } from "@gi-tcg/core";
 import {
+  ActionValidity,
   base64Encode,
   DiceType,
   Notification as PbNotification,
@@ -32,7 +33,10 @@ import { asDeckId, asRoomId, asUserId, createGuestId } from "../src/ids.ts";
 import { officialProfile } from "../src/profiles/compiler.ts";
 import { TurnClock } from "../src/rooms/clock.ts";
 import { RoomManager } from "../src/rooms/manager.ts";
-import { PlayerSession } from "../src/rooms/player_session.ts";
+import {
+  PlayerSession,
+  type SessionClock,
+} from "../src/rooms/player_session.ts";
 import { Room, type RoomStopEvent } from "../src/rooms/room.ts";
 import type { RoomConfig } from "../src/rooms/types.ts";
 import { TaskScope } from "../src/tasks.ts";
@@ -83,6 +87,68 @@ function expectDomainError(fn: () => unknown, kind: DomainError["kind"]) {
   }
 }
 
+class FakeClock implements SessionClock {
+  private currentMs = 0;
+  private nextTimerId = 1;
+  private readonly timers = new Map<
+    number,
+    { readonly fireAtMs: number; readonly callback: () => void }
+  >();
+
+  now(): number {
+    return this.currentMs;
+  }
+
+  get pendingTimers(): number {
+    return this.timers.size;
+  }
+
+  setTimeout(callback: () => void, ms: number): number {
+    const id = this.nextTimerId++;
+    this.timers.set(id, { fireAtMs: this.currentMs + ms, callback });
+    return id;
+  }
+
+  clearTimeout(handle: unknown): void {
+    if (typeof handle === "number") {
+      this.timers.delete(handle);
+    }
+  }
+
+  advance(ms: number): void {
+    const targetMs = this.currentMs + ms;
+    while (true) {
+      let earliestId: number | null = null;
+      let earliestAt = Number.POSITIVE_INFINITY;
+      for (const [id, entry] of this.timers) {
+        if (entry.fireAtMs <= targetMs && entry.fireAtMs < earliestAt) {
+          earliestId = id;
+          earliestAt = entry.fireAtMs;
+        }
+      }
+      if (earliestId === null) {
+        break;
+      }
+      const entry = this.timers.get(earliestId)!;
+      this.timers.delete(earliestId);
+      this.currentMs = Math.max(this.currentMs, entry.fireAtMs);
+      entry.callback();
+    }
+    this.currentMs = targetMs;
+  }
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 describe("TurnClock", () => {
   it("tracks action budget, mutation bonus, and reroll turns", () => {
     const clock = new TurnClock(roomConfig);
@@ -114,6 +180,21 @@ describe("TurnClock", () => {
     const next = clock.beginTurn("action");
     expect(next.timeoutSeconds).toBe(roomConfig.actionTime);
   });
+
+  it("ignores stale finish() from a prior round after resetRound()", () => {
+    const clock = new TurnClock(roomConfig);
+    const prevTurn = clock.beginTurn("action");
+    clock.resetRound();
+
+    // Even if a prior-round turn settles late or multiple times, it cannot shrink the new round budget.
+    prevTurn.finish(0);
+    prevTurn.finish(5);
+
+    const freshTurn = clock.beginTurn("action");
+    expect(freshTurn.timeoutSeconds).toBe(
+      roomConfig.roundTotalActionTime + roomConfig.actionTime,
+    );
+  });
 });
 
 describe("Room & PlayerSession typestate", () => {
@@ -135,8 +216,12 @@ describe("Room & PlayerSession typestate", () => {
 
     const clientAbort = new AbortController();
     const frames: string[] = [];
+    let prevSeq = 0;
     for await (const frame of host.stream(room.signal, clientAbort.signal)) {
-      frames.push((JSON.parse(frame) as { type: string }).type);
+      const seq = Number(frame.id);
+      expect(seq).toBeGreaterThan(prevSeq);
+      prevSeq = seq;
+      frames.push((JSON.parse(frame.data) as { type: string }).type);
     }
 
     expect(room.status).toBe("finished");
@@ -222,14 +307,18 @@ describe("Room & PlayerSession typestate", () => {
     // Pull only the first snapshot frame so the live loop has not started yet.
     const first = await iter.next();
     expect(first.done).toBe(false);
-    expect((JSON.parse(first.value) as { type: string }).type).toBe("waiting");
+    if (!first.done) {
+      expect((JSON.parse(first.value.data) as { type: string }).type).toBe(
+        "waiting",
+      );
+    }
 
     // Emit a notification while the generator is suspended mid-snapshot.
     host.notify(PbNotification.fromPartial({ mutation: [] }));
 
     const receivedTypes: string[] = [];
     for await (const frame of { [Symbol.asyncIterator]: () => iter }) {
-      const parsed = JSON.parse(frame) as { type: string };
+      const parsed = JSON.parse(frame.data) as { type: string };
       receivedTypes.push(parsed.type);
       if (parsed.type === "notification") {
         clientAbort.abort();
@@ -237,6 +326,280 @@ describe("Room & PlayerSession typestate", () => {
     }
 
     expect(receivedTypes).toEqual(["rpc", "oppRpc", "notification"]);
+  });
+
+  it("conflates bursts of oppRpc frames without overflowing the delta queue", async () => {
+    const fakeClock = new FakeClock();
+    const host = new PlayerSession(
+      {
+        isGuest: false,
+        id: asUserId(15),
+        name: "Host",
+        deck: dummyDeck,
+      },
+      fakeClock,
+    );
+    const roomAbort = new AbortController();
+    const clientAbort = new AbortController();
+    const iter = host.stream(roomAbort.signal, clientAbort.signal);
+
+    await iter.next();
+    for (let i = 1; i <= 500; i++) {
+      host.sendOppRpc({ current: i, total: 600 });
+    }
+    host.notify(PbNotification.fromPartial({ mutation: [] }));
+
+    const seenOppTimers: Array<number | null> = [];
+    const seenTypes: string[] = [];
+    for await (const frame of { [Symbol.asyncIterator]: () => iter }) {
+      const parsed = JSON.parse(frame.data) as {
+        type: string;
+        oppTimer?: { current: number } | null;
+      };
+      seenTypes.push(parsed.type);
+      if (parsed.type === "oppRpc") {
+        seenOppTimers.push(parsed.oppTimer?.current ?? null);
+        // After draining both buffered notification and conflated latest oppRpc, abort cleanly.
+        if (parsed.oppTimer?.current === 500) {
+          clientAbort.abort();
+        }
+      }
+    }
+
+    expect(seenTypes).toContain("notification");
+    expect(seenOppTimers.at(-1)).toBe(500);
+    expect(fakeClock.pendingTimers).toBe(0);
+  });
+
+  it("never returns chosenActionIndex -1 when action RPC lacks declareEnd on timeout", async () => {
+    const fakeClock = new FakeClock();
+    const host = new PlayerSession(
+      {
+        isGuest: false,
+        id: asUserId(16),
+        name: "Host",
+        deck: dummyDeck,
+      },
+      fakeClock,
+    );
+    const opp = new PlayerSession(
+      {
+        isGuest: false,
+        id: asUserId(17),
+        name: "Opp",
+        deck: dummyDeck,
+      },
+      fakeClock,
+    );
+    const roomAbort = new AbortController();
+    const game = {
+      state: { phase: "action", winner: null },
+      giveUp: () => {},
+    } as unknown as Parameters<PlayerSession["bind"]>[1];
+    host.bind(0, game, opp, roomConfig, roomAbort.signal);
+    opp.bind(1, game, host, roomConfig, roomAbort.signal);
+
+    const rpcPromise = host.rpc(
+      PbRpcRequest.fromPartial({
+        request: {
+          $case: "action",
+          value: {
+            action: [
+              {
+                validity: ActionValidity.VALID,
+                action: {
+                  $case: "switchActive",
+                  value: {},
+                },
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    // Advance past initTotalActionTime(45) + actionTime(25) + RPC_GRACE_SECONDS(2) = 72s.
+    fakeClock.advance(72_000);
+    const result = await rpcPromise;
+    expect(result.response?.$case).toBe("action");
+    if (result.response?.$case === "action") {
+      expect(result.response.value.chosenActionIndex).toBe(0);
+    }
+    host.close();
+    opp.close();
+    expect(fakeClock.pendingTimers).toBe(0);
+  });
+
+  it("holds invariants across 100 deterministic simulation seeds with FakeClock", async () => {
+    const rerollOkPayload = base64Encode(
+      PbRpcResponse.encode(
+        PbRpcResponse.fromPartial({
+          response: { $case: "rerollDice", value: { diceToReroll: [] } },
+        }),
+      ).finish(),
+    );
+    const rerollAltPayload = base64Encode(
+      PbRpcResponse.encode(
+        PbRpcResponse.fromPartial({
+          response: {
+            $case: "rerollDice",
+            value: { diceToReroll: [DiceType.Omni] },
+          },
+        }),
+      ).finish(),
+    );
+
+    for (let seed = 1; seed <= 100; seed++) {
+      const rand = mulberry32(seed);
+      const fakeClock = new FakeClock();
+      const host = new PlayerSession(
+        {
+          isGuest: false,
+          id: asUserId(1000 + seed),
+          name: `SimHost-${seed}`,
+          deck: dummyDeck,
+        },
+        fakeClock,
+      );
+      const opp = new PlayerSession(
+        {
+          isGuest: false,
+          id: asUserId(2000 + seed),
+          name: `SimOpp-${seed}`,
+          deck: dummyDeck,
+        },
+        fakeClock,
+      );
+      const roomAbort = new AbortController();
+      const game = {
+        state: { phase: "roll", winner: null },
+        giveUp: () => {
+          roomAbort.abort();
+        },
+      } as unknown as Parameters<PlayerSession["bind"]>[1];
+      host.bind(0, game, opp, roomConfig, roomAbort.signal);
+      opp.bind(1, game, host, roomConfig, roomAbort.signal);
+
+      let pending: { id: number; promise: Promise<unknown> } | null = null;
+      let nextExpectedId = 0;
+      let accepted: { id: number; payload: string } | null = null;
+      let activeStream: {
+        abort: AbortController;
+        done: Promise<void>;
+      } | null = null;
+      let lastSeenSeq = 0;
+
+      const startStream = () => {
+        if (activeStream) {
+          return;
+        }
+        const abort = new AbortController();
+        const done = (async () => {
+          for await (const frame of host.stream(
+            roomAbort.signal,
+            abort.signal,
+          )) {
+            const seq = Number(frame.id);
+            const parsed = JSON.parse(frame.data) as { type: string };
+            if (parsed.type !== "ping") {
+              expect(seq).toBeGreaterThan(0);
+            }
+            lastSeenSeq = Math.max(lastSeenSeq, seq);
+          }
+        })();
+        activeStream = { abort, done };
+      };
+      const stopStream = async () => {
+        if (!activeStream) {
+          return;
+        }
+        const { abort, done } = activeStream;
+        activeStream = null;
+        abort.abort();
+        await done;
+      };
+      startStream();
+
+      for (let step = 0; step < 30; step++) {
+        const roll = rand();
+        if (roll < 0.25 && !pending) {
+          const id = nextExpectedId++;
+          const promise = host
+            .rpc(
+              PbRpcRequest.fromPartial({
+                request: { $case: "rerollDice", value: {} },
+              }),
+            )
+            .catch(() => null);
+          pending = { id, promise };
+        } else if (roll < 0.45 && pending) {
+          const current = pending;
+          host.receiveResponse({ id: current.id, response: rerollOkPayload });
+          accepted = { id: current.id, payload: rerollOkPayload };
+          pending = null;
+          // Immediate conflicting second submit must throw not_found.
+          expectDomainError(
+            () =>
+              host.receiveResponse({
+                id: current.id,
+                response: rerollAltPayload,
+              }),
+            "not_found",
+          );
+          await current.promise;
+        } else if (roll < 0.55 && accepted) {
+          const retryTarget = accepted;
+          expect(() =>
+            host.receiveResponse({
+              id: retryTarget.id,
+              response: retryTarget.payload,
+            }),
+          ).not.toThrow();
+        } else if (roll < 0.7) {
+          const advanceMs = Math.floor(rand() * 15_000);
+          fakeClock.advance(advanceMs);
+          await Promise.resolve();
+          // If RPC timed out during clock advance, drain its promise cleanly.
+          if (pending && host.getTimer() === null) {
+            await pending.promise;
+            pending = null;
+          }
+        } else if (roll < 0.8) {
+          host.notify(PbNotification.fromPartial({ mutation: [] }));
+          host.sendOppRpc({
+            current: Math.floor(rand() * 30),
+            total: 60,
+          });
+        } else if (roll < 0.9) {
+          host.resetRoundClock();
+        } else {
+          await stopStream();
+          startStream();
+        }
+
+        const timer = host.getTimer();
+        if (timer !== null) {
+          expect(timer.current).toBeGreaterThanOrEqual(0);
+          expect(timer.total).toBeGreaterThan(0);
+        }
+      }
+
+      await stopStream();
+      host.close();
+      opp.close();
+      if (pending) {
+        await pending.promise;
+      }
+      if (accepted) {
+        expect(() =>
+          host.receiveResponse({
+            id: accepted.id,
+            response: accepted.payload,
+          }),
+        ).not.toThrow();
+      }
+      expect(fakeClock.pendingTimers).toBe(0);
+    }
   });
 
   it("handles RPC response retries idempotently, makes giveUp idempotent once completed, and emits discriminated stop events", async () => {

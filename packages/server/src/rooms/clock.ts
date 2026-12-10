@@ -28,6 +28,7 @@ export class TurnClock {
   private roundTimeout: number;
   private initialRoundTimeout: number;
   private mutationExtraTimeout = 0;
+  private roundEpoch = 0;
 
   constructor(config: RoomConfig) {
     this.config = config;
@@ -35,6 +36,7 @@ export class TurnClock {
   }
 
   resetRound() {
+    this.roundEpoch++;
     this.initialRoundTimeout = this.roundTimeout =
       this.config.roundTotalActionTime;
   }
@@ -48,6 +50,7 @@ export class TurnClock {
   beginTurn(method: RpcMethod | undefined): TurnBudget {
     const roundTimeout = this.roundTimeout;
     const extraTimeout = Math.ceil(this.mutationExtraTimeout);
+    const epoch = this.roundEpoch;
     let finished = false;
 
     if (method === "rerollDice") {
@@ -56,7 +59,7 @@ export class TurnClock {
         timeoutSeconds: extraTimeout + actionTimeout,
         totalSeconds: this.initialRoundTimeout + actionTimeout,
         finish: () => {
-          if (finished) {
+          if (finished || epoch !== this.roundEpoch) {
             return;
           }
           finished = true;
@@ -70,7 +73,7 @@ export class TurnClock {
       timeoutSeconds: extraTimeout + roundTimeout + actionTimeout,
       totalSeconds: this.initialRoundTimeout + actionTimeout,
       finish: (remainingSeconds: number) => {
-        if (finished) {
+        if (finished || epoch !== this.roundEpoch) {
           return;
         }
         finished = true;

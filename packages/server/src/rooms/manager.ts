@@ -35,7 +35,7 @@ import type { CompiledProfile } from "../profiles/types.ts";
 import type { TaskScope } from "../tasks.ts";
 import type { UsersService } from "../users.ts";
 import type { RoomArchiver } from "./archive.ts";
-import { PlayerSession } from "./player_session.ts";
+import { PlayerSession, type SseFrame } from "./player_session.ts";
 import { Room } from "./room.ts";
 import type {
   CreateRoomConfig,
@@ -488,7 +488,7 @@ export class RoomManager implements AsyncDisposable {
     roomId: RoomId,
     visitorPlayerId: PlayerId | null,
     watchingPlayerId: PlayerId,
-  ): (clientSignal: AbortSignal) => AsyncIterable<string> {
+  ): (clientSignal: AbortSignal) => AsyncIterable<SseFrame> {
     const room = this.requireRoom(roomId);
     const target = room.assertCanWatch(visitorPlayerId, watchingPlayerId);
     if (!target.hasListenerCapacity()) {

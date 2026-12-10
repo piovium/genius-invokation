@@ -94,6 +94,31 @@ type RoomSsePayload =
   | { readonly type: "rpc"; readonly data: ActionRequestPayload | null }
   | { readonly type: "oppRpc"; readonly oppTimer: RpcTimer | null };
 
+const KNOWN_SSE_TYPES = new Set([
+  "waiting",
+  "ping",
+  "initialized",
+  "notification",
+  "error",
+  "closed",
+  "rpc",
+  "oppRpc",
+]);
+
+function parseRoomSsePayload(raw: string): RoomSsePayload {
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("type" in parsed) ||
+    typeof parsed.type !== "string" ||
+    !KNOWN_SSE_TYPES.has(parsed.type)
+  ) {
+    throw new Error(`Invalid SSE payload: ${raw}`);
+  }
+  return parsed as RoomSsePayload;
+}
+
 const SSE_RECONNECT_TIMEOUT = 30 * 1000;
 const SSE_RETRY_BASE_MS = 1000;
 const SSE_RETRY_MAX_MS = 15 * 1000;
@@ -118,6 +143,7 @@ const isRetryableRpcSubmitError = (error: unknown) => {
 interface ReconnectSseOptions<T> {
   onError?: (e: Error) => void;
   isTerminal?: (payload: T) => boolean;
+  parse?: (raw: string) => T;
 }
 
 type SseState =
@@ -149,7 +175,11 @@ const createReconnectSse = <T,>(
   abort: () => void,
   ensureConnected: () => void,
 ] => {
-  const { onError, isTerminal } = options;
+  const {
+    onError,
+    isTerminal,
+    parse = (raw) => JSON.parse(raw) as T,
+  } = options;
   let state: SseState = { kind: "idle" };
   let attempt = 0;
 
@@ -184,18 +214,19 @@ const createReconnectSse = <T,>(
     ) {
       return;
     }
-    const baseDelay = Math.min(
+    const maxDelay = Math.min(
       SSE_RETRY_BASE_MS * 2 ** attempt,
       SSE_RETRY_MAX_MS,
     );
     attempt++;
+    // Full jitter spreads reconnect spikes after rolling restarts or transient outages.
     const retryTimer = window.setTimeout(() => {
       if (state.kind !== "retrying") {
         return;
       }
       state = { kind: "idle" };
       connect();
-    }, baseDelay + Math.random() * 500);
+    }, Math.floor(Math.random() * maxDelay));
     state = { kind: "retrying", retryTimer };
   };
 
@@ -262,7 +293,7 @@ const createReconnectSse = <T,>(
           }
           attempt = 0;
           resetIdleTimer(controller);
-          const payload = JSON.parse(value.data) as T;
+          const payload = parse(value.data);
           try {
             await onPayload(payload);
           } catch (e) {
@@ -571,10 +602,9 @@ function RoomSession(props: {
             if (payload.data) {
               onActionRequested(payload.data);
             } else {
-              // 观战方收到 RPC 状态变化时取消 RPC（玩家已完成 RPC 无需取消）
-              if (!props.action) {
-                playerIo()?.cancelRpc();
-              }
+              // Cancel any stale UI prompt once the server closes or times out the active RPC.
+              lastRpcId = null;
+              playerIo()?.cancelRpc();
               myCountdown.set(null);
             }
             break;
@@ -597,6 +627,7 @@ function RoomSession(props: {
       {
         onError: reportStreamError,
         isTerminal: (payload) => payload.type === "closed",
+        parse: parseRoomSsePayload,
       },
     );
 
@@ -646,6 +677,7 @@ function RoomSession(props: {
       {
         onError: reportStreamError,
         isTerminal: (payload) => payload.type === "closed",
+        parse: parseRoomSsePayload,
       },
     );
 

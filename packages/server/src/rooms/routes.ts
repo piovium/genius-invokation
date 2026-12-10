@@ -28,6 +28,7 @@ import {
 } from "../http.ts";
 import { asUserId, isGuestId } from "../ids.ts";
 import type { RoomManager } from "./manager.ts";
+import type { SseFrame } from "./player_session.ts";
 import {
   guestCreateRoomSchema,
   guestJoinRoomSchema,
@@ -68,7 +69,7 @@ function principalToPlayerId(principal: Principal | null): PlayerId | null {
 
 function streamRoomNotification(
   c: Context,
-  openStream: (clientSignal: AbortSignal) => AsyncIterable<string>,
+  openStream: (clientSignal: AbortSignal) => AsyncIterable<SseFrame>,
 ) {
   c.header("X-Accel-Buffering", "no");
   // Prevent proxies or CDNs from gzip-buffering SSE chunks and stalling real-time events.
@@ -79,16 +80,12 @@ function streamRoomNotification(
       clientAbort.abort();
     });
 
-    let nextEventId = 0;
     for await (const frame of openStream(clientAbort.signal)) {
       if (clientAbort.signal.aborted || stream.aborted) {
         break;
       }
       try {
-        await stream.writeSSE({
-          data: frame,
-          id: String(++nextEventId),
-        });
+        await stream.writeSSE(frame);
       } catch {
         break;
       }
