@@ -747,8 +747,8 @@ define card {
   support {
     variable switchCount, 0;
     on roll {
-      :e.fixDice(DiceType.Electro, 2);
       :e.fixDice(DiceType.Pyro, 2);
+      :e.fixDice(DiceType.Electro, 2);
     };
     on switchActive {
       listenTo all;
@@ -782,8 +782,8 @@ define card {
     variable damageValue, 1 { range 2; };
     hint DamageType.Physical, ((st, self) => self.variables.damageValue);
     on roll {
-      :e.fixDice(DiceType.Electro, 2);
       :e.fixDice(DiceType.Pyro, 2);
+      :e.fixDice(DiceType.Electro, 2);
     };
     on switchActive {
       listenTo all;
@@ -812,10 +812,10 @@ define card {
   since "v7.1.0";
   cost DiceType.Aligned, 2;
   support {
-    elementalBlessing DiceType.Electro, DiceType.Pyro;
+    elementalBlessing DiceType.Pyro, DiceType.Electro;
     on roll {
-      :e.fixDice(DiceType.Electro, 2);
       :e.fixDice(DiceType.Pyro, 2);
+      :e.fixDice(DiceType.Electro, 2);
     };
     on dealReaction {
       when :( :e.type === Reaction.Overloaded );
