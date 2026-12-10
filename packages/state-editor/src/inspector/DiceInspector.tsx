@@ -161,6 +161,9 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                 return (
                   <button
                     type="button"
+                    aria-label={t("removeDieTitle", {
+                      label: getDiceText(diceType(), t),
+                    })}
                     title={t("removeDieTitle", {
                       label: getDiceText(diceType(), t),
                     })}
@@ -185,7 +188,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                         }
                       });
                     }}
-                    class="p-1 rounded-[7px] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-danger-soft)] transition cursor-pointer"
+                    class="p-1 rounded-[7px] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-danger-soft)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
                   >
                     <DiceIcon type={diceType()} class="w-7 h-7" />
                   </button>

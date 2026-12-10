@@ -532,10 +532,10 @@ export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
       <div class="gi-global-divider">
         <div
           class={[
-            "gi-global-bar inline-flex flex-wrap items-center justify-center gap-1 rounded-full border px-2.5 py-0.5 transition-all",
+            "gi-global-bar inline-flex flex-wrap items-center justify-center gap-1 rounded-full border px-2.5 py-0.5 shadow-[var(--gi-editor-shadow)] transition-all",
             globalSelected()
-              ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
-              : "border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92 shadow-[var(--gi-editor-shadow)]",
+              ? "gi-global-bar-selected border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)]"
+              : "border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92",
           ]}
         >
           <button

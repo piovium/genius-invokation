@@ -25,7 +25,7 @@ export function InspectorHeader(props: {
   const resolvedActions = children(() => props.actions);
 
   return (
-    <div class="gi-inspector-header sticky top-0 z-10 -mx-4 sm:-mx-5 px-4 sm:px-5 py-2.5 -mt-1 bg-[var(--gi-editor-inspector-bg)]/90 backdrop-blur-md border-b border-[var(--gi-editor-separator)]/60 flex items-start justify-between gap-3">
+    <div class="gi-inspector-header sticky top-0 z-10 py-2.5 bg-[var(--gi-editor-inspector-bg)]/90 backdrop-blur-md border-b border-[var(--gi-editor-separator)]/60 flex items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="gi-inspector-title text-[17px] font-semibold leading-snug text-[var(--gi-editor-text)] truncate">
           {props.title}
@@ -125,7 +125,7 @@ export function DisclosureSection(props: {
         </Show>
       </button>
       <Show when={open()}>
-        <div class="gi-grouped-card rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] px-3 py-1.5">
+        <div class="gi-disclosure-enter gi-grouped-card rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] px-3 py-1.5">
           {props.children}
         </div>
       </Show>

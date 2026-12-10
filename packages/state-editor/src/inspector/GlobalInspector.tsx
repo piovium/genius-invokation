@@ -297,9 +297,10 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       </DisclosureSection>
 
       <GroupedSection title={t("scenarioToolsTitle")}>
-        <div class="py-2 grid grid-cols-3 gap-2">
+        <div class="py-2 flex flex-wrap gap-1.5">
           <Button
             size="sm"
+            class="flex-1 min-w-[5.5rem]"
             onClick={() => {
               updateState((draft) => healAllCharacters(draft));
               notify(t("toast.healedAll"));
@@ -309,6 +310,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           </Button>
           <Button
             size="sm"
+            class="flex-1 min-w-[5.5rem]"
             onClick={() => {
               updateState((draft) => fillAllEnergy(draft));
               notify(t("toast.filledEnergy"));
@@ -319,6 +321,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <Button
             size="sm"
             variant="danger"
+            class="flex-1 min-w-[5.5rem]"
             onClick={() => {
               updateState((draft) => clearBattlefield(draft));
               notify(t("toast.clearedBattlefield"));

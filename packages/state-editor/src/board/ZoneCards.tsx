@@ -131,7 +131,7 @@ function ZoneShell(props: {
           type="button"
           aria-pressed={props.isSelected ? "true" : "false"}
           onClick={() => props.onClick()}
-          class="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
+          class="gi-zone-trigger flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
         >
           <span class="gi-board-zone-title text-[11px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap truncate">
             {props.title}
@@ -332,7 +332,7 @@ export function CombatStatusZoneCard(props: {
         type="button"
         aria-pressed={props.isSelected ? "true" : "false"}
         onClick={() => props.onClick()}
-        class="flex items-center gap-1.5 shrink-0 cursor-pointer"
+        class="gi-zone-trigger flex items-center gap-1.5 shrink-0 cursor-pointer"
       >
         <span
           class={[
@@ -425,7 +425,7 @@ export function CombatStatusZoneCard(props: {
                   onDragLeave={reorder.onDragLeave}
                   onDrop={reorder.onDrop}
                   class={[
-                    "relative shrink-0 cursor-grab active:cursor-grabbing transition-[opacity,transform]",
+                    "relative shrink-0 cursor-grab active:cursor-grabbing transition-[opacity,transform] hover:scale-110",
                     isDraggingEntity(dragItem(), item().id) ? "gi-dragging" : "",
                     reorder.insertClass(),
                   ]}
@@ -496,7 +496,15 @@ export function HandsDockCard(props: {
         drop.dropClass(),
       ]}
     >
-      <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        type="button"
+        aria-pressed={props.isSelected ? "true" : "false"}
+        onClick={(event) => {
+          event.stopPropagation();
+          props.onClick();
+        }}
+        class="gi-zone-trigger flex items-center gap-1.5 shrink-0 cursor-pointer text-left"
+      >
         <span class="gi-board-zone-title text-[11px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
           {t("hands")}
         </span>
@@ -504,7 +512,7 @@ export function HandsDockCard(props: {
         <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
           {props.items.length}/{props.max}
         </span>
-      </div>
+      </button>
 
       <Show
         when={props.items.length > 0}
@@ -702,12 +710,20 @@ export function PileStackCard(props: {
       </Show>
 
       <div class="flex flex-col items-start gap-0.5 min-w-0">
-        <div class="flex items-center gap-1">
+        <button
+          type="button"
+          aria-pressed={props.isSelected ? "true" : "false"}
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onClick();
+          }}
+          class="gi-zone-trigger flex items-center gap-1 cursor-pointer text-left"
+        >
           <span class="gi-board-zone-title text-[11px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
             {t("pile")}
           </span>
           <IssueBadge count={props.issueCount} />
-        </div>
+        </button>
         <div class="flex items-center gap-1.5">
           <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
             {props.items.length > props.max

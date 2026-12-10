@@ -672,7 +672,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
             <aside
               ref={inspectorRef}
-              class="gi-editor-inspector bg-[var(--gi-editor-inspector-bg)] p-4 sm:p-5 box-border gi-editor-scroll @container"
+              class="gi-editor-inspector bg-[var(--gi-editor-inspector-bg)] box-border gi-editor-scroll @container"
             >
               <For each={[sectionKey(selectedSection())]}>
                 {() => (
@@ -767,8 +767,13 @@ export function GameStateEditor(props: GameStateEditorProps) {
             <div
               role="status"
               aria-live="polite"
-              class="gi-editor-toast flex items-center gap-2.5 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--gi-editor-text)]"
+              onClick={() => setToast(null)}
+              class="gi-editor-toast flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--gi-editor-text)] cursor-pointer"
             >
+              <span
+                aria-hidden="true"
+                class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0"
+              />
               <span class="truncate">{current().message}</span>
             </div>
           )}

@@ -22,6 +22,7 @@ import { getCharacterTagSummary } from "../../state/catalog";
 import { CHARACTER_TAG_CATEGORIES } from "../../state/constants";
 import { Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
+import { resolveGridArrowIndex } from "./pickerNavigation";
 
 function TagFilterRow<const T extends CharacterTag>(props: {
   title: string;
@@ -152,18 +153,17 @@ export function CharacterPickerModal(props: {
   );
 
   const handleSearchKeyDown = (event: KeyboardEvent) => {
-    const len = filteredCharacters().length;
-    if (len === 0) {
-      return;
-    }
-    if (event.key === "ArrowDown") {
+    const next = resolveGridArrowIndex({
+      container: gridContainerRef,
+      current: highlightedIndex(),
+      key: event.key,
+      total: filteredCharacters().length,
+      allowHorizontal: query().length === 0,
+    });
+    if (next !== null) {
       event.preventDefault();
       highlightFromKeyboard = true;
-      setHighlightedIndex((prev) => (prev + 1) % len);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      highlightFromKeyboard = true;
-      setHighlightedIndex((prev) => (prev - 1 + len) % len);
+      setHighlightedIndex(next);
     }
   };
 

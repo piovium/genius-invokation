@@ -175,7 +175,12 @@ export function ConfirmModal(props: {
       footer={
         <div class="flex justify-end gap-2">
           <Show when={props.showCancel !== false}>
-            <Button data-close-dialog>{props.cancelText ?? t("cancel")}</Button>
+            <Button
+              autofocus={props.tone !== "primary" ? true : undefined}
+              data-close-dialog
+            >
+              {props.cancelText ?? t("cancel")}
+            </Button>
           </Show>
           <Button
             variant={props.tone === "primary" ? "primary" : "danger"}

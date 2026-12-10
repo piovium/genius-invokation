@@ -561,5 +561,5 @@ export default {
   "exportEncodeFailed": "无法编码当前牌组：{{message}}",
 
   "charSlotSwitcherAria": "快速切换玩家 {{who}} 的角色槽位",
-  "pickerKeyboardHint": "↑ / ↓ 选择 · Enter 确认 · Esc 关闭",
+  "pickerKeyboardHint": "方向键 选择 · Enter 确认 · Esc 关闭",
 } as const;

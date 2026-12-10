@@ -574,5 +574,5 @@ export default {
   "exportEncodeFailed": "Cannot encode current deck: {{message}}",
 
   "charSlotSwitcherAria": "Quick switch Player {{who}} character slot",
-  "pickerKeyboardHint": "↑ / ↓ Select · Enter Confirm · Esc Close",
+  "pickerKeyboardHint": "Arrow keys Select · Enter Confirm · Esc Close",
 } as const satisfies Record<I18nKey, string>;

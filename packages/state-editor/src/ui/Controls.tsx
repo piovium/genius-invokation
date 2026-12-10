@@ -309,7 +309,7 @@ export function SegmentedControl<T extends string | number>(props: {
       class="inline-flex max-w-full flex-wrap items-center rounded-[8px] bg-[var(--gi-editor-control-bg)] p-0.5 border border-[var(--gi-editor-border)]"
     >
       <For each={props.options} keyed={(option) => option.value}>
-        {(option) => {
+        {(option, index) => {
           const active = () => option().value === props.value;
           return (
             <button
@@ -318,6 +318,29 @@ export function SegmentedControl<T extends string | number>(props: {
               aria-checked={active() ? "true" : "false"}
               disabled={props.disabled}
               onClick={() => props.onChange(option().value)}
+              onKeyDown={(event) => {
+                if (props.disabled || props.options.length < 2) {
+                  return;
+                }
+                const delta =
+                  event.key === "ArrowRight" || event.key === "ArrowDown"
+                    ? 1
+                    : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                      ? -1
+                      : 0;
+                if (delta === 0) {
+                  return;
+                }
+                event.preventDefault();
+                const nextIndex =
+                  (index() + delta + props.options.length) %
+                  props.options.length;
+                props.onChange(props.options[nextIndex].value);
+                const sibling = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                  '[role="radio"]',
+                )[nextIndex];
+                sibling?.focus();
+              }}
               class={[
                 "rounded-[6px] border font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
                 props.size === "sm"
@@ -607,40 +630,68 @@ export function ActionMenu(props: {
     readonly left?: number;
     readonly right?: number;
     readonly dropUp: boolean;
-  }>({ position: "absolute", top: 0, right: 0, dropUp: false });
+    readonly alignLeft: boolean;
+  }>({ position: "absolute", top: 0, right: 0, dropUp: false, alignLeft: false });
 
   let triggerRef!: HTMLButtonElement;
   let menuRef: HTMLDivElement | undefined;
 
+  const hasIcons = createMemo(() =>
+    props.items.some((item) => Boolean(item.icon)),
+  );
+
   const resolveCoords = (host: HTMLElement | null) => {
     const rect = triggerRef.getBoundingClientRect();
+    const estimatedWidth = 200;
     if (host && host.tagName !== "DIALOG") {
       const hostRect = host.getBoundingClientRect();
       const spaceBelow = hostRect.bottom - rect.bottom;
       const spaceAbove = rect.top - hostRect.top;
       const dropUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+      const preferLeft = props.align === "left";
+      const alignLeft = preferLeft
+        ? hostRect.right - rect.left >= estimatedWidth + 8 ||
+          rect.right - hostRect.left < hostRect.right - rect.left
+        : rect.right - hostRect.left < estimatedWidth + 8 &&
+          hostRect.right - rect.left >= estimatedWidth + 8;
       const baseY = dropUp
         ? { bottom: Math.max(8, hostRect.bottom - rect.top + 6) }
         : { top: Math.min(hostRect.height - 16, rect.bottom - hostRect.top + 6) };
-      const baseX =
-        props.align === "left"
-          ? { left: Math.max(8, rect.left - hostRect.left) }
-          : { right: Math.max(8, hostRect.right - rect.right) };
-      return { position: "absolute" as const, ...baseY, ...baseX, dropUp };
+      const baseX = alignLeft
+        ? { left: Math.max(8, rect.left - hostRect.left) }
+        : { right: Math.max(8, hostRect.right - rect.right) };
+      return {
+        position: "absolute" as const,
+        ...baseY,
+        ...baseX,
+        dropUp,
+        alignLeft,
+      };
     }
     const spaceBelow = window.innerHeight - rect.bottom;
     const dropUp = spaceBelow < 220 && rect.top > spaceBelow;
+    const preferLeft = props.align === "left";
+    const alignLeft = preferLeft
+      ? window.innerWidth - rect.left >= estimatedWidth + 8 ||
+        rect.right < window.innerWidth - rect.left
+      : rect.right < estimatedWidth + 8 &&
+        window.innerWidth - rect.left >= estimatedWidth + 8;
     const baseY = dropUp
       ? { bottom: Math.max(8, window.innerHeight - rect.top + 6) }
       : { top: Math.min(window.innerHeight - 16, rect.bottom + 6) };
-    const baseX =
-      props.align === "left"
-        ? { left: Math.max(8, rect.left) }
-        : { right: Math.max(8, window.innerWidth - rect.right) };
-    return { position: "fixed" as const, ...baseY, ...baseX, dropUp };
+    const baseX = alignLeft
+      ? { left: Math.max(8, rect.left) }
+      : { right: Math.max(8, window.innerWidth - rect.right) };
+    return {
+      position: "fixed" as const,
+      ...baseY,
+      ...baseX,
+      dropUp,
+      alignLeft,
+    };
   };
 
-  const openMenu = () => {
+  const openMenu = (focusTarget?: "first" | "last") => {
     if (!triggerRef) {
       return;
     }
@@ -649,6 +700,19 @@ export function ActionMenu(props: {
     setMountHost(host);
     setCoords(resolveCoords(host));
     setOpen(true);
+    if (focusTarget) {
+      queueMicrotask(() => {
+        const items = Array.from(
+          menuRef?.querySelectorAll<HTMLButtonElement>(
+            '[role="menuitem"]:not(:disabled)',
+          ) ?? [],
+        );
+        if (items.length > 0) {
+          const idx = focusTarget === "last" ? items.length - 1 : 0;
+          items[idx].focus();
+        }
+      });
+    }
   };
 
   createEffect(open, (isOpen) => {
@@ -751,6 +815,18 @@ export function ActionMenu(props: {
             openMenu();
           }
         }}
+        onKeyDown={(event) => {
+          if (open()) {
+            return;
+          }
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            openMenu("first");
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            openMenu("last");
+          }
+        }}
         class={[
           "inline-flex items-center justify-center rounded-[7px] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)] transition-colors cursor-pointer",
           props.size === "md" ? "w-8 h-8" : "w-7 h-7",
@@ -769,6 +845,7 @@ export function ActionMenu(props: {
             onClick={(event) => event.stopPropagation()}
             style={{
               position: coords().position,
+              "transform-origin": `${coords().dropUp ? "bottom" : "top"} ${coords().alignLeft ? "left" : "right"}`,
               ...(typeof coords().top === "number" ? { top: `${coords().top}px` } : {}),
               ...(typeof coords().bottom === "number"
                 ? { bottom: `${coords().bottom}px` }
@@ -806,8 +883,10 @@ export function ActionMenu(props: {
                       itemToneClass(item().tone),
                     ]}
                   >
-                    <Show when={item().icon}>
-                      <span class="shrink-0 opacity-80">{item().icon}</span>
+                    <Show when={hasIcons()}>
+                      <span class="w-4 h-4 flex items-center justify-center shrink-0 opacity-80">
+                        {item().icon}
+                      </span>
                     </Show>
                     <span class="truncate">{item().label}</span>
                   </button>

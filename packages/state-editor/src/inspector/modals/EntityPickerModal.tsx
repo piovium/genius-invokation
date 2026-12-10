@@ -21,6 +21,7 @@ import { getImageUrl, matchesSearch } from "../../state/assets";
 import { ALL_ENTITY_FILTER_TAGS } from "../../state/constants";
 import { Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
+import { resolveGridArrowIndex } from "./pickerNavigation";
 
 const DEFAULT_MAX_RESULTS = 60;
 
@@ -195,18 +196,17 @@ export function EntityPickerModal(props: {
   );
 
   const handleSearchKeyDown = (event: KeyboardEvent) => {
-    const len = displayedCards().length;
-    if (len === 0) {
-      return;
-    }
-    if (event.key === "ArrowDown") {
+    const next = resolveGridArrowIndex({
+      container: gridContainerRef,
+      current: highlightedIndex(),
+      key: event.key,
+      total: displayedCards().length,
+      allowHorizontal: query().length === 0,
+    });
+    if (next !== null) {
       event.preventDefault();
       highlightFromKeyboard = true;
-      setHighlightedIndex((prev) => (prev + 1) % len);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      highlightFromKeyboard = true;
-      setHighlightedIndex((prev) => (prev - 1 + len) % len);
+      setHighlightedIndex(next);
     }
   };
 
@@ -348,6 +348,25 @@ export function EntityPickerModal(props: {
                 >
                   {t("other")}
                 </button>
+              </div>
+            </Show>
+
+            <Show when={selectedType() !== null || isTagFiltering()}>
+              <div class="flex items-center justify-between pt-2 border-t border-[var(--gi-editor-separator)]">
+                <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+                  {t("foundResultsCount", { count: filteredCards().length })}
+                </span>
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  onClick={() => {
+                    setSelectedType(null);
+                    setSelectedTags(new Set<EntityTag>());
+                    setSelectedOther(false);
+                  }}
+                >
+                  {t("clearFilters")}
+                </Button>
               </div>
             </Show>
           </div>

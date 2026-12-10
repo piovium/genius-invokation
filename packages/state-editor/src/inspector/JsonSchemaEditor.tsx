@@ -37,6 +37,7 @@ import {
   SelectField,
   Switch as ToggleSwitch,
 } from "../ui/Controls";
+import { TrashIcon } from "../ui/Icons";
 import { GroupedSection } from "../ui/Surface";
 
 interface JsonSchemaEditorProps {
@@ -390,9 +391,10 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
                     <span class="text-[11px] font-semibold text-[var(--gi-editor-text-tertiary)] gi-tabular">
                       [{index}]
                     </span>
-                    <Button
-                      size="sm"
-                      variant="danger"
+                    <button
+                      type="button"
+                      aria-label={t("remove")}
+                      title={t("remove")}
                       onClick={() =>
                         props.onChange(
                           arrayValues().filter(
@@ -400,9 +402,10 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
                           ),
                         )
                       }
+                      class="w-6 h-6 rounded-[6px] flex items-center justify-center text-[var(--gi-editor-text-tertiary)] hover:bg-[var(--gi-editor-danger-soft)] hover:text-[var(--gi-editor-danger-text)] transition-colors cursor-pointer"
                     >
-                      {t("remove")}
-                    </Button>
+                      <TrashIcon class="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   <JsonSchemaEditor
                     schema={arraySchema().item}

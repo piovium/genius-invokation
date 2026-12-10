@@ -91,17 +91,33 @@ export function CharacterTile(props: {
     };
   });
 
-  const defeated = () =>
-    props.character ? props.character.variables.alive === 0 : false;
+  const [scrubPreviewHp, setScrubPreviewHp] = createSignal<number | null>(null);
+  const [scrubbingHp, setScrubbingHp] = createSignal(false);
+
+  const defeated = () => {
+    const preview = scrubPreviewHp();
+    if (preview !== null) {
+      return preview <= 0;
+    }
+    return props.character ? props.character.variables.alive === 0 : false;
+  };
+
+  const displayedHp = () => {
+    const preview = scrubPreviewHp();
+    if (preview !== null) {
+      return preview;
+    }
+    return props.character ? props.character.variables.health : 0;
+  };
 
   const hpPercent = () => {
     const ch = props.character;
-    if (!ch || ch.variables.alive === 0 || ch.variables.maxHealth <= 0) {
+    if (!ch || defeated() || ch.variables.maxHealth <= 0) {
       return 0;
     }
     return Math.min(
       100,
-      Math.max(0, (ch.variables.health / ch.variables.maxHealth) * 100),
+      Math.max(0, (displayedHp() / ch.variables.maxHealth) * 100),
     );
   };
 
@@ -210,7 +226,6 @@ export function CharacterTile(props: {
       >
         {(character) => {
           const name = () => getDefinitionName(character().definition, locale());
-          const [scrubbingHp, setScrubbingHp] = createSignal(false);
           const adjustHp = (delta: number) => {
             if (delta === 0) {
               return;
@@ -281,29 +296,68 @@ export function CharacterTile(props: {
             event.stopPropagation();
             const target = event.currentTarget as HTMLElement;
             target.setPointerCapture(event.pointerId);
-            setScrubbingHp(true);
             const startX = event.clientX;
-            const lastAppliedStep = { value: 0 };
+            const startHp =
+              character().variables.alive === 0
+                ? 0
+                : character().variables.health;
+            setScrubbingHp(true);
+            setScrubPreviewHp(startHp);
+            document.body.style.cursor = "ew-resize";
+
+            const cleanup = () => {
+              document.body.style.cursor = "";
+              setScrubbingHp(false);
+              setScrubPreviewHp(null);
+              target.removeEventListener("pointermove", onPointerMove);
+              target.removeEventListener("pointerup", onPointerEnd);
+              target.removeEventListener("pointercancel", onPointerCancel);
+              window.removeEventListener("keydown", onKeyDown);
+            };
 
             const onPointerMove = (moveEvent: PointerEvent) => {
               const step = Math.trunc((moveEvent.clientX - startX) / 10);
-              const delta = step - lastAppliedStep.value;
-              if (delta !== 0) {
-                lastAppliedStep.value = step;
-                adjustHp(delta);
-              }
+              setScrubPreviewHp(Math.max(0, startHp + step));
             };
 
             const onPointerEnd = () => {
-              setScrubbingHp(false);
-              target.removeEventListener("pointermove", onPointerMove);
-              target.removeEventListener("pointerup", onPointerEnd);
-              target.removeEventListener("pointercancel", onPointerEnd);
+              const finalHp = scrubPreviewHp();
+              cleanup();
+              if (finalHp !== null && finalHp !== startHp) {
+                const charId = character().id;
+                updateState((draft) => {
+                  const targetChar = getCharacter(draft, charId);
+                  if (!targetChar) {
+                    return false;
+                  }
+                  if (targetChar.variables.alive === 0 && finalHp > 0) {
+                    reviveCharacter(draft, charId);
+                    targetChar.variables.health = finalHp;
+                    return;
+                  }
+                  if (finalHp <= 0) {
+                    return defeatCharacter(draft, charId);
+                  }
+                  targetChar.variables.health = finalHp;
+                });
+              }
+            };
+
+            const onPointerCancel = () => {
+              cleanup();
+            };
+
+            const onKeyDown = (keyEvent: KeyboardEvent) => {
+              if (keyEvent.key === "Escape") {
+                keyEvent.preventDefault();
+                cleanup();
+              }
             };
 
             target.addEventListener("pointermove", onPointerMove);
             target.addEventListener("pointerup", onPointerEnd);
-            target.addEventListener("pointercancel", onPointerEnd);
+            target.addEventListener("pointercancel", onPointerCancel);
+            window.addEventListener("keydown", onKeyDown);
           };
 
           const showEnergyPips = () => {
@@ -325,7 +379,7 @@ export function CharacterTile(props: {
                 title={tileTitle()}
                 onClick={() => props.onClick()}
                 onDblClick={() => props.onDoubleClick?.()}
-                class="block w-full h-full cursor-pointer"
+                class="gi-char-card-trigger block w-full h-full cursor-pointer"
               >
                 <img
                   src={getImageUrl(character().definition, "card")}
@@ -375,12 +429,11 @@ export function CharacterTile(props: {
                   </button>
                 </Show>
                 <span class="px-0.5 leading-none select-none">
-                  {character().variables.health}
+                  {displayedHp()}
                   <Show
                     when={
                       !defeated() &&
-                      character().variables.health !==
-                        character().variables.maxHealth
+                      displayedHp() !== character().variables.maxHealth
                     }
                   >
                     <span class="opacity-75 font-medium">
