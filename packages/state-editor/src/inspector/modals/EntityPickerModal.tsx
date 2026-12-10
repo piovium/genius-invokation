@@ -150,9 +150,7 @@ export function EntityPickerModal(props: {
       return;
     }
     selectCard(target.definition);
-    if (props.multiSelect) {
-      setQuery("");
-    } else if (props.autoClose) {
+    if (!props.multiSelect && props.autoClose) {
       dialogRef.close();
     }
   };
@@ -161,6 +159,9 @@ export function EntityPickerModal(props: {
     () => [query(), selectedType(), selectedTags(), selectedOther()] as const,
     () => {
       setHighlightedIndex(0);
+      if (gridContainerRef) {
+        gridContainerRef.scrollTop = 0;
+      }
     },
   );
 
@@ -190,10 +191,10 @@ export function EntityPickerModal(props: {
     if (len === 0) {
       return;
     }
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       setHighlightedIndex((prev) => (prev + 1) % len);
-    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+    } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setHighlightedIndex((prev) => (prev - 1 + len) % len);
     }

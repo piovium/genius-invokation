@@ -234,7 +234,7 @@ function AreaEntityRow(props: {
   total: number;
   atLimit: boolean;
 }) {
-  const { dispatch, openModal, locale, t } = useStateEditorContext();
+  const { gameState, dispatch, openModal, locale, t } = useStateEditorContext();
 
   const actions = (): EntityRowAction[] => {
     const who = props.who;
@@ -296,6 +296,9 @@ function AreaEntityRow(props: {
         {
           label: t("returnToHands"),
           title: t("returnToHandsTitle"),
+          disabled:
+            getPlayer(gameState(), who).hands.length >=
+            gameState().config.maxHandsCount,
           onClick: () =>
             dispatch({
               type: "transferEntity",

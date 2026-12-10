@@ -55,7 +55,7 @@ function getEntitySortPriority(
   if ((id >= 100 && id <= 999) || id === 303300) {
     return 0;
   }
-  if (id >= 100000 && id <= 999999) {
+  if ((id >= 100000 && id <= 999999) || (id >= 1000000 && id <= 9999999)) {
     const relatedCharacterId = getRelatedCharacterIdFromEntityId(id);
     if (relatedCharacterId !== null) {
       if (characterDefinitionIds.has(relatedCharacterId)) {

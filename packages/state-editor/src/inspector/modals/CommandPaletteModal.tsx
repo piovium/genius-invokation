@@ -52,6 +52,7 @@ export function CommandPaletteModal(props: {
   const {
     gameState,
     dispatch,
+    dispatchBatch,
     setSelectedSection,
     openModal,
     setTheme,
@@ -131,8 +132,10 @@ export function CommandPaletteModal(props: {
       run: () => {
         const count = Math.min(8, Math.max(0, state.config.maxDiceCount));
         const dice = Array.from({ length: count }, () => DiceType.Omni);
-        dispatch({ type: "setDice", who: 0, dice });
-        dispatch({ type: "setDice", who: 1, dice });
+        dispatchBatch([
+          { type: "setDice", who: 0, dice },
+          { type: "setDice", who: 1, dice },
+        ]);
       },
     });
 

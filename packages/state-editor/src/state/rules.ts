@@ -66,7 +66,7 @@ export function isConflictEquipmentCategory(
 }
 
 export function getRelatedCharacterIdFromEntityId(id: number): number | null {
-  if (id >= 100000 && id <= 999999) {
+  if ((id >= 100000 && id <= 999999) || (id >= 1000000 && id <= 9999999)) {
     const idText = String(id);
     if (idText[0] === "1" || idText[0] === "2") {
       return Number(idText.slice(1, 5));
@@ -100,6 +100,9 @@ export function canEquipToCharacter(
   equipment: EntityState,
   character: CharacterState,
 ): EquipCheckResult {
+  if (equipment.definition.type !== "equipment") {
+    return { ok: false, reason: "notEquipment" };
+  }
   if (character.variables.alive === 0) {
     return { ok: false, reason: "defeated" };
   }

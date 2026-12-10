@@ -97,12 +97,36 @@ export interface NumberStepperProps {
 export function NumberStepper(props: NumberStepperProps) {
   const t = useTranslator();
   let inputRef!: HTMLInputElement;
-  const [invalid, setInvalid] = createSignal(() => {
-    void props.value;
-    return false;
-  });
+
+  const formatPropValue = (value: number | undefined): string =>
+    typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+
+  const parseAndCheck = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      return null;
+    }
+    if (props.mode !== "number" && !Number.isSafeInteger(parsed)) {
+      return null;
+    }
+    if (typeof props.min === "number" && parsed < props.min) {
+      return null;
+    }
+    if (typeof props.max === "number" && parsed > props.max) {
+      return null;
+    }
+    return parsed;
+  };
+
+  const [invalid, setInvalid] = createSignal(
+    () => parseAndCheck(formatPropValue(props.value)) === null,
+  );
   const [draftText, setDraftText] = createSignal(() =>
-    String(props.value ?? ""),
+    formatPropValue(props.value),
   );
 
   const currentNumericValue = () =>
@@ -114,28 +138,8 @@ export function NumberStepper(props: NumberStepperProps) {
     if (!inputRef) {
       return false;
     }
-    if (raw.trim() === "") {
-      inputRef.setCustomValidity(" ");
-      setInvalid(true);
-      return false;
-    }
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) {
-      inputRef.setCustomValidity(" ");
-      setInvalid(true);
-      return false;
-    }
-    if (props.mode !== "number" && !Number.isSafeInteger(parsed)) {
-      inputRef.setCustomValidity(" ");
-      setInvalid(true);
-      return false;
-    }
-    if (typeof props.min === "number" && parsed < props.min) {
-      inputRef.setCustomValidity(" ");
-      setInvalid(true);
-      return false;
-    }
-    if (typeof props.max === "number" && parsed > props.max) {
+    const parsed = parseAndCheck(raw);
+    if (parsed === null) {
       inputRef.setCustomValidity(" ");
       setInvalid(true);
       return false;
@@ -149,8 +153,30 @@ export function NumberStepper(props: NumberStepperProps) {
   };
 
   createEffect(
-    () => invalid(),
-    (isInvalid) => {
+    () => [props.value, props.min, props.max, props.mode] as const,
+    ([nextValue], prev) => {
+      const propText = formatPropValue(nextValue);
+      const valueChanged = !prev || prev[0] !== nextValue;
+      const isFocused =
+        typeof document !== "undefined" && document.activeElement === inputRef;
+
+      if (valueChanged) {
+        const currentParsed = Number(draftText().trim());
+        const keepEditingDraft =
+          isFocused &&
+          draftText().trim() !== "" &&
+          typeof nextValue === "number" &&
+          currentParsed === nextValue;
+        if (!keepEditingDraft) {
+          setDraftText(propText);
+        }
+      }
+
+      const textToValidate =
+        valueChanged && !isFocused ? propText : draftText();
+      const parsed = parseAndCheck(textToValidate);
+      const isInvalid = parsed === null;
+      setInvalid(isInvalid);
       if (inputRef) {
         inputRef.setCustomValidity(isInvalid ? " " : "");
       }
@@ -210,10 +236,8 @@ export function NumberStepper(props: NumberStepperProps) {
       <input
         ref={inputRef}
         aria-label={props.ariaLabel}
-        type="number"
-        step={props.mode === "number" ? "any" : "1"}
-        min={props.min}
-        max={props.max}
+        type="text"
+        inputmode={props.mode === "number" ? "decimal" : "numeric"}
         value={draftText()}
         disabled={props.disabled}
         readonly={props.readOnly}
@@ -227,7 +251,7 @@ export function NumberStepper(props: NumberStepperProps) {
           const raw = event.currentTarget.value;
           setDraftText(raw);
           if (validateAndEmit(raw)) {
-            setDraftText(String(props.value ?? ""));
+            setDraftText(formatPropValue(props.value));
           }
         }}
         class={[

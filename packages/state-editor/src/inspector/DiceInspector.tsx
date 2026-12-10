@@ -192,7 +192,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                       ariaLabel={t("diceCountAria", { label: label() })}
                       widthClass="w-12"
                       min={0}
-                      max={count() + remaining()}
+                      max={Math.max(0, count() + remaining())}
                       value={count()}
                       onChange={(nextValue) =>
                         dispatch({

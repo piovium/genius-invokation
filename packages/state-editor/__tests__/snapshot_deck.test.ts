@@ -14,15 +14,18 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
+import { StateSymbol } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import {
   buildTeamPresetDice,
   createDefaultGameState,
   executeEditorCommand,
+  executeEditorCommands,
   getPlayerTeamDiceTypes,
   parseStateSnapshot,
   serializeStateSnapshot,
 } from "../src/state";
+import { allocateId } from "../src/state/factory";
 import {
   encodePlayerDeckShareCode,
   parseDeckShareCode,
@@ -59,6 +62,55 @@ describe("snapshot JSON and bidirectional deck share code tools", () => {
       base.data,
     );
     expect(emptyLog).toEqual({ ok: false, error: { kind: "emptySnapshot" } });
+
+    // Restores StateSymbol across nested character/equipment/attachment nodes.
+    const equipDef = Array.from(base.data.entities.values()).find(
+      (def) => def.type === "equipment" && def.tags.includes("artifact"),
+    )!;
+    const attachmentDef = Array.from(base.data.attachments.values())[0]!;
+    const withNested = executeEditorCommands(base, [
+      {
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "hands" },
+        definition: equipDef,
+      },
+    ]);
+    const handCardId = withNested.players[0].hands[0]!.id;
+    const withNestedAttach = executeEditorCommands(withNested, [
+      { type: "addAttachment", entityId: handCardId, definition: attachmentDef },
+    ]);
+    const nestedParsed = parseStateSnapshot(
+      serializeStateSnapshot(withNestedAttach),
+      base.data,
+    );
+    expect(nestedParsed.ok).toBe(true);
+    if (nestedParsed.ok) {
+      expect(nestedParsed.value[StateSymbol]).toBe("game");
+      expect(nestedParsed.value.players[0].hands[0]!.attachments[0]![StateSymbol]).toBe(
+        "attachment",
+      );
+    }
+
+    // Rejects corrupted/partial states cleanly with deserializeFailed instead of crashing downstream.
+    const partialSnapshot = JSON.stringify({
+      v: "1",
+      store: [{ roundNumber: 2, players: [{}, {}] }],
+      log: [{ s: { $: 0 }, e: [], r: true }],
+    });
+    const badPartial = parseStateSnapshot(partialSnapshot, base.data);
+    expect(badPartial.ok).toBe(false);
+    if (!badPartial.ok) {
+      expect(badPartial.error.kind).toBe("deserializeFailed");
+    }
+
+    // allocateId skips existing runtime IDs even when iterators.id points to an occupied ID.
+    const collidedDraft = {
+      ...base,
+      iterators: { ...base.iterators, id: base.players[0].characters[0]!.id },
+    };
+    const nextId = allocateId(collidedDraft);
+    expect(nextId).not.toBe(base.players[0].characters[0]!.id);
+    expect(nextId).toBeLessThan(base.players[0].characters[0]!.id);
   });
 
   test("validates 3+30 constraint and round-trips deck share codes across initialPile and currentCards", () => {

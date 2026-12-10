@@ -33,6 +33,7 @@ import {
   type Variables,
 } from "@gi-tcg/core";
 import getData from "@gi-tcg/data";
+import { walkGameStates } from "./lookup";
 import { sortImportedCards } from "./rules";
 import type { PlayerIndex } from "./types";
 
@@ -172,8 +173,19 @@ export function createDefaultGameState(): GameState {
   };
 }
 
-/** Allocate the next monotonic runtime entity ID from the game draft. */
+/** Allocate the next unique runtime entity ID from the game draft without colliding with existing IDs. */
 export function allocateId(draft: { iterators: { id: number } }): number {
+  let usedIds: Set<number> | null = null;
+  if ("players" in draft && Array.isArray(draft.players)) {
+    usedIds = new Set(
+      walkGameStates(draft as GameState, { includeRemoved: true }).map(
+        (item) => item.id,
+      ),
+    );
+  }
+  while (usedIds?.has(draft.iterators.id)) {
+    draft.iterators.id -= 1;
+  }
   const id = draft.iterators.id;
   draft.iterators.id -= 1;
   return id;

@@ -211,6 +211,8 @@ export function formatValidationIssue(
       return t("val.invalidRoundSkill", { who: message.who });
     case "invalidAura":
       return t("val.invalidAura", { who: message.who, defId: message.defId });
+    case "invalidAliveFlag":
+      return t("val.invalidAliveFlag", { who: message.who, defId: message.defId });
     case "duplicateIds":
       return t("val.duplicateIds");
     case "extensionType": {
@@ -261,6 +263,8 @@ export function formatEquipFailureReason(
   t: Translator,
 ): string {
   switch (reason) {
+    case "notEquipment":
+      return t("ruleNotEquipment");
     case "defeated":
       return t("ruleCharacterDefeated");
     case "talentRestricted":

@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { CharacterDefinition, EntityDefinition } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { formatDeckImportError } from "../i18n";
@@ -41,6 +41,15 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
     "initialPile" | "currentCards"
   >("initialPile");
 
+  createEffect(
+    () => props.who,
+    () => {
+      setShareCode("");
+      setImportError(null);
+      setImportSuccess(false);
+    },
+  );
+
   const player = () => getPlayer(gameState(), props.who);
   const exportSourceOptions = createMemo(() => [
     { value: "initialPile" as const, label: t("exportSourceInitial") },
@@ -66,11 +75,19 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
 
   const handleCopyShareCode = async () => {
     const result = exportedDeck();
-    if (!result.ok || typeof navigator === "undefined" || !navigator.clipboard) {
+    if (!result.ok) {
       return;
     }
-    await navigator.clipboard.writeText(result.code);
-    notify(t("toast.copiedShareCode", { who: props.who }));
+    if (typeof navigator === "undefined" || !navigator.clipboard) {
+      notify(t("toast.clipboardFailed"));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(result.code);
+      notify(t("toast.copiedShareCode", { who: props.who }));
+    } catch {
+      notify(t("toast.clipboardFailed"));
+    }
   };
 
   const parsedResult = createMemo(() => {
@@ -109,6 +126,9 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
   });
 
   const handleImport = () => {
+    if (!importCharacters() && !importInitialPile() && !importPile()) {
+      return;
+    }
     setImportSuccess(false);
     const result = parseDeckShareCode(shareCode(), gameState().data, {
       validateCharacters: importCharacters(),
@@ -235,7 +255,10 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       <Button
         variant="primary"
         class="w-full py-2"
-        disabled={shareCode().trim().length === 0}
+        disabled={
+          shareCode().trim().length === 0 ||
+          (!importCharacters() && !importInitialPile() && !importPile())
+        }
         onClick={handleImport}
       >
         {t("importShareCode")}

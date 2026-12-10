@@ -98,7 +98,12 @@ describe("state-editor command interpreter and deck boundary", () => {
       { type: "setCharacterEnergy", characterId: char0.id, value: 2 },
       { type: "setCharacterAura", characterId: char0.id, aura: Aura.Pyro },
       { type: "defeatCharacter", characterId: char0.id },
+      // Defeated character cannot be forced active.
+      { type: "setActiveCharacter", who: 0, characterId: char0.id },
     ]);
+    expect(defeated.players[0].activeCharacterId).toBe(
+      base.players[0].characters[1]!.id,
+    );
     expect(defeated.players[0].characters[0]!.variables.health).toBe(0);
     expect(defeated.players[0].characters[0]!.variables.energy).toBe(0);
     expect(defeated.players[0].characters[0]!.variables.alive).toBe(0);
@@ -133,6 +138,7 @@ describe("state-editor command interpreter and deck boundary", () => {
 
     const revivedAndEquipped = runCommands(defeated, [
       { type: "reviveCharacter", characterId: char0.id },
+      { type: "setActiveCharacter", who: 0, characterId: char0.id },
       {
         type: "addEntity",
         target: { kind: "characterEntities", characterId: char0.id },
@@ -694,6 +700,17 @@ describe("state-editor command interpreter and deck boundary", () => {
     const p0Char0 = base.players[0].characters[0]!;
     const p0Char1 = base.players[0].characters[1]!;
 
+    // Resetting all characters alive state: defeat all 3 then revive slot 2 switches activeCharacterId cleanly.
+    const allDefeatedThenRevived = runCommands(base, [
+      { type: "defeatCharacter", characterId: base.players[0].characters[0]!.id },
+      { type: "defeatCharacter", characterId: base.players[0].characters[1]!.id },
+      { type: "defeatCharacter", characterId: base.players[0].characters[2]!.id },
+      { type: "reviveCharacter", characterId: base.players[0].characters[2]!.id },
+    ]);
+    expect(allDefeatedThenRevived.players[0].activeCharacterId).toBe(
+      base.players[0].characters[2]!.id,
+    );
+
     const modified = runCommands(base, [
       { type: "setCurrentTurn", who: 1 },
       { type: "setHostRelatedExecution", enabled: true },
@@ -702,8 +719,31 @@ describe("state-editor command interpreter and deck boundary", () => {
       { type: "defeatCharacter", characterId: p0Char1.id },
       { type: "setPhase", phase: "end" },
       { type: "setPlayerFlag", who: 0, flag: "declaredEnd", value: true },
+      { type: "setPlayerFlag", who: 0, flag: "canCharged", value: true },
+      { type: "setPlayerFlag", who: 0, flag: "plungingStatus", value: PlungingStatus.ELIGIBLE },
       { type: "setPlayerFlag", who: 1, flag: "skipNextTurn", value: true },
-      { type: "setRoundSkillRows", who: 0, rows: [[1301, [13011]]] },
+      {
+        type: "setRoundSkillRows",
+        who: 0,
+        rows: [
+          [1301, [13011]],
+          [1103, [11031]],
+        ],
+      },
+      // Duplicate keys reduce a 2-entry map down to 1 entry rather than false unchanged no-op.
+      {
+        type: "setRoundSkillRows",
+        who: 0,
+        rows: [
+          [1301, [13011]],
+          [1301, [13011]],
+        ],
+      },
+      {
+        type: "setExtensionState",
+        index: 0,
+        nextState: { [Object.keys(base.extensions[0]!.state as Record<string, unknown>)[0]!]: [7, 2] },
+      },
       {
         type: "addEntity",
         target: { kind: "collection", who: 0, area: "pile" },
@@ -724,12 +764,17 @@ describe("state-editor command interpreter and deck boundary", () => {
     expect(swapped.players[1].activeCharacterId).toBe(modified.players[0].activeCharacterId);
     expect(swapped.currentTurn).toBe(0);
     expect(swapped.config.hostWho).toBe(0);
+    expect(swapped.players[0].roundSkillLog.size).toBe(0);
+    expect(swapped.players[1].roundSkillLog.size).toBe(1);
+    const extKey = Object.keys(base.extensions[0]!.state as Record<string, unknown>)[0]!;
+    expect((swapped.extensions[0]!.state as Record<string, unknown>)[extKey]).toEqual([2, 7]);
 
     // Double swap restores the original player identities and turn state.
     const unswapped = executeEditorCommand(swapped, { type: "swapPlayers" });
     expect(unswapped.currentTurn).toBe(1);
     expect(unswapped.config.hostWho).toBe(1);
     expect(unswapped.players[0].pile.length).toBe(2);
+    expect((unswapped.extensions[0]!.state as Record<string, unknown>)[extKey]).toEqual([7, 2]);
 
     // healAllCharacters & fillAllEnergy restore alive characters while leaving defeated characters untouched.
     const healed = runCommands(unswapped, [
@@ -755,6 +800,8 @@ describe("state-editor command interpreter and deck boundary", () => {
     expect(nextRound.roundNumber).toBe(2);
     expect(nextRound.phase).toBe("action");
     expect(nextRound.players[0].declaredEnd).toBe(false);
+    expect(nextRound.players[0].canCharged).toBe(false);
+    expect(nextRound.players[0].plungingStatus).toBe(PlungingStatus.NONE);
     expect(nextRound.players[1].skipNextTurn).toBe(false);
     expect(nextRound.players[0].roundSkillLog.size).toBe(0);
 

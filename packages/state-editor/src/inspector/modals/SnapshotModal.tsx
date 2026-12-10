@@ -52,6 +52,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     props.initialTab ?? "export",
   );
   const [importText, setImportText] = createSignal("");
+  const [fileError, setFileError] = createSignal<string | null>(null);
 
   const tabOptions = createMemo(() => [
     { value: "export" as const, label: t("snapshot.tabExport") },
@@ -97,11 +98,19 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
 
   const handleCopyJson = async () => {
     const text = serializedJson();
-    if (!text || typeof navigator === "undefined" || !navigator.clipboard) {
+    if (!text) {
       return;
     }
-    await navigator.clipboard.writeText(text);
-    notify(t("toast.copiedJson"));
+    if (typeof navigator === "undefined" || !navigator.clipboard) {
+      notify(t("toast.clipboardFailed"));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      notify(t("toast.copiedJson"));
+    } catch {
+      notify(t("toast.clipboardFailed"));
+    }
   };
 
   const handleDownloadJson = () => {
@@ -115,7 +124,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     anchor.href = url;
     anchor.download = `gi-tcg-state-r${gameState().roundNumber}.json`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleFileChange = async (event: Event) => {
@@ -125,7 +134,12 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     if (!file) {
       return;
     }
-    setImportText(await file.text());
+    try {
+      setImportText(await file.text());
+      setFileError(null);
+    } catch {
+      setFileError(t("toast.fileReadFailed"));
+    }
   };
 
   const handleApplyImport = () => {
@@ -211,8 +225,19 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
                 class="w-full min-h-[220px] rounded-[9px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-3 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y gi-editor-scroll"
                 value={importText()}
                 placeholder={t("snapshot.placeholder")}
-                onInput={(event) => setImportText(event.currentTarget.value)}
+                onInput={(event) => {
+                  setImportText(event.currentTarget.value);
+                  setFileError(null);
+                }}
               />
+
+              <Show when={fileError()}>
+                {(err) => (
+                  <div class="rounded-[10px] border border-[var(--gi-editor-danger)]/30 bg-[var(--gi-editor-danger-soft)] px-3 py-2 text-[12px] text-[var(--gi-editor-danger-text)]">
+                    {err()}
+                  </div>
+                )}
+              </Show>
 
               <Show when={parsedPreviewSummary()}>
                 {(summary) => (

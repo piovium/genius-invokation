@@ -293,6 +293,7 @@ export default {
   selectedSkillsCount: "{{count}} skill(s) selected",
 
   // Rules / Domain Errors
+  ruleNotEquipment: "Only equipment cards can be equipped to a character",
   ruleCharacterDefeated: "Character is defeated",
   ruleTalentRestricted: "Talent can only be equipped to its character",
   ruleWeaponMismatch: "Weapon type does not match",
@@ -438,6 +439,7 @@ export default {
   "val.charVarLabel":
     "Player {{who}} character {{defId}}(#{{id}}) variable {{key}}",
   "val.invalidAura": "Player {{who}} character {{defId}} has invalid aura",
+  "val.invalidAliveFlag": "Player {{who}} character {{defId}} alive flag must be 0 or 1",
   "val.charEntityVarLabel":
     "Player {{who}} character {{charDefId}}(#{{charId}}) entity {{defId}}(#{{id}}) variable {{key}}",
   "val.entityVarLabel":
@@ -517,6 +519,8 @@ export default {
   "toast.importedSnapshot": "Loaded JSON state snapshot",
   "toast.copiedJson": "Copied state snapshot JSON",
   "toast.copiedShareCode": "Copied Player {{who}} deck share code",
+  "toast.clipboardFailed": "Failed to write to clipboard; please copy manually",
+  "toast.fileReadFailed": "Failed to read file",
   "toast.fixedIssues": "Applied all automatic validation fixes",
   "toast.undone": "Undone: {{action}}",
   "toast.redone": "Redone: {{action}}",

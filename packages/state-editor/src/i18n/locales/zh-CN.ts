@@ -286,6 +286,7 @@ export default {
   selectedSkillsCount: "已选择 {{count}} 个技能",
 
   // Rules / Domain Errors
+  ruleNotEquipment: "只能将装备牌装备给角色",
   ruleCharacterDefeated: "角色已倒下",
   ruleTalentRestricted: "天赋只能装备给指定角色",
   ruleWeaponMismatch: "武器类型不匹配",
@@ -428,6 +429,7 @@ export default {
   "val.invalidRoundSkill": "玩家 {{who}} 的回合技能记录技能不存在",
   "val.charVarLabel": "玩家 {{who}} 角色 {{defId}}(#{{id}}) 变量 {{key}}",
   "val.invalidAura": "玩家 {{who}} 角色 {{defId}} 的附着无效",
+  "val.invalidAliveFlag": "玩家 {{who}} 角色 {{defId}} 的存活标记必须为 0 或 1",
   "val.charEntityVarLabel":
     "玩家 {{who}} 角色 {{charDefId}}(#{{charId}}) 实体 {{defId}}(#{{id}}) 变量 {{key}}",
   "val.entityVarLabel": "玩家 {{who}} 实体 {{defId}}(#{{id}}) 变量 {{key}}",
@@ -505,6 +507,8 @@ export default {
   "toast.importedSnapshot": "已加载 JSON 状态快照",
   "toast.copiedJson": "已复制状态快照 JSON",
   "toast.copiedShareCode": "已复制玩家 {{who}} 的牌组分享码",
+  "toast.clipboardFailed": "剪贴板写入失败，请手动复制",
+  "toast.fileReadFailed": "文件读取失败",
   "toast.fixedIssues": "已修复所有可自动修复的状态问题",
   "toast.undone": "已撤销：{{action}}",
   "toast.redone": "已重做：{{action}}",

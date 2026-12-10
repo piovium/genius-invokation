@@ -207,6 +207,11 @@ export type ValidationMessage =
       readonly who: PlayerIndex;
       readonly defId: number;
     }
+  | {
+      readonly kind: "invalidAliveFlag";
+      readonly who: PlayerIndex;
+      readonly defId: number;
+    }
   | { readonly kind: "duplicateIds" }
   | {
       readonly kind: "extensionType";
@@ -242,6 +247,7 @@ export interface ValidationIssue {
 }
 
 export type EquipFailureReason =
+  | "notEquipment"
   | "defeated"
   | "weaponMismatch"
   | "talentRestricted";

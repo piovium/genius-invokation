@@ -13,14 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type {
-  AttachmentDefinition,
-  CharacterDefinition,
-  EntityDefinition,
-  EntityState,
-  GameState,
-  InsufficientDiceBehavior,
+import {
   PlungingStatus,
+  type AttachmentDefinition,
+  type CharacterDefinition,
+  type EntityDefinition,
+  type EntityState,
+  type GameState,
+  type InsufficientDiceBehavior,
 } from "@gi-tcg/core";
 import { Aura } from "@gi-tcg/typings";
 import { castDraft, enableMapSet, produce, type Draft } from "immer";
@@ -51,6 +51,7 @@ import {
   sortDiceList,
   sortImportedCards,
 } from "./rules";
+import { isRecord, parseEditableSchema, type EditableSchema } from "./schema";
 import type {
   EditablePhase,
   EditablePlayerBooleanFlag,
@@ -274,6 +275,46 @@ function resolveEntityList(
   }
 }
 
+function swapExtensionPairsBySchema(
+  schema: EditableSchema,
+  value: unknown,
+): unknown {
+  switch (schema.kind) {
+    case "tuple": {
+      if (Array.isArray(value) && schema.items.length === 2 && value.length === 2) {
+        return [
+          swapExtensionPairsBySchema(schema.items[1], value[1]),
+          swapExtensionPairsBySchema(schema.items[0], value[0]),
+        ];
+      }
+      return value;
+    }
+    case "object": {
+      if (!isRecord(value)) {
+        return value;
+      }
+      let next: Record<string, unknown> | null = null;
+      for (const [key, childSchema] of schema.properties.entries()) {
+        const currentChild = value[key];
+        const swappedChild = swapExtensionPairsBySchema(
+          childSchema,
+          currentChild,
+        );
+        if (!Object.is(swappedChild, currentChild)) {
+          next ??= { ...value };
+          next[key] = swappedChild;
+        }
+      }
+      return next ?? value;
+    }
+    case "array":
+    case "number":
+    case "boolean":
+    case "unsupported":
+      return value;
+  }
+}
+
 function applyDefeatCharacter(draft: Draft<GameState>, characterId: number) {
   const target = getCharacter(draft, characterId);
   if (!target) {
@@ -294,6 +335,16 @@ function applyDefeatCharacter(draft: Draft<GameState>, characterId: number) {
   }
   if (target.entities.length > 0) {
     target.entities = [];
+  }
+  for (const player of draft.players) {
+    if (player.activeCharacterId === characterId) {
+      const survivor = player.characters.find(
+        (ch) => ch && ch.id !== characterId && ch.variables.alive !== 0,
+      );
+      if (survivor) {
+        player.activeCharacterId = survivor.id;
+      }
+    }
   }
 }
 
@@ -509,7 +560,9 @@ export function applyEditorCommand(
       const player = draft.players[command.who];
       if (
         player.characters.some(
-          (character) => character?.id === command.characterId,
+          (character) =>
+            character?.id === command.characterId &&
+            character.variables.alive !== 0,
         )
       ) {
         player.activeCharacterId = command.characterId;
@@ -525,6 +578,20 @@ export function applyEditorCommand(
       if (target && target.variables.alive === 0) {
         target.variables.health = 1;
         target.variables.alive = 1;
+        for (const player of draft.players) {
+          const containsTarget = player.characters.some(
+            (ch) => ch?.id === target.id,
+          );
+          if (!containsTarget) {
+            continue;
+          }
+          const activeChar = player.characters.find(
+            (ch) => ch?.id === player.activeCharacterId,
+          );
+          if (!activeChar || activeChar.variables.alive === 0) {
+            player.activeCharacterId = target.id;
+          }
+        }
       }
       return;
     }
@@ -765,9 +832,12 @@ export function applyEditorCommand(
     }
     case "setRoundSkillRows": {
       const existing = draft.players[command.who].roundSkillLog;
+      const nextMap = new Map(
+        command.rows.map(([key, value]) => [key, [...value]]),
+      );
       const isUnchanged =
-        existing.size === command.rows.length &&
-        command.rows.every(([key, value]) => {
+        existing.size === nextMap.size &&
+        Array.from(nextMap.entries()).every(([key, value]) => {
           const current = existing.get(key);
           return (
             typeof current !== "undefined" &&
@@ -776,9 +846,7 @@ export function applyEditorCommand(
           );
         });
       if (!isUnchanged) {
-        draft.players[command.who].roundSkillLog = new Map(
-          command.rows.map(([key, value]) => [key, [...value]]),
-        );
+        draft.players[command.who].roundSkillLog = nextMap;
       }
       return;
     }
@@ -834,6 +902,15 @@ export function applyEditorCommand(
       if (draft.config.hostWho === 0 || draft.config.hostWho === 1) {
         draft.config.hostWho = draft.config.hostWho === 0 ? 1 : 0;
       }
+      for (const extension of draft.extensions) {
+        const swapped = swapExtensionPairsBySchema(
+          parseEditableSchema(extension.definition.schema),
+          extension.state,
+        );
+        if (!Object.is(swapped, extension.state)) {
+          extension.state = castDraft(swapped);
+        }
+      }
       return;
     }
     case "healAllCharacters": {
@@ -877,6 +954,8 @@ export function applyEditorCommand(
       for (const player of draft.players) {
         player.declaredEnd = false;
         player.hasDefeated = false;
+        player.canCharged = false;
+        player.plungingStatus = PlungingStatus.NONE;
         player.skipNextTurn = false;
         if (player.roundSkillLog.size > 0) {
           player.roundSkillLog = new Map();

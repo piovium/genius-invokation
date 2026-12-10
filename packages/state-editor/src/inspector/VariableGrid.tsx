@@ -33,18 +33,21 @@ export function VariableGrid(props: {
       fallback={<EmptyState title={props.emptyText ?? t("noEditableVars")} />}
     >
       <div>
-        <For each={props.entries}>
-          {([key, value]) => (
-            <FormRow label={key}>
-              <NumberStepper
-                ariaLabel={key}
-                value={value}
-                disabled={props.disabled}
-                readOnly={readOnly().has(key)}
-                onChange={(nextValue) => props.onChange(key, nextValue)}
-              />
-            </FormRow>
-          )}
+        <For each={props.entries} keyed={([key]) => key}>
+          {(entry) => {
+            const key = () => entry()[0];
+            return (
+              <FormRow label={key()}>
+                <NumberStepper
+                  ariaLabel={key()}
+                  value={entry()[1]}
+                  disabled={props.disabled}
+                  readOnly={readOnly().has(key())}
+                  onChange={(nextValue) => props.onChange(key(), nextValue)}
+                />
+              </FormRow>
+            );
+          }}
         </For>
       </div>
     </Show>

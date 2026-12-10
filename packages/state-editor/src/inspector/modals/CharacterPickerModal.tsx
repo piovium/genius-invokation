@@ -111,6 +111,9 @@ export function CharacterPickerModal(props: {
     () => [query(), selectedTags()] as const,
     () => {
       setHighlightedIndex(0);
+      if (gridContainerRef) {
+        gridContainerRef.scrollTop = 0;
+      }
     },
   );
 
@@ -140,10 +143,10 @@ export function CharacterPickerModal(props: {
     if (len === 0) {
       return;
     }
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       setHighlightedIndex((prev) => (prev + 1) % len);
-    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+    } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setHighlightedIndex((prev) => (prev - 1 + len) % len);
     }

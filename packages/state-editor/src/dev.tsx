@@ -31,6 +31,38 @@ import { GameStateEditor } from "./GameStateEditor";
 
 const STORAGE_KEY = "gi-tcg-state-editor-latest";
 
+function createSafeStorage() {
+  return {
+    getItem(key: string) {
+      try {
+        return typeof window !== "undefined"
+          ? window.localStorage?.getItem(key) ?? null
+          : null;
+      } catch {
+        return null;
+      }
+    },
+    setItem(key: string, value: string) {
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage?.setItem(key, value);
+        }
+      } catch {
+        // Ignore restricted storage environments.
+      }
+    },
+    removeItem(key: string) {
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage?.removeItem(key);
+        }
+      } catch {
+        // Ignore restricted storage environments.
+      }
+    },
+  };
+}
+
 function downloadState(serialized: string) {
   const blob = new Blob([serialized], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -38,14 +70,14 @@ function downloadState(serialized: string) {
   anchor.href = url;
   anchor.download = "resumable-game-state.json";
   anchor.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function App() {
   const [persistedState, setPersistedState] = makePersisted(
     createSignal<string | null>(null),
     {
-      storage: localStorage,
+      storage: createSafeStorage(),
       name: STORAGE_KEY,
     },
   );

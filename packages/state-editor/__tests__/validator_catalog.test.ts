@@ -254,4 +254,31 @@ describe("state-editor validator, catalog, and i18n", () => {
       ).toBe(true);
     }
   });
+
+  test("flags invalidAliveFlag and defeated active characters when living characters remain, and repairs both", () => {
+    const base = createDefaultGameState();
+    const catalog = buildEditorCatalog(base, "en");
+    const broken = produce(base, (draft) => {
+      draft.players[0].characters[0]!.variables.alive = 0;
+      draft.players[0].characters[1]!.variables.alive = 2 as 0 | 1;
+    });
+
+    const result = validateState(broken, catalog);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const activeIssue = result.errors.find(
+        (issue) => issue.message.kind === "activeCharacterMissing",
+      );
+      const aliveIssue = result.errors.find(
+        (issue) => issue.message.kind === "invalidAliveFlag",
+      );
+      expect(activeIssue?.repair).toBeDefined();
+      expect(aliveIssue?.repair).toBeDefined();
+      const repaired = executeEditorCommands(broken, [
+        activeIssue!.repair!,
+        aliveIssue!.repair!,
+      ]);
+      expect(validateState(repaired, catalog).ok).toBe(true);
+    }
+  });
 });

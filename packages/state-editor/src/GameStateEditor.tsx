@@ -55,6 +55,7 @@ import type { DispatchEditorCommand, EditorCommand } from "./state/commands";
 import { createDefaultGameState } from "./state/factory";
 import { getPlayer } from "./state/lookup";
 import {
+  commitSessionCommands,
   createEditorSession,
   dispatchSessionCommand,
   fixAllSessionIssues,
@@ -138,11 +139,30 @@ function bindPopoverDismiss(
   };
 }
 
-function readStoredTheme(): EditorThemeMode {
+function readStorage(key: string): string | null {
   if (typeof window === "undefined") {
-    return "system";
+    return null;
   }
-  const value = window.localStorage?.getItem(THEME_STORAGE_KEY);
+  try {
+    return window.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage?.setItem(key, value);
+  } catch {
+    // Ignore storage quota or iframe security restrictions.
+  }
+}
+
+function readStoredTheme(): EditorThemeMode {
+  const value = readStorage(THEME_STORAGE_KEY);
   if (value === "light" || value === "dark" || value === "system") {
     return value;
   }
@@ -150,11 +170,11 @@ function readStoredTheme(): EditorThemeMode {
 }
 
 function readStoredOrDefaultLocale(): Locale {
+  const stored = readStorage(LOCALE_STORAGE_KEY);
+  if (stored === "zh-CN" || stored === "en") {
+    return stored;
+  }
   if (typeof window !== "undefined") {
-    const stored = window.localStorage?.getItem(LOCALE_STORAGE_KEY);
-    if (stored === "zh-CN" || stored === "en") {
-      return stored;
-    }
     const navLang = window.navigator?.language?.toLowerCase();
     if (navLang && !navLang.startsWith("zh")) {
       return "en";
@@ -164,9 +184,7 @@ function readStoredOrDefaultLocale(): Locale {
 }
 
 function persistLocale(locale: Locale) {
-  if (typeof window !== "undefined") {
-    window.localStorage?.setItem(LOCALE_STORAGE_KEY, locale);
-  }
+  writeStorage(LOCALE_STORAGE_KEY, locale);
 }
 
 function sectionOfKind<K extends EditorSection["kind"]>(
@@ -341,6 +359,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
     if (inspectorRef) {
       inspectorRef.scrollTop = 0;
     }
+    queueMicrotask(refreshFormValidity);
   };
 
   createEffect(
@@ -374,9 +393,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
   const setTheme = (next: EditorThemeMode) => {
     setThemeSignal(next);
-    if (typeof window !== "undefined") {
-      window.localStorage?.setItem(THEME_STORAGE_KEY, next);
-    }
+    writeStorage(THEME_STORAGE_KEY, next);
   };
 
   const refreshFormValidity = () => {
@@ -390,6 +407,13 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const dispatch: DispatchEditorCommand = (command) => {
     setSession((prev) =>
       dispatchSessionCommand(prev, command, performance.now()),
+    );
+    queueMicrotask(refreshFormValidity);
+  };
+
+  const dispatchBatch = (commands: readonly EditorCommand[]) => {
+    setSession((prev) =>
+      commitSessionCommands(prev, commands, null, performance.now()),
     );
     queueMicrotask(refreshFormValidity);
   };
@@ -583,8 +607,10 @@ export function GameStateEditor(props: GameStateEditorProps) {
   };
 
   const submit = () => {
+    const currentFormValid = formRef ? formRef.checkValidity() : true;
+    setFormValid(currentFormValid);
     const result = validation();
-    if (!formValid() || !result.ok) {
+    if (!currentFormValid || !result.ok) {
       setShowHistoryPopover(false);
       setShowIssuesPopover(true);
       return;
@@ -595,11 +621,15 @@ export function GameStateEditor(props: GameStateEditorProps) {
   onSettled(() => {
     const stack = new DisposableStack();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (modalStack().length > 0) {
+      if (
+        modalStack().length > 0 ||
+        event.isComposing ||
+        event.keyCode === 229
+      ) {
         return;
       }
       const key = event.key.toLowerCase();
-      if (event.metaKey || event.ctrlKey) {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey) {
         if (key === "k") {
           event.preventDefault();
           openCommandPalette();
@@ -616,7 +646,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
         if (key === "z" && !event.shiftKey) {
           event.preventDefault();
           undo();
-        } else if ((key === "z" && event.shiftKey) || key === "y") {
+        } else if ((key === "z" && event.shiftKey) || (key === "y" && !event.shiftKey)) {
           event.preventDefault();
           redo();
         }
@@ -689,6 +719,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
         value={{
           gameState,
           dispatch,
+          dispatchBatch,
           catalog,
           selectedSection,
           setSelectedSection: selectSection,
@@ -710,11 +741,13 @@ export function GameStateEditor(props: GameStateEditorProps) {
           resetToInitial,
           loadSnapshotState,
           openSnapshotModal,
+          refreshFormValidity,
         }}
       >
         <form
           ref={formRef}
           class="gi-editor-frame flex flex-col"
+          onSubmit={(event) => event.preventDefault()}
           onInput={refreshFormValidity}
           onChange={refreshFormValidity}
         >
@@ -788,7 +821,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                     </Button>
 
                     <Show when={showHistoryPopover()}>
-                      <div class="gi-editor-history-popover max-h-80 overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
+                      <div class="gi-editor-history-popover max-h-[min(20rem,calc(100dvh-5rem))] overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
                         <div class="px-2 py-1 space-y-0.5">
                           <div class="flex items-center justify-between gap-2">
                             <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
@@ -913,7 +946,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                     </button>
 
                     <Show when={showIssuesPopover()}>
-                      <div class="gi-editor-validation-popover max-h-80 overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
+                      <div class="gi-editor-validation-popover max-h-[min(20rem,calc(100dvh-5rem))] overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
                         <div class="flex items-center justify-between gap-2 px-2 py-1">
                           <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
                             {t("validationPopoverTitle")}

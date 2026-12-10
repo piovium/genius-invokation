@@ -160,7 +160,8 @@ export function CharacterInspector(props: {
       </div>
 
       <Show
-        when={character()}
+        when={character()?.id}
+        keyed
         fallback={
           <div class="space-y-4">
             <InspectorHeader
@@ -179,8 +180,11 @@ export function CharacterInspector(props: {
           </div>
         }
       >
-      {(resolved) => {
-        const current = () => resolved();
+      {(resolvedId) => (
+        <Show when={character()}>
+          {(resolved) => {
+            const current = () => resolved();
+            void resolvedId;
         const defeated = () => isCharacterDefeated(current());
         const isActive = () => player().activeCharacterId === current().id;
         const energyInfo = createMemo(() => {
@@ -533,8 +537,10 @@ export function CharacterInspector(props: {
               defeated={defeated()}
             />
           </div>
-        );
-      }}
+          );
+          }}
+        </Show>
+      )}
       </Show>
     </div>
   );
@@ -680,10 +686,11 @@ function CharacterEntitiesSection(props: {
             {(entity, index) => {
               const mode = () =>
                 entity.definition.type === "status" ? "icon" : "card";
-              const target = {
-                kind: "characterEntities",
-                characterId: props.character.id,
-              } as const;
+              const target = () =>
+                ({
+                  kind: "characterEntities",
+                  characterId: props.character.id,
+                }) as const;
               return (
                 <EntityRow
                   imageSrc={getImageUrl(entity.definition, mode())}
@@ -703,7 +710,7 @@ function CharacterEntitiesSection(props: {
                   }}
                   dragItem={{
                     kind: "entity",
-                    target,
+                    target: target(),
                     index: index(),
                     entityId: entity.id,
                   }}
@@ -725,7 +732,7 @@ function CharacterEntitiesSection(props: {
                     if (delta !== 0) {
                       dispatch({
                         type: "moveEntity",
-                        target,
+                        target: target(),
                         index: item.index,
                         delta,
                       });

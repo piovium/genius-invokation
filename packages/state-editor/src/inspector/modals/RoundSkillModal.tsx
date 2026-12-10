@@ -83,6 +83,14 @@ export function RoundSkillModal(props: {
     return catalog().initiativeSkillsByCharacterId.get(charId) ?? [];
   });
 
+  const selectedOffCharacterSkills = createMemo(() => {
+    const charSkillSet = new Set(characterSkills().map((skill) => skill.id));
+    const selectedSet = new Set(selectedSkillIds());
+    return catalog().allInitiativeSkills.filter(
+      (skill) => !charSkillSet.has(skill.id) && selectedSet.has(skill.id),
+    );
+  });
+
   const otherSkillOptions = createMemo(() => {
     const currentSkillSet = new Set(characterSkills().map((skill) => skill.id));
     const selectedSet = new Set(selectedSkillIds());
@@ -203,7 +211,10 @@ export function RoundSkillModal(props: {
                   })),
                 ]}
                 onChange={(value) => {
-                  if (typeof value === "number" && value !== 0) {
+                  if (value === "") {
+                    setSelectedCharacterId(null);
+                    setSelectedSkillIds([]);
+                  } else if (typeof value === "number" && value !== 0) {
                     setSelectedCharacterId(value);
                     setSelectedSkillIds([]);
                   }
@@ -250,6 +261,18 @@ export function RoundSkillModal(props: {
                     </button>
                   );
                 }}
+              </For>
+
+              <For each={selectedOffCharacterSkills()}>
+                {(skill) => (
+                  <button
+                    type="button"
+                    onClick={() => toggleSkill(skill.id)}
+                    class="px-3 py-1.5 rounded-full border border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] text-[12px] font-medium transition cursor-pointer gi-tabular"
+                  >
+                    {skill.name} #{skill.id}
+                  </button>
+                )}
               </For>
 
               <button

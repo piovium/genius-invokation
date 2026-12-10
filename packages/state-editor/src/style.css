@@ -409,7 +409,7 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
-  max-width: calc(100cqi - 2rem);
+  max-width: calc(100% - 2rem);
 }
 
 .gi-state-editor .gi-board-inner {
@@ -682,6 +682,19 @@
 }
 
 @container gi-editor (max-width: 959.98px) {
+  .gi-state-editor .gi-editor-validation-anchor,
+  .gi-state-editor .gi-editor-history-anchor {
+    position: static;
+  }
+
+  .gi-state-editor .gi-editor-validation-popover,
+  .gi-state-editor .gi-editor-history-popover {
+    left: 0.75rem;
+    right: 0.75rem;
+    top: calc(100% + 0.375rem);
+    width: auto;
+  }
+
   .gi-state-editor .gi-editor-mobile-bar {
     display: flex;
   }
@@ -704,19 +717,6 @@
 @container gi-editor (max-width: 640px) {
   .gi-state-editor .gi-editor-btn-label {
     display: none;
-  }
-
-  .gi-state-editor .gi-editor-validation-anchor,
-  .gi-state-editor .gi-editor-history-anchor {
-    position: static;
-  }
-
-  .gi-state-editor .gi-editor-validation-popover,
-  .gi-state-editor .gi-editor-history-popover {
-    left: 0.75rem;
-    right: 0.75rem;
-    top: calc(100% + 0.375rem);
-    width: auto;
   }
 }
 

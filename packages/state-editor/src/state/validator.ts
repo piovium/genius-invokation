@@ -166,18 +166,22 @@ function validatePlayerState(
       { kind: "character", who: playerIndex, characterIndex: 0 },
     );
   }
-  if (
-    !characters.some((character) => character.id === player.activeCharacterId)
-  ) {
+  const activeChar = characters.find(
+    (character) => character.id === player.activeCharacterId,
+  );
+  const aliveChars = characters.filter(
+    (character) => character.variables.alive !== 0,
+  );
+  if (!activeChar || (activeChar.variables.alive === 0 && aliveChars.length > 0)) {
     pushIssue(
       issues,
       { kind: "activeCharacterMissing", who: playerIndex },
       { kind: "character", who: playerIndex, characterIndex: 0 },
-      characters.length > 0
+      aliveChars.length > 0
         ? {
             type: "setActiveCharacter",
             who: playerIndex,
-            characterId: characters[0].id,
+            characterId: aliveChars[0].id,
           }
         : undefined,
     );
@@ -288,6 +292,26 @@ function validatePlayerState(
           type: "setCharacterAura",
           characterId: character.id,
           aura: Aura.None,
+        },
+      );
+    }
+    if (
+      character.variables.alive !== 0 &&
+      character.variables.alive !== 1
+    ) {
+      pushIssue(
+        issues,
+        {
+          kind: "invalidAliveFlag",
+          who: playerIndex,
+          defId: character.definition.id,
+        },
+        charSection,
+        {
+          type: "setStateVariable",
+          targetId: character.id,
+          key: "alive",
+          value: character.variables.health > 0 ? 1 : 0,
         },
       );
     }

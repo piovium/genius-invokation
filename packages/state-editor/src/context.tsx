@@ -17,7 +17,7 @@ import { createContext, useContext, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { GameState } from "@gi-tcg/core";
 import type { Locale, Translator } from "./i18n";
-import type { DispatchEditorCommand } from "./state/commands";
+import type { DispatchEditorCommand, EditorCommand } from "./state/commands";
 import type {
   EditorCatalog,
   EditorDragItem,
@@ -29,6 +29,7 @@ import type {
 export interface StateEditorContextValue {
   readonly gameState: Accessor<GameState>;
   readonly dispatch: DispatchEditorCommand;
+  readonly dispatchBatch: (commands: readonly EditorCommand[]) => void;
   readonly catalog: Accessor<EditorCatalog>;
   readonly selectedSection: Accessor<EditorSection>;
   readonly setSelectedSection: (section: EditorSection) => void;
@@ -53,6 +54,7 @@ export interface StateEditorContextValue {
   readonly resetToInitial: () => void;
   readonly loadSnapshotState: (nextState: GameState) => void;
   readonly openSnapshotModal: (initialTab?: "export" | "import") => void;
+  readonly refreshFormValidity: () => void;
 }
 
 export const StateEditorContext = createContext<StateEditorContextValue>();

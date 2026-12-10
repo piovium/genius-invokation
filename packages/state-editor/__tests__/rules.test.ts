@@ -29,6 +29,7 @@ import {
   findExistingCategoryConflict,
   getEquipmentCategory,
   getEquipmentInvalidity,
+  getRelatedCharacterIdFromEntityId,
   isConflictEquipmentCategory,
   moveInArray,
   shuffleList,
@@ -112,6 +113,15 @@ describe("state-editor pure domain rules", () => {
     expect(
       canEquipToCharacter(createEntityState(claymoreDef, -104), defeatedDiluc),
     ).toEqual({ ok: false, reason: "defeated" });
+
+    const supportDef = Array.from(state.data.entities.values()).find(
+      (def) => def.type === "support",
+    )!;
+    expect(
+      canEquipToCharacter(createEntityState(supportDef, -105), diluc),
+    ).toEqual({ ok: false, reason: "notEquipment" });
+
+    expect(getRelatedCharacterIdFromEntityId(1121422)).toBe(1214);
   });
 
   test("filterValidCharacterEntities and findExistingCategoryConflict protect replacement integrity", () => {

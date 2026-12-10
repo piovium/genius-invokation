@@ -212,13 +212,13 @@ export function CardCollectionInspector(props: {
           }
         >
           <div>
-            <For each={indexedItems()}>
+            <For each={indexedItems()} keyed={(entry) => entry.card.id}>
               {(entry) => (
                 <CollectionCardRow
                   who={props.who}
                   area={props.area}
-                  card={entry.card}
-                  index={entry.originalIndex}
+                  card={entry().card}
+                  index={entry().originalIndex}
                   total={items().length}
                   reorderDisabled={isFiltering()}
                 />
@@ -271,6 +271,17 @@ function CollectionCardRow(props: {
       who: props.who,
       area: props.area,
     }) ?? Number.POSITIVE_INFINITY);
+
+  const atTransferLimit = () => {
+    const destArea = isPile() ? "hands" : "pile";
+    const destLimit =
+      getEntityListLimit(gameState(), {
+        kind: "collection",
+        who: props.who,
+        area: destArea,
+      }) ?? Number.POSITIVE_INFINITY;
+    return player()[destArea].length >= destLimit;
+  };
 
   const handleEquip = (characterId: number) =>
     equipHandCardWithConfirm(
@@ -328,6 +339,7 @@ function CollectionCardRow(props: {
       {
         label: isPile() ? t("toHands") : t("toPile"),
         title: isPile() ? t("toHandsTitle") : t("toPileTitle"),
+        disabled: atTransferLimit(),
         onClick: () =>
           dispatch({
             type: "transferEntity",
