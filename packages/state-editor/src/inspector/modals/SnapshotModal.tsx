@@ -13,13 +13,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show, createMemo, createSignal } from "solid-js";
-import type { GameState } from "@gi-tcg/core";
+import { Show, createMemo, createSignal, untrack } from "solid-js";
+import { CURRENT_VERSION, type GameState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
-import { formatSnapshotParseError } from "../../i18n";
 import { getDefinitionName } from "../../state/catalog";
 import { getPhaseLabel } from "../../state/constants";
-import { getPlayer } from "../../state/lookup";
 import {
   parseStateSnapshot,
   serializeStateSnapshot,
@@ -36,20 +34,20 @@ function summarizePlayers(
   locale: "zh-CN" | "en",
   emptyLabel: string,
 ): string {
-  const names = getPlayer(state, who)
-    .characters.filter((char) => char !== null)
+  const names = state.players[who].characters
+    .filter((char) => char !== null)
     .map((char) => getDefinitionName(char.definition, locale));
   return names.length > 0 ? names.join(" / ") : emptyLabel;
 }
 
 export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
-  const { gameState, locale, t, notify, loadSnapshotState } =
+  const { gameState, locale, t, notify, replaceState } =
     useStateEditorContext();
   let dialogRef!: HTMLDialogElement;
   let fileInputRef!: HTMLInputElement;
 
   const [tab, setTab] = createSignal<"export" | "import">(
-    props.initialTab ?? "export",
+    untrack(() => props.initialTab ?? "export"),
   );
   const [importText, setImportText] = createSignal("");
   const [fileError, setFileError] = createSignal<string | null>(null);
@@ -60,7 +58,9 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
   ]);
 
   const serializedJson = createMemo(() =>
-    tab() === "export" ? serializeStateSnapshot(gameState()) : "",
+    tab() === "export"
+      ? serializeStateSnapshot(gameState(), CURRENT_VERSION)
+      : "",
   );
 
   const currentSummary = createMemo(() => {
@@ -82,18 +82,22 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     return parseStateSnapshot(raw, gameState().data);
   });
 
-  const parsedPreviewSummary = createMemo(() => {
+  const parsedPreview = createMemo(() => {
     const result = parsedResult();
     if (!result || !result.ok) {
       return null;
     }
     const loc = locale();
-    return t("snapshot.summary", {
-      round: result.value.roundNumber,
-      phase: getPhaseLabel(result.value.phase, t),
-      p0: summarizePlayers(result.value, 0, loc, t("unselected")),
-      p1: summarizePlayers(result.value, 1, loc, t("unselected")),
-    });
+    return {
+      summary: t("snapshot.summary", {
+        round: result.value.roundNumber,
+        phase: getPhaseLabel(result.value.phase, t),
+        p0: summarizePlayers(result.value, 0, loc, t("unselected")),
+        p1: summarizePlayers(result.value, 1, loc, t("unselected")),
+      }),
+      version: result.version,
+      versionWarning: result.versionWarning,
+    };
   });
 
   const handleCopyJson = async () => {
@@ -147,7 +151,8 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     if (!result || !result.ok) {
       return;
     }
-    loadSnapshotState(result.value);
+    replaceState(result.value);
+    notify(t("toast.importedSnapshot"));
     dialogRef.close();
   };
 
@@ -239,11 +244,27 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
                 )}
               </Show>
 
-              <Show when={parsedPreviewSummary()}>
-                {(summary) => (
+              <Show when={parsedPreview()}>
+                {(preview) => (
                   <GroupedSection title={t("snapshot.previewTitle")}>
-                    <div class="py-2 text-[12px] text-[var(--gi-editor-success-text)]">
-                      {summary()}
+                    <div class="py-2 space-y-1 text-[12px]">
+                      <div class="text-[var(--gi-editor-success-text)]">
+                        {preview().summary}
+                      </div>
+                      <Show when={preview().version}>
+                        {(ver) => (
+                          <div class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+                            {t("versionInfo")}: {ver()}
+                          </div>
+                        )}
+                      </Show>
+                      <Show when={preview().versionWarning}>
+                        {(warn) => (
+                          <div class="text-[11px] text-[var(--gi-editor-warning-text)]">
+                            {t("snapshot.versionWarning", { version: warn() })}
+                          </div>
+                        )}
+                      </Show>
                     </div>
                   </GroupedSection>
                 )}
@@ -257,7 +278,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
               >
                 {(error) => (
                   <div class="rounded-[10px] border border-[var(--gi-editor-danger)]/30 bg-[var(--gi-editor-danger-soft)] px-3 py-2 text-[12px] text-[var(--gi-editor-danger-text)]">
-                    {formatSnapshotParseError(error(), t)}
+                    {error()}
                   </div>
                 )}
               </Show>
@@ -265,8 +286,11 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
           }
         >
           <div class="space-y-3">
-            <div class="rounded-[9px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] px-3 py-2 text-[12px] text-[var(--gi-editor-text-secondary)]">
-              {currentSummary()}
+            <div class="rounded-[9px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] px-3 py-2 text-[12px] text-[var(--gi-editor-text-secondary)] flex flex-wrap items-center justify-between gap-2">
+              <span>{currentSummary()}</span>
+              <span class="text-[11px] text-[var(--gi-editor-text-tertiary)] gi-tabular">
+                {t("versionInfo")}: {CURRENT_VERSION}
+              </span>
             </div>
             <textarea
               readonly

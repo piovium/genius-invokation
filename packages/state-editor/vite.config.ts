@@ -42,7 +42,6 @@ export default defineConfig({
     lib: {
       entry: {
         index: resolve(__dirname, "src/index.tsx"),
-        state: resolve(__dirname, "src/state/index.ts"),
       },
       formats: ["es"],
       cssFileName: "style",

@@ -13,9 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show, createSignal, useContext } from "solid-js";
+import { Show, createSignal, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { StateEditorContext } from "../context";
 import { ChevronRightIcon } from "./Icons";
 
 export function InspectorHeader(props: {
@@ -92,18 +91,14 @@ export function DisclosureSection(props: {
   children: JSX.Element;
   class?: string;
 }) {
-  const ctx = useContext(StateEditorContext);
-  const [open, setOpen] = createSignal(props.defaultOpen ?? false);
+  const [open, setOpen] = createSignal(untrack(() => props.defaultOpen ?? false));
 
   return (
     <section class={["space-y-1.5", props.class]}>
       <button
         type="button"
         aria-expanded={open() ? "true" : "false"}
-        onClick={() => {
-          setOpen((prev) => !prev);
-          queueMicrotask(() => ctx?.refreshFormValidity());
-        }}
+        onClick={() => setOpen((prev) => !prev)}
         class="w-full flex items-center justify-between gap-2 px-1 py-0.5 text-left cursor-pointer group"
       >
         <div class="flex items-center gap-1.5 min-w-0">

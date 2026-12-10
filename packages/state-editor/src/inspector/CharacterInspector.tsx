@@ -15,6 +15,7 @@
 
 import { For, Show, createMemo } from "solid-js";
 import type { EntityDefinition, EntityState } from "@gi-tcg/core";
+import type { Draft } from "immer";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
 import { getImageUrl } from "../state/assets";
@@ -23,18 +24,30 @@ import {
   getEntityVisibleVarBadges,
 } from "../state/catalog";
 import {
+  AURA_META,
   AURA_OPTIONS,
   CHARACTER_ENTITY_FILTER_TAGS,
-  getAuraIconIds,
+  EDITABLE_AURA_SET,
+  EQUIPMENT_CATEGORY_KEYS,
   getAuraLabel,
-  getEquipmentCategoryLabel,
+  type EditableAura,
 } from "../state/constants";
+import { createEntityState } from "../state/factory";
 import {
+  getCharacter,
   getCharacterEnergy,
   getExtraCharacterVariables,
-  getPlayer,
-  isCharacterDefeated,
 } from "../state/lookup";
+import {
+  addEntity,
+  allocateNextId,
+  cloneEntity,
+  defeatCharacter,
+  moveEntity,
+  removeEntity,
+  reviveCharacter,
+  swapCharacters,
+} from "../state/mutations";
 import {
   computeReorderDelta,
   findDuplicateDefinitionIndex,
@@ -51,7 +64,7 @@ import {
   NumberStepper,
 } from "../ui/Controls";
 import { EntityRow } from "../ui/EntityRow";
-import { ArrowDownIcon, ArrowUpIcon } from "../ui/Icons";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../ui/Icons";
 import { ConfirmModal } from "../ui/Modal";
 import {
   DisclosureSection,
@@ -68,16 +81,17 @@ export function CharacterInspector(props: {
   characterIndex: number;
   onSelectSection: (section: EditorSection) => void;
 }) {
-  const { gameState, dispatch, openModal, locale, t } =
+  const { gameState, updateState, openModal, locale, t } =
     useStateEditorContext();
-  const player = () => getPlayer(gameState(), props.who);
+  const player = () => gameState().players[props.who];
   const character = () => player().characters[props.characterIndex] ?? null;
 
-  const openCharacterPicker = () =>
+  const openCharacterPicker = (mode: "replace" | "transform" = "replace") =>
     openCharacterPickerModal(
-      { gameState, dispatch, openModal },
+      { gameState, updateState, openModal },
       props.who,
       props.characterIndex,
+      mode,
     );
 
   const handleMove = (delta: number) => {
@@ -87,11 +101,8 @@ export function CharacterInspector(props: {
     if (nextIndex < 0 || nextIndex >= 3) {
       return;
     }
-    dispatch({
-      type: "moveCharacter",
-      who,
-      index: characterIndex,
-      delta,
+    updateState((draft) => {
+      swapCharacters(draft, who, characterIndex, nextIndex);
     });
     props.onSelectSection({
       kind: "character",
@@ -107,23 +118,23 @@ export function CharacterInspector(props: {
         aria-label={t("charSlotSwitcherAria", { who: props.who })}
         class="grid grid-cols-3 gap-1.5"
       >
-        <For each={[0, 1, 2]}>
+        <For each={[0, 1, 2]} keyed={(slot) => slot}>
           {(slotIndex) => {
-            const slotChar = () => player().characters[slotIndex] ?? null;
+            const slotChar = () => player().characters[slotIndex()] ?? null;
             const slotName = () => {
               const ch = slotChar();
               return ch
                 ? getDefinitionName(ch.definition, locale())
                 : t("unselected");
             };
-            const isSelectedSlot = () => props.characterIndex === slotIndex;
+            const isSelectedSlot = () => props.characterIndex === slotIndex();
             const isActiveSlot = () => {
               const ch = slotChar();
               return Boolean(ch && player().activeCharacterId === ch.id);
             };
             const isDefeatedSlot = () => {
               const ch = slotChar();
-              return Boolean(ch && isCharacterDefeated(ch));
+              return Boolean(ch && ch.variables.alive === 0);
             };
             return (
               <button
@@ -135,7 +146,7 @@ export function CharacterInspector(props: {
                   props.onSelectSection({
                     kind: "character",
                     who: props.who,
-                    characterIndex: slotIndex,
+                    characterIndex: slotIndex(),
                   })
                 }
                 class={[
@@ -145,7 +156,7 @@ export function CharacterInspector(props: {
                     : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] hover:border-[var(--gi-editor-border-strong)]",
                 ]}
               >
-                <span class="shrink-0 gi-tabular">{slotIndex + 1}</span>
+                <span class="shrink-0 gi-tabular">{slotIndex() + 1}</span>
                 <span class="truncate text-[11px]">{slotName()}</span>
                 <Show when={isDefeatedSlot()}>
                   <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-danger)] shrink-0" />
@@ -160,7 +171,7 @@ export function CharacterInspector(props: {
       </div>
 
       <Show
-        when={character()?.id}
+        when={character()}
         keyed
         fallback={
           <div class="space-y-4">
@@ -175,372 +186,371 @@ export function CharacterInspector(props: {
             />
             <AddRowButton
               label={t("selectCharacter")}
-              onClick={openCharacterPicker}
+              onClick={() => openCharacterPicker("replace")}
             />
           </div>
         }
       >
-      {(resolvedId) => (
-        <Show when={character()}>
-          {(resolved) => {
-            const current = () => resolved();
-            void resolvedId;
-        const defeated = () => isCharacterDefeated(current());
-        const isActive = () => player().activeCharacterId === current().id;
-        const energyInfo = createMemo(() => {
-          const info = getCharacterEnergy(current());
-          return {
-            ...info,
-            ...formatCharacterEnergyLabels(info, t),
-          };
-        });
-        const extraVariables = createMemo(() =>
-          getExtraCharacterVariables(current()),
-        );
-        const characterName = () =>
-          getDefinitionName(current().definition, locale());
+        {(resolved) => {
+          const current = () => resolved;
+          const defeated = () => current().variables.alive === 0;
+          const isActive = () => player().activeCharacterId === current().id;
+          const energyInfo = createMemo(() => {
+            const info = getCharacterEnergy(current());
+            return {
+              ...info,
+              ...formatCharacterEnergyLabels(info, t),
+            };
+          });
+          const extraVariables = createMemo(() =>
+            getExtraCharacterVariables(current()),
+          );
+          const characterName = () =>
+            getDefinitionName(current().definition, locale());
 
-        const openDefeatConfirm = () => {
-          const targetId = current().id;
-          const name = characterName();
-          openModal(() => (
-            <ConfirmModal
-              title={t("defeatConfirmTitle")}
-              message={t("defeatConfirmMessage", { name })}
-              confirmText={t("defeatConfirmButton")}
-              onConfirm={() => {
-                dispatch({ type: "defeatCharacter", characterId: targetId });
-              }}
-            />
-          ));
-        };
-
-        return (
-          <div class="space-y-5">
-            <InspectorHeader
-              title={t("characterTitle", {
-                index: props.characterIndex + 1,
-                name: characterName(),
-              })}
-              subtitle={t("characterSideSubtitle", {
-                who: props.who,
-                side: t(props.who === 0 ? "selfSide" : "opponentSide"),
-              })}
-              actions={
-                <Button size="sm" onClick={openCharacterPicker}>
-                  {t("changeCharacter")}
-                </Button>
+          const setCharacterVar = (key: string, value: number) => {
+            const targetId = current().id;
+            updateState((draft) => {
+              const target = getCharacter(draft, targetId);
+              if (target) {
+                target.variables[key] = value;
               }
-            />
+            });
+          };
 
-            <div class="flex items-center gap-3 rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] p-3">
-              <div class="w-[clamp(52px,10cqi,84px)] aspect-[7/12] shrink-0 rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)]">
-                <img
-                  src={getImageUrl(current().definition, "card")}
-                  alt={characterName()}
-                  class={[
-                    "w-full h-full object-cover object-center block",
-                    defeated() ? "grayscale opacity-55" : "",
-                  ]}
-                />
-              </div>
+          const openDefeatConfirm = () => {
+            const targetId = current().id;
+            const name = characterName();
+            openModal(() => (
+              <ConfirmModal
+                title={t("defeatConfirmTitle")}
+                message={t("defeatConfirmMessage", { name })}
+                confirmText={t("defeatConfirmButton")}
+                onConfirm={() => {
+                  updateState((draft) => {
+                    defeatCharacter(draft, targetId);
+                  });
+                }}
+              />
+            ));
+          };
 
-              <div class="flex-1 min-w-0 space-y-2">
-                <Show when={isActive() || defeated()}>
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <Show when={isActive()}>
-                      <Badge tone="success">{t("activeCharacter")}</Badge>
-                    </Show>
-                    <Show when={defeated()}>
-                      <Badge tone="danger">{t("defeatedFull")}</Badge>
-                    </Show>
-                  </div>
-                </Show>
-
-                <div class="flex flex-wrap items-center justify-between gap-2">
+          return (
+            <div class="space-y-5">
+              <InspectorHeader
+                title={t("characterTitle", {
+                  index: props.characterIndex + 1,
+                  name: characterName(),
+                })}
+                subtitle={`${t("characterSideSubtitle", {
+                  who: props.who,
+                  side: t(props.who === 0 ? "selfSide" : "opponentSide"),
+                })} · #${current().id} · Def ${current().definition.id}`}
+                actions={
                   <div class="flex flex-wrap items-center gap-1.5">
                     <Button
                       size="sm"
-                      disabled={props.characterIndex === 0}
-                      onClick={() => handleMove(-1)}
+                      onClick={() => openCharacterPicker("transform")}
                     >
-                      {t("moveLeft")}
+                      {t("transformForm")}
                     </Button>
                     <Button
                       size="sm"
-                      disabled={props.characterIndex >= 2}
-                      onClick={() => handleMove(1)}
+                      onClick={() => openCharacterPicker("replace")}
                     >
-                      {t("moveRight")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="accentSoft"
-                      disabled={isActive() || defeated()}
-                      onClick={() =>
-                        dispatch({
-                          type: "setActiveCharacter",
-                          who: props.who,
-                          characterId: current().id,
-                        })
-                      }
-                    >
-                      {t("setActive")}
+                      {t("changeCharacter")}
                     </Button>
                   </div>
-                  <Show
-                    when={defeated()}
-                    fallback={
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={openDefeatConfirm}
-                      >
-                        {t("markDefeated")}
-                      </Button>
-                    }
-                  >
-                    <Button
-                      size="sm"
-                      variant="accentSoft"
-                      onClick={() =>
-                        dispatch({
-                          type: "reviveCharacter",
-                          characterId: current().id,
-                        })
-                      }
-                    >
-                      {t("reviveCharacter")}
-                    </Button>
-                  </Show>
-                </div>
-              </div>
-            </div>
+                }
+              />
 
-            <GroupedSection title={t("baseAttributes")}>
-              <FormRow label={t("health")}>
-                <div class="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="subtle"
-                    disabled={
-                      defeated() ||
-                      current().variables.health ===
-                        current().variables.maxHealth
-                    }
-                    onClick={() =>
-                      dispatch({
-                        type: "setStateVariable",
-                        targetId: current().id,
-                        key: "health",
-                        value: current().variables.maxHealth,
-                      })
-                    }
-                  >
-                    {t("fullHealth")}
-                  </Button>
-                  <NumberStepper
-                    ariaLabel={t("health")}
-                    value={current().variables.health}
-                    min={0}
-                    disabled={defeated()}
-                    onChange={(value) =>
-                      dispatch({
-                        type: "setStateVariable",
-                        targetId: current().id,
-                        key: "health",
-                        value,
-                      })
-                    }
+              <div class="flex items-center gap-3 rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] p-3">
+                <div class="w-[clamp(52px,10cqi,84px)] aspect-[7/12] shrink-0 rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)]">
+                  <img
+                    src={getImageUrl(current().definition, "card")}
+                    alt={characterName()}
+                    class={[
+                      "w-full h-full object-cover object-center block",
+                      defeated() ? "grayscale opacity-55" : "",
+                    ]}
                   />
                 </div>
-              </FormRow>
-              <FormRow label={t("maxHealth")}>
-                <NumberStepper
-                  ariaLabel={t("maxHealth")}
-                  value={current().variables.maxHealth}
-                  min={1}
-                  disabled={defeated()}
-                  onChange={(value) =>
-                    dispatch({
-                      type: "setStateVariable",
-                      targetId: current().id,
-                      key: "maxHealth",
-                      value,
-                    })
-                  }
-                />
-              </FormRow>
-              <FormRow
-                label={energyInfo().label}
-                hint={
-                  energyInfo().isSpecial
-                    ? t("maxHint", { max: energyInfo().max })
-                    : t("currentMaxHint", {
-                        max: current().variables.maxEnergy,
-                      })
-                }
-              >
-                <div class="flex flex-wrap items-center justify-end gap-2">
-                  <Show
-                    when={energyInfo().max >= 1 && energyInfo().max <= 5}
-                    fallback={
-                      <Show when={energyInfo().max > 5}>
-                        <Button
-                          size="sm"
-                          variant="subtle"
-                          disabled={
-                            defeated() ||
-                            energyInfo().current >= energyInfo().max
-                          }
-                          onClick={() =>
-                            dispatch({
-                              type: "setCharacterEnergy",
-                              characterId: current().id,
-                              value: energyInfo().max,
-                            })
-                          }
-                        >
-                          {t("fullEnergy")}
-                        </Button>
+
+                <div class="flex-1 min-w-0 space-y-2">
+                  <Show when={isActive() || defeated()}>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <Show when={isActive()}>
+                        <Badge tone="success">{t("activeCharacter")}</Badge>
                       </Show>
-                    }
-                  >
-                    <div
-                      class="flex items-center gap-1"
-                      role="group"
-                      aria-label={energyInfo().label}
-                    >
-                      <For
-                        each={Array.from(
-                          { length: energyInfo().max },
-                          (_, idx) => idx + 1,
-                        )}
-                      >
-                        {(level) => {
-                          const filled = () => energyInfo().current >= level;
-                          const nextValue = () =>
-                            energyInfo().current === level ? level - 1 : level;
-                          return (
-                            <button
-                              type="button"
-                              disabled={defeated()}
-                              aria-label={t("energyPipAria", {
-                                value: nextValue(),
-                                label: energyInfo().label,
-                              })}
-                              title={t("energyPipAria", {
-                                value: nextValue(),
-                                label: energyInfo().label,
-                              })}
-                              onClick={() =>
-                                dispatch({
-                                  type: "setCharacterEnergy",
-                                  characterId: current().id,
-                                  value: nextValue(),
-                                })
-                              }
-                              class={[
-                                "w-4 h-4 rounded-full border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
-                                filled()
-                                  ? energyInfo().isSpecial
-                                    ? "border-[var(--gi-editor-special-text)] bg-[var(--gi-editor-special-text)]"
-                                    : "border-[var(--gi-editor-energy-text)] bg-[var(--gi-editor-energy-text)]"
-                                  : "border-[var(--gi-editor-border-strong)] bg-transparent hover:border-[var(--gi-editor-text-secondary)]",
-                              ]}
-                            />
-                          );
-                        }}
-                      </For>
+                      <Show when={defeated()}>
+                        <Badge tone="danger">{t("defeatedFull")}</Badge>
+                      </Show>
                     </div>
                   </Show>
+
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        disabled={props.characterIndex === 0}
+                        onClick={() => handleMove(-1)}
+                      >
+                        {t("moveLeft")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={props.characterIndex >= 2}
+                        onClick={() => handleMove(1)}
+                      >
+                        {t("moveRight")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="accentSoft"
+                        disabled={isActive() || defeated()}
+                        onClick={() => {
+                          const who = props.who;
+                          const targetId = current().id;
+                          updateState((draft) => {
+                            draft.players[who].activeCharacterId = targetId;
+                          });
+                        }}
+                      >
+                        {t("setActive")}
+                      </Button>
+                    </div>
+                    <Show
+                      when={defeated()}
+                      fallback={
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={openDefeatConfirm}
+                        >
+                          {t("markDefeated")}
+                        </Button>
+                      }
+                    >
+                      <Button
+                        size="sm"
+                        variant="accentSoft"
+                        onClick={() => {
+                          const targetId = current().id;
+                          updateState((draft) => {
+                            reviveCharacter(draft, targetId);
+                          });
+                        }}
+                      >
+                        {t("reviveCharacter")}
+                      </Button>
+                    </Show>
+                  </div>
+                </div>
+              </div>
+
+              <GroupedSection title={t("baseAttributes")}>
+                <FormRow label={t("health")}>
+                  <div class="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="subtle"
+                      disabled={
+                        defeated() ||
+                        current().variables.health ===
+                          current().variables.maxHealth
+                      }
+                      onClick={() =>
+                        setCharacterVar("health", current().variables.maxHealth)
+                      }
+                    >
+                      {t("fullHealth")}
+                    </Button>
+                    <NumberStepper
+                      ariaLabel={t("health")}
+                      value={current().variables.health}
+                      min={0}
+                      disabled={defeated()}
+                      onChange={(value) => setCharacterVar("health", value)}
+                    />
+                  </div>
+                </FormRow>
+                <FormRow label={t("maxHealth")}>
                   <NumberStepper
-                    ariaLabel={energyInfo().label}
-                    value={energyInfo().current}
+                    ariaLabel={t("maxHealth")}
+                    value={current().variables.maxHealth}
+                    min={1}
+                    disabled={defeated()}
+                    onChange={(value) => setCharacterVar("maxHealth", value)}
+                  />
+                </FormRow>
+                <FormRow
+                  label={energyInfo().label}
+                  hint={
+                    energyInfo().isSpecial
+                      ? t("maxHint", { max: energyInfo().max })
+                      : t("currentMaxHint", {
+                          max: current().variables.maxEnergy,
+                        })
+                  }
+                >
+                  <div class="flex flex-wrap items-center justify-end gap-2">
+                    <Show
+                      when={energyInfo().max >= 1 && energyInfo().max <= 5}
+                      fallback={
+                        <Show when={energyInfo().max > 5}>
+                          <Button
+                            size="sm"
+                            variant="subtle"
+                            disabled={
+                              defeated() ||
+                              energyInfo().current >= energyInfo().max
+                            }
+                            onClick={() =>
+                              setCharacterVar(
+                                energyInfo().variableName,
+                                energyInfo().max,
+                              )
+                            }
+                          >
+                            {t("fullEnergy")}
+                          </Button>
+                        </Show>
+                      }
+                    >
+                      <div
+                        class="flex items-center gap-1"
+                        role="group"
+                        aria-label={energyInfo().label}
+                      >
+                        <For
+                          each={Array.from(
+                            { length: energyInfo().max },
+                            (_, idx) => idx + 1,
+                          )}
+                          keyed={(level) => level}
+                        >
+                          {(level) => {
+                            const filled = () =>
+                              energyInfo().current >= level();
+                            const nextValue = () =>
+                              energyInfo().current === level()
+                                ? level() - 1
+                                : level();
+                            return (
+                              <button
+                                type="button"
+                                disabled={defeated()}
+                                aria-label={t("energyPipAria", {
+                                  value: nextValue(),
+                                  label: energyInfo().label,
+                                })}
+                                title={t("energyPipAria", {
+                                  value: nextValue(),
+                                  label: energyInfo().label,
+                                })}
+                                onClick={() =>
+                                  setCharacterVar(
+                                    energyInfo().variableName,
+                                    nextValue(),
+                                  )
+                                }
+                                class={[
+                                  "w-4 h-4 rounded-full border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+                                  filled()
+                                    ? energyInfo().isSpecial
+                                      ? "border-[var(--gi-editor-special-text)] bg-[var(--gi-editor-special-text)]"
+                                      : "border-[var(--gi-editor-energy-text)] bg-[var(--gi-editor-energy-text)]"
+                                    : "border-[var(--gi-editor-border-strong)] bg-transparent hover:border-[var(--gi-editor-text-secondary)]",
+                                ]}
+                              />
+                            );
+                          }}
+                        </For>
+                      </div>
+                    </Show>
+                    <NumberStepper
+                      ariaLabel={energyInfo().label}
+                      value={energyInfo().current}
+                      min={0}
+                      disabled={defeated()}
+                      onChange={(value) =>
+                        setCharacterVar(energyInfo().variableName, value)
+                      }
+                    />
+                  </div>
+                </FormRow>
+                <FormRow label={t("maxEnergy")}>
+                  <NumberStepper
+                    ariaLabel={t("maxEnergy")}
+                    value={current().variables.maxEnergy}
                     min={0}
                     disabled={defeated()}
-                    onChange={(value) =>
-                      dispatch({
-                        type: "setCharacterEnergy",
-                        characterId: current().id,
-                        value,
-                      })
-                    }
+                    onChange={(value) => setCharacterVar("maxEnergy", value)}
                   />
-                </div>
-              </FormRow>
-              <FormRow label={t("elementAura")} stacked>
-                <div class="flex flex-wrap gap-1.5">
-                  <For each={AURA_OPTIONS}>
-                    {(aura) => {
-                      const selected = () => current().variables.aura === aura;
-                      const icons = () => getAuraIconIds(aura);
-                      return (
-                        <button
-                          type="button"
-                          disabled={defeated()}
-                          onClick={() =>
-                            dispatch({
-                              type: "setCharacterAura",
-                              characterId: current().id,
-                              aura,
-                            })
-                          }
-                          class={[
-                            "inline-flex items-center gap-1 rounded-[8px] border px-2 py-1 text-[12px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
-                            selected()
-                              ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
-                              : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
-                          ]}
-                        >
-                          <For each={icons()}>
-                            {(id) => (
-                              <img
-                                src={getImageUrl({ id }, "icon")}
-                                alt=""
-                                class="w-3.5 h-3.5 rounded-full object-cover block"
-                              />
-                            )}
-                          </For>
-                          <span>{getAuraLabel(aura, t)}</span>
-                        </button>
-                      );
-                    }}
-                  </For>
-                </div>
-              </FormRow>
-            </GroupedSection>
+                </FormRow>
+                <FormRow label={t("elementAura")} stacked>
+                  <div class="flex flex-wrap gap-1.5">
+                    <For each={AURA_OPTIONS} keyed={(aura) => aura}>
+                      {(aura) => {
+                        const selected = () =>
+                          current().variables.aura === aura();
+                        const icons = () =>
+                          EDITABLE_AURA_SET.has(aura())
+                            ? AURA_META[aura() as EditableAura].iconIds
+                            : [];
+                        return (
+                          <button
+                            type="button"
+                            disabled={defeated()}
+                            onClick={() => setCharacterVar("aura", aura())}
+                            class={[
+                              "inline-flex items-center gap-1 rounded-[8px] border px-2 py-1 text-[12px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+                              selected()
+                                ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                                : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                            ]}
+                          >
+                            <For each={icons()} keyed={(id) => id}>
+                              {(id) => (
+                                <img
+                                  src={getImageUrl({ id: id() }, "icon")}
+                                  alt=""
+                                  class="w-3.5 h-3.5 rounded-full object-cover block"
+                                />
+                              )}
+                            </For>
+                            <span>{getAuraLabel(aura(), t)}</span>
+                          </button>
+                        );
+                      }}
+                    </For>
+                  </div>
+                </FormRow>
+              </GroupedSection>
 
-            <Show when={extraVariables().length > 0}>
-              <DisclosureSection
-                title={t("extraVariables")}
-                summary={t("countItems", { count: extraVariables().length })}
-              >
-                <VariableGrid
-                  entries={extraVariables()}
-                  disabled={defeated()}
-                  onChange={(key, value) =>
-                    dispatch({
-                      type: "setStateVariable",
-                      targetId: current().id,
-                      key,
-                      value,
-                    })
-                  }
-                />
-              </DisclosureSection>
-            </Show>
+              <Show when={extraVariables().length > 0}>
+                <DisclosureSection
+                  title={t("extraVariables")}
+                  summary={t("countItems", { count: extraVariables().length })}
+                  defaultOpen
+                >
+                  <VariableGrid
+                    entries={extraVariables()}
+                    varConfigs={current().definition.varConfigs}
+                    disabled={defeated()}
+                    onChange={setCharacterVar}
+                  />
+                </DisclosureSection>
+              </Show>
 
-            <CharacterEntitiesSection
-              who={props.who}
-              character={current()}
-              defeated={defeated()}
-            />
-          </div>
+              <CharacterEntitiesSection
+                who={props.who}
+                character={current()}
+                defeated={defeated()}
+              />
+            </div>
           );
-          }}
-        </Show>
-      )}
+        }}
       </Show>
     </div>
   );
@@ -558,7 +568,7 @@ function CharacterEntitiesSection(props: {
   };
   defeated: boolean;
 }) {
-  const { dispatch, openModal, locale, t } = useStateEditorContext();
+  const { updateState, openModal, locale, t } = useStateEditorContext();
 
   const handleSelectDefinition = (
     definition: EntityDefinition,
@@ -601,11 +611,31 @@ function CharacterEntitiesSection(props: {
           })}
           confirmText={t("confirmOverride")}
           onConfirm={() => {
-            dispatch({
-              type: "replaceEntity",
-              target: { kind: "characterEntities", characterId: chId },
-              index: duplicateIndex,
-              definition,
+            updateState((draft) => {
+              const targetChar = getCharacter(draft, chId);
+              if (!targetChar) {
+                return;
+              }
+              const liveIndex = findDuplicateDefinitionIndex(
+                targetChar.entities,
+                definition.id,
+              );
+              if (liveIndex !== -1) {
+                targetChar.entities.splice(
+                  liveIndex,
+                  1,
+                  createEntityState(
+                    definition,
+                    allocateNextId(draft),
+                  ) as Draft<EntityState>,
+                );
+              } else {
+                addEntity(
+                  draft,
+                  { kind: "characterEntities", characterId: chId },
+                  definition,
+                );
+              }
             });
             closePicker();
           }}
@@ -620,7 +650,7 @@ function CharacterEntitiesSection(props: {
     );
     if (conflict) {
       const existingEntity = props.character.entities[conflict.index];
-      const categoryLabel = getEquipmentCategoryLabel(conflict.category, t);
+      const categoryLabel = t(EQUIPMENT_CATEGORY_KEYS[conflict.category]);
       openModal(() => (
         <ConfirmModal
           title={t("existingCategoryTitle", { category: categoryLabel })}
@@ -633,11 +663,31 @@ function CharacterEntitiesSection(props: {
           })}
           confirmText={t("confirmReplace")}
           onConfirm={() => {
-            dispatch({
-              type: "replaceEntity",
-              target: { kind: "characterEntities", characterId: chId },
-              index: conflict.index,
-              definition,
+            updateState((draft) => {
+              const targetChar = getCharacter(draft, chId);
+              if (!targetChar) {
+                return;
+              }
+              const liveConflict = findExistingCategoryConflict(
+                targetChar.entities,
+                definition,
+              );
+              if (liveConflict) {
+                targetChar.entities.splice(
+                  liveConflict.index,
+                  1,
+                  createEntityState(
+                    definition,
+                    allocateNextId(draft),
+                  ) as Draft<EntityState>,
+                );
+              } else {
+                addEntity(
+                  draft,
+                  { kind: "characterEntities", characterId: chId },
+                  definition,
+                );
+              }
             });
             closePicker();
           }}
@@ -646,10 +696,12 @@ function CharacterEntitiesSection(props: {
       return;
     }
 
-    dispatch({
-      type: "addEntity",
-      target: { kind: "characterEntities", characterId: chId },
-      definition,
+    updateState((draft) => {
+      addEntity(
+        draft,
+        { kind: "characterEntities", characterId: chId },
+        definition,
+      );
     });
     closePicker();
   };
@@ -682,10 +734,10 @@ function CharacterEntitiesSection(props: {
         fallback={<EmptyState title={t("noCharacterEntities")} />}
       >
         <div>
-          <For each={props.character.entities}>
+          <For each={props.character.entities} keyed={(entity) => entity.id}>
             {(entity, index) => {
               const mode = () =>
-                entity.definition.type === "status" ? "icon" : "card";
+                entity().definition.type === "status" ? "icon" : "card";
               const target = () =>
                 ({
                   kind: "characterEntities",
@@ -693,18 +745,20 @@ function CharacterEntitiesSection(props: {
                 }) as const;
               return (
                 <EntityRow
-                  imageSrc={getImageUrl(entity.definition, mode())}
+                  imageSrc={getImageUrl(entity().definition, mode())}
                   imageMode={mode()}
-                  title={getDefinitionName(entity.definition, locale())}
-                  definition={entity.definition}
-                  tags={getEntityVisibleVarBadges(entity)}
+                  title={getDefinitionName(entity().definition, locale())}
+                  runtimeId={entity().id}
+                  definition={entity().definition}
+                  tags={getEntityVisibleVarBadges(entity())}
                   onInspect={() => {
                     const who = props.who;
+                    const entityId = entity().id;
                     openModal(() => (
                       <EntityDetailModal
                         who={who}
                         area="characterEntities"
-                        entityId={entity.id}
+                        entityId={entityId}
                       />
                     ));
                   }}
@@ -712,7 +766,7 @@ function CharacterEntitiesSection(props: {
                     kind: "entity",
                     target: target(),
                     index: index(),
-                    entityId: entity.id,
+                    entityId: entity().id,
                   }}
                   canAcceptReorder={(item) =>
                     item.kind === "entity" &&
@@ -730,11 +784,10 @@ function CharacterEntitiesSection(props: {
                       position,
                     );
                     if (delta !== 0) {
-                      dispatch({
-                        type: "moveEntity",
-                        target: target(),
-                        index: item.index,
-                        delta,
+                      const listTarget = target();
+                      const toIndex = item.index + delta;
+                      updateState((draft) => {
+                        moveEntity(draft, listTarget, item.index, listTarget, toIndex);
                       });
                     }
                   }}
@@ -744,43 +797,50 @@ function CharacterEntitiesSection(props: {
                       icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
                       title: t("moveUpTitle"),
                       disabled: index() === 0,
-                      onClick: () =>
-                        dispatch({
-                          type: "moveEntity",
-                          target: {
-                            kind: "characterEntities",
-                            characterId: props.character.id,
-                          },
-                          index: index(),
-                          delta: -1,
-                        }),
+                      onClick: () => {
+                        const listTarget = target();
+                        const fromIndex = index();
+                        updateState((draft) => {
+                          moveEntity(draft, listTarget, fromIndex, listTarget, fromIndex - 1);
+                        });
+                      },
                     },
                     {
                       label: t("moveDown"),
                       icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
                       title: t("moveDownTitle"),
                       disabled: index() >= props.character.entities.length - 1,
-                      onClick: () =>
-                        dispatch({
-                          type: "moveEntity",
-                          target: {
-                            kind: "characterEntities",
-                            characterId: props.character.id,
-                          },
-                          index: index(),
-                          delta: 1,
-                        }),
+                      onClick: () => {
+                        const listTarget = target();
+                        const fromIndex = index();
+                        updateState((draft) => {
+                          moveEntity(draft, listTarget, fromIndex, listTarget, fromIndex + 1);
+                        });
+                      },
+                    },
+                    {
+                      label: t("duplicateWithState"),
+                      icon: <CopyIcon class="w-3.5 h-3.5" />,
+                      title: t("duplicateWithState"),
+                      onClick: () => {
+                        const listTarget = target();
+                        const fromIndex = index();
+                        updateState((draft) => {
+                          cloneEntity(draft, listTarget, fromIndex);
+                        });
+                      },
                     },
                     {
                       label: t("detail"),
                       tone: "accent",
                       onClick: () => {
                         const who = props.who;
+                        const entityId = entity().id;
                         openModal(() => (
                           <EntityDetailModal
                             who={who}
                             area="characterEntities"
-                            entityId={entity.id}
+                            entityId={entityId}
                           />
                         ));
                       },
@@ -788,15 +848,13 @@ function CharacterEntitiesSection(props: {
                     {
                       label: t("remove"),
                       tone: "danger",
-                      onClick: () =>
-                        dispatch({
-                          type: "removeEntity",
-                          target: {
-                            kind: "characterEntities",
-                            characterId: props.character.id,
-                          },
-                          index: index(),
-                        }),
+                      onClick: () => {
+                        const listTarget = target();
+                        const fromIndex = index();
+                        updateState((draft) => {
+                          removeEntity(draft, listTarget, fromIndex);
+                        });
+                      },
                     },
                   ]}
                 />

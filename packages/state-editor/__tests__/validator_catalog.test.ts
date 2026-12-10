@@ -14,116 +14,187 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import { castDraft, enableMapSet, produce } from "immer";
+import type { Draft } from "immer";
+import type { GameState } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
-import {
-  createTranslator,
-  formatValidationIssue,
-} from "../src/i18n";
+import { createTranslator } from "../src/i18n";
 import enDict from "../src/i18n/locales/en";
 import zhCnDict from "../src/i18n/locales/zh-CN";
 import { getSafeName } from "../src/state/assets";
 import { buildEditorCatalog } from "../src/state/catalog";
-import { executeEditorCommands } from "../src/state/commands";
 import { getPhaseLabel, getPhaseShortLabel } from "../src/state/constants";
 import {
-  allocateId,
+  cloneGameState,
   createDefaultGameState,
   createEntityState,
 } from "../src/state/factory";
-import { validateGameState, validateState } from "../src/state/validator";
+import { addEntity, transformCharacterDefinition } from "../src/state/mutations";
+import { validateGameState } from "../src/state/validator";
 
-enableMapSet();
+function mutate(
+  state: GameState,
+  fn: (draft: Draft<GameState>) => void,
+): GameState {
+  const next = cloneGameState(state) as Draft<GameState>;
+  fn(next);
+  return next;
+}
 
 describe("state-editor validator, catalog, and i18n", () => {
-  test("validateGameState reports targeted sections and formats messages in both locales", () => {
+  test("validateGameState reports targeted sections, repairs, and formats messages in both locales", () => {
     const base = createDefaultGameState();
     const cardDef = Array.from(base.data.entities.values())[0]!;
 
-    const invalid = produce(base, (draft) => {
-      draft.roundNumber = 99;
-      draft.winner = 0;
-      draft.players[0].dice = [999 as DiceType];
-      draft.players[1].activeCharacterId = -999999;
-
-      // Duplicate runtime IDs across two entities.
-      const sharedId = allocateId(draft);
-      draft.players[0].supports.push(
-        castDraft(createEntityState(cardDef, sharedId)),
-        castDraft(createEntityState(cardDef, sharedId)),
-      );
-
-      // Corrupt an extension value if an extension defines a schema.
-      if (draft.extensions[0]?.definition.schema) {
-        draft.extensions[0].state = 12345;
-      }
-    });
+    const invalid: GameState = {
+      ...base,
+      roundNumber: 99,
+      winner: 0,
+      players: [
+        {
+          ...base.players[0],
+          dice: [DiceType.Void],
+          supports: [
+            createEntityState(cardDef, -900001),
+            createEntityState(cardDef, -900001),
+          ],
+        },
+        {
+          ...base.players[1],
+          activeCharacterId: -999999,
+        },
+      ],
+      extensions: base.extensions.map((extension, index) =>
+        index === 0 && extension.definition.schema
+          ? { ...extension, state: 12345 }
+          : extension,
+      ),
+    };
 
     const catalog = buildEditorCatalog(invalid, "zh-CN");
-    const issues = validateGameState(invalid, catalog);
+    const tEn = createTranslator("en");
+    const tZh = createTranslator("zh-CN");
+    const issuesEn = validateGameState(invalid, catalog, tEn);
+    const issuesZh = validateGameState(invalid, catalog, tZh);
 
-    expect(issues.some((issue) => issue.section?.kind === "global")).toBe(true);
+    expect(issuesEn.some((issue) => issue.section?.kind === "global")).toBe(true);
     expect(
-      issues.some(
+      issuesEn.some(
         (issue) => issue.section?.kind === "dice" && issue.section.who === 0,
       ),
     ).toBe(true);
     expect(
-      issues.some(
+      issuesEn.some(
         (issue) =>
           issue.section?.kind === "character" && issue.section.who === 1,
       ),
     ).toBe(true);
     expect(
-      issues.some((issue) => issue.message.kind === "duplicateIds"),
+      issuesEn.some((issue) => issue.message === tEn("val.duplicateIds")),
     ).toBe(true);
+    expect(issuesEn.map((i) => i.message)).toContain(tEn("val.roundOutOfRange"));
+    expect(issuesEn.map((i) => i.message)).toContain(tEn("val.winnerMustBeNull"));
+    expect(issuesZh.some((i) => i.message.includes("回合数"))).toBe(true);
 
-    const tEn = createTranslator("en");
-    const tZh = createTranslator("zh-CN");
-    const formattedEn = issues.map((issue) => formatValidationIssue(issue, tEn));
-    const formattedZh = issues.map((issue) => formatValidationIssue(issue, tZh));
-
-    expect(formattedEn).toContain("Round number is out of range");
-    expect(formattedEn).toContain("Winner must be null");
-    expect(formattedZh.some((msg) => msg.includes("回合数"))).toBe(true);
-
-    const validation = validateState(invalid, catalog);
-    expect(validation.ok).toBe(false);
-    if (!validation.ok) {
-      const roundIssue = validation.errors.find(
-        (issue) => issue.message.kind === "roundOutOfRange",
-      );
-      const activeIssue = validation.errors.find(
-        (issue) => issue.message.kind === "activeCharacterMissing",
-      );
-      expect(roundIssue?.repair).toBeDefined();
-      expect(activeIssue?.repair).toBeDefined();
-      const fixed = executeEditorCommands(invalid, [
-        roundIssue!.repair!,
-        activeIssue!.repair!,
-      ]);
-      const nextIssues = validateGameState(fixed, catalog);
-      expect(
-        nextIssues.some((i) => i.message.kind === "roundOutOfRange"),
-      ).toBe(false);
-      expect(
-        nextIssues.some((i) => i.message.kind === "activeCharacterMissing"),
-      ).toBe(false);
-    }
+    // Apply all repairs except extension state (which requires manual value edit).
+    const repaired = mutate(invalid, (draft) => {
+      issuesEn.forEach((issue) => issue.repair?.(draft));
+    });
+    const afterRepair = validateGameState(repaired, catalog, tEn);
+    expect(
+      afterRepair.some((i) => i.message === tEn("val.roundOutOfRange")),
+    ).toBe(false);
+    expect(
+      afterRepair.some((i) => i.message === tEn("val.duplicateIds")),
+    ).toBe(false);
+    expect(
+      afterRepair.some((i) => i.message === tEn("val.iteratorsIdCollision")),
+    ).toBe(false);
   });
 
-  test("buildEditorCatalog prioritizes active character entities and builds localized search index", () => {
-    const state = createDefaultGameState();
-    const catalogEn = buildEditorCatalog(state, "en");
-    const catalogZh = buildEditorCatalog(state, "zh-CN");
+  test("validateGameState detects HP/alive mismatch, 0 alive chars, iterators.id collision, and conflictWith", () => {
+    const base = createDefaultGameState();
+    const catalog = buildEditorCatalog(base, "en");
+    const tEn = createTranslator("en");
 
-    expect(catalogEn.characters.length).toBe(state.data.characters.size);
+    const sheerCold = base.data.entities.get(121022)!;
+    const blazingHeat = base.data.entities.get(163011)!;
+
+    const broken = mutate(base, (draft) => {
+      draft.players[0].characters[0].variables.health = 0;
+      draft.players[0].characters[0].variables.alive = 1;
+      const charTarget = {
+        kind: "characterEntities",
+        characterId: draft.players[0].characters[0].id,
+      } as const;
+      addEntity(draft, charTarget, sheerCold);
+      addEntity(draft, charTarget, blazingHeat);
+      draft.iterators.id = draft.players[0].characters[0].id;
+    });
+
+    const issues = validateGameState(broken, catalog, tEn);
+    expect(issues.some((i) => i.message.includes("inconsistent"))).toBe(true);
+    expect(issues.some((i) => i.message.includes("collides"))).toBe(true);
+    expect(issues.some((i) => i.message.includes("mutually exclusive"))).toBe(
+      true,
+    );
+
+    const fixed = mutate(broken, (draft) => {
+      issues.forEach((issue) => issue.repair?.(draft));
+    });
+    expect(validateGameState(fixed, catalog, tEn)).toEqual([]);
+
+    const zeroAlive = mutate(base, (draft) => {
+      draft.players[0].characters.forEach((ch) => {
+        ch.variables.health = 0;
+        ch.variables.alive = 0;
+      });
+    });
+    expect(
+      validateGameState(zeroAlive, catalog, tEn).some((i) =>
+        i.message.includes("no alive characters"),
+      ),
+    ).toBe(true);
+  });
+
+  test("allows initHands/initActives with round 0 and activeCharacterId 0", () => {
+    const tEn = createTranslator("en");
+    const tZh = createTranslator("zh-CN");
+    expect(getPhaseLabel("initHands", tEn)).toBe("Initial Hand Phase");
+    expect(getPhaseShortLabel("initActives", tZh)).toBe("选出战");
+
+    const base = createDefaultGameState();
+    const initState: GameState = {
+      ...base,
+      phase: "initHands",
+      roundNumber: 0,
+      players: [
+        { ...base.players[0], activeCharacterId: 0 },
+        base.players[1],
+      ],
+    };
+    const catalog = buildEditorCatalog(initState, "en");
+    expect(validateGameState(initState, catalog, tEn)).toEqual([]);
+  });
+
+  test("buildEditorCatalog prioritizes active and transformed character entities", () => {
+    const base = createDefaultGameState();
+    const furinaOusia = base.data.characters.get(1212)!;
+    const withFurina = mutate(base, (draft) => {
+      transformCharacterDefinition(draft, 0, 0, furinaOusia);
+    });
+    const catalogEn = buildEditorCatalog(withFurina, "en");
+    const catalogZh = buildEditorCatalog(withFurina, "zh-CN");
+
+    expect(catalogEn.characters.length).toBe(withFurina.data.characters.size);
     const dilucEn = catalogEn.characters.find((c) => c.id === 1301);
     const dilucZh = catalogZh.characters.find((c) => c.id === 1301);
     expect(dilucEn?.name).toBe("Diluc");
     expect(dilucZh?.name).toBe("迪卢克");
-    expect(dilucEn?.search).toContain("1301");
-    expect(dilucEn?.search).toContain("diluc");
+
+    const topEquipmentIds = catalogEn.entitiesByType.equipment
+      .slice(0, 15)
+      .map((e) => e.id);
+    expect(topEquipmentIds).toContain(212111);
   });
 
   test("zh-CN and en dictionaries share exact keys and resolve asset names", () => {
@@ -140,145 +211,5 @@ describe("state-editor validator, catalog, and i18n", () => {
 
     expect(getSafeName(1301, "en")).toBe("Diluc");
     expect(getSafeName(1301, "zh-CN")).toBe("迪卢克");
-  });
-
-  test("handles non-editable initial phases gracefully and provides quick-fix repair", () => {
-    const tEn = createTranslator("en");
-    const tZh = createTranslator("zh-CN");
-    expect(getPhaseLabel("initHands", tEn)).toBe("initHands");
-    expect(getPhaseShortLabel("initHands", tZh)).toBe("initHands");
-
-    const base = createDefaultGameState();
-    const initState = produce(base, (draft) => {
-      draft.phase = "initHands";
-    });
-    const catalog = buildEditorCatalog(initState, "zh-CN");
-    const validation = validateState(initState, catalog);
-    expect(validation.ok).toBe(false);
-    if (!validation.ok) {
-      const phaseIssue = validation.errors.find(
-        (issue) => issue.message.kind === "unsupportedPhase",
-      );
-      expect(phaseIssue?.repair).toEqual({ type: "setPhase", phase: "action" });
-      const repaired = executeEditorCommands(initState, [phaseIssue!.repair!]);
-      expect(validateState(repaired, catalog).ok).toBe(true);
-    }
-  });
-
-  test("validateState flags non-safe-integer variables inside entity attachments", () => {
-    const base = createDefaultGameState();
-    const cardDef = Array.from(base.data.entities.values())[0]!;
-    const attachmentDef = Array.from(base.data.attachments.values())[0]!;
-    const withAttachment = executeEditorCommands(base, [
-      {
-        type: "addEntity",
-        target: { kind: "collection", who: 0, area: "hands" },
-        definition: cardDef,
-      },
-    ]);
-    const handCardId = withAttachment.players[0].hands[0]!.id;
-    const withBrokenAttachmentVar = executeEditorCommands(
-      executeEditorCommands(withAttachment, [
-        {
-          type: "addAttachment",
-          entityId: handCardId,
-          definition: attachmentDef,
-        },
-      ]),
-      [],
-    );
-    const attachmentId =
-      withBrokenAttachmentVar.players[0].hands[0]!.attachments[0]!.id;
-    const broken = executeEditorCommands(withBrokenAttachmentVar, [
-      {
-        type: "setStateVariable",
-        targetId: attachmentId,
-        key: "usage",
-        value: Number.NaN,
-      },
-    ]);
-
-    const catalog = buildEditorCatalog(broken, "en");
-    const result = validateState(broken, catalog);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(
-        result.errors.some(
-          (issue) =>
-            issue.section?.kind === "hands" &&
-            issue.message.kind === "notSafeInteger" &&
-            issue.message.target.kind === "areaEntityVariable" &&
-            issue.message.target.id === attachmentId,
-        ),
-      ).toBe(true);
-    }
-  });
-
-  test("rejects null-holed character arrays, non-finite numbers, and extension tuple length mismatches", () => {
-    const base = createDefaultGameState();
-    const catalog = buildEditorCatalog(base, "en");
-    const broken = produce(base, (draft) => {
-      // 4 elements with a null hole: filter(Boolean).length === 3, length !== 3.
-      draft.players[0].characters.splice(1, 0, null as never);
-      const firstExt = draft.extensions[0];
-      if (firstExt) {
-        const initState = firstExt.definition.initialState as Record<
-          string,
-          unknown
-        >;
-        const key = Object.keys(initState)[0]!;
-        firstExt.state = {
-          ...initState,
-          [key]: [Number.POSITIVE_INFINITY, 0, 1],
-        };
-      }
-    });
-
-    const result = validateState(broken, catalog);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(
-        result.errors.some(
-          (issue) =>
-            issue.message.kind === "characterCountInvalid" &&
-            issue.message.who === 0,
-        ),
-      ).toBe(true);
-      expect(
-        result.errors.some(
-          (issue) => issue.message.kind === "extensionTupleLength",
-        ),
-      ).toBe(true);
-      expect(
-        result.errors.some((issue) => issue.message.kind === "extensionType"),
-      ).toBe(true);
-    }
-  });
-
-  test("flags invalidAliveFlag and defeated active characters when living characters remain, and repairs both", () => {
-    const base = createDefaultGameState();
-    const catalog = buildEditorCatalog(base, "en");
-    const broken = produce(base, (draft) => {
-      draft.players[0].characters[0]!.variables.alive = 0;
-      draft.players[0].characters[1]!.variables.alive = 2 as 0 | 1;
-    });
-
-    const result = validateState(broken, catalog);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      const activeIssue = result.errors.find(
-        (issue) => issue.message.kind === "activeCharacterMissing",
-      );
-      const aliveIssue = result.errors.find(
-        (issue) => issue.message.kind === "invalidAliveFlag",
-      );
-      expect(activeIssue?.repair).toBeDefined();
-      expect(aliveIssue?.repair).toBeDefined();
-      const repaired = executeEditorCommands(broken, [
-        activeIssue!.repair!,
-        aliveIssue!.repair!,
-      ]);
-      expect(validateState(repaired, catalog).ok).toBe(true);
-    }
   });
 });

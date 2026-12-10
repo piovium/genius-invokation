@@ -35,7 +35,15 @@ export function RoundSkillModal(props: {
     number | null
   >(untrack(() => props.editingCharacterId ?? null));
   const [showOtherCharacterSelect, setShowOtherCharacterSelect] =
-    createSignal(false);
+    createSignal(
+      untrack(
+        () =>
+          typeof props.editingCharacterId === "number" &&
+          !gameState().players[props.who].characters.some(
+            (char) => char?.definition.id === props.editingCharacterId,
+          ),
+      ),
+    );
   const [selectedSkillIds, setSelectedSkillIds] = createSignal<number[]>(
     untrack(() => [...(props.editingSkillIds ?? [])]),
   );
@@ -63,6 +71,13 @@ export function RoundSkillModal(props: {
     );
   });
 
+  const otherCharacterSelectValue = createMemo(() => {
+    const id = selectedCharacterId();
+    return id !== null && otherCharacterOptions().some((char) => char.id === id)
+      ? id
+      : "";
+  });
+
   const currentCharacter = createMemo(() => {
     const id = selectedCharacterId();
     if (id === null) {
@@ -83,19 +98,35 @@ export function RoundSkillModal(props: {
     return catalog().initiativeSkillsByCharacterId.get(charId) ?? [];
   });
 
+  const skillCounts = createMemo(() => {
+    const counts = new Map<number, number>();
+    selectedSkillIds().forEach((id) => {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    });
+    return counts;
+  });
+
   const selectedOffCharacterSkills = createMemo(() => {
     const charSkillSet = new Set(characterSkills().map((skill) => skill.id));
-    const selectedSet = new Set(selectedSkillIds());
+    const counts = skillCounts();
     return catalog().allInitiativeSkills.filter(
-      (skill) => !charSkillSet.has(skill.id) && selectedSet.has(skill.id),
+      (skill) => !charSkillSet.has(skill.id) && counts.has(skill.id),
+    );
+  });
+
+  const unknownSelectedSkillEntries = createMemo(() => {
+    const knownSet = new Set(
+      catalog().allInitiativeSkills.map((skill) => skill.id),
+    );
+    return Array.from(skillCounts().entries()).filter(
+      ([id]) => !knownSet.has(id),
     );
   });
 
   const otherSkillOptions = createMemo(() => {
     const currentSkillSet = new Set(characterSkills().map((skill) => skill.id));
-    const selectedSet = new Set(selectedSkillIds());
     return catalog().allInitiativeSkills.filter(
-      (skill) => !currentSkillSet.has(skill.id) && !selectedSet.has(skill.id),
+      (skill) => !currentSkillSet.has(skill.id),
     );
   });
 
@@ -108,12 +139,19 @@ export function RoundSkillModal(props: {
   const canSubmit = () =>
     selectedCharacterId() !== null && selectedSkillIds().length > 0;
 
-  const toggleSkill = (skillId: number) => {
-    setSelectedSkillIds((prev) =>
-      prev.includes(skillId)
-        ? prev.filter((id) => id !== skillId)
-        : [...prev, skillId],
-    );
+  const addSkill = (skillId: number) => {
+    setSelectedSkillIds((prev) => [...prev, skillId]);
+  };
+
+  const removeOneSkill = (skillId: number) => {
+    setSelectedSkillIds((prev) => {
+      const lastIndex = prev.lastIndexOf(skillId);
+      return lastIndex === -1 ? prev : prev.toSpliced(lastIndex, 1);
+    });
+  };
+
+  const removeAllSkill = (skillId: number) => {
+    setSelectedSkillIds((prev) => prev.filter((id) => id !== skillId));
   };
 
   const handleSubmit = () => {
@@ -149,12 +187,13 @@ export function RoundSkillModal(props: {
           </div>
 
           <div class="flex flex-wrap gap-2">
-            <For each={deckCharacters()}>
+            <For each={deckCharacters()} keyed={(char) => char.id}>
               {(character) => {
-                const isSelected = () => selectedCharacterId() === character.id;
+                const isSelected = () =>
+                  selectedCharacterId() === character().id;
                 const isDisabled = () =>
-                  props.disabledCharacterIds.includes(character.id) &&
-                  selectedCharacterId() !== character.id;
+                  props.disabledCharacterIds.includes(character().id) &&
+                  selectedCharacterId() !== character().id;
 
                 return (
                   <button
@@ -162,7 +201,7 @@ export function RoundSkillModal(props: {
                     disabled={isDisabled()}
                     onClick={() => {
                       if (!isDisabled()) {
-                        setSelectedCharacterId(character.id);
+                        setSelectedCharacterId(character().id);
                         setSelectedSkillIds([]);
                         setShowOtherCharacterSelect(false);
                       }
@@ -174,7 +213,7 @@ export function RoundSkillModal(props: {
                         : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text)] hover:border-[var(--gi-editor-border-strong)]",
                     ]}
                   >
-                    {character.name}
+                    {character().name}
                   </button>
                 );
               }}
@@ -202,7 +241,7 @@ export function RoundSkillModal(props: {
               <SelectField
                 class="w-full"
                 ariaLabel={t("selectOtherCharacter")}
-                value={selectedCharacterId() ?? ""}
+                value={otherCharacterSelectValue()}
                 options={[
                   { value: "", label: t("selectCharacterPlaceholder") },
                   ...otherCharacterOptions().map((char) => ({
@@ -235,44 +274,105 @@ export function RoundSkillModal(props: {
           </Show>
         </div>
 
-        <Show when={selectedCharacterId()}>
+        <Show when={selectedCharacterId() !== null}>
           <div class="space-y-2.5 pt-4 border-t border-[var(--gi-editor-separator)]">
             <div class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
               {t("selectSkillLabel")}
             </div>
 
             <div class="flex flex-wrap gap-1.5">
-              <For each={characterSkills()}>
+              <For each={characterSkills()} keyed={(skill) => skill.id}>
                 {(skill) => {
-                  const isSelected = () =>
-                    selectedSkillIds().includes(skill.id);
+                  const count = () => skillCounts().get(skill().id) ?? 0;
                   return (
-                    <button
-                      type="button"
-                      onClick={() => toggleSkill(skill.id)}
+                    <div
                       class={[
-                        "px-3 py-1.5 rounded-full border text-[12px] font-medium transition cursor-pointer gi-tabular",
-                        isSelected()
+                        "inline-flex items-center rounded-full border text-[12px] font-medium transition gi-tabular overflow-hidden",
+                        count() > 0
                           ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
                           : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text)] hover:border-[var(--gi-editor-border-strong)]",
                       ]}
                     >
-                      {skill.name} #{skill.id}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => addSkill(skill().id)}
+                        class="px-3 py-1.5 cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span>
+                          {skill().name} #{skill().id}
+                        </span>
+                        <Show when={count() > 0}>
+                          <span class="font-semibold">×{count()}</span>
+                        </Show>
+                      </button>
+                      <Show when={count() > 0}>
+                        <button
+                          type="button"
+                          aria-label={t("decrease")}
+                          onClick={() => removeOneSkill(skill().id)}
+                          class="px-2 py-1.5 border-l border-[var(--gi-editor-accent)]/30 hover:bg-[var(--gi-editor-danger-soft)] hover:text-[var(--gi-editor-danger-text)] transition cursor-pointer"
+                        >
+                          −
+                        </button>
+                      </Show>
+                    </div>
                   );
                 }}
               </For>
 
-              <For each={selectedOffCharacterSkills()}>
-                {(skill) => (
-                  <button
-                    type="button"
-                    onClick={() => toggleSkill(skill.id)}
-                    class="px-3 py-1.5 rounded-full border border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] text-[12px] font-medium transition cursor-pointer gi-tabular"
-                  >
-                    {skill.name} #{skill.id}
-                  </button>
-                )}
+              <For each={selectedOffCharacterSkills()} keyed={(skill) => skill.id}>
+                {(skill) => {
+                  const count = () => skillCounts().get(skill().id) ?? 0;
+                  return (
+                    <div class="inline-flex items-center rounded-full border border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] text-[12px] font-medium transition gi-tabular overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => addSkill(skill().id)}
+                        class="px-3 py-1.5 cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span>
+                          {skill().name} #{skill().id}
+                        </span>
+                        <span class="font-semibold">×{count()}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("decrease")}
+                        onClick={() => removeOneSkill(skill().id)}
+                        class="px-2 py-1.5 border-l border-[var(--gi-editor-accent)]/30 hover:bg-[var(--gi-editor-danger-soft)] hover:text-[var(--gi-editor-danger-text)] transition cursor-pointer"
+                      >
+                        −
+                      </button>
+                    </div>
+                  );
+                }}
+              </For>
+
+              <For each={unknownSelectedSkillEntries()} keyed={([id]) => id}>
+                {(entry) => {
+                  const skillId = () => entry()[0];
+                  const count = () => entry()[1];
+                  return (
+                    <div class="inline-flex items-center rounded-full border border-[var(--gi-editor-warning-text)]/40 bg-[var(--gi-editor-warning-soft)] text-[var(--gi-editor-warning-text)] text-[12px] font-medium gi-tabular overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => addSkill(skillId())}
+                        class="px-3 py-1.5 cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span>#{skillId()}</span>
+                        <span class="font-semibold">×{count()}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("remove")}
+                        onClick={() => removeAllSkill(skillId())}
+                        class="px-2 py-1.5 border-l border-[var(--gi-editor-warning-text)]/25 hover:bg-[var(--gi-editor-danger-soft)] hover:text-[var(--gi-editor-danger-text)] transition cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                }}
               </For>
 
               <button
@@ -297,16 +397,20 @@ export function RoundSkillModal(props: {
                   placeholder={t("skillSearchPlaceholder")}
                 />
                 <div class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto gi-editor-scroll">
-                  <For each={filteredOtherSkills()}>
-                    {(skill) => (
-                      <button
-                        type="button"
-                        onClick={() => toggleSkill(skill.id)}
-                        class="px-2.5 py-1 rounded-full border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[11px] text-[var(--gi-editor-text-secondary)] hover:border-[var(--gi-editor-accent)] hover:text-[var(--gi-editor-text)] transition cursor-pointer gi-tabular"
-                      >
-                        {skill.name} #{skill.id}
-                      </button>
-                    )}
+                  <For each={filteredOtherSkills()} keyed={(skill) => skill.id}>
+                    {(skill) => {
+                      const count = () => skillCounts().get(skill().id) ?? 0;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => addSkill(skill().id)}
+                          class="px-2.5 py-1 rounded-full border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[11px] text-[var(--gi-editor-text-secondary)] hover:border-[var(--gi-editor-accent)] hover:text-[var(--gi-editor-text)] transition cursor-pointer gi-tabular"
+                        >
+                          {skill().name} #{skill().id}
+                          {count() > 0 ? ` ×${count()}` : ""}
+                        </button>
+                      );
+                    }}
                   </For>
                   <Show when={filteredOtherSkills().length === 0}>
                     <span class="text-[12px] text-[var(--gi-editor-text-tertiary)]">

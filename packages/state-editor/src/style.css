@@ -15,7 +15,7 @@
  */
 
 .gi-state-editor {
-  color-scheme: light;
+  color-scheme: light dark;
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
@@ -24,189 +24,83 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --gi-editor-bg: #ffffff;
-  --gi-editor-bg-canvas: #f5f5f7;
-  --gi-editor-inspector-bg: #f5f5f7;
-  --gi-editor-surface: #ffffff;
-  --gi-editor-surface-elevated: #ffffff;
-  --gi-editor-surface-subtle: rgba(120, 120, 128, 0.08);
-  --gi-editor-zone-bg: rgba(60, 60, 67, 0.045);
-  --gi-editor-zone-hover: rgba(60, 60, 67, 0.08);
-  --gi-editor-toolbar: rgba(249, 249, 251, 0.86);
-  --gi-editor-control-bg: rgba(120, 120, 128, 0.11);
-  --gi-editor-control-hover: rgba(120, 120, 128, 0.18);
-  --gi-editor-switch-off: rgba(120, 120, 128, 0.28);
-  --gi-editor-input-bg: #ffffff;
-  --gi-editor-border: rgba(60, 60, 67, 0.13);
-  --gi-editor-border-strong: rgba(60, 60, 67, 0.24);
-  --gi-editor-separator: rgba(60, 60, 67, 0.1);
-  --gi-editor-text: #1c1c1e;
-  --gi-editor-text-secondary: rgba(60, 60, 67, 0.72);
-  --gi-editor-text-tertiary: rgba(60, 60, 67, 0.48);
+  --gi-editor-bg: light-dark(#ffffff, #18191e);
+  --gi-editor-bg-canvas: light-dark(#f5f5f7, #111215);
+  --gi-editor-inspector-bg: light-dark(#f5f5f7, #16171c);
+  --gi-editor-surface: light-dark(#ffffff, #1e2026);
+  --gi-editor-surface-elevated: light-dark(#ffffff, #252830);
+  --gi-editor-surface-subtle: light-dark(rgba(120, 120, 128, 0.08), rgba(255, 255, 255, 0.045));
+  --gi-editor-zone-bg: light-dark(rgba(60, 60, 67, 0.045), rgba(255, 255, 255, 0.04));
+  --gi-editor-zone-hover: light-dark(rgba(60, 60, 67, 0.08), rgba(255, 255, 255, 0.075));
+  --gi-editor-toolbar: light-dark(rgba(249, 249, 251, 0.86), rgba(28, 30, 36, 0.84));
+  --gi-editor-control-bg: light-dark(rgba(120, 120, 128, 0.11), rgba(255, 255, 255, 0.08));
+  --gi-editor-control-hover: light-dark(rgba(120, 120, 128, 0.18), rgba(255, 255, 255, 0.14));
+  --gi-editor-switch-off: light-dark(rgba(120, 120, 128, 0.28), rgba(255, 255, 255, 0.2));
+  --gi-editor-input-bg: light-dark(#ffffff, rgba(15, 16, 20, 0.72));
+  --gi-editor-border: light-dark(rgba(60, 60, 67, 0.13), rgba(255, 255, 255, 0.09));
+  --gi-editor-border-strong: light-dark(rgba(60, 60, 67, 0.24), rgba(255, 255, 255, 0.18));
+  --gi-editor-separator: light-dark(rgba(60, 60, 67, 0.1), rgba(255, 255, 255, 0.08));
+  --gi-editor-text: light-dark(#1c1c1e, #f5f5f7);
+  --gi-editor-text-secondary: light-dark(rgba(60, 60, 67, 0.72), rgba(235, 235, 245, 0.68));
+  --gi-editor-text-tertiary: light-dark(rgba(60, 60, 67, 0.48), rgba(235, 235, 245, 0.42));
 
-  --gi-editor-accent: #007aff;
-  --gi-editor-accent-hover: #0066d6;
-  --gi-editor-accent-soft: rgba(0, 122, 255, 0.12);
-  --gi-editor-accent-ring: rgba(0, 122, 255, 0.28);
-  --gi-editor-accent-text: #0062cc;
+  --gi-editor-accent: light-dark(#007aff, #0a84ff);
+  --gi-editor-accent-hover: light-dark(#0066d6, #2994ff);
+  --gi-editor-accent-soft: light-dark(rgba(0, 122, 255, 0.12), rgba(10, 132, 255, 0.18));
+  --gi-editor-accent-ring: light-dark(rgba(0, 122, 255, 0.28), rgba(10, 132, 255, 0.36));
+  --gi-editor-accent-text: light-dark(#0062cc, #64b5ff);
 
-  --gi-editor-success: #28cd41;
-  --gi-editor-success-text: #1b7f32;
-  --gi-editor-success-soft: rgba(40, 205, 65, 0.14);
+  --gi-editor-success: light-dark(#28cd41, #30d158);
+  --gi-editor-success-text: light-dark(#1b7f32, #5de37d);
+  --gi-editor-success-soft: light-dark(rgba(40, 205, 65, 0.14), rgba(48, 209, 88, 0.16));
 
-  --gi-editor-warning: #ff9500;
-  --gi-editor-warning-text: #b25e00;
-  --gi-editor-warning-soft: rgba(255, 149, 0, 0.14);
+  --gi-editor-warning: light-dark(#ff9500, #ff9f0a);
+  --gi-editor-warning-text: light-dark(#b25e00, #ffb84d);
+  --gi-editor-warning-soft: light-dark(rgba(255, 149, 0, 0.14), rgba(255, 159, 10, 0.16));
 
-  --gi-editor-danger: #ff3b30;
-  --gi-editor-danger-ring: rgba(255, 59, 48, 0.25);
-  --gi-editor-danger-text: #c9251e;
-  --gi-editor-danger-soft: rgba(255, 59, 48, 0.12);
+  --gi-editor-danger: light-dark(#ff3b30, #ff453a);
+  --gi-editor-danger-ring: light-dark(rgba(255, 59, 48, 0.25), rgba(255, 69, 58, 0.32));
+  --gi-editor-danger-text: light-dark(#c9251e, #ff7b72);
+  --gi-editor-danger-soft: light-dark(rgba(255, 59, 48, 0.12), rgba(255, 69, 58, 0.16));
 
-  --gi-editor-hp-text: #c9251e;
-  --gi-editor-hp-soft: rgba(255, 59, 48, 0.12);
-  --gi-editor-energy-text: #0071a4;
-  --gi-editor-energy-soft: rgba(50, 173, 230, 0.16);
-  --gi-editor-special-text: #9a5b00;
-  --gi-editor-special-soft: rgba(255, 159, 10, 0.16);
+  --gi-editor-hp-text: light-dark(#c9251e, #ff8a80);
+  --gi-editor-hp-soft: light-dark(rgba(255, 59, 48, 0.12), rgba(255, 69, 58, 0.18));
+  --gi-editor-energy-text: light-dark(#0071a4, #64d2ff);
+  --gi-editor-energy-soft: light-dark(rgba(50, 173, 230, 0.16), rgba(100, 210, 255, 0.16));
+  --gi-editor-special-text: light-dark(#9a5b00, #ffd60a);
+  --gi-editor-special-soft: light-dark(rgba(255, 159, 10, 0.16), rgba(255, 214, 10, 0.16));
 
   --gi-editor-input-shadow:
-    inset 0 0.5px 1px rgba(0, 0, 0, 0.06), 0 0.5px 0 rgba(255, 255, 255, 0.65);
-  --gi-editor-control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.08);
-  --gi-editor-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    inset 0 0.5px 1px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.32)),
+    0 0.5px 0 light-dark(rgba(255, 255, 255, 0.65), transparent);
+  --gi-editor-control-shadow: 0 0.5px 1px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.35));
+  --gi-editor-shadow: 0 1px 2px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.24));
   --gi-editor-sheet-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.08);
-  --gi-editor-scroll-thumb: rgba(60, 60, 67, 0.22);
-  --gi-editor-scroll-thumb-hover: rgba(60, 60, 67, 0.38);
+    0 24px 64px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.56)),
+    0 0 0 1px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+  --gi-editor-scroll-thumb: light-dark(rgba(60, 60, 67, 0.22), rgba(255, 255, 255, 0.22));
+  --gi-editor-scroll-thumb-hover: light-dark(rgba(60, 60, 67, 0.38), rgba(255, 255, 255, 0.38));
 
   color: var(--gi-editor-text);
   background: var(--gi-editor-bg);
   position: relative;
   width: 100%;
-  min-height: 100vh;
-  min-height: 100dvh;
   overflow: hidden;
 }
 
 :where(.gi-state-editor) {
   height: 100vh;
   height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.gi-state-editor[data-theme="light"] {
+  color-scheme: light;
 }
 
 .gi-state-editor[data-theme="dark"] {
   color-scheme: dark;
-  --gi-editor-bg: #18191e;
-  --gi-editor-bg-canvas: #111215;
-  --gi-editor-inspector-bg: #16171c;
-  --gi-editor-surface: #1e2026;
-  --gi-editor-surface-elevated: #252830;
-  --gi-editor-surface-subtle: rgba(255, 255, 255, 0.045);
-  --gi-editor-zone-bg: rgba(255, 255, 255, 0.04);
-  --gi-editor-zone-hover: rgba(255, 255, 255, 0.075);
-  --gi-editor-toolbar: rgba(28, 30, 36, 0.84);
-  --gi-editor-control-bg: rgba(255, 255, 255, 0.08);
-  --gi-editor-control-hover: rgba(255, 255, 255, 0.14);
-  --gi-editor-switch-off: rgba(255, 255, 255, 0.2);
-  --gi-editor-input-bg: rgba(15, 16, 20, 0.72);
-  --gi-editor-border: rgba(255, 255, 255, 0.09);
-  --gi-editor-border-strong: rgba(255, 255, 255, 0.18);
-  --gi-editor-separator: rgba(255, 255, 255, 0.08);
-  --gi-editor-text: #f5f5f7;
-  --gi-editor-text-secondary: rgba(235, 235, 245, 0.68);
-  --gi-editor-text-tertiary: rgba(235, 235, 245, 0.42);
-
-  --gi-editor-accent: #0a84ff;
-  --gi-editor-accent-hover: #2994ff;
-  --gi-editor-accent-soft: rgba(10, 132, 255, 0.18);
-  --gi-editor-accent-ring: rgba(10, 132, 255, 0.36);
-  --gi-editor-accent-text: #64b5ff;
-
-  --gi-editor-success: #30d158;
-  --gi-editor-success-text: #5de37d;
-  --gi-editor-success-soft: rgba(48, 209, 88, 0.16);
-
-  --gi-editor-warning: #ff9f0a;
-  --gi-editor-warning-text: #ffb84d;
-  --gi-editor-warning-soft: rgba(255, 159, 10, 0.16);
-
-  --gi-editor-danger: #ff453a;
-  --gi-editor-danger-ring: rgba(255, 69, 58, 0.32);
-  --gi-editor-danger-text: #ff7b72;
-  --gi-editor-danger-soft: rgba(255, 69, 58, 0.16);
-
-  --gi-editor-hp-text: #ff8a80;
-  --gi-editor-hp-soft: rgba(255, 69, 58, 0.18);
-  --gi-editor-energy-text: #64d2ff;
-  --gi-editor-energy-soft: rgba(100, 210, 255, 0.16);
-  --gi-editor-special-text: #ffd60a;
-  --gi-editor-special-soft: rgba(255, 214, 10, 0.16);
-
-  --gi-editor-input-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.32);
-  --gi-editor-control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35);
-  --gi-editor-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
-  --gi-editor-sheet-shadow:
-    0 28px 72px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.1);
-  --gi-editor-scroll-thumb: rgba(255, 255, 255, 0.22);
-  --gi-editor-scroll-thumb-hover: rgba(255, 255, 255, 0.38);
-}
-
-@media (prefers-color-scheme: dark) {
-  .gi-state-editor[data-theme="system"] {
-    color-scheme: dark;
-    --gi-editor-bg: #18191e;
-    --gi-editor-bg-canvas: #111215;
-    --gi-editor-inspector-bg: #16171c;
-    --gi-editor-surface: #1e2026;
-    --gi-editor-surface-elevated: #252830;
-    --gi-editor-surface-subtle: rgba(255, 255, 255, 0.045);
-    --gi-editor-zone-bg: rgba(255, 255, 255, 0.04);
-    --gi-editor-zone-hover: rgba(255, 255, 255, 0.075);
-    --gi-editor-toolbar: rgba(28, 30, 36, 0.84);
-    --gi-editor-control-bg: rgba(255, 255, 255, 0.08);
-    --gi-editor-control-hover: rgba(255, 255, 255, 0.14);
-    --gi-editor-switch-off: rgba(255, 255, 255, 0.2);
-    --gi-editor-input-bg: rgba(15, 16, 20, 0.72);
-    --gi-editor-border: rgba(255, 255, 255, 0.09);
-    --gi-editor-border-strong: rgba(255, 255, 255, 0.18);
-    --gi-editor-separator: rgba(255, 255, 255, 0.08);
-    --gi-editor-text: #f5f5f7;
-    --gi-editor-text-secondary: rgba(235, 235, 245, 0.68);
-    --gi-editor-text-tertiary: rgba(235, 235, 245, 0.42);
-
-    --gi-editor-accent: #0a84ff;
-    --gi-editor-accent-hover: #2994ff;
-    --gi-editor-accent-soft: rgba(10, 132, 255, 0.18);
-    --gi-editor-accent-ring: rgba(10, 132, 255, 0.36);
-    --gi-editor-accent-text: #64b5ff;
-
-    --gi-editor-success: #30d158;
-    --gi-editor-success-text: #5de37d;
-    --gi-editor-success-soft: rgba(48, 209, 88, 0.16);
-
-    --gi-editor-warning: #ff9f0a;
-    --gi-editor-warning-text: #ffb84d;
-    --gi-editor-warning-soft: rgba(255, 159, 10, 0.16);
-
-    --gi-editor-danger: #ff453a;
-    --gi-editor-danger-ring: rgba(255, 69, 58, 0.32);
-    --gi-editor-danger-text: #ff7b72;
-    --gi-editor-danger-soft: rgba(255, 69, 58, 0.16);
-
-    --gi-editor-hp-text: #ff8a80;
-    --gi-editor-hp-soft: rgba(255, 69, 58, 0.18);
-    --gi-editor-energy-text: #64d2ff;
-    --gi-editor-energy-soft: rgba(100, 210, 255, 0.16);
-    --gi-editor-special-text: #ffd60a;
-    --gi-editor-special-soft: rgba(255, 214, 10, 0.16);
-
-    --gi-editor-input-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.32);
-    --gi-editor-control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35);
-    --gi-editor-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
-    --gi-editor-sheet-shadow:
-      0 28px 72px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.1);
-    --gi-editor-scroll-thumb: rgba(255, 255, 255, 0.22);
-    --gi-editor-scroll-thumb-hover: rgba(255, 255, 255, 0.38);
-  }
 }
 
 .gi-state-editor .gi-editor-frame {
@@ -315,8 +209,7 @@
   container-name: gi-inspector;
 }
 
-.gi-state-editor .gi-editor-validation-anchor,
-.gi-state-editor .gi-editor-history-anchor {
+.gi-state-editor .gi-editor-validation-anchor {
   position: relative;
 }
 
@@ -325,30 +218,7 @@
   right: 0;
   top: calc(100% + 0.5rem);
   width: min(20rem, calc(100cqi - 1.5rem));
-}
-
-.gi-state-editor .gi-editor-history-popover {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 0.5rem);
-  width: min(20rem, calc(100cqi - 1.5rem));
-}
-
-.gi-state-editor .gi-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.375rem;
-  height: 1.25rem;
-  padding: 0 0.375rem;
-  border-radius: 5px;
-  border: 1px solid var(--gi-editor-border-strong);
-  background: var(--gi-editor-surface-subtle);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--gi-editor-text-secondary);
+  max-width: calc(100vw - 1.5rem);
 }
 
 .gi-state-editor .gi-char-quick-step {
@@ -681,17 +551,23 @@
   }
 }
 
-@container gi-editor (max-width: 959.98px) {
-  .gi-state-editor .gi-editor-validation-anchor,
-  .gi-state-editor .gi-editor-history-anchor {
+@container gi-editor (max-width: 1120px) {
+  .gi-state-editor .gi-editor-validation-anchor {
     position: static;
   }
 
-  .gi-state-editor .gi-editor-validation-popover,
-  .gi-state-editor .gi-editor-history-popover {
-    left: 0.75rem;
+  .gi-state-editor .gi-editor-validation-popover {
+    left: auto;
     right: 0.75rem;
     top: calc(100% + 0.375rem);
+    width: min(20rem, calc(100cqi - 1.5rem));
+  }
+}
+
+@container gi-editor (max-width: 959.98px) {
+  .gi-state-editor .gi-editor-validation-popover {
+    left: 0.75rem;
+    right: 0.75rem;
     width: auto;
   }
 

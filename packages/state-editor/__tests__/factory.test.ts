@@ -14,19 +14,24 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import { castDraft, enableMapSet, produce, type Draft } from "immer";
+import type { Draft } from "immer";
 import {
+  CURRENT_VERSION,
+  Game,
   StateSymbol,
   mergeGameConfigWithDefault,
-  type AnyState,
   type GameState,
 } from "@gi-tcg/core";
+import getData from "@gi-tcg/data";
+import { createTranslator } from "../src/i18n";
+import { buildEditorCatalog } from "../src/state/catalog";
 import {
-  allocateId,
-  createAttachmentState,
+  cloneEntityState,
+  cloneGameState,
   createCharacterState,
   createDefaultGameState,
   createEntityState,
+  normalizeEditableInitialState,
 } from "../src/state/factory";
 import {
   findEntityById,
@@ -38,11 +43,18 @@ import {
   walkEntityTree,
   walkGameStates,
 } from "../src/state/lookup";
-import { buildEditorCatalog } from "../src/state/catalog";
 import {
-  executeEditorCommand,
-  executeEditorCommands,
-} from "../src/state/commands";
+  addAttachment,
+  addEntity,
+  allocateNextId,
+  clearBattlefield,
+  cloneEntity,
+  moveEntity,
+  prepareNewRound,
+  replaceCharacter,
+  syncPileFromInitialPile,
+  transformCharacterDefinition,
+} from "../src/state/mutations";
 import {
   createSchemaDefault,
   parseEditableSchema,
@@ -50,326 +62,318 @@ import {
 } from "../src/state/schema";
 import { validateGameState } from "../src/state/validator";
 
-enableMapSet();
-
 function mutate(
   state: GameState,
   fn: (draft: Draft<GameState>) => void,
 ): GameState {
-  return produce(state, fn);
+  const next = cloneGameState(state) as Draft<GameState>;
+  fn(next);
+  return next;
 }
 
-describe("state-editor factory and lookup", () => {
-  test("creates valid default game state aligned with core config", () => {
+describe("state-editor factory, lookup, and mutations", () => {
+  test("creates valid default game state via Game.createInitialState", () => {
     const state = createDefaultGameState();
     const catalog = buildEditorCatalog(state, "zh-CN");
+    const t = createTranslator("zh-CN");
 
     expect(state.config).toEqual(mergeGameConfigWithDefault({ randomSeed: 0 }));
-    expect(validateGameState(state, catalog)).toEqual([]);
+    expect(state.phase).toBe("action");
+    expect(state.prevPhase).toBe("roll");
+    expect(state.roundNumber).toBe(1);
+    expect(validateGameState(state, catalog, t)).toEqual([]);
   });
 
-  test("allocateId decrements monotonically without collision", () => {
-    const state = createDefaultGameState();
+  test("normalizeEditableInitialState converts raw initHands state cleanly without mutating input", () => {
+    const rawInitial = Game.createInitialState({
+      decks: [
+        { characters: [1301, 1103, 1501], cards: [] },
+        { characters: [1301, 1103, 1501], cards: [] },
+      ],
+      data: getData(CURRENT_VERSION),
+    });
+    expect(rawInitial.phase).toBe("initHands");
+    expect(rawInitial.roundNumber).toBe(0);
+    expect(rawInitial.players[0].activeCharacterId).toBe(0);
+
+    const normalized = normalizeEditableInitialState(rawInitial);
+    expect(normalized.phase).toBe("action");
+    expect(normalized.prevPhase).toBe("roll");
+    expect(normalized.roundNumber).toBe(1);
+    expect(normalized.players[0].activeCharacterId).toBe(
+      normalized.players[0].characters[0].id,
+    );
+    expect(normalized.players[1].activeCharacterId).toBe(
+      normalized.players[1].characters[0].id,
+    );
+    expect(rawInitial.phase).toBe("initHands");
+    expect(rawInitial.players[0].activeCharacterId).toBe(0);
+  });
+
+  test("allocateNextId keeps iterators.id strictly below min existing ID including removedEntities", () => {
+    const base = createDefaultGameState();
+    const cardDef = Array.from(base.data.entities.values())[0];
+    const seeded: GameState = {
+      ...base,
+      iterators: { ...base.iterators, id: -500000 },
+      players: [
+        {
+          ...base.players[0],
+          removedEntities: [createEntityState(cardDef, -999999)],
+        },
+        base.players[1],
+      ],
+    };
+
     const allocated: number[] = [];
-    const next = mutate(state, (draft) => {
-      allocated.push(allocateId(draft), allocateId(draft), allocateId(draft));
+    const next = mutate(seeded, (draft) => {
+      allocated.push(allocateNextId(draft), allocateNextId(draft));
     });
 
-    expect(new Set(allocated).size).toBe(3);
-    expect(allocated[1]).toBe(allocated[0] - 1);
-    expect(next.iterators.id).toBe(state.iterators.id - 3);
+    expect(allocated).toEqual([-1000000, -1000001]);
+    expect(next.iterators.id).toBe(-1000002);
   });
 
-  test("Immer command execution isolates mutations while structurally sharing untouched subtrees", () => {
+  test("cloneGameState and cloneEntityState clone mutable containers while preserving symbols and definitions", () => {
     const base = createDefaultGameState();
     const cardDef = Array.from(base.data.entities.values())[0];
     const attachmentDef = Array.from(base.data.attachments.values())[0];
-    const characterDef = Array.from(base.data.characters.values())[0];
-    expect(cardDef).toBeDefined();
-    expect(attachmentDef).toBeDefined();
-    expect(characterDef).toBeDefined();
-    if (!cardDef || !attachmentDef || !characterDef) {
-      return;
-    }
-
-    const withState = mutate(base, (draft) => {
-      const charId = allocateId(draft);
-      const removedCharacter = castDraft(
-        createCharacterState(characterDef, charId),
+    const withData = mutate(base, (draft) => {
+      const entity = addEntity(
+        draft,
+        { kind: "collection", who: 0, area: "hands" },
+        cardDef,
       );
-      const nestedEntity = castDraft(
-        createEntityState(cardDef, allocateId(draft)),
-      );
-      nestedEntity.attachments.push(
-        castDraft(createAttachmentState(attachmentDef, allocateId(draft))),
-      );
-      removedCharacter.entities.push(nestedEntity);
-
-      draft.players[0].removedEntities.push(
-        removedCharacter,
-        castDraft(createEntityState(cardDef, allocateId(draft))),
-        castDraft(createAttachmentState(attachmentDef, allocateId(draft))),
-      );
-      draft.players[0].roundSkillLog.set(1, [101, 102]);
-      if (draft.extensions[0]) {
-        draft.extensions[0].state = { nested: [1, 2] };
+      if (entity) {
+        addAttachment(draft, entity.id, attachmentDef);
+        (entity.variables as Record<string, number>).custom = 7;
       }
+      draft.players[0].roundSkillLog.set(1301, [13011]);
     });
 
-    const edited = executeEditorCommand(withState, {
-      type: "setStateVariable",
-      targetId: withState.players[0].characters[0]!.id,
-      key: "health",
-      value: 2,
-    });
-    expect(edited.data).toBe(withState.data);
-    expect(edited.players[1]).toBe(withState.players[1]);
-    expect(edited.players[0].characters[0]!.variables.health).toBe(2);
-    expect(withState.players[0].characters[0]!.variables.health).not.toBe(2);
+    const cloned = cloneGameState(withData);
+    expect(cloned).not.toBe(withData);
+    expect(cloned[StateSymbol]).toBe("game");
+    expect(cloned.data).toBe(withData.data);
+    expect(cloned.players[0].characters[0].definition).toBe(
+      withData.players[0].characters[0].definition,
+    );
+    expect(cloned.players[0].roundSkillLog).not.toBe(
+      withData.players[0].roundSkillLog,
+    );
+    expect(cloned.players[0].roundSkillLog.get(1301)).toEqual([13011]);
 
-    const noop = executeEditorCommands(withState, []);
-    expect(noop).toBe(withState);
+    const origEntity = withData.players[0].hands[0];
+    const idCounter = { next: -700000 };
+    const clonedEntity = cloneEntityState(origEntity, () => {
+      idCounter.next -= 1;
+      return idCounter.next;
+    });
+    expect(clonedEntity[StateSymbol]).toBe("entity");
+    expect(clonedEntity.id).not.toBe(origEntity.id);
+    expect(clonedEntity.variables.custom).toBe(7);
+    expect(clonedEntity.attachments[0][StateSymbol]).toBe("attachment");
+    expect(clonedEntity.attachments[0].id).not.toBe(origEntity.attachments[0].id);
   });
 
-  test("findEntityById and StateSymbol narrowers resolve active, nested, zone, and removed states", () => {
+  test("lookup helpers resolve active, nested, zone, and removed states", () => {
     const base = createDefaultGameState();
     const cardDef = Array.from(base.data.entities.values())[0];
     const attachmentDef = Array.from(base.data.attachments.values())[0];
-    expect(cardDef).toBeDefined();
-    expect(attachmentDef).toBeDefined();
-    if (!cardDef || !attachmentDef) {
-      return;
-    }
+    const removedEntityId = -999999;
 
-    let charEntityId = 0;
-    let charAttachmentId = 0;
-    let summonId = 0;
-    let summonAttachmentId = 0;
-    let removedEntityId = 0;
+    const seeded: GameState = {
+      ...base,
+      players: [
+        {
+          ...base.players[0],
+          removedEntities: [createEntityState(cardDef, removedEntityId)],
+        },
+        base.players[1],
+      ],
+    };
 
-    const state = mutate(base, (draft) => {
-      charEntityId = allocateId(draft);
-      charAttachmentId = allocateId(draft);
-      summonId = allocateId(draft);
-      summonAttachmentId = allocateId(draft);
-      removedEntityId = allocateId(draft);
+    const state = mutate(seeded, (draft) => {
+      const charEntity = addEntity(
+        draft,
+        {
+          kind: "characterEntities",
+          characterId: draft.players[0].characters[0].id,
+        },
+        cardDef,
+      )!;
+      addAttachment(draft, charEntity.id, attachmentDef);
 
-      const charEntity = castDraft(
-        createEntityState(cardDef, charEntityId),
-      );
-      charEntity.attachments.push(
-        castDraft(createAttachmentState(attachmentDef, charAttachmentId)),
-      );
-      draft.players[0].characters[0]!.entities.push(charEntity);
-
-      const summon = castDraft(createEntityState(cardDef, summonId));
-      summon.attachments.push(
-        castDraft(createAttachmentState(attachmentDef, summonAttachmentId)),
-      );
-      draft.players[1].summons.push(summon);
-
-      draft.players[0].removedEntities.push(
-        castDraft(createEntityState(cardDef, removedEntityId)),
-      );
+      const summon = addEntity(
+        draft,
+        { kind: "area", who: 1, area: "summons" },
+        cardDef,
+      )!;
+      addAttachment(draft, summon.id, attachmentDef);
     });
 
-    const activeChar = state.players[0].characters[0]!;
+    const activeChar = state.players[0].characters[0];
+    const charEntity = activeChar.entities[0];
+    const charAttachment = charEntity.attachments[0];
+    const summon = state.players[1].summons[0];
+    const summonAttachment = summon.attachments[0];
+
     expect(findEntityById(state, activeChar.id)?.[StateSymbol]).toBe("character");
     expect(getCharacter(state, activeChar.id)?.id).toBe(activeChar.id);
     expect(getEntity(state, activeChar.id)).toBeNull();
 
-    expect(findEntityById(state, charEntityId)?.[StateSymbol]).toBe("entity");
-    expect(getEntity(state, charEntityId)?.id).toBe(charEntityId);
-    expect(getAttachment(state, charEntityId)).toBeNull();
+    expect(findEntityById(state, charEntity.id)?.[StateSymbol]).toBe("entity");
+    expect(getEntity(state, charEntity.id)?.id).toBe(charEntity.id);
+    expect(getAttachment(state, charEntity.id)).toBeNull();
 
-    expect(findEntityById(state, charAttachmentId)?.[StateSymbol]).toBe(
-      "attachment",
-    );
-    expect(getAttachment(state, charAttachmentId)?.id).toBe(charAttachmentId);
-    expect(getEntity(state, charAttachmentId)).toBeNull();
-
-    expect(getEntity(state, summonId)?.id).toBe(summonId);
-    expect(getAttachment(state, summonAttachmentId)?.id).toBe(
-      summonAttachmentId,
+    expect(getAttachment(state, charAttachment.id)?.id).toBe(charAttachment.id);
+    expect(getEntity(state, summon.id)?.id).toBe(summon.id);
+    expect(getAttachment(state, summonAttachment.id)?.id).toBe(
+      summonAttachment.id,
     );
     expect(getEntity(state, removedEntityId)).toBeNull();
     expect(
       getEntity(state, removedEntityId, { includeRemoved: true })?.id,
     ).toBe(removedEntityId);
-    expect(findEntityById(state, -999999)).toBeNull();
 
-    // Symbol-stripped (JSON-deserialized) objects still resolve via structural guards.
-    const stripSymbol = <T extends object>(item: T): T =>
-      Object.fromEntries(Object.entries(item)) as T;
-    const strippedState = mutate(state, (draft) => {
-      draft.players[0].characters[0] = castDraft(
-        stripSymbol(state.players[0].characters[0]!),
-      );
-      draft.players[0].characters[0]!.entities = [
-        castDraft(stripSymbol(state.players[0].characters[0]!.entities[0]!)),
-      ];
-      draft.players[0].characters[0]!.entities[0]!.attachments = [
-        castDraft(
-          stripSymbol(
-            state.players[0].characters[0]!.entities[0]!.attachments[0]!,
-          ),
-        ),
-      ];
-    });
-    expect(getCharacter(strippedState, activeChar.id)?.id).toBe(activeChar.id);
-    expect(getEntity(strippedState, charEntityId)?.id).toBe(charEntityId);
-    expect(getAttachment(strippedState, charAttachmentId)?.id).toBe(
-      charAttachmentId,
-    );
-
-    const activeIds = new Set(walkGameStates(state).map((item) => item.id));
-    expect(activeIds.has(charEntityId)).toBe(true);
-    expect(activeIds.has(charAttachmentId)).toBe(true);
-    expect(activeIds.has(removedEntityId)).toBe(false);
-
-    const allIds = new Set(
-      walkGameStates(state, { includeRemoved: true }).map((item) => item.id),
-    );
-    expect(allIds.has(removedEntityId)).toBe(true);
+    expect(walkEntityTree(summon).map((item) => item.id)).toEqual([
+      summon.id,
+      summonAttachment.id,
+    ]);
     expect(
-      walkEntityTree(state.players[1].summons[0]!)
-        .map((item) => item.id)
-        .toArray(),
-    ).toEqual([summonId, summonAttachmentId]);
+      walkGameStates(state, { includeRemoved: true }).map((item) => item.id),
+    ).toContain(removedEntityId);
   });
 
-  test("getCharacterEnergy supports standard energy and specialEnergy variables", () => {
+  test("mutations handle transformCharacterDefinition, cloneEntity, moveEntity, prepareNewRound, syncPile, and clearBattlefield", () => {
     const base = createDefaultGameState();
-    const standardChar = base.players[0].characters[0]!;
-    expect(getCharacterEnergy(standardChar)).toEqual({
-      variableName: "energy",
-      current: standardChar.variables.energy ?? 0,
-      max: standardChar.variables.maxEnergy ?? 0,
-      isSpecial: false,
+    const furinaPneuma = base.data.characters.get(1211)!;
+    const furinaOusia = base.data.characters.get(1212)!;
+    const cardDef = Array.from(base.data.entities.values())[0];
+    const attachmentDef = Array.from(base.data.attachments.values())[0];
+
+    const transformed = mutate(base, (draft) => {
+      replaceCharacter(draft, 0, 0, furinaPneuma);
+      draft.players[0].characters[0].variables.health = 6;
+      draft.players[0].characters[0].variables.energy = 1;
+      draft.players[0].roundSkillLog.set(1211, [12111]);
+      transformCharacterDefinition(draft, 0, 0, furinaOusia);
     });
 
+    expect(transformed.players[0].characters[0].definition.id).toBe(1212);
+    expect(transformed.players[0].characters[0].variables.health).toBe(6);
+    expect(transformed.players[0].characters[0].variables.energy).toBe(1);
+    expect(transformed.players[0].roundSkillLog.has(1211)).toBe(false);
+    expect(transformed.players[0].roundSkillLog.get(1212)).toEqual([12111]);
+
+    const withInitialPile: GameState = {
+      ...transformed,
+      players: [
+        { ...transformed.players[0], initialPile: [cardDef, cardDef] },
+        transformed.players[1],
+      ],
+    };
+
+    const withCards = mutate(withInitialPile, (draft) => {
+      const entity = addEntity(
+        draft,
+        { kind: "collection", who: 0, area: "hands" },
+        cardDef,
+      )!;
+      addAttachment(draft, entity.id, attachmentDef);
+      cloneEntity(draft, { kind: "collection", who: 0, area: "hands" }, 0);
+      moveEntity(
+        draft,
+        { kind: "collection", who: 0, area: "hands" },
+        1,
+        { kind: "collection", who: 1, area: "hands" },
+      );
+      syncPileFromInitialPile(draft, 0);
+      addEntity(draft, { kind: "area", who: 0, area: "supports" }, cardDef);
+    });
+    expect(withCards.players[0].hands.length).toBe(1);
+    expect(withCards.players[1].hands.length).toBe(1);
+    expect(withCards.players[1].hands[0].id).not.toBe(withCards.players[0].hands[0].id);
+    expect(withCards.players[0].pile.length).toBe(2);
+
+    const nextRound = mutate(withCards, (draft) => {
+      prepareNewRound(draft);
+      clearBattlefield(draft);
+    });
+    expect(nextRound.phase).toBe("roll");
+    expect(nextRound.prevPhase).toBe("end");
+    expect(nextRound.roundNumber).toBe(2);
+    expect(nextRound.players[0].roundSkillLog.size).toBe(0);
+    expect(nextRound.players[0].supports.length).toBe(0);
+    expect(nextRound.players[0].pile.length).toBe(2);
+  });
+
+  test("getCharacterEnergy and getExtraCharacterVariables support standard and specialEnergy", () => {
+    const base = createDefaultGameState();
     const specialDef = Array.from(base.data.characters.values()).find((def) =>
       Boolean(def.specialEnergy),
-    );
-    expect(specialDef?.specialEnergy).toBeDefined();
-    if (!specialDef?.specialEnergy) {
-      return;
-    }
-
+    )!;
     const specialChar = createCharacterState(specialDef, -500);
     const info = getCharacterEnergy(specialChar);
     expect(info.isSpecial).toBe(true);
-    expect(info.variableName).toBe(specialDef.specialEnergy.variableName);
-    expect(info.max).toBe(specialDef.specialEnergy.slotSize);
-  });
+    expect(info.variableName).toBe(specialDef.specialEnergy!.variableName);
 
-  test("getExtraCharacterVariables filters core keys and special energy variable", () => {
-    const base = createDefaultGameState();
-    const specialDef = Array.from(base.data.characters.values()).find((def) =>
-      Boolean(def.specialEnergy),
-    );
-    const baseChar = specialDef
-      ? createCharacterState(specialDef, -600)
-      : createCharacterState(base.players[0].characters[0]!.definition, -600);
-    const char = {
-      ...baseChar,
-      variables: {
-        ...baseChar.variables,
-        customCounter: 4,
-      },
+    const withExtra = {
+      ...specialChar,
+      variables: { ...specialChar.variables, customCounter: 4 },
     };
-
-    const extras = getExtraCharacterVariables(char);
-    const keys = extras.map(([key]) => key);
+    const keys = getExtraCharacterVariables(withExtra).map(([key]) => key);
     expect(keys).toContain("customCounter");
     expect(keys).not.toContain("health");
-    expect(keys).not.toContain("energy");
-    if (specialDef?.specialEnergy) {
-      expect(keys).not.toContain(specialDef.specialEnergy.variableName);
-    }
+    expect(keys).not.toContain(specialDef.specialEnergy!.variableName);
   });
 
-  test("parseEditableSchema and createSchemaDefault generate defaults for primitive, tuple, list, and nested objects", () => {
+  test("parseEditableSchema and createSchemaDefault support string, enum, integer, number, tuple, array, and raw", () => {
     const schema = parseEditableSchema({
       type: "object",
       properties: {
-        count: { type: "number", default: 3 },
+        count: { type: "number", minimum: 2, maximum: 5 },
         whole: { type: "integer" },
-        flag: { type: "boolean", default: true },
+        flag: { type: "boolean" },
         label: { type: "string" },
+        mode: { type: "string", enum: ["fast", "slow"] },
         pair: {
           type: "array",
-          prefixItems: [{ type: "number", default: 1 }, { type: "boolean" }],
+          prefixItems: [{ type: "number" }, { type: "boolean" }],
         },
         list: {
           type: "array",
           items: { type: "number" },
         },
+        opaque: { oneOf: [{ type: "string" }, { type: "number" }] },
       },
     });
-    const value = createSchemaDefault(schema);
-
-    expect(value).toEqual({
-      count: 0,
+    expect(createSchemaDefault(schema)).toEqual({
+      count: 2,
       whole: 0,
       flag: false,
-      label: null,
+      label: "",
+      mode: "fast",
       pair: [0, false],
       list: [],
+      opaque: null,
     });
-  });
-
-  test("walkGameStates handles deserialized removedEntities without StateSymbol and Immer preserves function-bearing phase logs", () => {
-    class SamplePhaseEvent {
-      readonly onTimeState = () => "callback";
-    }
-    const base = createDefaultGameState();
-    const cardDef = Array.from(base.data.entities.values())[0]!;
-    const attachmentDef = Array.from(base.data.attachments.values())[0]!;
-    const damageEvent = new SamplePhaseEvent();
-    const reactionEvent = new SamplePhaseEvent();
-
-    const state = mutate(base, (draft) => {
-      const untaggedRemoved = {
-        id: allocateId(draft),
-        definition: cardDef,
-        variables: { count: 2 },
-        attachments: [
-          {
-            id: allocateId(draft),
-            definition: attachmentDef,
-            variables: { usage: 1 },
-          },
-        ],
-      } as unknown as Draft<AnyState>;
-      draft.players[0].removedEntities.push(untaggedRemoved);
-      draft.players[0].phaseDamageLog.push(damageEvent);
-      draft.players[1].phaseReactionLog.push(reactionEvent);
-    });
-
-    const next = executeEditorCommand(state, { type: "setRoundNumber", roundNumber: 2 });
-    expect(
-      walkGameStates(next, { includeRemoved: true })
-        .map((item) => item.id)
-        .toArray(),
-    ).toContain(state.players[0].removedEntities[0]!.id);
-
-    expect(next.players[0].phaseDamageLog[0]).toBe(damageEvent);
-    expect(next.players[0].phaseDamageLog[0]).toBeInstanceOf(SamplePhaseEvent);
-    expect(next.players[1].phaseReactionLog[0]).toBe(reactionEvent);
   });
 
   test("all bundled runtime extension definitions expose valid editable JSON Schemas", () => {
-    const hasUnsupportedNode = (schema: EditableSchema): boolean => {
+    const hasRawNode = (schema: EditableSchema): boolean => {
       switch (schema.kind) {
-        case "unsupported":
+        case "raw":
           return true;
         case "object":
-          return Array.from(schema.properties.values()).some(hasUnsupportedNode);
+          return Array.from(schema.properties.values()).some(hasRawNode);
         case "tuple":
-          return schema.items.some(hasUnsupportedNode);
+          return schema.items.some(hasRawNode);
         case "array":
-          return hasUnsupportedNode(schema.item);
+          return hasRawNode(schema.item);
+        case "string":
+        case "enum":
+        case "integer":
         case "number":
         case "boolean":
           return false;
@@ -378,30 +382,15 @@ describe("state-editor factory and lookup", () => {
 
     const state = createDefaultGameState();
     const catalog = buildEditorCatalog(state, "zh-CN");
+    const t = createTranslator("zh-CN");
     expect(state.extensions.length).toBeGreaterThan(0);
 
-    for (const extension of state.extensions) {
+    state.extensions.forEach((extension) => {
       const parsed = parseEditableSchema(extension.definition.schema);
       expect(parsed.kind).toBe("object");
-      if (parsed.kind === "object") {
-        expect(parsed.properties.size).toBeGreaterThan(0);
-      }
-      expect(hasUnsupportedNode(parsed)).toBe(false);
-    }
-
-    expect(validateGameState(state, catalog)).toEqual([]);
-
-    const broken = executeEditorCommand(state, {
-      type: "setExtensionState",
-      index: 0,
-      nextState: "invalid",
+      expect(hasRawNode(parsed)).toBe(false);
     });
-    expect(
-      validateGameState(broken, catalog).some(
-        (issue) =>
-          issue.message.kind === "extensionType" &&
-          issue.message.extensionId === state.extensions[0]!.definition.id,
-      ),
-    ).toBe(true);
+
+    expect(validateGameState(state, catalog, t)).toEqual([]);
   });
 });

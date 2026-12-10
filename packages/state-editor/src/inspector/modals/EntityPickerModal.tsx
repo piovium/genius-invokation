@@ -16,12 +16,9 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { EntityDefinition, EntityTag, EntityType } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
+import { formatEntityTypeLabel, formatTagLabel } from "../../i18n";
 import { getImageUrl, matchesSearch } from "../../state/assets";
-import {
-  ALL_ENTITY_FILTER_TAGS,
-  getEntityTypeLabel,
-  getTagLabel,
-} from "../../state/constants";
+import { ALL_ENTITY_FILTER_TAGS } from "../../state/constants";
 import { Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
 
@@ -90,6 +87,8 @@ export function EntityPickerModal(props: {
   const availableTagSet = createMemo(() => new Set(availableTags()));
 
   const isTagFiltering = () => selectedTags().size > 0 || selectedOther();
+  const isFiltered = () =>
+    isTagFiltering() || selectedType() !== null || query().trim().length > 0;
   const maxResults = () => props.maxResults ?? DEFAULT_MAX_RESULTS;
 
   const filteredCards = createMemo(() => {
@@ -118,16 +117,14 @@ export function EntityPickerModal(props: {
 
   const displayedCards = createMemo(() => {
     const results = filteredCards();
-    if (isTagFiltering() || query().trim().length > 0) {
+    if (isFiltered()) {
       return results;
     }
     return results.slice(0, maxResults());
   });
 
   const hasMoreResults = () =>
-    !isTagFiltering() &&
-    query().trim().length === 0 &&
-    filteredCards().length > maxResults();
+    !isFiltered() && filteredCards().length > maxResults();
 
   const toggleTag = (tag: EntityTag) => {
     setSelectedTags((prev) => prev.symmetricDifference(new Set([tag])));
@@ -290,7 +287,7 @@ export function EntityPickerModal(props: {
                           : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
                       ]}
                     >
-                      {getEntityTypeLabel(type, t)}
+                      {formatEntityTypeLabel(type, t)}
                     </button>
                   )}
                 </For>
@@ -319,7 +316,7 @@ export function EntityPickerModal(props: {
                           : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
                       ]}
                     >
-                      {getTagLabel(tag, t) || tag}
+                      {formatTagLabel(tag, t) || tag}
                     </button>
                   )}
                 </For>

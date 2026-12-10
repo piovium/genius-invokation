@@ -13,10 +13,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type { JSX } from "@solidjs/web";
+import type { ComponentProps, JSX } from "@solidjs/web";
 
 function SvgIcon(props: {
-  class?: JSX.IntrinsicElements["svg"]["class"];
+  class?: ComponentProps<"svg">["class"];
   children: JSX.Element;
 }) {
   return (
@@ -35,7 +35,7 @@ function SvgIcon(props: {
   );
 }
 
-type IconProps = { class?: JSX.IntrinsicElements["svg"]["class"] };
+type IconProps = { class?: ComponentProps<"svg">["class"] };
 
 export function UndoIcon(props: IconProps) {
   return (
@@ -151,16 +151,6 @@ export function CopyIcon(props: IconProps) {
   );
 }
 
-export function HistoryIcon(props: IconProps) {
-  return (
-    <SvgIcon class={props.class}>
-      <path d="M3 8a5 5 0 1 0 1.46-3.54L3 6" />
-      <path d="M3 3v3h3" />
-      <path d="M8 5.5V8l1.75 1" />
-    </SvgIcon>
-  );
-}
-
 export function CodeIcon(props: IconProps) {
   return (
     <SvgIcon class={props.class}>
@@ -187,19 +177,6 @@ export function UploadIcon(props: IconProps) {
       <path d="M8 10V2.5" />
       <path d="M5 5.5 8 2.5l3 3" />
       <path d="M3 11.5v1a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5v-1" />
-    </SvgIcon>
-  );
-}
-
-export function KeyboardIcon(props: IconProps) {
-  return (
-    <SvgIcon class={props.class}>
-      <rect x="2" y="3.5" width="12" height="9" rx="1.5" />
-      <path d="M4.5 6.5h.01" />
-      <path d="M7 6.5h.01" />
-      <path d="M9.5 6.5h.01" />
-      <path d="M11.5 6.5h.01" />
-      <path d="M5 9.5h6" />
     </SvgIcon>
   );
 }

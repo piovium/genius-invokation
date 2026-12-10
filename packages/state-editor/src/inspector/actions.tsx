@@ -16,21 +16,33 @@
 import type { EntityState } from "@gi-tcg/core";
 import type { StateEditorContextValue } from "../context";
 import { getDefinitionName } from "../state/catalog";
-import { getCharacter, getPlayer } from "../state/lookup";
+import { getCharacter } from "../state/lookup";
+import {
+  equipEntityToCharacter,
+  replaceCharacter,
+  transformCharacterDefinition,
+} from "../state/mutations";
 import { findExistingCategoryConflict } from "../state/rules";
 import type { PlayerIndex } from "../state/types";
 import { ConfirmModal } from "../ui/Modal";
 import { CharacterPickerModal } from "./modals/CharacterPickerModal";
 
 export function equipHandCardWithConfirm(
-  ctx: Pick<StateEditorContextValue, "gameState" | "dispatch" | "openModal" | "locale" | "t">,
+  ctx: Pick<
+    StateEditorContextValue,
+    "gameState" | "updateState" | "openModal" | "locale" | "t"
+  >,
   who: PlayerIndex,
   card: EntityState,
   cardIndex: number,
   characterId: number,
 ) {
+  const player = ctx.gameState().players[who];
+  const characterIndex = player.characters.findIndex(
+    (ch) => ch?.id === characterId,
+  );
   const destination = getCharacter(ctx.gameState(), characterId);
-  if (!destination) {
+  if (!destination || characterIndex === -1) {
     return;
   }
   const conflict = findExistingCategoryConflict(
@@ -49,39 +61,50 @@ export function equipHandCardWithConfirm(
         })}
         confirmText={ctx.t("confirmOverride")}
         onConfirm={() => {
-          const liveIndex = getPlayer(ctx.gameState(), who).hands.findIndex(
-            (item) => item.id === card.id,
-          );
-          if (liveIndex === -1) {
-            return;
-          }
-          ctx.dispatch({
-            type: "equipHandCardToCharacter",
-            who,
-            cardIndex: liveIndex,
-            characterId,
-            replaceExisting: true,
+          ctx.updateState((draft) => {
+            const livePlayer = draft.players[who];
+            const liveIndex = livePlayer.hands.findIndex(
+              (item) => item.id === card.id,
+            );
+            const liveCharIndex = livePlayer.characters.findIndex(
+              (ch) => ch?.id === characterId,
+            );
+            if (liveIndex === -1 || liveCharIndex === -1) {
+              return;
+            }
+            equipEntityToCharacter(
+              draft,
+              { kind: "collection", who, area: "hands" },
+              liveIndex,
+              who,
+              liveCharIndex,
+              true,
+            );
           });
         }}
       />
     ));
     return;
   }
-  ctx.dispatch({
-    type: "equipHandCardToCharacter",
-    who,
-    cardIndex,
-    characterId,
-    replaceExisting: false,
+  ctx.updateState((draft) => {
+    equipEntityToCharacter(
+      draft,
+      { kind: "collection", who, area: "hands" },
+      cardIndex,
+      who,
+      characterIndex,
+      false,
+    );
   });
 }
 
 export function openCharacterPickerModal(
-  ctx: Pick<StateEditorContextValue, "gameState" | "dispatch" | "openModal">,
+  ctx: Pick<StateEditorContextValue, "gameState" | "updateState" | "openModal">,
   who: PlayerIndex,
   characterIndex: number,
+  mode: "replace" | "transform" = "replace",
 ) {
-  const player = getPlayer(ctx.gameState(), who);
+  const player = ctx.gameState().players[who];
   const existingIds = new Set(
     player.characters
       .map((item) => item?.definition.id)
@@ -93,11 +116,12 @@ export function openCharacterPickerModal(
       excludedDefinitionIds={existingIds}
       currentDefinitionId={currentDefId}
       onSelect={(definition) => {
-        ctx.dispatch({
-          type: "replaceCharacter",
-          who,
-          characterIndex,
-          definition,
+        ctx.updateState((draft) => {
+          if (mode === "transform") {
+            transformCharacterDefinition(draft, who, characterIndex, definition);
+          } else {
+            replaceCharacter(draft, who, characterIndex, definition);
+          }
         });
       }}
     />

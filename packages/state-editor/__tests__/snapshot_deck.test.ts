@@ -14,18 +14,21 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import { StateSymbol } from "@gi-tcg/core";
+import type { Draft } from "immer";
+import { CURRENT_VERSION, StateSymbol, type GameState } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import {
+  addAttachment,
+  addEntity,
   buildTeamPresetDice,
+  cloneGameState,
   createDefaultGameState,
-  executeEditorCommand,
-  executeEditorCommands,
   getPlayerTeamDiceTypes,
+  importDeck,
   parseStateSnapshot,
+  removeCharacter,
   serializeStateSnapshot,
 } from "../src/state";
-import { allocateId } from "../src/state/factory";
 import {
   encodePlayerDeckShareCode,
   parseDeckShareCode,
@@ -34,83 +37,92 @@ import {
 const SAMPLE_DECK_CODE =
   "FZDByRUNGRCB0WoNFlGgWpEPE0AB9TAPFGCB9kgWGIERCoEQDLFADcQQDPFgacYWDJAA";
 
+function mutate(
+  state: GameState,
+  fn: (draft: Draft<GameState>) => void,
+): GameState {
+  const next = cloneGameState(state) as Draft<GameState>;
+  fn(next);
+  return next;
+}
+
 describe("snapshot JSON and bidirectional deck share code tools", () => {
-  test("serializes and parses a resumable GameState snapshot round-trip", () => {
+  test("serializes and parses a resumable GameState snapshot round-trip with gv version", () => {
     const base = createDefaultGameState();
-    const modified = executeEditorCommand(base, {
-      type: "setRoundNumber",
-      roundNumber: 4,
-    });
+    const modified: GameState = { ...base, roundNumber: 4 };
 
     const json = serializeStateSnapshot(modified);
+    const parsedRaw = JSON.parse(json) as { gv?: string };
+    expect(parsedRaw.gv).toBe(CURRENT_VERSION);
+
     const parsed = parseStateSnapshot(json, base.data);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.value.roundNumber).toBe(4);
+      expect(parsed.version).toBe(CURRENT_VERSION);
+      expect(parsed.versionWarning).toBeUndefined();
       expect(parsed.value.players.length).toBe(2);
       expect(parsed.value.players[0].characters.length).toBe(3);
     }
 
     const badJson = parseStateSnapshot("{invalid", base.data);
     expect(badJson.ok).toBe(false);
-    if (!badJson.ok) {
-      expect(badJson.error.kind).toBe("invalidJson");
-    }
 
     const emptyLog = parseStateSnapshot(
       JSON.stringify({ v: "1", store: [], log: [] }),
       base.data,
     );
-    expect(emptyLog).toEqual({ ok: false, error: { kind: "emptySnapshot" } });
+    expect(emptyLog.ok).toBe(false);
 
-    // Restores StateSymbol across nested character/equipment/attachment nodes.
+    // Unsupported gv falls back to fallbackData with versionWarning.
+    const unsupportedVersionSnap = JSON.stringify({
+      ...JSON.parse(json),
+      gv: "v99.9.9",
+    });
+    const fallbackParsed = parseStateSnapshot(unsupportedVersionSnap, base.data);
+    expect(fallbackParsed.ok).toBe(true);
+    if (fallbackParsed.ok) {
+      expect(fallbackParsed.version).toBe("v99.9.9");
+      expect(fallbackParsed.versionWarning).toBe("v99.9.9");
+    }
+
+    // Core deserializeGameStateLog restores StateSymbol across nested nodes and null character slots.
     const equipDef = Array.from(base.data.entities.values()).find(
       (def) => def.type === "equipment" && def.tags.includes("artifact"),
     )!;
     const attachmentDef = Array.from(base.data.attachments.values())[0]!;
-    const withNested = executeEditorCommands(base, [
-      {
-        type: "addEntity",
-        target: { kind: "collection", who: 0, area: "hands" },
-        definition: equipDef,
-      },
-    ]);
-    const handCardId = withNested.players[0].hands[0]!.id;
-    const withNestedAttach = executeEditorCommands(withNested, [
-      { type: "addAttachment", entityId: handCardId, definition: attachmentDef },
-    ]);
+    const withNested = mutate(base, (draft) => {
+      const entity = addEntity(
+        draft,
+        { kind: "collection", who: 0, area: "hands" },
+        equipDef,
+      )!;
+      addAttachment(draft, entity.id, attachmentDef);
+      removeCharacter(draft, 0, 2);
+    });
     const nestedParsed = parseStateSnapshot(
-      serializeStateSnapshot(withNestedAttach),
+      serializeStateSnapshot(withNested),
       base.data,
     );
     expect(nestedParsed.ok).toBe(true);
     if (nestedParsed.ok) {
       expect(nestedParsed.value[StateSymbol]).toBe("game");
-      expect(nestedParsed.value.players[0].hands[0]!.attachments[0]![StateSymbol]).toBe(
+      expect(nestedParsed.value.players[0].hands[0].attachments[0][StateSymbol]).toBe(
         "attachment",
       );
+      expect(nestedParsed.value.players[0].characters[2]).toBeNull();
     }
 
-    // Rejects corrupted/partial states cleanly with deserializeFailed instead of crashing downstream.
-    const partialSnapshot = JSON.stringify({
-      v: "1",
-      store: [{ roundNumber: 2, players: [{}, {}] }],
-      log: [{ s: { $: 0 }, e: [], r: true }],
-    });
-    const badPartial = parseStateSnapshot(partialSnapshot, base.data);
+    // Corrupted partial states fail cleanly.
+    const badPartial = parseStateSnapshot(
+      JSON.stringify({
+        v: "1",
+        store: [{ roundNumber: 2, players: [{}, {}] }],
+        log: [{ s: { $: 0 }, e: [], r: true }],
+      }),
+      base.data,
+    );
     expect(badPartial.ok).toBe(false);
-    if (!badPartial.ok) {
-      expect(badPartial.error.kind).toBe("deserializeFailed");
-    }
-
-    // allocateId skips existing runtime IDs even when iterators.id points to an occupied ID.
-    const collidedDraft = {
-      ...base,
-      iterators: { ...base.iterators, id: base.players[0].characters[0]!.id },
-    };
-    const nextId = allocateId(collidedDraft);
-    expect(nextId).not.toBe(base.players[0].characters[0]!.id);
-    expect(nextId).toBeLessThan(base.players[0].characters[0]!.id);
   });
 
   test("validates 3+30 constraint and round-trips deck share codes across initialPile and currentCards", () => {
@@ -127,18 +139,15 @@ describe("snapshot JSON and bidirectional deck share code tools", () => {
       return;
     }
 
-    const imported = executeEditorCommand(base, {
-      type: "importDeck",
-      who: 0,
-      deck: parsed.value,
-      options: {
+    const imported = mutate(base, (draft) => {
+      importDeck(draft, 0, parsed.value, {
         importCharacters: true,
         importInitialPile: true,
         importPile: true,
-      },
+      });
     });
 
-    for (const source of ["initialPile", "currentCards"] as const) {
+    (["initialPile", "currentCards"] as const).forEach((source) => {
       const encoded = encodePlayerDeckShareCode(imported.players[0], source);
       expect(encoded.ok).toBe(true);
       if (encoded.ok) {
@@ -151,12 +160,11 @@ describe("snapshot JSON and bidirectional deck share code tools", () => {
           );
         }
       }
-    }
+    });
   });
 
   test("derives team element dice and builds balanced team presets", () => {
     const base = createDefaultGameState();
-    // Default characters 1301 (Pyro), 1103 (Cryo), 1501 (Anemo).
     const teamElements = getPlayerTeamDiceTypes(base.players[0]);
     expect(teamElements).toEqual([
       DiceType.Cryo,

@@ -24,10 +24,15 @@ import type {
   GameState,
   InitiativeSkillDefinition,
 } from "@gi-tcg/core";
-import { createTranslator, type Locale, type Translator } from "../i18n";
+import {
+  createTranslator,
+  formatCharacterTagLabel,
+  formatEntityTypeLabel,
+  type Locale,
+  type Translator,
+} from "../i18n";
 import { buildSearch, getSafeName } from "./assets";
-import { getCharacterTagLabel, getEntityTypeLabel } from "./constants";
-import { getRelatedCharacterIdFromEntityId } from "./rules";
+import { getBaseCharacterId, getRelatedCharacterIdFromEntityId } from "./rules";
 import type {
   AssetOption,
   EditorCatalog,
@@ -50,15 +55,15 @@ function sortOptions<T>(
 
 function getEntitySortPriority(
   id: number,
-  characterDefinitionIds: ReadonlySet<number>,
-): number {
+  baseCharacterIds: ReadonlySet<number>,
+) {
   if ((id >= 100 && id <= 999) || id === 303300) {
     return 0;
   }
   if ((id >= 100000 && id <= 999999) || (id >= 1000000 && id <= 9999999)) {
     const relatedCharacterId = getRelatedCharacterIdFromEntityId(id);
     if (relatedCharacterId !== null) {
-      if (characterDefinitionIds.has(relatedCharacterId)) {
+      if (baseCharacterIds.has(getBaseCharacterId(relatedCharacterId))) {
         return String(id)[0] === "1" ? 1 : 2;
       }
       return 4;
@@ -72,13 +77,13 @@ function getEntitySortPriority(
 
 function sortEntityOptions(
   options: readonly AssetOption<EntityDefinition>[],
-  characterDefinitionIds: ReadonlySet<number>,
+  baseCharacterIds: ReadonlySet<number>,
   locale: Locale,
 ): AssetOption<EntityDefinition>[] {
   return options.toSorted((left, right) => {
     const priorityCompare =
-      getEntitySortPriority(left.id, characterDefinitionIds) -
-      getEntitySortPriority(right.id, characterDefinitionIds);
+      getEntitySortPriority(left.id, baseCharacterIds) -
+      getEntitySortPriority(right.id, baseCharacterIds);
     if (priorityCompare !== 0) {
       return priorityCompare;
     }
@@ -107,7 +112,7 @@ export function getDefinitionTypeLabel(
   if (definition.type === "attachment") {
     return t("defType.attachment");
   }
-  return getEntityTypeLabel(definition.type, t);
+  return formatEntityTypeLabel(definition.type, t);
 }
 
 export function getEntityVisibleVarBadges(
@@ -125,7 +130,7 @@ export function getCharacterTagSummary(
   t: Translator,
 ): string {
   return definition.tags
-    .map((tag) => getCharacterTagLabel(tag, t))
+    .map((tag) => formatCharacterTagLabel(tag, t))
     .filter((label) => label.length > 0)
     .slice(0, 2)
     .join(" · ");
@@ -154,52 +159,43 @@ export function buildBaseEditorCatalog(
   const t = createTranslator(locale);
 
   const characters = sortOptions(
-    data.characters
-      .values()
-      .map((definition) => {
-        const name = getSafeName(definition.id, locale);
-        return {
-          id: definition.id,
-          name,
-          search: buildSearch(name, definition.id),
-          definition,
-        };
-      })
-      .toArray(),
-    locale,
-  );
-
-  const attachments = sortOptions(
-    data.attachments
-      .values()
-      .map((definition) => {
-        const name = getSafeName(definition.id, locale);
-        return {
-          id: definition.id,
-          name,
-          search: buildSearch(name, definition.id),
-          definition,
-        };
-      })
-      .toArray(),
-    locale,
-  );
-
-  const entityOptions = data.entities
-    .values()
-    .map((definition) => {
+    Array.from(data.characters.values(), (definition) => {
       const name = getSafeName(definition.id, locale);
       return {
         id: definition.id,
         name,
-        search: buildSearch(
-          `${name} ${getEntityTypeLabel(definition.type, t)}`,
-          definition.id,
-        ),
+        search: buildSearch(name, definition.id),
         definition,
       };
-    })
-    .toArray();
+    }),
+    locale,
+  );
+
+  const attachments = sortOptions(
+    Array.from(data.attachments.values(), (definition) => {
+      const name = getSafeName(definition.id, locale);
+      return {
+        id: definition.id,
+        name,
+        search: buildSearch(name, definition.id),
+        definition,
+      };
+    }),
+    locale,
+  );
+
+  const entityOptions = Array.from(data.entities.values(), (definition) => {
+    const name = getSafeName(definition.id, locale);
+    return {
+      id: definition.id,
+      name,
+      search: buildSearch(
+        `${name} ${formatEntityTypeLabel(definition.type, t)}`,
+        definition.id,
+      ),
+      definition,
+    };
+  });
 
   const groupedEntities = Object.groupBy(
     entityOptions,
@@ -208,33 +204,35 @@ export function buildBaseEditorCatalog(
 
   const initiativeSkillsByCharacterId = new Map<
     number,
-    InitiativeSkillOption[]
-  >();
+    readonly InitiativeSkillOption[]
+  >(
+    Array.from(data.characters.values(), (definition) => {
+      const skills = definition.skills
+        .filter(
+          (skill): skill is InitiativeSkillDefinition =>
+            "triggerOn" in skill && skill.triggerOn === "initiative",
+        )
+        .map((skill) => {
+          const name = getSafeName(skill.id, locale);
+          return {
+            id: skill.id,
+            name,
+            search: buildSearch(name, skill.id),
+            definition: { id: definition.id },
+            skill,
+          };
+        })
+        .toSorted((left, right) =>
+          compareLocaleNames(left.name, right.name, locale),
+        );
+      return [definition.id, skills] as const;
+    }),
+  );
 
-  for (const definition of data.characters.values()) {
-    const skills = definition.skills
-      .filter(
-        (skill): skill is InitiativeSkillDefinition =>
-          "triggerOn" in skill && skill.triggerOn === "initiative",
-      )
-      .map((skill) => {
-        const name = getSafeName(skill.id, locale);
-        return {
-          id: skill.id,
-          name,
-          search: buildSearch(name, skill.id),
-          definition: { id: definition.id },
-        };
-      })
-      .toSorted((left, right) => compareLocaleNames(left.name, right.name, locale));
-
-    initiativeSkillsByCharacterId.set(definition.id, skills);
-  }
-
-  const allInitiativeSkills = initiativeSkillsByCharacterId
-    .values()
+  const allInitiativeSkills = Array.from(
+    initiativeSkillsByCharacterId.values(),
+  )
     .flatMap((skills) => skills)
-    .toArray()
     .toSorted((left, right) => {
       const nameCompare = compareLocaleNames(left.name, right.name, locale);
       return nameCompare === 0 ? left.id - right.id : nameCompare;
@@ -259,38 +257,29 @@ export function prioritizeEditorCatalog(
   characterDefinitionIds: ReadonlySet<number>,
   locale: Locale = "zh-CN",
 ): EditorCatalog {
+  const baseCharacterIds = new Set(
+    Array.from(characterDefinitionIds, getBaseCharacterId),
+  );
   return {
     characters: base.characters,
     attachments: base.attachments,
     entitiesByType: {
       combatStatus: sortEntityOptions(
         base.combatStatusOptions,
-        characterDefinitionIds,
+        baseCharacterIds,
         locale,
       ),
-      status: sortEntityOptions(
-        base.statusOptions,
-        characterDefinitionIds,
-        locale,
-      ),
+      status: sortEntityOptions(base.statusOptions, baseCharacterIds, locale),
       equipment: sortEntityOptions(
         base.equipmentOptions,
-        characterDefinitionIds,
+        baseCharacterIds,
         locale,
       ),
-      support: sortEntityOptions(
-        base.supportOptions,
-        characterDefinitionIds,
-        locale,
-      ),
-      summon: sortEntityOptions(
-        base.summonOptions,
-        characterDefinitionIds,
-        locale,
-      ),
+      support: sortEntityOptions(base.supportOptions, baseCharacterIds, locale),
+      summon: sortEntityOptions(base.summonOptions, baseCharacterIds, locale),
       eventCard: sortEntityOptions(
         base.eventCardOptions,
-        characterDefinitionIds,
+        baseCharacterIds,
         locale,
       ),
       cardEntities: sortEntityOptions(
@@ -299,12 +288,12 @@ export function prioritizeEditorCatalog(
           ...base.equipmentOptions,
           ...base.eventCardOptions,
         ],
-        characterDefinitionIds,
+        baseCharacterIds,
         locale,
       ),
       characterEntities: sortEntityOptions(
         [...base.statusOptions, ...base.equipmentOptions],
-        characterDefinitionIds,
+        baseCharacterIds,
         locale,
       ),
     },

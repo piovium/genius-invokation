@@ -27,7 +27,7 @@ import { GroupedSection } from "../../ui/Surface";
 import { VariableGrid } from "../VariableGrid";
 
 export function AttachmentDetailModal(props: { attachmentId: number }) {
-  const { gameState, dispatch, locale, t } = useStateEditorContext();
+  const { gameState, updateState, locale, t } = useStateEditorContext();
   const attachment = createMemo(() =>
     getAttachment(gameState(), props.attachmentId),
   );
@@ -61,12 +61,15 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
                   {name()}
                 </div>
                 <div class="text-[11px] text-[var(--gi-editor-text-tertiary)] gi-tabular">
-                  ID {current().id}
+                  #{current().id} · Def {current().definition.id}
                 </div>
                 <Show when={getEntityVisibleVarBadges(current()).length > 0}>
                   <div class="flex flex-wrap justify-center gap-1">
-                    <For each={getEntityVisibleVarBadges(current())}>
-                      {(badge) => <Badge tone="accent">{badge}</Badge>}
+                    <For
+                      each={getEntityVisibleVarBadges(current())}
+                      keyed={(badge) => badge}
+                    >
+                      {(badge) => <Badge tone="accent">{badge()}</Badge>}
                     </For>
                   </div>
                 </Show>
@@ -76,14 +79,28 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
                 <GroupedSection title={t("variableEdit")} surface="subtle">
                   <VariableGrid
                     entries={Object.entries(current().variables)}
-                    onChange={(key, value) =>
-                      dispatch({
-                        type: "setStateVariable",
-                        targetId: current().id,
-                        key,
-                        value,
-                      })
-                    }
+                    varConfigs={current().definition.varConfigs}
+                    onChange={(key, value) => {
+                      const targetId = current().id;
+                      updateState((draft) => {
+                        const target = getAttachment(draft, targetId);
+                        if (target) {
+                          target.variables[key] = value;
+                        }
+                      });
+                    }}
+                    onRestoreDefaults={(defaults) => {
+                      const targetId = current().id;
+                      updateState((draft) => {
+                        const target = getAttachment(draft, targetId);
+                        if (target) {
+                          target.variables = {
+                            ...target.variables,
+                            ...defaults,
+                          };
+                        }
+                      });
+                    }}
                   />
                 </GroupedSection>
               </div>

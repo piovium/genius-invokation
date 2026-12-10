@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
-import type { AttachmentDefinition, EntityState } from "@gi-tcg/core";
+import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import type { AttachmentDefinition, AttachmentState, EntityState } from "@gi-tcg/core";
+import type { Draft } from "immer";
 import { useStateEditorContext } from "../../context";
 import { getImageUrl, matchesSearch } from "../../state/assets";
 import {
@@ -22,13 +23,21 @@ import {
   getDefinitionTypeLabel,
   getEntityVisibleVarBadges,
 } from "../../state/catalog";
+import { createAttachmentState } from "../../state/factory";
 import { getEntity } from "../../state/lookup";
+import {
+  addAttachment,
+  allocateNextId,
+  removeAttachment,
+  reorderAttachment,
+} from "../../state/mutations";
 import {
   computeReorderDelta,
   findDuplicateDefinitionIndex,
 } from "../../state/rules";
+import { isRecord } from "../../state/schema";
 import type { EditorEntityArea, PlayerIndex } from "../../state/types";
-import { Badge, EmptyState, SearchInput } from "../../ui/Controls";
+import { Badge, Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { EntityRow } from "../../ui/EntityRow";
 import { ArrowDownIcon, ArrowUpIcon } from "../../ui/Icons";
 import { ConfirmModal, Modal } from "../../ui/Modal";
@@ -41,9 +50,10 @@ export function EntityDetailModal(props: {
   area: EditorEntityArea;
   entityId: number;
 }) {
-  const { gameState, dispatch, openModal, catalog, locale, t } =
+  const { gameState, updateState, openModal, catalog, locale, t } =
     useStateEditorContext();
   const [query, setQuery] = createSignal("");
+  const [rawMode, setRawMode] = createSignal(false);
 
   const entity = createMemo(() => getEntity(gameState(), props.entityId));
   const allowAttachments = () =>
@@ -71,37 +81,35 @@ export function EntityDetailModal(props: {
           })}
           confirmText={t("confirmOverride")}
           onConfirm={() => {
-            const liveEntity = getEntity(gameState(), current.id);
-            if (!liveEntity) {
-              return;
-            }
-            const liveDuplicateIndex = findDuplicateDefinitionIndex(
-              liveEntity.attachments,
-              definition.id,
-            );
-            if (liveDuplicateIndex !== -1) {
-              dispatch({
-                type: "replaceAttachment",
-                entityId: current.id,
-                index: liveDuplicateIndex,
-                definition,
-              });
-            } else {
-              dispatch({
-                type: "addAttachment",
-                entityId: current.id,
-                definition,
-              });
-            }
+            updateState((draft) => {
+              const liveEntity = getEntity(draft, current.id);
+              if (!liveEntity) {
+                return;
+              }
+              const liveDuplicateIndex = findDuplicateDefinitionIndex(
+                liveEntity.attachments,
+                definition.id,
+              );
+              if (liveDuplicateIndex !== -1) {
+                liveEntity.attachments.splice(
+                  liveDuplicateIndex,
+                  1,
+                  createAttachmentState(
+                    definition,
+                    allocateNextId(draft),
+                  ) as Draft<AttachmentState>,
+                );
+              } else {
+                addAttachment(draft, current.id, definition);
+              }
+            });
           }}
         />
       ));
       return;
     }
-    dispatch({
-      type: "addAttachment",
-      entityId: current.id,
-      definition,
+    updateState((draft) => {
+      addAttachment(draft, current.id, definition);
     });
   };
 
@@ -152,31 +160,78 @@ export function EntityDetailModal(props: {
                     {name()}
                   </div>
                   <div class="text-[11px] text-[var(--gi-editor-text-tertiary)] gi-tabular">
-                    {getDefinitionTypeLabel(current().definition, t)} · ID{" "}
-                    {current().id}
+                    {getDefinitionTypeLabel(current().definition, t)} · #
+                    {current().id} · Def {current().definition.id}
                   </div>
                   <Show when={getEntityVisibleVarBadges(current()).length > 0}>
                     <div class="flex flex-wrap justify-center gap-1">
-                      <For each={getEntityVisibleVarBadges(current())}>
-                        {(badge) => <Badge tone="accent">{badge}</Badge>}
+                      <For
+                        each={getEntityVisibleVarBadges(current())}
+                        keyed={(badge) => badge}
+                      >
+                        {(badge) => <Badge tone="accent">{badge()}</Badge>}
                       </For>
                     </div>
                   </Show>
                 </div>
 
                 <div class="flex-1 min-w-0 w-full">
-                  <GroupedSection title={t("variableEdit")} surface="subtle">
-                    <VariableGrid
-                      entries={Object.entries(current().variables)}
-                      onChange={(key, value) =>
-                        dispatch({
-                          type: "setStateVariable",
-                          targetId: current().id,
-                          key,
-                          value,
-                        })
+                  <GroupedSection
+                    title={t("variableEdit")}
+                    surface="subtle"
+                    headerRight={
+                      <Button
+                        size="sm"
+                        variant={rawMode() ? "accentSoft" : "subtle"}
+                        onClick={() => setRawMode((prev) => !prev)}
+                      >
+                        {t("rawJson")}
+                      </Button>
+                    }
+                  >
+                    <Show
+                      when={!rawMode()}
+                      fallback={
+                        <EntityVariablesRawEditor
+                          variables={current().variables}
+                          onApply={(nextVars) => {
+                            const targetId = current().id;
+                            updateState((draft) => {
+                              const target = getEntity(draft, targetId);
+                              if (target) {
+                                target.variables = nextVars;
+                              }
+                            });
+                          }}
+                        />
                       }
-                    />
+                    >
+                      <VariableGrid
+                        entries={Object.entries(current().variables)}
+                        varConfigs={current().definition.varConfigs}
+                        onChange={(key, value) => {
+                          const targetId = current().id;
+                          updateState((draft) => {
+                            const target = getEntity(draft, targetId);
+                            if (target) {
+                              target.variables[key] = value;
+                            }
+                          });
+                        }}
+                        onRestoreDefaults={(defaults) => {
+                          const targetId = current().id;
+                          updateState((draft) => {
+                            const target = getEntity(draft, targetId);
+                            if (target) {
+                              target.variables = {
+                                ...target.variables,
+                                ...defaults,
+                              };
+                            }
+                          });
+                        }}
+                      />
+                    </Show>
                   </GroupedSection>
                 </div>
               </div>
@@ -199,29 +254,32 @@ export function EntityDetailModal(props: {
                       />
                       <div class="h-60 overflow-y-auto pr-1 gi-editor-scroll">
                         <div class="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
-                          <For each={filteredAttachments()}>
+                          <For
+                            each={filteredAttachments()}
+                            keyed={(option) => option.id}
+                          >
                             {(option) => (
                               <button
                                 type="button"
                                 onClick={() =>
                                   handleAddAttachment(
                                     current(),
-                                    option.definition,
+                                    option().definition,
                                   )
                                 }
                                 class="flex flex-col items-center gap-1 p-2 rounded-[9px] bg-[var(--gi-editor-surface)] border border-[var(--gi-editor-border)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-accent-soft)] transition text-center cursor-pointer"
                               >
                                 <img
-                                  src={getImageUrl(option, "icon")}
-                                  alt={option.name}
+                                  src={getImageUrl(option(), "icon")}
+                                  alt={option().name}
                                   class="w-10 h-10 rounded-[6px] object-cover object-center block"
                                   loading="lazy"
                                 />
                                 <div class="text-[11px] font-medium text-[var(--gi-editor-text)] truncate w-full">
-                                  {option.name}
+                                  {option().name}
                                 </div>
                                 <div class="text-[10px] text-[var(--gi-editor-text-tertiary)] gi-tabular">
-                                  #{option.id}
+                                  #{option().id}
                                 </div>
                               </button>
                             )}
@@ -242,27 +300,29 @@ export function EntityDetailModal(props: {
                         when={current().attachments.length > 0}
                         fallback={<EmptyState title={t("noAttachments")} />}
                       >
-                        <For each={current().attachments}>
+                        <For
+                          each={current().attachments}
+                          keyed={(att) => att.id}
+                        >
                           {(attachment, index) => (
                             <EntityRow
                               imageSrc={getImageUrl(
-                                attachment.definition,
+                                attachment().definition,
                                 "icon",
                               )}
                               imageMode="icon"
                               title={getDefinitionName(
-                                attachment.definition,
+                                attachment().definition,
                                 locale(),
                               )}
-                              subtitle={t("defType.attachment")}
-                              tags={getEntityVisibleVarBadges(attachment)}
-                              onInspect={() =>
+                              subtitle={`${t("defType.attachment")} · #${attachment().id} · Def ${attachment().definition.id}`}
+                              tags={getEntityVisibleVarBadges(attachment())}
+                              onInspect={() => {
+                                const attId = attachment().id;
                                 openModal(() => (
-                                  <AttachmentDetailModal
-                                    attachmentId={attachment.id}
-                                  />
-                                ))
-                              }
+                                  <AttachmentDetailModal attachmentId={attId} />
+                                ));
+                              }}
                               dragItem={{
                                 kind: "attachment",
                                 entityId: current().id,
@@ -283,11 +343,15 @@ export function EntityDetailModal(props: {
                                   position,
                                 );
                                 if (delta !== 0) {
-                                  dispatch({
-                                    type: "moveAttachment",
-                                    entityId: current().id,
-                                    index: item.index,
-                                    delta,
+                                  const targetId = current().id;
+                                  const toIndex = item.index + delta;
+                                  updateState((draft) => {
+                                    reorderAttachment(
+                                      draft,
+                                      targetId,
+                                      item.index,
+                                      toIndex,
+                                    );
                                   });
                                 }
                               }}
@@ -297,13 +361,18 @@ export function EntityDetailModal(props: {
                                   icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
                                   title: t("moveUpTitle"),
                                   disabled: index() === 0,
-                                  onClick: () =>
-                                    dispatch({
-                                      type: "moveAttachment",
-                                      entityId: current().id,
-                                      index: index(),
-                                      delta: -1,
-                                    }),
+                                  onClick: () => {
+                                    const targetId = current().id;
+                                    const fromIndex = index();
+                                    updateState((draft) => {
+                                      reorderAttachment(
+                                        draft,
+                                        targetId,
+                                        fromIndex,
+                                        fromIndex - 1,
+                                      );
+                                    });
+                                  },
                                 },
                                 {
                                   label: t("moveDown"),
@@ -312,33 +381,45 @@ export function EntityDetailModal(props: {
                                   disabled:
                                     index() >=
                                     current().attachments.length - 1,
-                                  onClick: () =>
-                                    dispatch({
-                                      type: "moveAttachment",
-                                      entityId: current().id,
-                                      index: index(),
-                                      delta: 1,
-                                    }),
+                                  onClick: () => {
+                                    const targetId = current().id;
+                                    const fromIndex = index();
+                                    updateState((draft) => {
+                                      reorderAttachment(
+                                        draft,
+                                        targetId,
+                                        fromIndex,
+                                        fromIndex + 1,
+                                      );
+                                    });
+                                  },
                                 },
                                 {
                                   label: t("edit"),
                                   tone: "accent",
-                                  onClick: () =>
+                                  onClick: () => {
+                                    const attId = attachment().id;
                                     openModal(() => (
                                       <AttachmentDetailModal
-                                        attachmentId={attachment.id}
+                                        attachmentId={attId}
                                       />
-                                    )),
+                                    ));
+                                  },
                                 },
                                 {
                                   label: t("remove"),
                                   tone: "danger",
-                                  onClick: () =>
-                                    dispatch({
-                                      type: "removeAttachment",
-                                      entityId: current().id,
-                                      index: index(),
-                                    }),
+                                  onClick: () => {
+                                    const targetId = current().id;
+                                    const attIndex = index();
+                                    updateState((draft) => {
+                                      removeAttachment(
+                                        draft,
+                                        targetId,
+                                        attIndex,
+                                      );
+                                    });
+                                  },
                                 },
                               ]}
                             />
@@ -354,5 +435,69 @@ export function EntityDetailModal(props: {
         }}
       </Show>
     </Modal>
+  );
+}
+
+function EntityVariablesRawEditor(props: {
+  variables: Readonly<Record<string, number | undefined>>;
+  onApply: (next: Record<string, number>) => void;
+}) {
+  let textareaRef!: HTMLTextAreaElement;
+  const format = (vars: Readonly<Record<string, number | undefined>>) =>
+    JSON.stringify(vars, null, 2);
+  const [text, setText] = createSignal(untrack(() => format(props.variables)));
+  const [error, setError] = createSignal<string | null>(null);
+
+  createEffect(
+    () => props.variables,
+    (nextVars) => {
+      const isFocused =
+        typeof document !== "undefined" &&
+        document.activeElement === textareaRef;
+      if (!isFocused) {
+        setText(format(nextVars));
+        setError(null);
+      }
+    },
+  );
+
+  const handleInput = (raw: string) => {
+    setText(raw);
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!isRecord(parsed)) {
+        setError("Variables must be a JSON object");
+        return;
+      }
+      const invalidEntry = Object.entries(parsed).find(
+        ([, val]) => typeof val !== "number" || !Number.isFinite(val),
+      );
+      if (invalidEntry) {
+        setError(`"${invalidEntry[0]}" must be a finite number`);
+        return;
+      }
+      setError(null);
+      props.onApply(parsed as Record<string, number>);
+    } catch (err) {
+      setError(Error.isError(err) ? err.message : String(err));
+    }
+  };
+
+  return (
+    <div class="py-1.5 space-y-1.5">
+      <textarea
+        ref={textareaRef}
+        value={text()}
+        onInput={(event) => handleInput(event.currentTarget.value)}
+        class="w-full min-h-[140px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-2.5 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y gi-editor-scroll"
+      />
+      <Show when={error()}>
+        {(err) => (
+          <div class="text-[11px] text-[var(--gi-editor-danger-text)]">
+            {err()}
+          </div>
+        )}
+      </Show>
+    </div>
   );
 }

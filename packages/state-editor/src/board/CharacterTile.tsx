@@ -19,8 +19,13 @@ import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
 import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
-import { getAuraIconIds } from "../state/constants";
-import { getCharacterEnergy, isCharacterDefeated } from "../state/lookup";
+import {
+  AURA_META,
+  EDITABLE_AURA_SET,
+  type EditableAura,
+} from "../state/constants";
+import { getCharacter, getCharacterEnergy } from "../state/lookup";
+import { defeatCharacter, reviveCharacter } from "../state/mutations";
 import type { EditorDragItem, PlayerIndex } from "../state/types";
 import { Badge, IssueBadge } from "../ui/Controls";
 import { createZoneDropHandlers } from "../ui/dnd";
@@ -37,7 +42,7 @@ export function CharacterTile(props: {
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { dispatch, dragItem, setDragItem, locale, t } =
+  const { updateState, dragItem, setDragItem, locale, t } =
     useStateEditorContext();
   const drop = createZoneDropHandlers({
     dragItem,
@@ -60,7 +65,10 @@ export function CharacterTile(props: {
     if (!props.character) {
       return [];
     }
-    return getAuraIconIds(props.character.variables.aura);
+    const aura = props.character.variables.aura;
+    return EDITABLE_AURA_SET.has(aura)
+      ? AURA_META[aura as EditableAura].iconIds
+      : [];
   });
 
   const energyInfo = createMemo(() => {
@@ -75,11 +83,11 @@ export function CharacterTile(props: {
   });
 
   const defeated = () =>
-    props.character ? isCharacterDefeated(props.character) : false;
+    props.character ? props.character.variables.alive === 0 : false;
 
   const hpPercent = () => {
     const ch = props.character;
-    if (!ch || isCharacterDefeated(ch) || ch.variables.maxHealth <= 0) {
+    if (!ch || ch.variables.alive === 0 || ch.variables.maxHealth <= 0) {
       return 0;
     }
     return Math.min(
@@ -247,11 +255,21 @@ export function CharacterTile(props: {
                       disabled={character().variables.health <= 0}
                       onClick={(event) => {
                         event.stopPropagation();
-                        dispatch({
-                          type: "setStateVariable",
-                          targetId: character().id,
-                          key: "health",
-                          value: Math.max(0, character().variables.health - 1),
+                        const charId = character().id;
+                        updateState((draft) => {
+                          const target = getCharacter(draft, charId);
+                          if (!target) {
+                            return;
+                          }
+                          const nextHp = Math.max(
+                            0,
+                            target.variables.health - 1,
+                          );
+                          if (nextHp <= 0) {
+                            defeatCharacter(draft, charId);
+                          } else {
+                            target.variables.health = nextHp;
+                          }
                         });
                       }}
                       onDblClick={(event) => event.stopPropagation()}
@@ -264,26 +282,30 @@ export function CharacterTile(props: {
                     {t("hpShort")} {character().variables.health}/
                     {character().variables.maxHealth}
                   </span>
-                  <Show when={!defeated()}>
-                    <button
-                      type="button"
-                      tabindex={-1}
-                      aria-label={t("board.hpIncAria", { name: name() })}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        dispatch({
-                          type: "setStateVariable",
-                          targetId: character().id,
-                          key: "health",
-                          value: character().variables.health + 1,
-                        });
-                      }}
-                      onDblClick={(event) => event.stopPropagation()}
-                      class="gi-char-quick-step"
-                    >
-                      +
-                    </button>
-                  </Show>
+                  <button
+                    type="button"
+                    tabindex={-1}
+                    aria-label={t("board.hpIncAria", { name: name() })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const charId = character().id;
+                      updateState((draft) => {
+                        const target = getCharacter(draft, charId);
+                        if (!target) {
+                          return;
+                        }
+                        if (target.variables.alive === 0) {
+                          reviveCharacter(draft, charId);
+                          return;
+                        }
+                        target.variables.health += 1;
+                      });
+                    }}
+                    onDblClick={(event) => event.stopPropagation()}
+                    class="gi-char-quick-step"
+                  >
+                    +
+                  </button>
                 </div>
 
                 <Show when={energyInfo()}>
@@ -307,10 +329,16 @@ export function CharacterTile(props: {
                           disabled={energy().current <= 0}
                           onClick={(event) => {
                             event.stopPropagation();
-                            dispatch({
-                              type: "setCharacterEnergy",
-                              characterId: character().id,
-                              value: Math.max(0, energy().current - 1),
+                            const charId = character().id;
+                            const varName = energy().variableName;
+                            updateState((draft) => {
+                              const target = getCharacter(draft, charId);
+                              if (target) {
+                                target.variables[varName] = Math.max(
+                                  0,
+                                  (target.variables[varName] ?? 0) - 1,
+                                );
+                              }
                             });
                           }}
                           onDblClick={(event) => event.stopPropagation()}
@@ -332,10 +360,14 @@ export function CharacterTile(props: {
                           })}
                           onClick={(event) => {
                             event.stopPropagation();
-                            dispatch({
-                              type: "setCharacterEnergy",
-                              characterId: character().id,
-                              value: energy().current + 1,
+                            const charId = character().id;
+                            const varName = energy().variableName;
+                            updateState((draft) => {
+                              const target = getCharacter(draft, charId);
+                              if (target) {
+                                target.variables[varName] =
+                                  (target.variables[varName] ?? 0) + 1;
+                              }
                             });
                           }}
                           onDblClick={(event) => event.stopPropagation()}
@@ -351,13 +383,13 @@ export function CharacterTile(props: {
 
               <Show when={character().entities.length > 0}>
                 <div class="mt-1.5 flex flex-wrap items-center justify-center gap-1">
-                  <For each={displayedEntities().items}>
+                  <For each={displayedEntities().items} keyed={(entity) => entity.id}>
                     {(entity) => {
                       const entityName = () =>
-                        getDefinitionName(entity.definition, locale());
+                        getDefinitionName(entity().definition, locale());
                       return (
                         <img
-                          src={getImageUrl(entity.definition, "icon")}
+                          src={getImageUrl(entity().definition, "icon")}
                           alt={entityName()}
                           title={entityName()}
                           draggable="false"

@@ -15,10 +15,9 @@
 
 import {
   CURRENT_VERSION,
-  PlungingStatus,
+  Game,
   StateSymbol,
-  getVersionBehavior,
-  mergeGameConfigWithDefault,
+  type AnyState,
   type AttachmentDefinition,
   type AttachmentState,
   type CharacterDefinition,
@@ -26,19 +25,13 @@ import {
   type CharacterVariables,
   type EntityDefinition,
   type EntityState,
-  type ExtensionState,
-  type GameData,
   type GameState,
   type PlayerState,
   type Variables,
 } from "@gi-tcg/core";
 import getData from "@gi-tcg/data";
-import { walkGameStates } from "./lookup";
-import { sortImportedCards } from "./rules";
-import type { PlayerIndex } from "./types";
 
-const DEFAULT_CHARACTER_DEFINITION_IDS: readonly number[] = [1301, 1103, 1501];
-const INITIAL_ID_ITERATOR = -500000;
+const DEFAULT_CHARACTER_DEFINITION_IDS = [1301, 1103, 1501];
 
 function buildInitialVariables(
   varConfigs: Record<string, { readonly initialValue: number }>,
@@ -103,126 +96,167 @@ export function createAttachmentState(
   };
 }
 
-function buildDefaultPlayerState(
-  who: PlayerIndex,
-  data: GameData,
-): PlayerState {
-  const definitions = DEFAULT_CHARACTER_DEFINITION_IDS.map((id) => {
-    const definition = data.characters.get(id);
-    if (!definition) {
-      throw new Error(`Unknown default character id ${id}`);
+function clonePlainValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(clonePlainValue);
+  }
+  if (typeof value === "object" && value !== null) {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, clonePlainValue(item)]),
+      );
     }
-    return definition;
-  });
-  const characters = definitions.map((definition, index) =>
-    createCharacterState(definition, INITIAL_ID_ITERATOR + 1 + who * 3 + index),
-  );
+  }
+  return value;
+}
+
+export function cloneEntityState(
+  entity: EntityState,
+  allocateId?: () => number,
+): EntityState {
+  return {
+    [StateSymbol]: "entity",
+    id: allocateId ? allocateId() : entity.id,
+    definition: entity.definition,
+    variables: { ...entity.variables },
+    attachments: entity.attachments.map((attachment) => ({
+      [StateSymbol]: "attachment",
+      id: allocateId ? allocateId() : attachment.id,
+      definition: attachment.definition,
+      variables: { ...attachment.variables },
+    })),
+  };
+}
+
+function cloneCharacterState(character: CharacterState): CharacterState {
+  return {
+    [StateSymbol]: "character",
+    id: character.id,
+    definition: character.definition,
+    entities: character.entities.map((entity) => cloneEntityState(entity)),
+    variables: { ...character.variables },
+  };
+}
+
+function cloneRemovedState(item: AnyState): AnyState {
+  if (item[StateSymbol] === "character") {
+    return cloneCharacterState(item);
+  }
+  if (item[StateSymbol] === "entity") {
+    return cloneEntityState(item);
+  }
+  return {
+    [StateSymbol]: "attachment",
+    id: item.id,
+    definition: item.definition,
+    variables: { ...item.variables },
+  };
+}
+
+function clonePlayerState(player: PlayerState): PlayerState {
   return {
     [StateSymbol]: "player",
-    who,
-    initialPile: [],
-    pile: [],
-    activeCharacterId: characters[0].id,
-    hands: [],
-    characters,
-    combatStatuses: [],
-    supports: [],
-    summons: [],
-    dice: [],
-    declaredEnd: false,
-    hasDefeated: false,
-    canCharged: false,
-    plungingStatus: PlungingStatus.NONE,
-    legendUsed: false,
-    skipNextTurn: false,
-    defeatedSwitching: false,
-    roundSkillLog: new Map(),
-    phaseDamageLog: [],
-    phaseReactionLog: [],
-    removedEntities: [],
+    who: player.who,
+    initialPile: [...player.initialPile],
+    pile: player.pile.map((entity) => cloneEntityState(entity)),
+    activeCharacterId: player.activeCharacterId,
+    hands: player.hands.map((entity) => cloneEntityState(entity)),
+    characters: player.characters.map((ch) =>
+      ch ? cloneCharacterState(ch) : (null as unknown as CharacterState),
+    ),
+    combatStatuses: player.combatStatuses.map((entity) =>
+      cloneEntityState(entity),
+    ),
+    supports: player.supports.map((entity) => cloneEntityState(entity)),
+    summons: player.summons.map((entity) => cloneEntityState(entity)),
+    dice: [...player.dice],
+    declaredEnd: player.declaredEnd,
+    hasDefeated: player.hasDefeated,
+    canCharged: player.canCharged,
+    plungingStatus: player.plungingStatus,
+    legendUsed: player.legendUsed,
+    skipNextTurn: player.skipNextTurn,
+    defeatedSwitching: player.defeatedSwitching,
+    roundSkillLog: new Map(
+      Array.from(player.roundSkillLog.entries(), ([key, skills]) => [
+        key,
+        [...skills],
+      ]),
+    ),
+    phaseDamageLog: [...player.phaseDamageLog],
+    phaseReactionLog: [...player.phaseReactionLog],
+    removedEntities: player.removedEntities.map(cloneRemovedState),
   };
+}
+
+/** Clone mutable state containers while preserving `[StateSymbol]`, `data`, and definition refs. */
+export function cloneGameState(state: GameState): GameState {
+  return {
+    [StateSymbol]: "game",
+    data: state.data,
+    config: { ...state.config },
+    versionBehavior: { ...state.versionBehavior },
+    iterators: { ...state.iterators },
+    phase: state.phase,
+    prevPhase: state.prevPhase,
+    roundNumber: state.roundNumber,
+    currentTurn: state.currentTurn,
+    winner: state.winner,
+    players: [
+      clonePlayerState(state.players[0]),
+      clonePlayerState(state.players[1]),
+    ],
+    extensions: state.extensions.map((ext) => ({
+      [StateSymbol]: "extension",
+      definition: ext.definition,
+      state: clonePlainValue(ext.state),
+    })),
+  };
+}
+
+/** Normalize an initial `initHands`/`initActives` state into an editable `action` state. */
+export function normalizeEditableInitialState(state: GameState): GameState {
+  const cloned = cloneGameState(state);
+  const isInitialPhase =
+    cloned.phase === "initHands" || cloned.phase === "initActives";
+  const phase = isInitialPhase ? "action" : cloned.phase;
+  const prevPhase = isInitialPhase ? "roll" : cloned.prevPhase;
+  const roundNumber = cloned.roundNumber <= 0 ? 1 : cloned.roundNumber;
+  const players: [PlayerState, PlayerState] = [
+    normalizePlayerActiveCharacter(cloned.players[0]),
+    normalizePlayerActiveCharacter(cloned.players[1]),
+  ];
+  return {
+    ...cloned,
+    phase,
+    prevPhase,
+    roundNumber,
+    players,
+  };
+}
+
+function normalizePlayerActiveCharacter(player: PlayerState): PlayerState {
+  const hasValidActive = player.characters.some(
+    (ch) => ch && ch.id === player.activeCharacterId && ch.variables.alive !== 0,
+  );
+  if (hasValidActive) {
+    return player;
+  }
+  const fallback =
+    player.characters.find((ch) => ch && ch.variables.alive !== 0) ??
+    player.characters.find((ch) => Boolean(ch));
+  return fallback ? { ...player, activeCharacterId: fallback.id } : player;
 }
 
 export function createDefaultGameState(): GameState {
-  const data = getData(CURRENT_VERSION);
-  const randomSeed = 0;
-  const config = mergeGameConfigWithDefault({ randomSeed });
-  const extensions: ExtensionState[] = Array.from(data.extensions.values()).map(
-    (definition) => ({
-      [StateSymbol]: "extension",
-      definition,
-      state: definition.initialState,
-    }),
-  );
-  return {
-    [StateSymbol]: "game",
-    data,
-    config,
-    versionBehavior: getVersionBehavior(CURRENT_VERSION),
-    iterators: { random: randomSeed, id: INITIAL_ID_ITERATOR },
-    phase: "action",
-    prevPhase: null,
-    roundNumber: 1,
-    currentTurn: 0,
-    winner: null,
-    players: [
-      buildDefaultPlayerState(0, data),
-      buildDefaultPlayerState(1, data),
+  const initial = Game.createInitialState({
+    decks: [
+      { characters: DEFAULT_CHARACTER_DEFINITION_IDS, cards: [] },
+      { characters: DEFAULT_CHARACTER_DEFINITION_IDS, cards: [] },
     ],
-    extensions,
-  };
-}
-
-/** Allocate the next unique runtime entity ID from the game draft without colliding with existing IDs. */
-export function allocateId(draft: { iterators: { id: number } }): number {
-  let usedIds: Set<number> | null = null;
-  if ("players" in draft && Array.isArray(draft.players)) {
-    usedIds = new Set(
-      walkGameStates(draft as GameState, { includeRemoved: true }).map(
-        (item) => item.id,
-      ),
-    );
-  }
-  while (usedIds?.has(draft.iterators.id)) {
-    draft.iterators.id -= 1;
-  }
-  const id = draft.iterators.id;
-  draft.iterators.id -= 1;
-  return id;
-}
-
-export function buildImportedCharacterStates(
-  draft: { readonly data: GameData; iterators: { id: number } },
-  characterIds: readonly number[],
-): CharacterState[] {
-  return characterIds.map((id) => {
-    const definition = draft.data.characters.get(id);
-    if (!definition) {
-      throw new Error(`Unknown character definition ${id}`);
-    }
-    return createCharacterState(definition, allocateId(draft));
+    data: getData(CURRENT_VERSION),
+    randomSeed: 0,
   });
-}
-
-export function buildImportedPileDefinitions(
-  data: GameData,
-  cardIds: readonly number[],
-): EntityDefinition[] {
-  const definitions = cardIds.map((id) => {
-    const definition = data.entities.get(id);
-    if (!definition) {
-      throw new Error(`Unknown entity definition ${id}`);
-    }
-    return definition;
-  });
-  return sortImportedCards(definitions);
-}
-
-export function buildImportedPileStates(
-  draft: { readonly data: GameData; iterators: { id: number } },
-  cardIds: readonly number[],
-): EntityState[] {
-  return buildImportedPileDefinitions(draft.data, cardIds).map((definition) =>
-    createEntityState(definition, allocateId(draft)),
-  );
+  return normalizeEditableInitialState(initial);
 }

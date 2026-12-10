@@ -14,180 +14,36 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import {
-  StateSymbol,
+  CURRENT_VERSION,
+  VERSIONS,
   deserializeGameStateLog,
   serializeGameStateLog,
-  type AnyState,
   type GameData,
   type GameState,
+  type Version,
 } from "@gi-tcg/core";
+import getData from "@gi-tcg/data";
 import { isRecord } from "./schema";
 
-export type SnapshotParseError =
-  | { readonly kind: "invalidJson"; readonly message: string }
-  | { readonly kind: "emptySnapshot" }
-  | { readonly kind: "deserializeFailed"; readonly message: string };
-
 export type SnapshotParseResult =
-  | { readonly ok: true; readonly value: GameState }
-  | { readonly ok: false; readonly error: SnapshotParseError };
-
-function toSerializedLog(
-  value: unknown,
-): ReturnType<typeof serializeGameStateLog> | null {
-  if (
-    !isRecord(value) ||
-    !("store" in value) ||
-    !Array.isArray(value.store) ||
-    !("log" in value) ||
-    !Array.isArray(value.log)
-  ) {
-    return null;
-  }
-  return {
-    v: "v" in value && typeof value.v === "string" ? value.v : "",
-    store: value.store,
-    log: value.log,
-  };
-}
-
-function validateAndNormalizeEntity(raw: unknown): string | null {
-  if (!isRecord(raw) || !isRecord(raw.definition) || !isRecord(raw.variables)) {
-    return "Invalid entity state or unknown entity definition";
-  }
-  if (!Array.isArray(raw.attachments)) {
-    return "Entity attachments must be an array";
-  }
-  Reflect.set(raw, StateSymbol, "entity");
-  for (const attachment of raw.attachments) {
-    if (
-      !isRecord(attachment) ||
-      !isRecord(attachment.definition) ||
-      !isRecord(attachment.variables)
-    ) {
-      return "Invalid attachment state or unknown attachment definition";
+  | {
+      readonly ok: true;
+      readonly value: GameState;
+      readonly version?: string;
+      readonly versionWarning?: string;
     }
-    Reflect.set(attachment, StateSymbol, "attachment");
-  }
-  return null;
-}
-
-function validateAndNormalizeRemovedItem(item: unknown): string | null {
-  if (!isRecord(item) || !isRecord(item.definition) || !isRecord(item.variables)) {
-    return "Invalid removed entity state or unknown definition";
-  }
-  if (Array.isArray(item.entities)) {
-    Reflect.set(item, StateSymbol, "character");
-    for (const entity of item.entities) {
-      const err = validateAndNormalizeEntity(entity);
-      if (err) {
-        return err;
-      }
-    }
-    return null;
-  }
-  if (Array.isArray(item.attachments)) {
-    return validateAndNormalizeEntity(item);
-  }
-  Reflect.set(item, StateSymbol, "attachment");
-  return null;
-}
-
-function validateAndNormalizeState(state: unknown): string | null {
-  if (
-    !isRecord(state) ||
-    !isRecord(state.config) ||
-    !isRecord(state.iterators) ||
-    !Array.isArray(state.players) ||
-    state.players.length !== 2 ||
-    !Array.isArray(state.extensions)
-  ) {
-    return "Missing required game state fields";
-  }
-  Reflect.set(state, StateSymbol, "game");
-
-  for (const extension of state.extensions) {
-    if (!isRecord(extension) || !isRecord(extension.definition)) {
-      return "Invalid extension state or unknown extension definition";
-    }
-    Reflect.set(extension, StateSymbol, "extension");
-  }
-
-  for (const player of state.players) {
-    if (
-      !isRecord(player) ||
-      !Array.isArray(player.characters) ||
-      !Array.isArray(player.initialPile) ||
-      !Array.isArray(player.pile) ||
-      !Array.isArray(player.hands) ||
-      !Array.isArray(player.supports) ||
-      !Array.isArray(player.summons) ||
-      !Array.isArray(player.combatStatuses) ||
-      !Array.isArray(player.dice) ||
-      !Array.isArray(player.removedEntities) ||
-      !(player.roundSkillLog instanceof Map)
-    ) {
-      return "Invalid player structure";
-    }
-    Reflect.set(player, StateSymbol, "player");
-
-    for (const def of player.initialPile) {
-      if (!isRecord(def)) {
-        return "Unknown initialPile card definition";
-      }
-    }
-
-    for (const character of player.characters) {
-      if (character === null) {
-        continue;
-      }
-      if (
-        !isRecord(character) ||
-        !isRecord(character.definition) ||
-        !isRecord(character.variables) ||
-        !Array.isArray(character.entities)
-      ) {
-        return "Invalid character state or unknown character definition";
-      }
-      Reflect.set(character, StateSymbol, "character");
-      for (const entity of character.entities) {
-        const err = validateAndNormalizeEntity(entity);
-        if (err) {
-          return err;
-        }
-      }
-    }
-
-    for (const list of [
-      player.pile,
-      player.hands,
-      player.supports,
-      player.summons,
-      player.combatStatuses,
-    ]) {
-      for (const entity of list) {
-        const err = validateAndNormalizeEntity(entity);
-        if (err) {
-          return err;
-        }
-      }
-    }
-
-    for (const removed of player.removedEntities as AnyState[]) {
-      const err = validateAndNormalizeRemovedItem(removed);
-      if (err) {
-        return err;
-      }
-    }
-  }
-
-  return null;
-}
+  | { readonly ok: false; readonly error: string };
 
 /** Serialize a single {@link GameState} into a formatted resumable snapshot JSON string. */
-export function serializeStateSnapshot(state: GameState): string {
+export function serializeStateSnapshot(
+  state: GameState,
+  version: string = CURRENT_VERSION,
+): string {
   return JSON.stringify(
-    serializeGameStateLog([{ state, canResume: true }]),
+    {
+      gv: version,
+      ...serializeGameStateLog([{ state, canResume: true }]),
+    },
     null,
     2,
   );
@@ -196,45 +52,69 @@ export function serializeStateSnapshot(state: GameState): string {
 /** Parse and deserialize a resumable snapshot or game-state log JSON string into a {@link GameState}. */
 export function parseStateSnapshot(
   raw: string,
-  data: GameData,
+  fallbackData: GameData,
 ): SnapshotParseResult {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    return {
-      ok: false,
-      error: {
-        kind: "invalidJson",
-        message: Error.isError(error) ? error.message : String(error),
-      },
-    };
-  }
-  const serialized = toSerializedLog(parsed);
-  if (!serialized) {
-    return { ok: false, error: { kind: "emptySnapshot" } };
-  }
-  try {
-    const entries = deserializeGameStateLog(data, serialized);
-    const latest = entries.findLast((entry) => Boolean(entry.state));
-    if (!latest) {
-      return { ok: false, error: { kind: "emptySnapshot" } };
-    }
-    const structuralError = validateAndNormalizeState(latest.state);
-    if (structuralError) {
+  const parsed = (() => {
+    try {
+      return { ok: true as const, value: JSON.parse(raw) as unknown };
+    } catch (error) {
       return {
-        ok: false,
-        error: { kind: "deserializeFailed", message: structuralError },
+        ok: false as const,
+        error: Error.isError(error) ? error.message : String(error),
       };
     }
-    return { ok: true, value: latest.state };
+  })();
+  if (!parsed.ok) {
+    return parsed;
+  }
+
+  const root = parsed.value;
+  if (
+    !isRecord(root) ||
+    !Array.isArray(root.store) ||
+    !Array.isArray(root.log) ||
+    root.log.length === 0
+  ) {
+    return { ok: false, error: "No game state entry found in JSON." };
+  }
+
+  const rawVersion =
+    "gv" in root && typeof root.gv === "string"
+      ? root.gv.replace(/^official\//, "")
+      : undefined;
+  const isSupportedVersion =
+    typeof rawVersion === "string" &&
+    (VERSIONS as readonly string[]).includes(rawVersion);
+  const resolvedData = isSupportedVersion
+    ? getData(rawVersion as Version)
+    : fallbackData;
+  const versionWarning =
+    rawVersion && !isSupportedVersion ? rawVersion : undefined;
+
+  try {
+    const entries = deserializeGameStateLog(resolvedData, {
+      v: "v" in root && typeof root.v === "string" ? root.v : "",
+      store: root.store,
+      log: root.log,
+    });
+    const latest = entries.findLast((entry) => Boolean(entry.state));
+    if (
+      !latest ||
+      !Array.isArray(latest.state.players) ||
+      latest.state.players.length !== 2
+    ) {
+      return { ok: false, error: "No game state entry found in JSON." };
+    }
+    return {
+      ok: true,
+      value: latest.state,
+      ...(rawVersion ? { version: rawVersion } : {}),
+      ...(versionWarning ? { versionWarning } : {}),
+    };
   } catch (error) {
     return {
       ok: false,
-      error: {
-        kind: "deserializeFailed",
-        message: Error.isError(error) ? error.message : String(error),
-      },
+      error: Error.isError(error) ? error.message : String(error),
     };
   }
 }

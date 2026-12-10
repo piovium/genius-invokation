@@ -8,10 +8,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./state": {
-      "types": "./dist/state.d.ts",
-      "import": "./dist/state.js"
-    },
     "./style.css": "./dist/style.css"
   },
   "sideEffects": [
@@ -30,7 +26,8 @@
     "@gi-tcg/data": "workspace:*",
     "@gi-tcg/typings": "workspace:*",
     "@gi-tcg/utils": "workspace:*",
-    "immer": "^11.1.4",
+    "@solid-primitives/i18n": "^3.0.0",
+    "@solid-primitives/storage": "^5.0.0",
     "remeda": "^2.39.0"
   },
   "peerDependencies": {
@@ -38,9 +35,9 @@
     "solid-js": "catalog:"
   },
   "devDependencies": {
-    "@solid-primitives/storage": "^5.0.0",
     "@solidjs/vite-plugin": "catalog:",
     "@solidjs/web": "catalog:",
+    "immer": "^11.1.4",
     "rollup-plugin-node-externals": "catalog:",
     "solid-js": "catalog:",
     "unocss": "catalog:",

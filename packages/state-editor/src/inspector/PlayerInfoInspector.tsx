@@ -16,30 +16,35 @@
 import { For, Show, createMemo } from "solid-js";
 import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
+import { getDefinitionName } from "../state/catalog";
 import { getPlungingStatusOptions } from "../state/constants";
-import { getPlayer } from "../state/lookup";
-import type { PlayerFlagKey, PlayerIndex } from "../state/types";
+import type { PlayerBooleanFlag, PlayerIndex } from "../state/types";
 import {
   AddRowButton,
+  Button,
   EmptyState,
   FormRow,
   SegmentedControl,
   Switch,
 } from "../ui/Controls";
 import { EntityRow } from "../ui/EntityRow";
-import { GroupedSection, InspectorHeader } from "../ui/Surface";
+import {
+  DisclosureSection,
+  GroupedSection,
+  InspectorHeader,
+} from "../ui/Surface";
 import { RoundSkillModal } from "./modals/RoundSkillModal";
 
 export function PlayerInfoInspector(props: { who: PlayerIndex }) {
-  const { gameState, dispatch, openModal, catalog, t } =
+  const { gameState, updateState, openModal, catalog, locale, t } =
     useStateEditorContext();
-  const player = () => getPlayer(gameState(), props.who);
+  const player = () => gameState().players[props.who];
 
-  const updateBoolFlag = (
-    flag: Exclude<PlayerFlagKey, "plungingStatus">,
-    value: boolean,
-  ) => {
-    dispatch({ type: "setPlayerFlag", who: props.who, flag, value });
+  const updateBoolFlag = (flag: PlayerBooleanFlag, value: boolean) => {
+    const who = props.who;
+    updateState((draft) => {
+      draft.players[who][flag] = value;
+    });
   };
 
   const plungingOptions = createMemo(() => getPlungingStatusOptions(t));
@@ -53,7 +58,12 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
   );
 
   const commitRows = (rows: readonly (readonly [number, number[]])[]) => {
-    dispatch({ type: "setRoundSkillRows", who: props.who, rows });
+    const who = props.who;
+    updateState((draft) => {
+      draft.players[who].roundSkillLog = new Map(
+        rows.map(([charId, skillIds]) => [charId, [...skillIds]]),
+      );
+    });
   };
 
   const openAddSkillModal = () => {
@@ -93,6 +103,11 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
       />
     ));
   };
+
+  const diagnosticCount = () =>
+    player().removedEntities.length +
+    player().phaseDamageLog.length +
+    player().phaseReactionLog.length;
 
   return (
     <div class="space-y-5">
@@ -134,19 +149,24 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
             onChange={(value) => updateBoolFlag("skipNextTurn", value)}
           />
         </FormRow>
+        <FormRow label={t("defeatedSwitching")}>
+          <Switch
+            ariaLabel={t("defeatedSwitching")}
+            checked={player().defeatedSwitching}
+            onChange={(value) => updateBoolFlag("defeatedSwitching", value)}
+          />
+        </FormRow>
         <FormRow label={t("plungingStatus")}>
           <SegmentedControl
             size="sm"
             value={player().plungingStatus}
             options={plungingOptions()}
-            onChange={(value) =>
-              dispatch({
-                type: "setPlayerFlag",
-                who: props.who,
-                flag: "plungingStatus",
-                value,
-              })
-            }
+            onChange={(value) => {
+              const who = props.who;
+              updateState((draft) => {
+                draft.players[who].plungingStatus = value;
+              });
+            }}
           />
         </FormRow>
       </GroupedSection>
@@ -157,25 +177,29 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
           fallback={<EmptyState title={t("noRoundSkillLog")} />}
         >
           <div>
-            <For each={roundSkillRows()}>
-              {([characterId, skillIds], index) => {
+            <For each={roundSkillRows()} keyed={([charId]) => charId}>
+              {(row, index) => {
+                const characterId = () => row()[0];
                 const character = createMemo(() =>
-                  catalog().characters.find((item) => item.id === characterId),
+                  catalog().characters.find((item) => item.id === characterId()),
                 );
                 const iconSrc = createMemo(() => {
                   const item = character();
                   return item ? getImageUrl(item, "icon") : undefined;
                 });
-                const skillNames = createMemo(() =>
-                  skillIds
-                    .map((id) =>
+                const skillNames = createMemo(() => {
+                  const counts = new Map<number, number>();
+                  row()[1].forEach((id) => {
+                    counts.set(id, (counts.get(id) ?? 0) + 1);
+                  });
+                  return Array.from(counts.entries()).map(([id, count]) => {
+                    const name =
                       catalog().allInitiativeSkills.find(
                         (skill) => skill.id === id,
-                      ),
-                    )
-                    .filter((skill) => typeof skill !== "undefined")
-                    .map((skill) => skill.name),
-                );
+                      )?.name ?? `#${id}`;
+                    return count > 1 ? `${name} ×${count}` : name;
+                  });
+                });
 
                 return (
                   <EntityRow
@@ -183,7 +207,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                     imageMode="icon"
                     title={
                       character()?.name ??
-                      t("characterFallback", { id: characterId })
+                      t("characterFallback", { id: characterId() })
                     }
                     tags={skillNames()}
                     onInspect={() => openEditSkillModal(index())}
@@ -215,6 +239,85 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
           onClick={openAddSkillModal}
         />
       </GroupedSection>
+
+      <DisclosureSection
+        title={`${t("removedEntities")} & ${t("phaseLogs")}`}
+        summary={t("countItems", { count: diagnosticCount() })}
+      >
+        <FormRow
+          label={t("removedEntities")}
+          hint={
+            player().removedEntities.length > 0
+              ? player()
+                  .removedEntities.slice(0, 6)
+                  .map(
+                    (item) =>
+                      `${getDefinitionName(item.definition, locale())}(#${item.id})`,
+                  )
+                  .join(", ")
+              : undefined
+          }
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+              {player().removedEntities.length}
+            </span>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={player().removedEntities.length === 0}
+              onClick={() => {
+                const who = props.who;
+                updateState((draft) => {
+                  draft.players[who].removedEntities = [];
+                });
+              }}
+            >
+              {t("clear")}
+            </Button>
+          </div>
+        </FormRow>
+        <FormRow label="phaseDamageLog">
+          <div class="flex items-center gap-2">
+            <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+              {player().phaseDamageLog.length}
+            </span>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={player().phaseDamageLog.length === 0}
+              onClick={() => {
+                const who = props.who;
+                updateState((draft) => {
+                  draft.players[who].phaseDamageLog = [];
+                });
+              }}
+            >
+              {t("clear")}
+            </Button>
+          </div>
+        </FormRow>
+        <FormRow label="phaseReactionLog">
+          <div class="flex items-center gap-2">
+            <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+              {player().phaseReactionLog.length}
+            </span>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={player().phaseReactionLog.length === 0}
+              onClick={() => {
+                const who = props.who;
+                updateState((draft) => {
+                  draft.players[who].phaseReactionLog = [];
+                });
+              }}
+            >
+              {t("clear")}
+            </Button>
+          </div>
+        </FormRow>
+      </DisclosureSection>
     </div>
   );
 }

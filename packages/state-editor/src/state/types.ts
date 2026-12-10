@@ -21,20 +21,14 @@ import type {
   EntityDefinition,
   EntityType,
   GameState,
-  PhaseType,
+  InitiativeSkillDefinition,
   PlayerState,
 } from "@gi-tcg/core";
-import type { EditorCommand } from "./commands";
+import type { Draft } from "immer";
 
 export type PlayerIndex = 0 | 1;
 
 export type CharacterSlotIndex = 0 | 1 | 2;
-
-export type GlobalIntegerField =
-  | "randomSeed"
-  | "randomIterator"
-  | "nextId"
-  | "roundNumber";
 
 export type CapacityArea =
   | "hands"
@@ -43,7 +37,12 @@ export type CapacityArea =
   | "summons"
   | "dice";
 
-export type EditablePhase = "roll" | "action" | "end";
+export type EditablePhase =
+  | "initHands"
+  | "initActives"
+  | "roll"
+  | "action"
+  | "end";
 
 export type EditorThemeMode = "system" | "light" | "dark";
 
@@ -81,7 +80,7 @@ export type EditorDropDestination =
   | {
       readonly kind: "area";
       readonly who: PlayerIndex;
-      readonly area: "supports";
+      readonly area: PlayerEntityArea;
     }
   | {
       readonly kind: "collection";
@@ -103,14 +102,8 @@ export type PlayerBooleanFlag = {
   [K in keyof PlayerState]: PlayerState[K] extends boolean ? K : never;
 }[keyof PlayerState];
 
-/** Player boolean flags exposed in the state editor. */
-export type EditablePlayerBooleanFlag = Exclude<
-  PlayerBooleanFlag,
-  "defeatedSwitching"
->;
-
 /** Editable player-level status keys. */
-export type PlayerFlagKey = EditablePlayerBooleanFlag | "plungingStatus";
+export type PlayerFlagKey = PlayerBooleanFlag | "plungingStatus";
 
 /** Known core keys present on every character's variable table, derived from {@link CharacterVariables}. */
 export type CoreCharacterVariableKey = keyof {
@@ -159,91 +152,12 @@ export type EditorDragItem =
       readonly index: number;
     };
 
-export type SafeIntegerTarget =
-  | { readonly kind: "global"; readonly field: GlobalIntegerField }
-  | {
-      readonly kind: "characterVariable";
-      readonly who: PlayerIndex;
-      readonly defId: number;
-      readonly id: number;
-      readonly key: string;
-    }
-  | {
-      readonly kind: "characterEntityVariable";
-      readonly who: PlayerIndex;
-      readonly charDefId: number;
-      readonly charId: number;
-      readonly defId: number;
-      readonly id: number;
-      readonly key: string;
-    }
-  | {
-      readonly kind: "areaEntityVariable";
-      readonly who: PlayerIndex;
-      readonly defId: number;
-      readonly id: number;
-      readonly key: string;
-    };
+export type UpdateGameState = (updater: (draft: Draft<GameState>) => void) => void;
 
-export type ValidationMessage =
-  | { readonly kind: "notSafeInteger"; readonly target: SafeIntegerTarget }
-  | { readonly kind: "roundOutOfRange" }
-  | { readonly kind: "unsupportedPhase"; readonly phase: PhaseType }
-  | { readonly kind: "invalidCurrentTurn" }
-  | { readonly kind: "winnerMustBeNull" }
-  | { readonly kind: "playerWhoMismatch"; readonly who: PlayerIndex }
-  | { readonly kind: "characterCountInvalid"; readonly who: PlayerIndex }
-  | { readonly kind: "activeCharacterMissing"; readonly who: PlayerIndex }
-  | {
-      readonly kind: "capacityExceeded";
-      readonly who: PlayerIndex;
-      readonly area: CapacityArea;
-    }
-  | { readonly kind: "invalidDice"; readonly who: PlayerIndex }
-  | { readonly kind: "invalidRoundSkillChar"; readonly who: PlayerIndex }
-  | { readonly kind: "invalidRoundSkill"; readonly who: PlayerIndex }
-  | {
-      readonly kind: "invalidAura";
-      readonly who: PlayerIndex;
-      readonly defId: number;
-    }
-  | {
-      readonly kind: "invalidAliveFlag";
-      readonly who: PlayerIndex;
-      readonly defId: number;
-    }
-  | { readonly kind: "duplicateIds" }
-  | {
-      readonly kind: "extensionType";
-      readonly extensionId: number;
-      readonly path: string;
-      readonly expected: "object" | "array" | "number" | "boolean";
-    }
-  | {
-      readonly kind: "extensionTupleLength";
-      readonly extensionId: number;
-      readonly path: string;
-      readonly expected: number;
-      readonly actual: number;
-    };
-
-declare const ValidatedStateBrand: unique symbol;
-
-/** Branded {@link GameState} minted solely by {@link validateState} when no validation issues exist. */
-export type ValidatedGameState = GameState & {
-  readonly [ValidatedStateBrand]: "ValidatedGameState";
-};
-
-/** Discriminated validation outcome mirroring an Either type. */
-export type Validation<E, A> =
-  | { readonly ok: true; readonly value: A }
-  | { readonly ok: false; readonly errors: readonly E[] };
-
-/** Structured validation diagnostic with optional navigation target and atomic quick-fix command. */
 export interface ValidationIssue {
-  readonly message: ValidationMessage;
+  readonly message: string;
   readonly section?: EditorSection;
-  readonly repair?: EditorCommand;
+  readonly repair?: (draft: Draft<GameState>) => void;
 }
 
 export type EquipFailureReason =
@@ -281,6 +195,7 @@ export interface AssetOption<TDefinition> {
 export interface InitiativeSkillOption extends AssetOption<{ id: number }> {
   readonly id: number;
   readonly name: string;
+  readonly skill?: InitiativeSkillDefinition;
 }
 
 export interface EditorCatalog {

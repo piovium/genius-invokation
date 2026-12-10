@@ -14,15 +14,26 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show } from "solid-js";
-import { isShallowEqual } from "remeda";
 import { useStateEditorContext } from "../context";
+import { CharacterPickerModal } from "../inspector/modals/CharacterPickerModal";
+import { getDefinitionName } from "../state/catalog";
 import {
-  equipHandCardWithConfirm,
-  openCharacterPickerModal,
-} from "../inspector/actions";
-import { getPhaseLabel, EDITABLE_PHASES, isEditablePhase } from "../state/constants";
-import { getPlayer, isCharacterDefeated } from "../state/lookup";
-import { canDropDragItem } from "../state/rules";
+  EDITABLE_PHASES,
+  EDITABLE_PHASE_SET,
+  getPhaseLabel,
+} from "../state/constants";
+import { getEntityList } from "../state/lookup";
+import {
+  drawTopCard,
+  equipEntityToCharacter,
+  moveEntity,
+  replaceCharacter,
+  swapCharacters,
+} from "../state/mutations";
+import {
+  canDropDragItem,
+  findExistingCategoryConflict,
+} from "../state/rules";
 import type {
   EditorDragItem,
   EditorSection,
@@ -30,6 +41,7 @@ import type {
   ValidationIssue,
 } from "../state/types";
 import { Badge, IssueBadge } from "../ui/Controls";
+import { ConfirmModal } from "../ui/Modal";
 import { CharacterTile } from "./CharacterTile";
 import {
   CombatStatusZoneCard,
@@ -39,22 +51,38 @@ import {
   PileZoneCard,
 } from "./ZoneCards";
 
+function isSameSection(a: EditorSection, b: EditorSection): boolean {
+  if (a.kind !== b.kind) {
+    return false;
+  }
+  if (a.kind === "global") {
+    return true;
+  }
+  if (a.kind === "character" && b.kind === "character") {
+    return a.who === b.who && a.characterIndex === b.characterIndex;
+  }
+  return "who" in b && a.who === b.who;
+}
+
 function countSectionIssues(
   issues: readonly ValidationIssue[],
   section: EditorSection,
 ): number {
   return issues.filter(
-    (issue) => issue.section && isShallowEqual(issue.section, section),
+    (issue) => issue.section && isSameSection(issue.section, section),
   ).length;
 }
 
-function PlayerHeaderBar(props: { who: PlayerIndex }) {
-  const { gameState, selectedSection, setSelectedSection, issues, t } =
+function PlayerHeaderBar(props: {
+  who: PlayerIndex;
+  issues: readonly ValidationIssue[];
+}) {
+  const { gameState, selectedSection, selectSection, t } =
     useStateEditorContext();
-  const player = () => getPlayer(gameState(), props.who);
+  const player = () => gameState().players[props.who];
   const isCurrentTurn = () => gameState().currentTurn === props.who;
   const isActive = (section: EditorSection) =>
-    isShallowEqual(selectedSection(), section);
+    isSameSection(selectedSection(), section);
 
   return (
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -75,7 +103,7 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
             isActive({ kind: "playerInfo", who: props.who }) ? "true" : "false"
           }
           onClick={() =>
-            setSelectedSection({ kind: "playerInfo", who: props.who })
+            selectSection({ kind: "playerInfo", who: props.who })
           }
           class={[
             "inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-all cursor-pointer",
@@ -86,7 +114,7 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
         >
           <span>{t("playerInfoButton")}</span>
           <IssueBadge
-            count={countSectionIssues(issues(), {
+            count={countSectionIssues(props.issues, {
               kind: "playerInfo",
               who: props.who,
             })}
@@ -113,7 +141,7 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
             isActive({ kind: "deckImport", who: props.who }) ? "true" : "false"
           }
           onClick={() =>
-            setSelectedSection({ kind: "deckImport", who: props.who })
+            selectSection({ kind: "deckImport", who: props.who })
           }
           class={[
             "inline-flex items-center rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-all cursor-pointer",
@@ -129,32 +157,34 @@ function PlayerHeaderBar(props: { who: PlayerIndex }) {
       <DiceStripCard
         dice={player().dice}
         max={gameState().config.maxDiceCount}
-        issueCount={countSectionIssues(issues(), {
+        issueCount={countSectionIssues(props.issues, {
           kind: "dice",
           who: props.who,
         })}
         isSelected={isActive({ kind: "dice", who: props.who })}
-        onClick={() => setSelectedSection({ kind: "dice", who: props.who })}
+        onClick={() => selectSection({ kind: "dice", who: props.who })}
       />
     </div>
   );
 }
 
-function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
+function PlayerBattlefield(props: {
+  who: PlayerIndex;
+  mirrored?: boolean;
+  issues: readonly ValidationIssue[];
+}) {
   const {
     gameState,
-    dispatch,
+    updateState,
     openModal,
     locale,
     selectedSection,
-    setSelectedSection,
-    issues,
-    notify,
+    selectSection,
     t,
   } = useStateEditorContext();
-  const player = () => getPlayer(gameState(), props.who);
+  const player = () => gameState().players[props.who];
   const isActive = (section: EditorSection) =>
-    isShallowEqual(selectedSection(), section);
+    isSameSection(selectedSection(), section);
 
   const canDropToCharacter = (item: EditorDragItem, characterIndex: number) =>
     canDropDragItem(gameState(), item, {
@@ -178,54 +208,89 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
       return;
     }
     if (item.kind === "character") {
-      dispatch({
-        type: "moveCharacter",
-        who,
-        index: item.index,
-        delta: characterIndex - item.index,
+      updateState((draft) => {
+        swapCharacters(draft, who, item.index, characterIndex);
       });
-      setSelectedSection({ kind: "character", who, characterIndex });
+      selectSection({ kind: "character", who, characterIndex });
       return;
     }
     if (item.kind !== "entity") {
       return;
     }
     const targetCharacter = player().characters[characterIndex];
-    const card = player().hands[item.index];
-    if (!targetCharacter || !card) {
+    const entity = getEntityList(gameState(), item.target)?.[item.index];
+    if (!targetCharacter || !entity) {
       return;
     }
-    equipHandCardWithConfirm(
-      { gameState, dispatch, openModal, locale, t },
-      who,
-      card,
-      item.index,
-      targetCharacter.id,
-    );
+    if (entity.definition.type === "equipment") {
+      const conflict = findExistingCategoryConflict(
+        targetCharacter.entities,
+        entity.definition,
+      );
+      if (conflict) {
+        const existing = targetCharacter.entities[conflict.index];
+        openModal(() => (
+          <ConfirmModal
+            title={t("overwriteEquipTitle")}
+            message={t("overwriteEquipMessage", {
+              name: existing
+                ? getDefinitionName(existing.definition, locale())
+                : "",
+            })}
+            confirmText={t("confirmOverride")}
+            onConfirm={() => {
+              updateState((draft) => {
+                const liveIndex =
+                  getEntityList(draft, item.target)?.findIndex(
+                    (entry) => entry.id === entity.id,
+                  ) ?? -1;
+                if (liveIndex !== -1) {
+                  equipEntityToCharacter(
+                    draft,
+                    item.target,
+                    liveIndex,
+                    who,
+                    characterIndex,
+                    true,
+                  );
+                }
+              });
+            }}
+          />
+        ));
+        return;
+      }
+      updateState((draft) => {
+        equipEntityToCharacter(
+          draft,
+          item.target,
+          item.index,
+          who,
+          characterIndex,
+          false,
+        );
+      });
+      return;
+    }
+    updateState((draft) => {
+      moveEntity(draft, item.target, item.index, {
+        kind: "characterEntities",
+        characterId: targetCharacter.id,
+      });
+    });
   };
 
-  const canDropToSupports = (item: EditorDragItem) =>
+  const canDropToArea = (
+    item: EditorDragItem,
+    area: "supports" | "summons",
+  ) =>
     canDropDragItem(gameState(), item, {
       kind: "area",
       who: props.who,
-      area: "supports",
+      area,
     });
 
-  const canDropToHands = (item: EditorDragItem) =>
-    canDropDragItem(gameState(), item, {
-      kind: "collection",
-      who: props.who,
-      area: "hands",
-    });
-
-  const canDropToPile = (item: EditorDragItem) =>
-    canDropDragItem(gameState(), item, {
-      kind: "collection",
-      who: props.who,
-      area: "pile",
-    });
-
-  const battlefield = () => (
+  return (
     <div
       class={[
         "gi-board-battlefield",
@@ -239,22 +304,22 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
           title={t("supports")}
           items={player().supports}
           max={gameState().config.maxSupportsCount}
-          issueCount={countSectionIssues(issues(), {
+          issueCount={countSectionIssues(props.issues, {
             kind: "supports",
             who: props.who,
           })}
           isSelected={isActive({ kind: "supports", who: props.who })}
-          onClick={() =>
-            setSelectedSection({ kind: "supports", who: props.who })
-          }
-          canAcceptDrop={canDropToSupports}
+          onClick={() => selectSection({ kind: "supports", who: props.who })}
+          canAcceptDrop={(item) => canDropToArea(item, "supports")}
           onDropItem={(item) => {
             if (item.kind === "entity") {
-              dispatch({
-                type: "transferEntity",
-                from: item.target,
-                to: { kind: "area", who: props.who, area: "supports" },
-                index: item.index,
+              const who = props.who;
+              updateState((draft) => {
+                moveEntity(draft, item.target, item.index, {
+                  kind: "area",
+                  who,
+                  area: "supports",
+                });
               });
             }
           }}
@@ -276,7 +341,7 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
                     character() &&
                       player().activeCharacterId === character()?.id,
                   )}
-                  issueCount={countSectionIssues(issues(), {
+                  issueCount={countSectionIssues(props.issues, {
                     kind: "character",
                     who: props.who,
                     characterIndex,
@@ -287,7 +352,7 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
                     characterIndex,
                   })}
                   onClick={() =>
-                    setSelectedSection({
+                    selectSection({
                       kind: "character",
                       who: props.who,
                       characterIndex,
@@ -295,22 +360,38 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
                   }
                   onDoubleClick={() => {
                     const current = character();
+                    const who = props.who;
                     if (!current) {
-                      openCharacterPickerModal(
-                        { gameState, dispatch, openModal },
-                        props.who,
-                        characterIndex,
+                      const existingIds = new Set(
+                        player()
+                          .characters.map((item) => item?.definition.id)
+                          .filter(
+                            (id): id is number => typeof id === "number",
+                          ),
                       );
+                      openModal(() => (
+                        <CharacterPickerModal
+                          excludedDefinitionIds={existingIds}
+                          onSelect={(definition) => {
+                            updateState((draft) => {
+                              replaceCharacter(
+                                draft,
+                                who,
+                                characterIndex,
+                                definition,
+                              );
+                            });
+                          }}
+                        />
+                      ));
                       return;
                     }
                     if (
-                      !isCharacterDefeated(current) &&
+                      current.variables.alive !== 0 &&
                       player().activeCharacterId !== current.id
                     ) {
-                      dispatch({
-                        type: "setActiveCharacter",
-                        who: props.who,
-                        characterId: current.id,
+                      updateState((draft) => {
+                        draft.players[who].activeCharacterId = current.id;
                       });
                     }
                   }}
@@ -328,13 +409,13 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
 
         <CombatStatusZoneCard
           items={player().combatStatuses}
-          issueCount={countSectionIssues(issues(), {
+          issueCount={countSectionIssues(props.issues, {
             kind: "combatStatuses",
             who: props.who,
           })}
           isSelected={isActive({ kind: "combatStatuses", who: props.who })}
           onClick={() =>
-            setSelectedSection({ kind: "combatStatuses", who: props.who })
+            selectSection({ kind: "combatStatuses", who: props.who })
           }
         />
       </div>
@@ -346,48 +427,85 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
           title={t("summons")}
           items={player().summons}
           max={gameState().config.maxSummonsCount}
-          issueCount={countSectionIssues(issues(), {
+          issueCount={countSectionIssues(props.issues, {
             kind: "summons",
             who: props.who,
           })}
           isSelected={isActive({ kind: "summons", who: props.who })}
-          onClick={() =>
-            setSelectedSection({ kind: "summons", who: props.who })
-          }
+          onClick={() => selectSection({ kind: "summons", who: props.who })}
+          canAcceptDrop={(item) => canDropToArea(item, "summons")}
+          onDropItem={(item) => {
+            if (item.kind === "entity") {
+              const who = props.who;
+              updateState((draft) => {
+                moveEntity(draft, item.target, item.index, {
+                  kind: "area",
+                  who,
+                  area: "summons",
+                });
+              });
+            }
+          }}
         />
       </div>
     </div>
   );
+}
+
+function PlayerCardsRow(props: {
+  who: PlayerIndex;
+  issues: readonly ValidationIssue[];
+}) {
+  const { gameState, updateState, selectedSection, selectSection, notify, t } =
+    useStateEditorContext();
+  const player = () => gameState().players[props.who];
+  const isActive = (section: EditorSection) =>
+    isSameSection(selectedSection(), section);
+
+  const canDropToCollection = (
+    item: EditorDragItem,
+    area: "hands" | "pile",
+  ) =>
+    canDropDragItem(gameState(), item, {
+      kind: "collection",
+      who: props.who,
+      area,
+    });
 
   const canDrawOne = () =>
     player().pile.length > 0 &&
     player().hands.length < gameState().config.maxHandsCount;
 
-  const cardsRow = () => (
+  return (
     <div class="gi-board-cards-row">
       <PileZoneCard
         who={props.who}
         items={player().pile}
         max={gameState().config.maxPileCount}
-        issueCount={countSectionIssues(issues(), {
+        issueCount={countSectionIssues(props.issues, {
           kind: "pile",
           who: props.who,
         })}
         canDrawOne={canDrawOne()}
         onDrawOne={() => {
-          dispatch({ type: "drawTopCard", who: props.who, count: 1 });
-          notify(t("toast.drewCard", { who: props.who }), { undoable: true });
+          const who = props.who;
+          updateState((draft) => {
+            drawTopCard(draft, who, 1);
+          });
+          notify(t("toast.drewCard", { who }));
         }}
         isSelected={isActive({ kind: "pile", who: props.who })}
-        onClick={() => setSelectedSection({ kind: "pile", who: props.who })}
-        canAcceptDrop={canDropToPile}
+        onClick={() => selectSection({ kind: "pile", who: props.who })}
+        canAcceptDrop={(item) => canDropToCollection(item, "pile")}
         onDropItem={(item) => {
           if (item.kind === "entity") {
-            dispatch({
-              type: "transferEntity",
-              from: item.target,
-              to: { kind: "collection", who: props.who, area: "pile" },
-              index: item.index,
+            const who = props.who;
+            updateState((draft) => {
+              moveEntity(draft, item.target, item.index, {
+                kind: "collection",
+                who,
+                area: "pile",
+              });
             });
           }
         }}
@@ -396,49 +514,57 @@ function PlayerBoardPanel(props: { who: PlayerIndex; mirrored?: boolean }) {
         who={props.who}
         items={player().hands}
         max={gameState().config.maxHandsCount}
-        issueCount={countSectionIssues(issues(), {
+        issueCount={countSectionIssues(props.issues, {
           kind: "hands",
           who: props.who,
         })}
         isSelected={isActive({ kind: "hands", who: props.who })}
-        onClick={() => setSelectedSection({ kind: "hands", who: props.who })}
-        canAcceptDrop={canDropToHands}
+        onClick={() => selectSection({ kind: "hands", who: props.who })}
+        canAcceptDrop={(item) => canDropToCollection(item, "hands")}
         onDropItem={(item) => {
           if (item.kind === "entity") {
-            dispatch({
-              type: "transferEntity",
-              from: item.target,
-              to: { kind: "collection", who: props.who, area: "hands" },
-              index: item.index,
+            const who = props.who;
+            updateState((draft) => {
+              moveEntity(draft, item.target, item.index, {
+                kind: "collection",
+                who,
+                area: "hands",
+              });
             });
           }
         }}
       />
     </div>
   );
+}
 
+function PlayerBoardPanel(props: {
+  who: PlayerIndex;
+  mirrored?: boolean;
+  issues: readonly ValidationIssue[];
+}) {
   return (
     <div class="gi-player-panel">
       <Show
         when={props.mirrored}
         fallback={
           <>
-            {battlefield()}
-            {cardsRow()}
-            <PlayerHeaderBar who={props.who} />
+            <PlayerBattlefield who={props.who} issues={props.issues} />
+            <PlayerCardsRow who={props.who} issues={props.issues} />
+            <PlayerHeaderBar who={props.who} issues={props.issues} />
           </>
         }
       >
-        <PlayerHeaderBar who={props.who} />
-        {cardsRow()}
-        {battlefield()}
+        <PlayerHeaderBar who={props.who} issues={props.issues} />
+        <PlayerCardsRow who={props.who} issues={props.issues} />
+        <PlayerBattlefield who={props.who} mirrored issues={props.issues} />
       </Show>
     </div>
   );
 }
 
-export function BoardCanvas() {
-  const { gameState, dispatch, issues, selectedSection, setSelectedSection, t } =
+export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
+  const { gameState, updateState, selectedSection, selectSection, t } =
     useStateEditorContext();
   const globalSelected = () => selectedSection().kind === "global";
 
@@ -446,29 +572,31 @@ export function BoardCanvas() {
 
   const cyclePhase = () => {
     const current = gameState().phase;
-    const idx = isEditablePhase(current)
-      ? EDITABLE_PHASES.indexOf(current)
+    const idx = EDITABLE_PHASE_SET.has(current)
+      ? EDITABLE_PHASES.indexOf(current as (typeof EDITABLE_PHASES)[number])
       : -1;
     const nextPhase = EDITABLE_PHASES[(idx + 1) % EDITABLE_PHASES.length];
-    dispatch({ type: "setPhase", phase: nextPhase });
+    updateState((draft) => {
+      draft.phase = nextPhase;
+    });
   };
 
   return (
     <div class="gi-board-inner">
-      <PlayerBoardPanel who={1} mirrored />
+      <PlayerBoardPanel who={1} mirrored issues={props.issues} />
 
       <div
         role="button"
         tabindex={0}
         aria-pressed={globalSelected() ? "true" : "false"}
-        onClick={() => setSelectedSection({ kind: "global" })}
+        onClick={() => selectSection({ kind: "global" })}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) {
             return;
           }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            setSelectedSection({ kind: "global" });
+            selectSection({ kind: "global" });
           }
         }}
         class={[
@@ -482,7 +610,9 @@ export function BoardCanvas() {
           <span class="gi-board-title text-[13px] font-semibold text-[var(--gi-editor-text)]">
             {t("globalTitle")}
           </span>
-          <IssueBadge count={countSectionIssues(issues(), { kind: "global" })} />
+          <IssueBadge
+            count={countSectionIssues(props.issues, { kind: "global" })}
+          />
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 gi-tabular">
@@ -493,9 +623,8 @@ export function BoardCanvas() {
               disabled={gameState().roundNumber <= 1}
               onClick={(event) => {
                 event.stopPropagation();
-                dispatch({
-                  type: "setRoundNumber",
-                  roundNumber: Math.max(1, gameState().roundNumber - 1),
+                updateState((draft) => {
+                  draft.roundNumber = Math.max(1, draft.roundNumber - 1);
                 });
               }}
               class="px-1.5 py-0.5 text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-zone-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
@@ -511,9 +640,11 @@ export function BoardCanvas() {
               disabled={gameState().roundNumber >= maxRound()}
               onClick={(event) => {
                 event.stopPropagation();
-                dispatch({
-                  type: "setRoundNumber",
-                  roundNumber: Math.min(maxRound(), gameState().roundNumber + 1),
+                updateState((draft) => {
+                  draft.roundNumber = Math.min(
+                    maxRound(),
+                    draft.roundNumber + 1,
+                  );
                 });
               }}
               class="px-1.5 py-0.5 text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-zone-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
@@ -539,9 +670,8 @@ export function BoardCanvas() {
             title={t("board.flipTurnTitle")}
             onClick={(event) => {
               event.stopPropagation();
-              dispatch({
-                type: "setCurrentTurn",
-                who: gameState().currentTurn === 0 ? 1 : 0,
+              updateState((draft) => {
+                draft.currentTurn = draft.currentTurn === 0 ? 1 : 0;
               });
             }}
             class="px-2 py-0.5 rounded-[7px] bg-[var(--gi-editor-zone-bg)] border border-[var(--gi-editor-border)] text-[11px] font-medium text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-zone-hover)] hover:text-[var(--gi-editor-text)] cursor-pointer transition"
@@ -551,7 +681,7 @@ export function BoardCanvas() {
         </div>
       </div>
 
-      <PlayerBoardPanel who={0} />
+      <PlayerBoardPanel who={0} issues={props.issues} />
     </div>
   );
 }

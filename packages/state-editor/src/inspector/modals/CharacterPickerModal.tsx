@@ -16,12 +16,10 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { CharacterDefinition, CharacterTag } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
+import { formatCharacterTagLabel } from "../../i18n";
 import { getImageUrl, matchesSearch } from "../../state/assets";
 import { getCharacterTagSummary } from "../../state/catalog";
-import {
-  CHARACTER_TAG_CATEGORIES,
-  getCharacterTagLabel,
-} from "../../state/constants";
+import { CHARACTER_TAG_CATEGORIES } from "../../state/constants";
 import { Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
 
@@ -51,7 +49,7 @@ function TagFilterRow<const T extends CharacterTag>(props: {
                   : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
               ]}
             >
-              {getCharacterTagLabel(tag, t)}
+              {formatCharacterTagLabel(tag, t)}
             </button>
           );
         }}

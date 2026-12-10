@@ -17,44 +17,33 @@ import { createContext, useContext, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { GameState } from "@gi-tcg/core";
 import type { Locale, Translator } from "./i18n";
-import type { DispatchEditorCommand, EditorCommand } from "./state/commands";
 import type {
   EditorCatalog,
   EditorDragItem,
   EditorSection,
-  EditorThemeMode,
-  ValidationIssue,
+  UpdateGameState,
 } from "./state/types";
 
 export interface StateEditorContextValue {
   readonly gameState: Accessor<GameState>;
-  readonly dispatch: DispatchEditorCommand;
-  readonly dispatchBatch: (commands: readonly EditorCommand[]) => void;
+  readonly updateState: UpdateGameState;
+  readonly replaceState: (nextState: GameState) => void;
   readonly catalog: Accessor<EditorCatalog>;
   readonly selectedSection: Accessor<EditorSection>;
-  readonly setSelectedSection: (section: EditorSection) => void;
+  readonly selectSection: (section: EditorSection) => void;
   readonly dragItem: Accessor<EditorDragItem | null>;
   readonly setDragItem: (item: EditorDragItem | null) => void;
   readonly openModal: (modalCode: () => JSX.Element) => void;
-  readonly theme: Accessor<EditorThemeMode>;
-  readonly setTheme: (theme: EditorThemeMode) => void;
   readonly locale: Accessor<Locale>;
   readonly setLocale: (locale: Locale) => void;
   readonly t: Translator;
-  readonly canUndo: Accessor<boolean>;
-  readonly canRedo: Accessor<boolean>;
   readonly undo: () => void;
   readonly redo: () => void;
-  readonly issues: Accessor<readonly ValidationIssue[]>;
+  readonly canUndo: Accessor<boolean>;
+  readonly canRedo: Accessor<boolean>;
   readonly isDirty: Accessor<boolean>;
-  readonly notify: (
-    message: string,
-    options?: { readonly undoable?: boolean },
-  ) => void;
   readonly resetToInitial: () => void;
-  readonly loadSnapshotState: (nextState: GameState) => void;
-  readonly openSnapshotModal: (initialTab?: "export" | "import") => void;
-  readonly refreshFormValidity: () => void;
+  readonly notify: (message: string) => void;
 }
 
 export const StateEditorContext = createContext<StateEditorContextValue>();

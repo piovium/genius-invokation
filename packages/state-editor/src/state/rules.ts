@@ -17,23 +17,67 @@ import type {
   CharacterState,
   EntityDefinition,
   EntityState,
+  EntityType,
   GameState,
 } from "@gi-tcg/core";
 import type { DiceType } from "@gi-tcg/typings";
 import { diceIndex, toSortedBy } from "@gi-tcg/utils";
 import { WEAPON_TAGS } from "./constants";
-import { getEntityListLimit, getPlayer } from "./lookup";
+import {
+  getEntityList,
+  getEntityListLimit,
+  isSameEntityListTarget,
+} from "./lookup";
 import type {
   ConflictEquipmentCategory,
   EditorDragItem,
   EditorDropDestination,
   EquipCheckResult,
   EquipmentCategory,
+  PlayerEntityArea,
 } from "./types";
 
 const WEAPON_TAG_SET: ReadonlySet<string> = new Set(WEAPON_TAGS);
 
-function getWeaponTag(tags: readonly string[]): string | undefined {
+/** Map transformed character form IDs back to their canonical base character ID. */
+const BASE_CHARACTER_ID_MAP = new Map<number, number>([
+  [1212, 1211], // Furina Ousia -> Furina Pneuma
+  [6301, 2102], // Crimson Witch of Embers -> La Signora
+  [6601, 2602], // Azhdaha Cryo -> Azhdaha
+  [6602, 2602], // Azhdaha Hydro -> Azhdaha
+  [6603, 2602], // Azhdaha Pyro -> Azhdaha
+  [6604, 2602], // Azhdaha Electro -> Azhdaha
+  [6605, 1116], // Skirk (Sevenphase Flash) -> Skirk
+  [6606, 1317], // Durin (Black) -> Durin (White)
+]);
+
+const CHARACTER_FORM_GROUPS: readonly (readonly number[])[] = [
+  [1211, 1212],
+  [2102, 6301],
+  [2602, 6601, 6602, 6603, 6604],
+  [1116, 6605],
+  [1317, 6606],
+];
+
+const AREA_ENTITY_TYPES = {
+  combatStatuses: "combatStatus",
+  supports: "support",
+  summons: "summon",
+} as const satisfies Record<PlayerEntityArea, EntityType>;
+
+export function getBaseCharacterId(characterId: number): number {
+  return BASE_CHARACTER_ID_MAP.get(characterId) ?? characterId;
+}
+
+export function getCharacterTransformFormIds(
+  characterId: number,
+): readonly number[] {
+  const baseId = getBaseCharacterId(characterId);
+  const group = CHARACTER_FORM_GROUPS.find((ids) => ids.includes(baseId));
+  return group ? group.filter((id) => id !== characterId) : [];
+}
+
+function getWeaponTag(tags: readonly string[]) {
   return WEAPON_TAG_SET.intersection(new Set(tags)).values().next().value;
 }
 
@@ -89,7 +133,11 @@ export function getEquipmentInvalidity(
   }
   if (definition.tags.includes("talent")) {
     const relatedCharacterId = getRelatedCharacterIdFromEntityId(definition.id);
-    if (relatedCharacterId !== null && characterDefinition.id !== relatedCharacterId) {
+    if (
+      relatedCharacterId !== null &&
+      getBaseCharacterId(characterDefinition.id) !==
+        getBaseCharacterId(relatedCharacterId)
+    ) {
       return "talent";
     }
   }
@@ -179,7 +227,7 @@ export function computeReorderDelta(
   fromIndex: number,
   targetIndex: number,
   position: "before" | "after",
-): number {
+) {
   const nextIndex =
     fromIndex < targetIndex
       ? position === "before"
@@ -189,17 +237,6 @@ export function computeReorderDelta(
         ? targetIndex
         : targetIndex + 1;
   return nextIndex - fromIndex;
-}
-
-/** Deterministic Mulberry32 PRNG keyed by a 32-bit seed. */
-export function createSeededRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 export function canDropDragItem(
@@ -214,65 +251,59 @@ export function canDropDragItem(
         item.index !== destination.characterIndex
       );
     }
-    if (
-      item.kind !== "entity" ||
-      item.target.kind !== "collection" ||
-      item.target.who !== destination.who ||
-      item.target.area !== "hands"
-    ) {
+    if (item.kind !== "entity") {
       return false;
     }
     const targetCharacter =
-      getPlayer(state, destination.who).characters[destination.characterIndex];
-    const card = getPlayer(state, destination.who).hands[item.index];
-    return Boolean(
-      targetCharacter &&
-        card &&
-        card.definition.type === "equipment" &&
-        canEquipToCharacter(card, targetCharacter).ok,
+      state.players[destination.who].characters[destination.characterIndex];
+    const entity = getEntityList(state, item.target)?.[item.index];
+    if (!targetCharacter || !entity) {
+      return false;
+    }
+    if (
+      item.target.kind === "characterEntities" &&
+      item.target.characterId === targetCharacter.id
+    ) {
+      return false;
+    }
+    if (entity.definition.type === "equipment") {
+      return canEquipToCharacter(entity, targetCharacter).ok;
+    }
+    return (
+      item.target.kind === "characterEntities" &&
+      entity.definition.type === "status"
     );
   }
 
-  if (item.kind !== "entity") {
+  if (item.kind !== "entity" || isSameEntityListTarget(item.target, destination)) {
     return false;
   }
-  const destList = getPlayer(state, destination.who)[destination.area];
+  const entity = getEntityList(state, item.target)?.[item.index];
+  if (!entity) {
+    return false;
+  }
+  const destList = state.players[destination.who][destination.area];
   const limit = getEntityListLimit(state, destination);
   if (typeof limit === "number" && destList.length >= limit) {
     return false;
   }
 
   if (destination.kind === "area") {
-    return (
-      item.target.kind === "collection" &&
-      item.target.who === destination.who &&
-      item.target.area === "hands" &&
-      getPlayer(state, destination.who).hands[item.index]?.definition.type ===
-        "support"
-    );
+    return entity.definition.type === AREA_ENTITY_TYPES[destination.area];
   }
 
-  if (destination.area === "pile") {
-    return (
-      item.target.kind === "collection" &&
-      item.target.who === destination.who &&
-      item.target.area === "hands"
-    );
+  if (item.target.kind === "characterEntities") {
+    return entity.definition.type === "equipment";
   }
-
-  return (
-    (item.target.kind === "collection" &&
-      item.target.who === destination.who &&
-      item.target.area === "pile") ||
-    (item.target.kind === "area" &&
-      item.target.who === destination.who &&
-      item.target.area === "supports")
-  );
+  if (item.target.kind === "area") {
+    return item.target.area === "supports";
+  }
+  return true;
 }
 
 export function shuffleList<T>(
   items: readonly T[],
-  rng: () => number,
+  rng: () => number = Math.random,
 ): T[] {
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {
@@ -294,6 +325,6 @@ export function sortImportedCards<T extends EntityDefinition>(
   });
 }
 
-export function sortDiceList(dice: readonly DiceType[]): DiceType[] {
+export function sortDiceList<T extends DiceType>(dice: readonly T[]): T[] {
   return toSortedBy(dice, (item) => diceIndex(item));
 }

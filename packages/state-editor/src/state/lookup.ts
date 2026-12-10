@@ -26,8 +26,6 @@ import type {
   CharacterEnergyInfo,
   CoreCharacterVariableKey,
   EntityListTarget,
-  LoosePlayerState,
-  PlayerIndex,
 } from "./types";
 
 const CORE_CHARACTER_VARIABLE_MAP = {
@@ -39,16 +37,9 @@ const CORE_CHARACTER_VARIABLE_MAP = {
   alive: true,
 } as const satisfies Record<CoreCharacterVariableKey, true>;
 
-const CORE_CHARACTER_VARIABLE_KEYS = new Set<string>(
+export const CORE_CHARACTER_VARIABLE_KEYS = new Set<string>(
   Object.keys(CORE_CHARACTER_VARIABLE_MAP),
 );
-
-export function getPlayer(
-  state: GameState,
-  who: PlayerIndex,
-): LoosePlayerState {
-  return state.players[who];
-}
 
 export function isSameEntityListTarget(
   a: EntityListTarget,
@@ -71,24 +62,21 @@ export function getEntityListLimit(
   state: Pick<GameState, "config">,
   target: EntityListTarget,
 ): number | undefined {
-  switch (target.kind) {
-    case "characterEntities":
+  if (target.kind === "characterEntities") {
+    return undefined;
+  }
+  if (target.kind === "collection") {
+    return target.area === "pile"
+      ? state.config.maxPileCount
+      : state.config.maxHandsCount;
+  }
+  switch (target.area) {
+    case "supports":
+      return state.config.maxSupportsCount;
+    case "summons":
+      return state.config.maxSummonsCount;
+    case "combatStatuses":
       return undefined;
-    case "area": {
-      switch (target.area) {
-        case "supports":
-          return state.config.maxSupportsCount;
-        case "summons":
-          return state.config.maxSummonsCount;
-        case "combatStatuses":
-          return undefined;
-      }
-      return undefined;
-    }
-    case "collection":
-      return target.area === "pile"
-        ? state.config.maxPileCount
-        : state.config.maxHandsCount;
   }
 }
 
@@ -100,83 +88,46 @@ export function getEntityList(
     case "characterEntities":
       return getCharacter(state, target.characterId)?.entities ?? null;
     case "area":
-      return state.players[target.who][target.area];
     case "collection":
       return state.players[target.who][target.area];
   }
 }
 
-export function* walkEntityTree(
+export function walkEntityTree(
   entity: EntityState,
-): Generator<EntityState | AttachmentState> {
-  yield entity;
-  yield* entity.attachments;
+): (EntityState | AttachmentState)[] {
+  return [entity, ...entity.attachments];
 }
 
-export function isCharacterState(state: AnyState): state is CharacterState {
-  if (state[StateSymbol] === "character") {
-    return true;
+function walkRemovedState(item: AnyState): AnyState[] {
+  if (item[StateSymbol] === "character") {
+    return [item, ...item.entities.flatMap(walkEntityTree)];
   }
-  return !state[StateSymbol] && "entities" in state;
-}
-
-export function isEntityState(state: AnyState): state is EntityState {
-  if (state[StateSymbol] === "entity") {
-    return true;
+  if (item[StateSymbol] === "entity") {
+    return walkEntityTree(item);
   }
-  return !state[StateSymbol] && !("entities" in state) && "attachments" in state;
+  return [item];
 }
 
-export function isAttachmentState(state: AnyState): state is AttachmentState {
-  return !isCharacterState(state) && !isEntityState(state);
-}
-
-function* walkRemovedState(item: AnyState): Generator<AnyState> {
-  if (isCharacterState(item)) {
-    yield item;
-    for (const entity of item.entities) {
-      yield* walkEntityTree(entity);
-    }
-    return;
-  }
-  if (isEntityState(item)) {
-    yield* walkEntityTree(item);
-    return;
-  }
-  yield item;
-}
-
-export function* walkGameStates(
+export function walkGameStates(
   state: GameState,
   options?: { readonly includeRemoved?: boolean },
-): Generator<AnyState> {
-  for (const player of state.players) {
-    for (const character of player.characters) {
-      if (!character) {
-        continue;
-      }
-      yield character;
-      for (const entity of character.entities) {
-        yield* walkEntityTree(entity);
-      }
-    }
-    for (const area of [
-      player.combatStatuses,
-      player.summons,
-      player.supports,
-      player.hands,
-      player.pile,
-    ]) {
-      for (const entity of area) {
-        yield* walkEntityTree(entity);
-      }
-    }
-    if (options?.includeRemoved) {
-      for (const removed of player.removedEntities) {
-        yield* walkRemovedState(removed);
-      }
-    }
-  }
+): AnyState[] {
+  return state.players.flatMap((player) => [
+    ...player.characters
+      .filter((ch): ch is CharacterState => Boolean(ch))
+      .flatMap((ch) => [ch, ...ch.entities.flatMap(walkEntityTree)]),
+    ...[
+      ...player.combatStatuses,
+      ...player.summons,
+      ...player.supports,
+      ...player.hands,
+      ...player.pile,
+    ].flatMap(walkEntityTree),
+    ...(options?.includeRemoved
+      ? player.removedEntities.flatMap(walkRemovedState)
+      : []),
+  ]);
 }
 
 export function findEntityById(
@@ -207,7 +158,7 @@ export function getCharacter(
   options?: { readonly includeRemoved?: boolean },
 ): CharacterState | null {
   const target = findEntityById(state, id, options);
-  return target && isCharacterState(target) ? target : null;
+  return target && target[StateSymbol] === "character" ? target : null;
 }
 
 export function getEntity(
@@ -226,7 +177,7 @@ export function getEntity(
   options?: { readonly includeRemoved?: boolean },
 ): EntityState | null {
   const target = findEntityById(state, id, options);
-  return target && isEntityState(target) ? target : null;
+  return target && target[StateSymbol] === "entity" ? target : null;
 }
 
 export function getAttachment(
@@ -245,7 +196,7 @@ export function getAttachment(
   options?: { readonly includeRemoved?: boolean },
 ): AttachmentState | null {
   const target = findEntityById(state, id, options);
-  return target && isAttachmentState(target) ? target : null;
+  return target && target[StateSymbol] === "attachment" ? target : null;
 }
 
 export function getCharacterEnergy(
@@ -266,10 +217,6 @@ export function getCharacterEnergy(
     max: character.variables.maxEnergy,
     isSpecial: false,
   };
-}
-
-export function isCharacterDefeated(character: CharacterState): boolean {
-  return character.variables.alive === 0;
 }
 
 export function getExtraCharacterVariables(

@@ -23,10 +23,12 @@ import {
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { EntityTag, EntityType } from "@gi-tcg/core";
-import { isShallowEqual } from "remeda";
 import { StateEditorContext } from "../context";
-import { createTranslator } from "../i18n";
-import { getEntityTypeLabel, getTagLabel } from "../state/constants";
+import {
+  createTranslator,
+  formatEntityTypeLabel,
+  formatTagLabel,
+} from "../i18n";
 import type { EditorDragItem } from "../state/types";
 import { Badge } from "./Controls";
 import { GripIcon } from "./Icons";
@@ -35,6 +37,7 @@ import { isRelatedTargetInside } from "./dnd";
 const fallbackTranslator = createTranslator("zh-CN");
 
 type RowEntityDefinition = {
+  readonly id?: number;
   readonly type: EntityType;
   readonly tags: readonly EntityTag[];
 };
@@ -53,6 +56,7 @@ export interface EntityRowProps {
   imageMode?: "card" | "zone" | "icon";
   title: JSX.Element;
   subtitle?: JSX.Element;
+  runtimeId?: number;
   tags?: readonly string[];
   definition?: RowEntityDefinition;
   actions?: readonly EntityRowAction[];
@@ -73,7 +77,15 @@ function matchesDragItem(
   if (active.kind === "entity" && candidate.kind === "entity") {
     return active.entityId === candidate.entityId;
   }
-  return isShallowEqual(active, candidate);
+  if (active.kind === "character" && candidate.kind === "character") {
+    return active.who === candidate.who && active.index === candidate.index;
+  }
+  if (active.kind === "attachment" && candidate.kind === "attachment") {
+    return (
+      active.entityId === candidate.entityId && active.index === candidate.index
+    );
+  }
+  return false;
 }
 
 export function EntityRow(props: EntityRowProps) {
@@ -106,13 +118,17 @@ export function EntityRow(props: EntityRowProps) {
 
   const metaSummary = createMemo(() => {
     const def = props.definition;
-    if (!def) {
-      return undefined;
-    }
-    const labels = [
-      getEntityTypeLabel(def.type, t),
-      ...def.tags.map((tag) => getTagLabel(tag, t)),
-    ].filter((label) => label.trim() !== "");
+    const idParts = [
+      typeof props.runtimeId === "number" ? `#${props.runtimeId}` : "",
+      typeof def?.id === "number" ? `Def ${def.id}` : "",
+    ].filter((part) => part !== "");
+    const defLabels = def
+      ? [
+          formatEntityTypeLabel(def.type, t),
+          ...def.tags.map((tag) => formatTagLabel(tag, t)),
+        ].filter((label) => label.trim() !== "")
+      : [];
+    const labels = [...idParts, ...defLabels];
     return labels.length > 0 ? labels.join(" · ") : undefined;
   });
 

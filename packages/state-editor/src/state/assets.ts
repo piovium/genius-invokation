@@ -21,8 +21,10 @@ import {
   type Locale,
 } from "../i18n";
 import {
-  getDiceColorName,
+  DICE_META,
+  EDITABLE_DICE_SET,
   getDiceLabel as getDiceLabelByTranslator,
+  type EditableDiceType,
 } from "./constants";
 import type { AssetOption, DeckParseResult, LoosePlayerState } from "./types";
 
@@ -40,11 +42,14 @@ export function getSafeName(id: number, locale: Locale = "zh-CN"): string {
   return createTranslator(locale)("unnamedEntity", { id });
 }
 
-export function buildSearch(name: string, id: number) {
+export function buildSearch(name: string, id: number): string {
   return `${name} ${id}`.toLowerCase();
 }
 
-export function matchesSearch(option: AssetOption<unknown>, query: string) {
+export function matchesSearch(
+  option: AssetOption<unknown>,
+  query: string,
+): boolean {
   const normalized = query.trim().toLowerCase();
   if (!normalized) {
     return true;
@@ -55,7 +60,7 @@ export function matchesSearch(option: AssetOption<unknown>, query: string) {
 export function getImageUrl(
   definition: { readonly id: number },
   mode: "card" | "icon" = "card",
-) {
+): string {
   return DEFAULT_ASSETS_MANAGER.getImageUrlSync(definition.id, {
     type: mode === "card" ? "cardFace" : "icon",
     thumbnail: mode === "icon",
@@ -63,11 +68,10 @@ export function getImageUrl(
 }
 
 export function getDiceIconUrl(type: number): string | undefined {
-  const colorName = getDiceColorName(type);
-  if (!colorName) {
+  if (!EDITABLE_DICE_SET.has(type)) {
     return undefined;
   }
-  return `${UI_ASSET_URL_BASE}Dice${colorName}S.svg.webp`;
+  return `${UI_ASSET_URL_BASE}Dice${DICE_META[type as EditableDiceType].colorName}S.svg.webp`;
 }
 
 export function getDiceLabel(type: number, locale: Locale = "zh-CN"): string {

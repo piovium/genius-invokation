@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show, createContext, onSettled, useContext } from "solid-js";
+import { Show, createContext, onCleanup, onSettled, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { StateEditorContext } from "../context";
 import { createTranslator } from "../i18n";
@@ -48,6 +48,7 @@ export function Modal(props: ModalProps) {
   const editorCtx = useContext(StateEditorContext);
   const t = editorCtx ? editorCtx.t : fallbackTranslator;
   let dialogRef!: HTMLDialogElement;
+  let disposed = false;
 
   const sizeClass = () => {
     switch (props.size) {
@@ -61,6 +62,9 @@ export function Modal(props: ModalProps) {
   };
 
   const handleClose = () => {
+    if (disposed) {
+      return;
+    }
     props.onClose?.();
     removeSelf();
   };
@@ -75,15 +79,17 @@ export function Modal(props: ModalProps) {
     }
   };
 
+  onCleanup(() => {
+    disposed = true;
+    if (dialogRef?.open) {
+      dialogRef.close();
+    }
+  });
+
   onSettled(() => {
-    const stack = new DisposableStack();
-    dialogRef.showModal();
-    stack.defer(() => {
-      if (dialogRef.open) {
-        dialogRef.close();
-      }
-    });
-    return () => stack.dispose();
+    if (!disposed && !dialogRef.open) {
+      dialogRef.showModal();
+    }
   });
 
   return (

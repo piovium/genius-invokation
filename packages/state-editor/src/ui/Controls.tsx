@@ -21,6 +21,7 @@ import {
   createSignal,
   omit,
   onSettled,
+  untrack,
   useContext,
 } from "solid-js";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -90,6 +91,7 @@ export interface NumberStepperProps {
   step?: number;
   disabled?: boolean;
   readOnly?: boolean;
+  hideSteppers?: boolean;
   widthClass?: string;
   ariaLabel?: string;
 }
@@ -122,66 +124,35 @@ export function NumberStepper(props: NumberStepperProps) {
     return parsed;
   };
 
-  const [invalid, setInvalid] = createSignal(
-    () => parseAndCheck(formatPropValue(props.value)) === null,
+  const [draftText, setDraftText] = createSignal(
+    untrack(() => formatPropValue(props.value)),
   );
-  const [draftText, setDraftText] = createSignal(() =>
-    formatPropValue(props.value),
-  );
+  const invalid = createMemo(() => parseAndCheck(draftText()) === null);
 
   const currentNumericValue = () =>
     typeof props.value === "number" && Number.isFinite(props.value)
       ? props.value
       : 0;
 
-  const validateAndEmit = (raw: string): boolean => {
-    if (!inputRef) {
-      return false;
-    }
-    const parsed = parseAndCheck(raw);
-    if (parsed === null) {
-      inputRef.setCustomValidity(" ");
-      setInvalid(true);
-      return false;
-    }
-    inputRef.setCustomValidity("");
-    setInvalid(false);
-    if (parsed !== props.value) {
-      props.onChange(parsed);
-    }
-    return true;
-  };
-
   createEffect(
-    () => [props.value, props.min, props.max, props.mode] as const,
-    ([nextValue], prev) => {
+    () => props.value,
+    (nextValue) => {
       const propText = formatPropValue(nextValue);
-      const valueChanged = !prev || prev[0] !== nextValue;
       const isFocused =
         typeof document !== "undefined" && document.activeElement === inputRef;
-
-      if (valueChanged) {
-        const currentParsed = Number(draftText().trim());
-        const keepEditingDraft =
-          isFocused &&
-          draftText().trim() !== "" &&
-          typeof nextValue === "number" &&
-          currentParsed === nextValue;
-        if (!keepEditingDraft) {
-          setDraftText(propText);
-        }
+      const currentParsed = parseAndCheck(draftText());
+      if (isFocused && currentParsed !== null && currentParsed === nextValue) {
+        return;
       }
-
-      const textToValidate =
-        valueChanged && !isFocused ? propText : draftText();
-      const parsed = parseAndCheck(textToValidate);
-      const isInvalid = parsed === null;
-      setInvalid(isInvalid);
-      if (inputRef) {
-        inputRef.setCustomValidity(isInvalid ? " " : "");
-      }
+      setDraftText(propText);
     },
   );
+
+  createEffect(invalid, (isInvalid) => {
+    if (inputRef) {
+      inputRef.setCustomValidity(isInvalid ? " " : "");
+    }
+  });
 
   const stepAmount = () => props.step ?? 1;
 
@@ -200,7 +171,6 @@ export function NumberStepper(props: NumberStepperProps) {
     if (inputRef) {
       inputRef.setCustomValidity("");
     }
-    setInvalid(false);
     props.onChange(clamped);
   };
 
@@ -223,16 +193,18 @@ export function NumberStepper(props: NumberStepperProps) {
           : "border-[var(--gi-editor-border-strong)] focus-within:border-[var(--gi-editor-accent)] focus-within:ring-[3px] focus-within:ring-[var(--gi-editor-accent-ring)]",
       ]}
     >
-      <button
-        type="button"
-        tabindex={-1}
-        disabled={!canDecrement()}
-        onClick={() => applyDelta(-stepAmount())}
-        class="w-7 h-full flex items-center justify-center bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors border-r border-[var(--gi-editor-separator)] cursor-pointer"
-        aria-label={t("decrease")}
-      >
-        <MinusIcon class="w-3 h-3" />
-      </button>
+      <Show when={!props.hideSteppers}>
+        <button
+          type="button"
+          tabindex={-1}
+          disabled={!canDecrement()}
+          onClick={() => applyDelta(-stepAmount())}
+          class="w-7 h-full flex items-center justify-center bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors border-r border-[var(--gi-editor-separator)] cursor-pointer"
+          aria-label={t("decrease")}
+        >
+          <MinusIcon class="w-3 h-3" />
+        </button>
+      </Show>
       <input
         ref={inputRef}
         aria-label={props.ariaLabel}
@@ -245,30 +217,46 @@ export function NumberStepper(props: NumberStepperProps) {
         onInput={(event) => {
           const raw = event.currentTarget.value;
           setDraftText(raw);
-          validateAndEmit(raw);
+          const parsed = parseAndCheck(raw);
+          event.currentTarget.setCustomValidity(parsed === null ? " " : "");
+          if (parsed !== null && parsed !== props.value) {
+            props.onChange(parsed);
+          }
         }}
         onBlur={(event) => {
           const raw = event.currentTarget.value;
-          setDraftText(raw);
-          if (validateAndEmit(raw)) {
-            setDraftText(formatPropValue(props.value));
+          const parsed = parseAndCheck(raw);
+          if (parsed === null) {
+            const fallback = formatPropValue(props.value);
+            setDraftText(fallback);
+            event.currentTarget.setCustomValidity(
+              parseAndCheck(fallback) === null ? " " : "",
+            );
+            return;
           }
+          if (parsed !== props.value) {
+            props.onChange(parsed);
+          }
+          setDraftText(formatPropValue(props.value));
+          event.currentTarget.setCustomValidity("");
         }}
         class={[
           "h-full px-1.5 m-0 p-0 border-0 appearance-none text-center text-[13px] font-medium bg-transparent text-[var(--gi-editor-text)] outline-none gi-tabular disabled:opacity-50 disabled:cursor-not-allowed",
           props.widthClass ?? "w-14",
         ]}
       />
-      <button
-        type="button"
-        tabindex={-1}
-        disabled={!canIncrement()}
-        onClick={() => applyDelta(stepAmount())}
-        class="w-7 h-full flex items-center justify-center bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors border-l border-[var(--gi-editor-separator)] cursor-pointer"
-        aria-label={t("increase")}
-      >
-        <PlusIcon class="w-3 h-3" />
-      </button>
+      <Show when={!props.hideSteppers}>
+        <button
+          type="button"
+          tabindex={-1}
+          disabled={!canIncrement()}
+          onClick={() => applyDelta(stepAmount())}
+          class="w-7 h-full flex items-center justify-center bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-hover)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors border-l border-[var(--gi-editor-separator)] cursor-pointer"
+          aria-label={t("increase")}
+        >
+          <PlusIcon class="w-3 h-3" />
+        </button>
+      </Show>
     </div>
   );
 }

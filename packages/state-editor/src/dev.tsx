@@ -21,47 +21,11 @@ import { makePersisted } from "@solid-primitives/storage";
 import { createMemo, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import getData from "@gi-tcg/data";
-import {
-  CURRENT_VERSION,
-  deserializeGameStateLog,
-  serializeGameStateLog,
-  type GameState,
-} from "@gi-tcg/core";
+import { CURRENT_VERSION, type GameState } from "@gi-tcg/core";
 import { GameStateEditor } from "./GameStateEditor";
+import { parseStateSnapshot, serializeStateSnapshot } from "./state/snapshot";
 
 const STORAGE_KEY = "gi-tcg-state-editor-latest";
-
-function createSafeStorage() {
-  return {
-    getItem(key: string) {
-      try {
-        return typeof window !== "undefined"
-          ? window.localStorage?.getItem(key) ?? null
-          : null;
-      } catch {
-        return null;
-      }
-    },
-    setItem(key: string, value: string) {
-      try {
-        if (typeof window !== "undefined") {
-          window.localStorage?.setItem(key, value);
-        }
-      } catch {
-        // Ignore restricted storage environments.
-      }
-    },
-    removeItem(key: string) {
-      try {
-        if (typeof window !== "undefined") {
-          window.localStorage?.removeItem(key);
-        }
-      } catch {
-        // Ignore restricted storage environments.
-      }
-    },
-  };
-}
 
 function downloadState(serialized: string) {
   const blob = new Blob([serialized], { type: "application/json" });
@@ -76,35 +40,20 @@ function downloadState(serialized: string) {
 function App() {
   const [persistedState, setPersistedState] = makePersisted(
     createSignal<string | null>(null),
-    {
-      storage: createSafeStorage(),
-      name: STORAGE_KEY,
-    },
+    { name: STORAGE_KEY },
   );
 
   const initialState = createMemo(() => {
     const source = persistedState();
     if (!source) {
-      return;
+      return undefined;
     }
-    try {
-      const logs = deserializeGameStateLog(
-        getData(CURRENT_VERSION),
-        JSON.parse(source),
-      );
-      return logs[0]?.state;
-    } catch (error) {
-      console.error(error);
-      return;
-    }
+    const parsed = parseStateSnapshot(source, getData(CURRENT_VERSION));
+    return parsed.ok ? parsed.value : undefined;
   });
 
   const handleSubmit = (state: GameState) => {
-    const serialized = JSON.stringify(
-      serializeGameStateLog([{ state, canResume: true }]),
-      null,
-      2,
-    );
+    const serialized = serializeStateSnapshot(state);
     setPersistedState(serialized);
     downloadState(serialized);
   };

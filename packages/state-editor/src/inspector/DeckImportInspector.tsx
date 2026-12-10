@@ -23,14 +23,14 @@ import {
   parseDeckShareCode,
 } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
-import { getPlayer } from "../state/lookup";
+import { importDeck } from "../state/mutations";
 import type { PlayerIndex } from "../state/types";
 import { Button, FormRow, SegmentedControl, Switch } from "../ui/Controls";
 import { CopyIcon } from "../ui/Icons";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
 export function DeckImportInspector(props: { who: PlayerIndex }) {
-  const { gameState, dispatch, locale, notify, t } = useStateEditorContext();
+  const { gameState, updateState, locale, notify, t } = useStateEditorContext();
   const [shareCode, setShareCode] = createSignal("");
   const [importCharacters, setImportCharacters] = createSignal(true);
   const [importInitialPile, setImportInitialPile] = createSignal(true);
@@ -50,7 +50,7 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
     },
   );
 
-  const player = () => getPlayer(gameState(), props.who);
+  const player = () => gameState().players[props.who];
   const exportSourceOptions = createMemo(() => [
     { value: "initialPile" as const, label: t("exportSourceInitial") },
     { value: "currentCards" as const, label: t("exportSourceCurrent") },
@@ -138,16 +138,13 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       setImportError(formatDeckImportError(result.error, t));
       return;
     }
-    dispatch({
-      type: "importDeck",
-      who: props.who,
-      deck: result.value,
-      options: {
-        importCharacters: importCharacters(),
-        importInitialPile: importInitialPile(),
-        importPile: importPile(),
-      },
-    });
+    const who = props.who;
+    const options = {
+      importCharacters: importCharacters(),
+      importInitialPile: importInitialPile(),
+      importPile: importPile(),
+    };
+    updateState((draft) => importDeck(draft, who, result.value, options));
     setImportError(null);
     setImportSuccess(true);
   };

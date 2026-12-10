@@ -128,16 +128,16 @@ export function EntityGridZoneCard(props: {
         }
       >
         <div class="gi-zone-entity-grid">
-          <For each={props.items}>
+          <For each={props.items} keyed={(item) => item.id}>
             {(item, index) => {
-              const name = () => getDefinitionName(item.definition, locale());
+              const name = () => getDefinitionName(item().definition, locale());
               return (
                 <div
                   draggable="true"
                   onDragStart={(event) => {
                     if (event.dataTransfer) {
                       event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", String(item.id));
+                      event.dataTransfer.setData("text/plain", String(item().id));
                     }
                     setDragItem({
                       kind: "entity",
@@ -147,14 +147,14 @@ export function EntityGridZoneCard(props: {
                         area: props.area,
                       },
                       index: index(),
-                      entityId: item.id,
+                      entityId: item().id,
                     });
                   }}
                   onDragEnd={() => setDragItem(null)}
                   class="aspect-[28/33] rounded-[6px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing"
                 >
                   <img
-                    src={getImageUrl(item.definition, "card")}
+                    src={getImageUrl(item().definition, "card")}
                     alt={name()}
                     title={name()}
                     draggable="false"
@@ -213,12 +213,12 @@ export function CombatStatusZoneCard(props: {
             </span>
           }
         >
-          <For each={display().items}>
+          <For each={display().items} keyed={(item) => item.id}>
             {(item) => {
-              const name = () => getDefinitionName(item.definition, locale());
+              const name = () => getDefinitionName(item().definition, locale());
               return (
                 <img
-                  src={getImageUrl(item.definition, "icon")}
+                  src={getImageUrl(item().definition, "icon")}
                   alt={name()}
                   title={name()}
                   class="gi-status-icon shrink-0 rounded-[5px] object-cover object-center border border-[var(--gi-editor-border)] block"
@@ -273,16 +273,16 @@ export function HandsZoneCard(props: {
         }
       >
         <div class="gi-hand-strip-height flex items-center gap-1 overflow-x-auto pb-0.5 gi-editor-scroll">
-          <For each={props.items}>
+          <For each={props.items} keyed={(item) => item.id}>
             {(item, index) => {
-              const name = () => getDefinitionName(item.definition, locale());
+              const name = () => getDefinitionName(item().definition, locale());
               return (
                 <div
                   draggable="true"
                   onDragStart={(event) => {
                     if (event.dataTransfer) {
                       event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", String(item.id));
+                      event.dataTransfer.setData("text/plain", String(item().id));
                     }
                     setDragItem({
                       kind: "entity",
@@ -292,14 +292,14 @@ export function HandsZoneCard(props: {
                         area: "hands",
                       },
                       index: index(),
-                      entityId: item.id,
+                      entityId: item().id,
                     });
                   }}
                   onDragEnd={() => setDragItem(null)}
                   class="gi-hand-thumb aspect-[7/12] shrink-0 rounded-[5px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing"
                 >
                   <img
-                    src={getImageUrl(item.definition, "card")}
+                    src={getImageUrl(item().definition, "card")}
                     alt={name()}
                     title={name()}
                     draggable="false"
@@ -370,16 +370,16 @@ export function PileZoneCard(props: {
         }
       >
         <div class="gi-pile-strip-height flex items-center gap-1 overflow-x-auto pb-0.5 gi-editor-scroll">
-          <For each={display().items}>
+          <For each={display().items} keyed={(item) => item.id}>
             {(item, index) => {
-              const name = () => getDefinitionName(item.definition, locale());
+              const name = () => getDefinitionName(item().definition, locale());
               return (
                 <div
                   draggable="true"
                   onDragStart={(event) => {
                     if (event.dataTransfer) {
                       event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", String(item.id));
+                      event.dataTransfer.setData("text/plain", String(item().id));
                     }
                     setDragItem({
                       kind: "entity",
@@ -389,14 +389,14 @@ export function PileZoneCard(props: {
                         area: "pile",
                       },
                       index: index(),
-                      entityId: item.id,
+                      entityId: item().id,
                     });
                   }}
                   onDragEnd={() => setDragItem(null)}
                   class="gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing"
                 >
                   <img
-                    src={getImageUrl(item.definition, "card")}
+                    src={getImageUrl(item().definition, "card")}
                     alt={name()}
                     title={name()}
                     draggable="false"

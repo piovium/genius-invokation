@@ -15,6 +15,7 @@
 
 import { For, Show, type Accessor } from "solid-js";
 import type { EntityDefinition, EntityState, EntityTag } from "@gi-tcg/core";
+import type { Draft } from "immer";
 import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
 import {
@@ -26,7 +27,15 @@ import {
   SUPPORT_FILTER_TAGS,
   SUMMON_FILTER_TAGS,
 } from "../state/constants";
-import { getEntityListLimit, getPlayer } from "../state/lookup";
+import { createEntityState } from "../state/factory";
+import { getEntityListLimit } from "../state/lookup";
+import {
+  addEntity,
+  allocateNextId,
+  cloneEntity,
+  moveEntity,
+  removeEntity,
+} from "../state/mutations";
 import {
   computeReorderDelta,
   findDuplicateDefinitionIndex,
@@ -73,11 +82,11 @@ export function EntityAreaInspector(props: {
   who: PlayerIndex;
   area: PlayerEntityArea;
 }) {
-  const { gameState, dispatch, openModal, locale, t } =
+  const { gameState, updateState, openModal, locale, t } =
     useStateEditorContext();
   const meta = () => AREA_META[props.area];
   const areaTitle = () => t(meta().titleKey);
-  const player = () => getPlayer(gameState(), props.who);
+  const player = () => gameState().players[props.who];
   const items = () => player()[props.area];
 
   const limit = () =>
@@ -101,7 +110,9 @@ export function EntityAreaInspector(props: {
     const target = { kind: "area", who, area } as const;
     const currentLocale = locale();
     if (area === "supports") {
-      dispatch({ type: "addEntity", target, definition });
+      updateState((draft) => {
+        addEntity(draft, target, definition);
+      });
       return;
     }
 
@@ -115,11 +126,24 @@ export function EntityAreaInspector(props: {
           })}
           confirmText={t("confirmOverride")}
           onConfirm={() => {
-            dispatch({
-              type: "replaceEntity",
-              target,
-              index: duplicateIndex,
-              definition,
+            updateState((draft) => {
+              const liveList = draft.players[who][area];
+              const liveIndex = findDuplicateDefinitionIndex(
+                liveList,
+                definition.id,
+              );
+              if (liveIndex !== -1) {
+                liveList.splice(
+                  liveIndex,
+                  1,
+                  createEntityState(
+                    definition,
+                    allocateNextId(draft),
+                  ) as Draft<EntityState>,
+                );
+              } else {
+                addEntity(draft, target, definition);
+              }
             });
             closePicker();
           }}
@@ -128,7 +152,9 @@ export function EntityAreaInspector(props: {
       return;
     }
 
-    dispatch({ type: "addEntity", target, definition });
+    updateState((draft) => {
+      addEntity(draft, target, definition);
+    });
     closePicker();
   };
 
@@ -178,12 +204,13 @@ export function EntityAreaInspector(props: {
             size="sm"
             variant="danger"
             disabled={items().length === 0}
-            onClick={() =>
-              dispatch({
-                type: "clearEntities",
-                target: { kind: "area", who: props.who, area: props.area },
-              })
-            }
+            onClick={() => {
+              const who = props.who;
+              const area = props.area;
+              updateState((draft) => {
+                draft.players[who][area] = [];
+              });
+            }}
           >
             {t("clear")}
           </Button>
@@ -198,13 +225,13 @@ export function EntityAreaInspector(props: {
           }
         >
           <div>
-            <For each={items()}>
+            <For each={items()} keyed={(entity) => entity.id}>
               {(entity, index) => (
                 <AreaEntityRow
                   who={props.who}
                   area={props.area}
                   mode={meta().mode}
-                  entity={entity}
+                  entity={entity()}
                   index={index}
                   total={items().length}
                   atLimit={atLimit()}
@@ -234,12 +261,29 @@ function AreaEntityRow(props: {
   total: number;
   atLimit: boolean;
 }) {
-  const { gameState, dispatch, openModal, locale, t } = useStateEditorContext();
+  const { gameState, updateState, openModal, locale, t } =
+    useStateEditorContext();
+  const opponent = (): PlayerIndex => (props.who === 0 ? 1 : 0);
+
+  const atOpponentLimit = () => {
+    const oppLimit =
+      getEntityListLimit(gameState(), {
+        kind: "area",
+        who: opponent(),
+        area: props.area,
+      }) ?? Number.POSITIVE_INFINITY;
+    return gameState().players[opponent()][props.area].length >= oppLimit;
+  };
 
   const actions = (): EntityRowAction[] => {
     const who = props.who;
     const area = props.area;
     const target = { kind: "area", who, area } as const;
+    const opponentTarget = {
+      kind: "area",
+      who: opponent(),
+      area,
+    } as const;
     const index = props.index();
     const list: EntityRowAction[] = [
       {
@@ -248,7 +292,9 @@ function AreaEntityRow(props: {
         title: t("moveUpTitle"),
         disabled: index === 0,
         onClick: () =>
-          dispatch({ type: "moveEntity", target, index, delta: -1 }),
+          updateState((draft) => {
+            moveEntity(draft, target, index, target, index - 1);
+          }),
       },
       {
         label: t("moveDown"),
@@ -256,7 +302,17 @@ function AreaEntityRow(props: {
         title: t("moveDownTitle"),
         disabled: index >= props.total - 1,
         onClick: () =>
-          dispatch({ type: "moveEntity", target, index, delta: 1 }),
+          updateState((draft) => {
+            moveEntity(draft, target, index, target, index + 1);
+          }),
+      },
+      {
+        label: t("moveToOpponent"),
+        disabled: atOpponentLimit(),
+        onClick: () =>
+          updateState((draft) => {
+            moveEntity(draft, target, index, opponentTarget);
+          }),
       },
       {
         label: t("detail"),
@@ -273,7 +329,10 @@ function AreaEntityRow(props: {
       {
         label: t("remove"),
         tone: "danger",
-        onClick: () => dispatch({ type: "removeEntity", target, index }),
+        onClick: () =>
+          updateState((draft) => {
+            removeEntity(draft, target, index);
+          }),
       },
     ];
 
@@ -282,29 +341,28 @@ function AreaEntityRow(props: {
         2,
         0,
         {
-          label: t("duplicateCard"),
+          label: t("duplicateWithState"),
           icon: <CopyIcon class="w-3.5 h-3.5" />,
-          title: t("duplicateCard"),
+          title: t("duplicateWithState"),
           disabled: props.atLimit,
           onClick: () =>
-            dispatch({
-              type: "addEntity",
-              target,
-              definition: props.entity.definition,
+            updateState((draft) => {
+              cloneEntity(draft, target, index);
             }),
         },
         {
           label: t("returnToHands"),
           title: t("returnToHandsTitle"),
           disabled:
-            getPlayer(gameState(), who).hands.length >=
+            gameState().players[who].hands.length >=
             gameState().config.maxHandsCount,
           onClick: () =>
-            dispatch({
-              type: "transferEntity",
-              from: target,
-              to: { kind: "collection", who, area: "hands" },
-              index,
+            updateState((draft) => {
+              moveEntity(draft, target, index, {
+                kind: "collection",
+                who,
+                area: "hands",
+              });
             }),
         },
       );
@@ -332,6 +390,7 @@ function AreaEntityRow(props: {
       )}
       imageMode={props.mode}
       title={getDefinitionName(props.entity.definition, locale())}
+      runtimeId={props.entity.id}
       definition={props.entity.definition}
       tags={getEntityVisibleVarBadges(props.entity)}
       onInspect={openDetailModal}
@@ -358,11 +417,10 @@ function AreaEntityRow(props: {
           position,
         );
         if (delta !== 0) {
-          dispatch({
-            type: "moveEntity",
-            target: listTarget(),
-            index: item.index,
-            delta,
+          const target = listTarget();
+          const toIndex = item.index + delta;
+          updateState((draft) => {
+            moveEntity(draft, target, item.index, target, toIndex);
           });
         }
       }}
