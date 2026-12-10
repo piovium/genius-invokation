@@ -108,17 +108,16 @@ describe("state-editor pure domain rules", () => {
     transformedPairs.forEach(([charId, talentId]) => {
       const charDef = state.data.characters.get(charId);
       const talentDef = state.data.entities.get(talentId);
-      if (charDef && talentDef && talentDef.type === "equipment") {
-        expect(
-          canEquipToCharacter(
-            createEntityState(talentDef, -150),
-            createCharacterState(charDef, -151),
-          ),
-        ).toEqual({ ok: true });
-      }
-      if (charDef && talentDef) {
-        expect(getEquipmentInvalidity(talentDef, charDef)).toBeNull();
-      }
+      expect(charDef).toBeDefined();
+      expect(talentDef).toBeDefined();
+      expect(talentDef?.type).toBe("equipment");
+      expect(
+        canEquipToCharacter(
+          createEntityState(talentDef!, -150),
+          createCharacterState(charDef!, -151),
+        ),
+      ).toEqual({ ok: true });
+      expect(getEquipmentInvalidity(talentDef!, charDef!)).toBeNull();
     });
 
     expect(getRelatedCharacterIdFromEntityId(1121422)).toBe(1214);

@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import type { Draft } from "immer";
+import type { MutableDraft } from "../src/state";
 import {
   CURRENT_VERSION,
   Game,
@@ -64,9 +64,9 @@ import { validateGameState } from "../src/state/validator";
 
 function mutate(
   state: GameState,
-  fn: (draft: Draft<GameState>) => void,
+  fn: (draft: MutableDraft<GameState>) => void,
 ): GameState {
-  const next = cloneGameState(state) as Draft<GameState>;
+  const next = cloneGameState(state) as MutableDraft<GameState>;
   fn(next);
   return next;
 }

@@ -14,20 +14,27 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import type { Draft } from "immer";
-import { CURRENT_VERSION, StateSymbol, type GameState } from "@gi-tcg/core";
+import {
+  CURRENT_VERSION,
+  StateSymbol,
+  serializeGameStateLog,
+  type GameState,
+} from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import {
   addAttachment,
   addEntity,
   buildTeamPresetDice,
   cloneGameState,
+  createCharacterState,
   createDefaultGameState,
+  createEntityState,
   getPlayerTeamDiceTypes,
   importDeck,
   parseStateSnapshot,
   removeCharacter,
   serializeStateSnapshot,
+  type MutableDraft,
 } from "../src/state";
 import {
   encodePlayerDeckShareCode,
@@ -39,9 +46,9 @@ const SAMPLE_DECK_CODE =
 
 function mutate(
   state: GameState,
-  fn: (draft: Draft<GameState>) => void,
+  fn: (draft: MutableDraft<GameState>) => void,
 ): GameState {
-  const next = cloneGameState(state) as Draft<GameState>;
+  const next = cloneGameState(state) as MutableDraft<GameState>;
   fn(next);
   return next;
 }
@@ -113,6 +120,63 @@ describe("snapshot JSON and bidirectional deck share code tools", () => {
       expect(nestedParsed.value.players[0].characters[2]).toBeNull();
     }
 
+    // Strips "official/" gv prefix and selects findLast entry with a valid state.
+    const olderVersionSnap = JSON.stringify({
+      gv: "official/v5.4.0",
+      ...serializeGameStateLog([
+        { state: { ...base, roundNumber: 2 }, canResume: false },
+        { state: { ...base, roundNumber: 7 }, canResume: true },
+      ]),
+    });
+    const multiParsed = parseStateSnapshot(olderVersionSnap, base.data);
+    expect(multiParsed.ok).toBe(true);
+    if (multiParsed.ok) {
+      expect(multiParsed.version).toBe("v5.4.0");
+      expect(multiParsed.versionWarning).toBeUndefined();
+      expect(multiParsed.value.roundNumber).toBe(7);
+    }
+
+    // Preserves StateSymbol on character entity attachments and removedEntities.
+    const removedCharDef = Array.from(base.data.characters.values())[4]!;
+    const withRemoved = mutate(base, (draft) => {
+      const charEntity = addEntity(
+        draft,
+        {
+          kind: "characterEntities",
+          characterId: draft.players[0].characters[0].id,
+        },
+        equipDef,
+      )!;
+      addAttachment(draft, charEntity.id, attachmentDef);
+      draft.players[0].removedEntities = [
+        ...draft.players[0].removedEntities,
+        createCharacterState(removedCharDef, -5001) as MutableDraft<
+          ReturnType<typeof createCharacterState>
+        >,
+        createEntityState(equipDef, -5002) as MutableDraft<
+          ReturnType<typeof createEntityState>
+        >,
+      ];
+    });
+    const removedParsed = parseStateSnapshot(
+      serializeStateSnapshot(withRemoved),
+      base.data,
+    );
+    expect(removedParsed.ok).toBe(true);
+    if (removedParsed.ok) {
+      expect(
+        removedParsed.value.players[0].characters[0].entities[0].attachments[0][
+          StateSymbol
+        ],
+      ).toBe("attachment");
+      expect(removedParsed.value.players[0].removedEntities[0][StateSymbol]).toBe(
+        "character",
+      );
+      expect(removedParsed.value.players[0].removedEntities[1][StateSymbol]).toBe(
+        "entity",
+      );
+    }
+
     // Corrupted partial states fail cleanly.
     const badPartial = parseStateSnapshot(
       JSON.stringify({
@@ -178,6 +242,7 @@ describe("snapshot JSON and bidirectional deck share code tools", () => {
       8,
     );
     expect(preset.length).toBe(8);
-    expect(new Set(preset).isSubsetOf(new Set(teamElements))).toBe(true);
+    const teamSet = new Set(teamElements);
+    expect(preset.every((dice) => teamSet.has(dice))).toBe(true);
   });
 });

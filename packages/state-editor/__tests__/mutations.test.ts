@@ -14,27 +14,45 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import type { Draft } from "immer";
+import type { MutableDraft } from "../src/state";
 import { createStore, reconcile, snapshot } from "solid-js";
 import { PlungingStatus, StateSymbol, type GameState } from "@gi-tcg/core";
+import { DiceType } from "@gi-tcg/typings";
 import { Aura } from "@gi-tcg/typings";
 import {
   addAttachment,
+  addDice,
   addEntity,
   allocateNextId,
   cloneEntity,
   cloneGameState,
   createDefaultGameState,
   createEntityState,
+  defeatCharacter,
+  drawTopCard,
+  equipEntityToCharacter,
+  fillAllEnergy,
+  healAllCharacters,
   moveEntity,
   prepareNewRound,
+  removeAttachment,
+  removeCharacter,
+  removeEntity,
+  reorderAttachment,
   replaceCharacter,
+  reviveCharacter,
+  setDiceCount,
+  setDicePreset,
+  swapCharacters,
   swapPlayers,
   transformCharacterDefinition,
 } from "../src/state";
 
-function mutate(state: GameState, fn: (draft: Draft<GameState>) => void): GameState {
-  const next = cloneGameState(state) as Draft<GameState>;
+function mutate(
+  state: GameState,
+  fn: (draft: MutableDraft<GameState>) => void,
+): GameState {
+  const next = cloneGameState(state) as MutableDraft<GameState>;
   fn(next);
   return next;
 }
@@ -180,5 +198,104 @@ describe("state-editor mutations and Solid 2.0 store round-trip", () => {
     expect(snap[StateSymbol]).toBe("game");
     expect(snap.players[0].roundSkillLog instanceof Map).toBe(true);
     expect(snap.players[0].roundSkillLog.get(1301)).toEqual([13011, 13012]);
+  });
+
+  test("character lifecycle, equipment conflict replacement, attachments, dice, heal/energy, and draw mutations", () => {
+    const base = createDefaultGameState();
+    const claymoreDef = Array.from(base.data.entities.values()).find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("claymore"),
+    )!;
+    const swordDef = Array.from(base.data.entities.values()).find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("sword"),
+    )!;
+    const attDefs = Array.from(base.data.attachments.values()).slice(0, 2);
+    const supportDef = Array.from(base.data.entities.values()).find(
+      (def) => def.type === "support",
+    )!;
+
+    // swapCharacters handles sparse/empty slots and updates defeat/revive/activeCharacterId.
+    const charMutated = mutate(base, (draft) => {
+      const char0Id = draft.players[0].characters[0].id;
+      const char1Id = draft.players[0].characters[1].id;
+      expect(removeCharacter(draft, 0, 2)).toBe(true);
+      expect(swapCharacters(draft, 0, 0, 2)).toBe(true);
+      expect(draft.players[0].characters[2]?.id).toBe(char0Id);
+      expect(draft.players[0].characters[0]).toBeNull();
+
+      expect(defeatCharacter(draft, char0Id)).toBe(true);
+      expect(draft.players[0].characters[2]?.variables.alive).toBe(0);
+      expect(draft.players[0].activeCharacterId).toBe(char1Id);
+
+      // Reviving when all others are defeated restores activeCharacterId.
+      expect(defeatCharacter(draft, char1Id)).toBe(true);
+      expect(reviveCharacter(draft, char0Id)).toBe(true);
+      expect(draft.players[0].characters[2]?.variables.health).toBe(1);
+      expect(draft.players[0].activeCharacterId).toBe(char0Id);
+
+      draft.players[0].characters[2]!.variables.health = 2;
+      draft.players[0].characters[2]!.variables.energy = 0;
+      healAllCharacters(draft, 0);
+      fillAllEnergy(draft, 0);
+    });
+    expect(charMutated.players[0].characters[2]?.variables.health).toBe(10);
+    expect(charMutated.players[0].characters[2]?.variables.energy).toBe(
+      charMutated.players[0].characters[2]?.variables.maxEnergy,
+    );
+
+    // equipEntityToCharacter, attachments, removeEntity, dice, and drawTopCard.
+    const entityMutated = mutate(base, (draft) => {
+      const hands0 = { kind: "collection", who: 0, area: "hands" } as const;
+      const pile0 = { kind: "collection", who: 0, area: "pile" } as const;
+      const supports0 = { kind: "area", who: 0, area: "supports" } as const;
+      const dilucId = draft.players[0].characters[0].id;
+
+      const eq1 = addEntity(draft, hands0, claymoreDef)!;
+      addEntity(draft, hands0, claymoreDef);
+      expect(equipEntityToCharacter(draft, hands0, 0, 0, 0, false)).toBe(true);
+      expect(draft.players[0].characters[0].entities).toHaveLength(1);
+      // Incompatible weapon is rejected.
+      addEntity(draft, hands0, swordDef);
+      expect(equipEntityToCharacter(draft, hands0, 1, 0, 0, false)).toBe(false);
+      // Replace existing weapon on Diluc.
+      expect(equipEntityToCharacter(draft, hands0, 0, 0, 0, true)).toBe(true);
+      expect(draft.players[0].characters[0].entities).toHaveLength(1);
+      expect(draft.players[0].characters[0].entities[0].id).not.toBe(eq1.id);
+
+      // Attachments reorder & remove.
+      const attachedHost = addEntity(draft, hands0, supportDef)!;
+      const a0 = addAttachment(draft, attachedHost.id, attDefs[0])!;
+      const a1 = addAttachment(draft, attachedHost.id, attDefs[1])!;
+      reorderAttachment(draft, attachedHost.id, 0, 1);
+      expect(attachedHost.attachments.map((a) => a.id)).toEqual([a1.id, a0.id]);
+      removeAttachment(draft, attachedHost.id, 0);
+      expect(attachedHost.attachments.map((a) => a.id)).toEqual([a0.id]);
+
+      // Remove entity.
+      addEntity(draft, supports0, supportDef);
+      expect(removeEntity(draft, supports0, 0)).toBe(true);
+      expect(draft.players[0].supports).toHaveLength(0);
+
+      // Dice operations.
+      setDicePreset(draft, 0, [DiceType.Omni, DiceType.Cryo]);
+      addDice(draft, 0, [DiceType.Pyro, DiceType.Pyro]);
+      setDiceCount(draft, 0, DiceType.Pyro, 1);
+      expect(draft.players[0].dice).toEqual([
+        DiceType.Omni,
+        DiceType.Cryo,
+        DiceType.Pyro,
+      ]);
+
+      // Draw from pile top.
+      addEntity(draft, pile0, supportDef);
+      addEntity(draft, pile0, claymoreDef);
+      const beforeHands = draft.players[0].hands.length;
+      drawTopCard(draft, 0, 1);
+      expect(draft.players[0].hands.length).toBe(beforeHands + 1);
+      expect(draft.players[0].pile.length).toBe(1);
+      expect(draft.players[0].characters[0].id).toBe(dilucId);
+    });
+    expect(entityMutated.players[0].hands.at(-1)?.definition.id).toBe(
+      supportDef.id,
+    );
   });
 });

@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import type { Draft } from "immer";
+import type { MutableDraft } from "../src/state";
 import type { GameState } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import { createTranslator } from "../src/i18n";
@@ -29,13 +29,14 @@ import {
   createEntityState,
 } from "../src/state/factory";
 import { addEntity, transformCharacterDefinition } from "../src/state/mutations";
+import { parseEditableSchema, validateEditableSchemaValue } from "../src/state/schema";
 import { validateGameState } from "../src/state/validator";
 
 function mutate(
   state: GameState,
-  fn: (draft: Draft<GameState>) => void,
+  fn: (draft: MutableDraft<GameState>) => void,
 ): GameState {
-  const next = cloneGameState(state) as Draft<GameState>;
+  const next = cloneGameState(state) as MutableDraft<GameState>;
   fn(next);
   return next;
 }
@@ -94,6 +95,11 @@ describe("state-editor validator, catalog, and i18n", () => {
     expect(issuesEn.map((i) => i.message)).toContain(tEn("val.roundOutOfRange"));
     expect(issuesEn.map((i) => i.message)).toContain(tEn("val.winnerMustBeNull"));
     expect(issuesZh.some((i) => i.message.includes("回合数"))).toBe(true);
+    if (base.extensions[0]?.definition.schema) {
+      expect(
+        issuesEn.some((i) => i.message.includes("Extension")),
+      ).toBe(true);
+    }
 
     // Apply all repairs except extension state (which requires manual value edit).
     const repaired = mutate(invalid, (draft) => {
@@ -198,11 +204,9 @@ describe("state-editor validator, catalog, and i18n", () => {
   });
 
   test("zh-CN and en dictionaries share exact keys and resolve asset names", () => {
-    expect(
-      new Set(Object.keys(enDict)).symmetricDifference(
-        new Set(Object.keys(zhCnDict)),
-      ).size,
-    ).toBe(0);
+    expect(Object.keys(enDict).toSorted()).toEqual(
+      Object.keys(zhCnDict).toSorted(),
+    );
 
     const tEn = createTranslator("en");
     const tZh = createTranslator("zh-CN");
@@ -211,5 +215,74 @@ describe("state-editor validator, catalog, and i18n", () => {
 
     expect(getSafeName(1301, "en")).toBe("Diluc");
     expect(getSafeName(1301, "zh-CN")).toBe("迪卢克");
+  });
+
+  test("validateEditableSchemaValue checks all schema kinds and nested paths", () => {
+    const tEn = createTranslator("en");
+    const runValidation = (rawSchema: unknown, value: unknown) => {
+      const issues: ReturnType<typeof validateGameState> = [];
+      validateEditableSchemaValue(
+        parseEditableSchema(rawSchema),
+        value,
+        999,
+        "",
+        issues,
+        tEn,
+      );
+      return issues.map((issue) => issue.message);
+    };
+
+    expect(runValidation({ type: "string" }, "ok")).toEqual([]);
+    expect(runValidation({ type: "string" }, 123)).toHaveLength(1);
+
+    expect(runValidation({ enum: ["a", "b"] }, "a")).toEqual([]);
+    expect(runValidation({ enum: ["a", "b"] }, "c")).toHaveLength(1);
+
+    expect(
+      runValidation({ type: "integer", minimum: 1, maximum: 5 }, 3),
+    ).toEqual([]);
+    expect(
+      runValidation({ type: "integer", minimum: 1, maximum: 5 }, 2.5),
+    ).toHaveLength(1);
+    expect(
+      runValidation({ type: "integer", minimum: 1, maximum: 5 }, Number.NaN),
+    ).toHaveLength(1);
+    expect(
+      runValidation({ type: "number", minimum: 0, maximum: 10 }, 12),
+    ).toHaveLength(1);
+
+    expect(runValidation({ type: "boolean" }, true)).toEqual([]);
+    expect(runValidation({ type: "boolean" }, "true")).toHaveLength(1);
+
+    const complexSchema = {
+      type: "object",
+      properties: {
+        pair: {
+          type: "array",
+          prefixItems: [{ type: "integer" }, { type: "boolean" }],
+        },
+        tags: {
+          type: "array",
+          items: { type: "string" },
+        },
+        opaque: {},
+      },
+    };
+    expect(
+      runValidation(complexSchema, {
+        pair: [1, false],
+        tags: ["x", "y"],
+        opaque: { anything: 1 },
+      }),
+    ).toEqual([]);
+
+    const nestedErrors = runValidation(complexSchema, {
+      pair: [1],
+      tags: ["ok", 42],
+      opaque: null,
+    });
+    expect(nestedErrors.some((msg) => msg.includes("pair"))).toBe(true);
+    expect(nestedErrors.some((msg) => msg.includes("pair[1]"))).toBe(true);
+    expect(nestedErrors.some((msg) => msg.includes("tags[1]"))).toBe(true);
   });
 });
