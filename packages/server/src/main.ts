@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -14,21 +15,28 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import { serve } from "@hono/node-server";
-import { root } from "./app.module";
-import { initializeServices, roomsService } from "./services";
 import type { AddressInfo } from "node:net";
+import { serve } from "@hono/node-server";
+import { createApp } from "./app.ts";
+import { createFrontendApp } from "./frontend.ts";
+import { createRuntime } from "./runtime.ts";
 
 export async function startServer() {
-  await using disposeStack = await initializeServices();
+  const runtime = await createRuntime();
+  await using disposeStack = runtime.disposeStack;
+
+  const frontendApp = await createFrontendApp(runtime.env.isProduction);
+  const app = createApp(runtime, frontendApp);
+
   const { promise, resolve, reject } = Promise.withResolvers<AddressInfo>();
   const server = serve(
     {
-      fetch: root.fetch,
-      port: Number(process.env.PORT ?? 3000),
+      fetch: app.fetch,
+      port: runtime.env.port,
       hostname: "::",
       serverOptions: {
         keepAliveTimeout: 65000,
+        headersTimeout: 15_000,
         requestTimeout: 0,
       },
     },
@@ -37,9 +45,18 @@ export async function startServer() {
   server.once("error", reject);
   const { address, port } = await promise;
   server.off("error", reject);
+
+  // LIFO disposal: drain active rooms before closing HTTP, draining tasks, Redis, and DB.
   disposeStack.use(server);
-  disposeStack.defer(() => roomsService.waitForShutdown());
-  console.log(`Server listening at http://[${address}]:${port}`);
+  disposeStack.use(runtime.rooms);
+
+  const host =
+    address === "::" || address === "0.0.0.0"
+      ? "localhost"
+      : address.includes(":")
+        ? `[${address}]`
+        : address;
+  console.log(`Server listening at http://${host}:${port}`);
   return disposeStack.move();
 }
 

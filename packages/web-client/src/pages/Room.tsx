@@ -17,12 +17,25 @@ import { paths } from "../router";
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { Layout } from "../layouts/Layout";
 import {
-  PlayerInfo,
+  api,
+  ApiError,
+  assertOk,
+  openSseStream,
+  readJson,
+  type PlayerInfo,
+  type RpcTimer,
+  type SSEInitialized,
+  type SSEPayload,
+  type SSERpcData,
+} from "../api";
+import {
   roomCodeToId,
   getPlayerAvatarUrl,
   getErrorMessage,
 } from "../utils";
 import {
+  affects,
+  refresh,
   Show,
   Loading,
   Errored,
@@ -37,7 +50,6 @@ import {
   Component,
   createUniqueId,
 } from "solid-js";
-import axios, { AxiosError } from "axios";
 import "@gi-tcg/web-ui-core/style.css";
 import EventSourceStream from "@server-sent-stream/web";
 import {
@@ -59,133 +71,283 @@ import type { CancellablePlayerIO } from "@gi-tcg/core";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 
-import { fetchProfile, type ProfileSummary } from "../profiles";
+import { fetchProfile } from "../profiles";
 
-interface InitializedPayload {
-  profile: ProfileSummary;
-  who: 0 | 1;
-  config: {
-    watchable: boolean;
-  };
-  myPlayerInfo: PlayerInfo;
-  oppPlayerInfo: PlayerInfo;
-}
+const KNOWN_SSE_TYPES = new Set([
+  "waiting",
+  "ping",
+  "initialized",
+  "notification",
+  "error",
+  "closed",
+  "rpc",
+  "oppRpc",
+]);
 
-interface RpcTimer {
-  current: number;
-  total: number;
-}
-
-interface ActionRequestPayload {
-  id: number;
-  timer: RpcTimer;
-  request: string;
+function parseRoomSsePayload(raw: string): SSEPayload {
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("type" in parsed) ||
+    typeof parsed.type !== "string" ||
+    !KNOWN_SSE_TYPES.has(parsed.type)
+  ) {
+    throw new Error(`Invalid SSE payload: ${raw}`);
+  }
+  return parsed as SSEPayload;
 }
 
 const SSE_RECONNECT_TIMEOUT = 30 * 1000;
+const SSE_RETRY_BASE_MS = 1000;
+const SSE_RETRY_MAX_MS = 15 * 1000;
+const RPC_SUBMIT_RETRY_DELAYS_MS = [300, 800];
+const TIMER_GRACE_SECONDS = 2;
+
+const sleepMs = (ms: number) =>
+  new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+
+const isRetryableRpcSubmitError = (error: unknown) => {
+  if (error instanceof ApiError) {
+    return error.status === 429 || error.status >= 500;
+  }
+  return error instanceof TypeError;
+};
+
+interface ReconnectSseOptions<T> {
+  onError?: (e: Error) => void;
+  isTerminal?: (payload: T) => boolean;
+  parse?: (raw: string) => T;
+}
+
+type SseState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "connecting"; readonly controller: AbortController }
+  | {
+      readonly kind: "open";
+      readonly controller: AbortController;
+      readonly idleTimer: number;
+    }
+  | { readonly kind: "retrying"; readonly retryTimer: number }
+  | { readonly kind: "ended" }
+  | { readonly kind: "aborted" };
+
+function clearSseTimers(state: SseState) {
+  if (state.kind === "open") {
+    window.clearTimeout(state.idleTimer);
+  } else if (state.kind === "retrying") {
+    window.clearTimeout(state.retryTimer);
+  }
+}
 
 const createReconnectSse = <T,>(
   url: string | (() => string),
   onPayload: (payload: T) => void | Promise<void>,
-  onError?: (e: Error) => void,
-): [fetch: () => void, abort: () => void] => {
-  let reconnectTimeout: number | null = null;
-  let abortController: AbortController | null = null;
-  let cancelled = false;
-  let activating = false;
+  options: ReconnectSseOptions<T> = {},
+): [
+  fetch: () => void,
+  abort: () => void,
+  ensureConnected: () => void,
+] => {
+  const {
+    onError,
+    isTerminal,
+    parse = (raw) => JSON.parse(raw) as T,
+  } = options;
+  let state: SseState = { kind: "idle" };
+  let attempt = 0;
 
-  const resetReconnectTimer = () => {
-    if (reconnectTimeout) {
-      clearTimeout(reconnectTimeout);
-    }
-    reconnectTimeout = setTimeout(() => {
+  const isCurrent = (controller: AbortController) =>
+    (state.kind === "connecting" || state.kind === "open") &&
+    state.controller === controller;
+
+  const armIdleTimer = (controller: AbortController) => {
+    const idleTimer = window.setTimeout(() => {
+      if (!isCurrent(controller)) {
+        return;
+      }
       console.warn?.("No data received, reconnecting...");
-      abortController?.abort();
+      controller.abort();
     }, SSE_RECONNECT_TIMEOUT);
+    state = { kind: "open", controller, idleTimer };
+  };
+
+  const resetIdleTimer = (controller: AbortController) => {
+    if (!isCurrent(controller)) {
+      return;
+    }
+    clearSseTimers(state);
+    armIdleTimer(controller);
+  };
+
+  const scheduleRetry = () => {
+    if (
+      state.kind === "aborted" ||
+      state.kind === "ended" ||
+      state.kind === "retrying"
+    ) {
+      return;
+    }
+    const maxDelay = Math.min(
+      SSE_RETRY_BASE_MS * 2 ** attempt,
+      SSE_RETRY_MAX_MS,
+    );
+    attempt++;
+    // Full jitter spreads reconnect spikes after rolling restarts or transient outages.
+    const retryTimer = window.setTimeout(() => {
+      if (state.kind !== "retrying") {
+        return;
+      }
+      state = { kind: "idle" };
+      connect();
+    }, Math.floor(Math.random() * maxDelay));
+    state = { kind: "retrying", retryTimer };
   };
 
   const connect = () => {
-    if (cancelled) {
+    if (
+      state.kind === "aborted" ||
+      state.kind === "ended" ||
+      state.kind === "connecting" ||
+      state.kind === "open"
+    ) {
       return;
     }
-    if (activating) {
-      return;
-    }
-    activating = true;
-    abortController = new AbortController();
-    axios
-      .get(typeof url === "function" ? url() : url, {
-        headers: {
-          Accept: "text/event-stream",
-        },
-        responseType: "stream",
-        signal: abortController.signal,
-        adapter: "fetch",
-        validateStatus: () => true, // Accept all status codes
-      })
+    clearSseTimers(state);
+    const controller = new AbortController();
+    state = { kind: "connecting", controller };
+    const targetUrl = typeof url === "function" ? url() : url;
+
+    openSseStream(targetUrl, controller.signal)
       .then(async (response) => {
-        if (response.status !== 200) {
-          onError?.(
-            new AxiosError(
-              response.statusText,
-              `${response.status}`,
-              void 0,
-              void 0,
-              response,
-            ),
-          );
+        if (!isCurrent(controller)) {
           return;
         }
-        console.log(`${url} CONNECTED`);
-        const data: ReadableStream = response.data;
+        console.log(`${targetUrl} CONNECTED`);
+        const data = response.body;
+        if (!data) {
+          throw new Error("Empty SSE stream");
+        }
         const reader = data.pipeThrough(new EventSourceStream()).getReader();
 
-        activating = false;
-        resetReconnectTimer(); // Start the timer after connection is established
+        attempt = 0;
+        armIdleTimer(controller);
 
         for (;;) {
           const { value, done } = await reader.read();
+          if (!isCurrent(controller)) {
+            return;
+          }
           if (done) {
             break;
           }
-          resetReconnectTimer(); // Reset the timer on receiving data
-          const payload = JSON.parse(value.data);
+          attempt = 0;
+          resetIdleTimer(controller);
           try {
+            const payload = parse(value.data);
             await onPayload(payload);
+            if (isTerminal?.(payload)) {
+              clearSseTimers(state);
+              state = { kind: "ended" };
+              controller.abort();
+              return;
+            }
           } catch (e) {
-            abortController?.abort();
+            controller.abort();
             throw e;
           }
         }
 
-        if (reconnectTimeout) {
-          clearTimeout(reconnectTimeout);
+        if (isCurrent(controller)) {
+          clearSseTimers(state);
+          state = { kind: "idle" };
+          scheduleRetry();
         }
       })
       .catch((error) => {
-        // network error / abort error, try reconnect later
-        activating = false;
-        if (cancelled) {
+        if (!isCurrent(controller)) {
           return;
         }
-        onError?.(error);
-        setTimeout(connect, 1000);
+        clearSseTimers(state);
+        state = { kind: "idle" };
+        if (error instanceof ApiError) {
+          onError?.(error);
+          if (error.status >= 500 || error.status === 429) {
+            scheduleRetry();
+          }
+          return;
+        }
+        controller.abort();
+        onError?.(error instanceof Error ? error : new Error(String(error)));
+        scheduleRetry();
       });
   };
 
   return [
     () => {
-      cancelled = false;
-      activating = false;
+      clearSseTimers(state);
+      if (state.kind === "connecting" || state.kind === "open") {
+        state.controller.abort();
+      }
+      state = { kind: "idle" };
+      attempt = 0;
       connect();
     },
     () => {
-      cancelled = true;
-      activating = false;
-      abortController?.abort();
+      clearSseTimers(state);
+      const prev = state;
+      state = { kind: "aborted" };
+      if (prev.kind === "connecting" || prev.kind === "open") {
+        prev.controller.abort();
+      }
+    },
+    () => {
+      if (
+        state.kind === "aborted" ||
+        state.kind === "ended" ||
+        state.kind === "connecting" ||
+        state.kind === "open"
+      ) {
+        return;
+      }
+      attempt = 0;
+      connect();
     },
   ];
 };
+
+function createCountdown(onExpire: () => void) {
+  const [timer, setTimer] = createSignal<RpcTimer | null>(null);
+  let deadlineMs: number | null = null;
+
+  return {
+    timer,
+    set(next: RpcTimer | null) {
+      deadlineMs =
+        next && Number.isFinite(next.current)
+          ? performance.now() + next.current * 1000
+          : null;
+      setTimer(next);
+    },
+    tick(now: number) {
+      const current = timer();
+      if (!current || deadlineMs === null) {
+        return;
+      }
+      const remaining = Math.ceil((deadlineMs - now) / 1000);
+      // Match server RPC_GRACE_SECONDS so in-flight responses are not canceled prematurely at 0s.
+      if (remaining <= -TIMER_GRACE_SECONDS) {
+        onExpire();
+        deadlineMs = null;
+        setTimer(null);
+        return;
+      }
+      setTimer({ ...current, current: Math.max(0, remaining) });
+    },
+  };
+}
 
 export default function Room() {
   const params = useParams<{ code: string }>();
@@ -214,7 +376,7 @@ function RoomSession(props: {
   const id = () => roomCodeToId(props.code);
   const { status } = useAuth();
   const [playerIo, setPlayerIo] = createSignal<WebUiPlayerIO>();
-  const [initialized, setInitialized] = createSignal<InitializedPayload>();
+  const [initialized, setInitialized] = createSignal<SSEInitialized>();
   const [loading, setLoading] = createSignal(true);
   const [failed, setFailed] = createSignal<null | string>(null);
   const [chessboard, setChessboard] =
@@ -224,39 +386,33 @@ function RoomSession(props: {
   const [observerMode, setObserverMode] = createSignal(false);
   const [oppPlayerIo, setOppPlayerIo] = createSignal<CancellablePlayerIO>();
 
-  const reportStreamError = async (e: Error) => {
-    if (!initialized()) {
-      setLoading(false);
-      setFailed(getErrorMessage(e));
-    }
-    if (e instanceof AxiosError) {
-      const response = e.response;
-      if (response?.data instanceof ReadableStream) {
-        try {
-          response.data = await new Response(response.data).json();
-        } catch {}
-        const message = getErrorMessage(e);
-        if (initialized()) {
-          alert(message);
-        } else {
-          setLoading(false);
-          setFailed(message);
-        }
-        console.error(response.data);
+  const reportStreamError = (e: Error) => {
+    const message = getErrorMessage(e);
+    if (initialized()) {
+      if (e instanceof ApiError) {
+        alert(message);
       }
+    } else {
+      setLoading(false);
+      setFailed(message);
     }
     console.error(e);
   };
 
-  const initializeClient = async (payload: InitializedPayload) => {
+  const initializeClient = async (payload: SSEInitialized) => {
     const profile = await fetchProfile(payload.profile);
     const onGiveUp = async () => {
       try {
-        const { data } = await axios.post(
-          `rooms/${id()}/players/${props.playerId}/giveUp`,
+        await assertOk(
+          api.rooms[":roomId"].players[":targetPlayerId"].giveUp.$post({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(props.playerId),
+            },
+          }),
         );
       } catch (e) {
-        if (e instanceof AxiosError) {
+        if (e instanceof ApiError) {
           alert(getErrorMessage(e));
         }
         console.error(e);
@@ -276,33 +432,59 @@ function RoomSession(props: {
     }
   };
 
-  const onActionRequested = async (payload: ActionRequestPayload) => {
+  const onActionRequested = async (payload: SSERpcData) => {
     const io = playerIo();
     if (!io || payload.id === lastRpcId) {
       return;
     }
     lastRpcId = payload.id;
-    setCurrentMyTimer(payload.timer);
+    myCountdown.set(payload.timer);
     const request = RpcRequest.decode(base64Decode(payload.request));
     const response = await io.rpc(request).catch(() => void 0);
     if (!response || lastRpcId !== payload.id) {
       return;
     }
-    setCurrentMyTimer(null);
-    try {
-      const reply = axios.post(
-        `rooms/${id()}/players/${props.playerId}/actionResponse`,
-        {
-          id: payload.id,
-          response: base64Encode(RpcResponse.encode(response).finish()),
-        },
-      );
-      await reply;
-    } catch (e) {
-      if (e instanceof AxiosError) {
-        alert(getErrorMessage(e));
+    myCountdown.set(null);
+    const encodedResponse = base64Encode(RpcResponse.encode(response).finish());
+    let attemptIndex = 0;
+    for (;;) {
+      try {
+        await assertOk(
+          api.rooms[":roomId"].players[":targetPlayerId"].actionResponse.$post({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(props.playerId),
+            },
+            json: {
+              id: payload.id,
+              response: encodedResponse,
+            },
+          }),
+        );
+        return;
+      } catch (e) {
+        // Retry may observe 404 if the previous attempt already landed on the server.
+        if (attemptIndex > 0 && e instanceof ApiError && e.status === 404) {
+          return;
+        }
+        if (
+          attemptIndex < RPC_SUBMIT_RETRY_DELAYS_MS.length &&
+          isRetryableRpcSubmitError(e) &&
+          lastRpcId === payload.id
+        ) {
+          await sleepMs(RPC_SUBMIT_RETRY_DELAYS_MS[attemptIndex++]!);
+          continue;
+        }
+        if (lastRpcId === payload.id) {
+          // Clear deduplication ID after retries fail so a subsequent SSE reconnect can re-prompt.
+          lastRpcId = null;
+        }
+        if (e instanceof ApiError) {
+          alert(getErrorMessage(e));
+        }
+        console.error(e);
+        return;
       }
-      console.error(e);
     }
   };
 
@@ -311,153 +493,172 @@ function RoomSession(props: {
       return;
     }
     try {
-      const { data } = await axios.delete(`rooms/${id()}`);
+      await assertOk(
+        api.rooms[":roomId"].$delete({ param: { roomId: String(id()) } }),
+      );
       history.back();
     } catch (e) {
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e));
       }
       console.error(e);
     }
   };
 
-  const [currentMyTimer, setCurrentMyTimer] = createSignal<RpcTimer | null>(
-    null,
-  );
-  const [currentOppTimer, setCurrentOppTimer] = createSignal<RpcTimer | null>(
-    null,
-  );
+  const myCountdown = createCountdown(() => {
+    playerIo()?.cancelRpc();
+  });
+  const oppCountdown = createCountdown(() => {
+    oppPlayerIo()?.cancelRpc?.();
+  });
   let lastRpcId: number | null = null;
   let countDownTimerIntervalId: number | null = null;
+
   const countDownTimer = () => {
-    const myTimer = currentMyTimer();
-    if (myTimer) {
-      const current = myTimer.current - 1;
-      setCurrentMyTimer({ ...myTimer, current });
-      if (current <= 0) {
-        playerIo()?.cancelRpc();
-        setCurrentMyTimer(null);
-      }
-    }
-    const oppTimer = currentOppTimer();
-    if (oppTimer) {
-      const current = oppTimer.current - 1;
-      setCurrentOppTimer({ ...oppTimer, current });
-      if (current <= 0) {
-        oppPlayerIo()?.cancelRpc?.();
-        setCurrentOppTimer(null);
-      }
-    }
+    const now = performance.now();
+    myCountdown.tick(now);
+    oppCountdown.tick(now);
   };
   const setActionTimer = () => {
     countDownTimerIntervalId = window.setInterval(countDownTimer, 1000);
   };
   const cleanActionTimer = () => {
-    if (countDownTimerIntervalId) {
+    if (countDownTimerIntervalId !== null) {
       window.clearInterval(countDownTimerIntervalId);
+      countDownTimerIntervalId = null;
     }
   };
 
   const roomInfo = createMemo(() =>
-    axios.get<{ status: string }>(`rooms/${id()}`).then(({ data }) => data),
+    readJson(api.rooms[":roomId"].$get({ param: { roomId: String(id()) } })),
   );
   const loadingNotice = () => (
     <div class="mb-3 alert alert-outline-info">{t("roomLoading")}</div>
   );
 
-  const [fetchMyNotification, abortMyNotification] = createReconnectSse(
-    () => `rooms/${id()}/players/${props.playerId}/notification`,
-    async (payload: any) => {
-      setLoading(false);
-      switch (payload.type) {
-        case "initialized": {
-          await initializeClient(payload);
-          setFailed(null);
-          setInitialized(payload);
-          if (payload?.config?.watchable && allowWatchOpp()) {
-            setObserverMode(true);
-          }
-          break;
-        }
-        case "notification": {
-          const notification = Notification.decode(base64Decode(payload.data));
-          playerIo()?.notify(notification);
-          break;
-        }
-        case "oppRpc": {
-          setCurrentOppTimer(payload.oppTimer ?? null);
-          break;
-        }
-        case "rpc": {
-          const rpc: ActionRequestPayload | null = payload.data;
-          if (rpc) {
-            onActionRequested(rpc);
-          } else {
-            // 观战方收到 RPC 状态变化时取消 RPC（玩家已完成 RPC 无需取消）
-            if (!props.action) {
-              playerIo()?.cancelRpc();
+  const [fetchMyNotification, abortMyNotification, ensureMyNotification] =
+    createReconnectSse<SSEPayload>(
+      () =>
+        api.rooms[":roomId"].players[":targetPlayerId"].notification
+          .$url({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(props.playerId),
+            },
+          })
+          .toString(),
+      async (payload) => {
+        setLoading(false);
+        switch (payload.type) {
+          case "initialized": {
+            const isFirstInit = !initialized();
+            await initializeClient(payload);
+            setFailed(null);
+            setInitialized(payload);
+            if (isFirstInit && payload.config.watchable && allowWatchOpp()) {
+              setObserverMode(true);
             }
-            setCurrentMyTimer(null);
+            break;
           }
-          break;
+          case "notification": {
+            const notification = Notification.decode(base64Decode(payload.data));
+            playerIo()?.notify(notification);
+            break;
+          }
+          case "oppRpc": {
+            oppCountdown.set(payload.oppTimer);
+            break;
+          }
+          case "rpc": {
+            if (payload.data) {
+              onActionRequested(payload.data);
+            } else {
+              // Cancel any stale UI prompt once the server closes or times out the active RPC.
+              lastRpcId = null;
+              playerIo()?.cancelRpc();
+              myCountdown.set(null);
+            }
+            break;
+          }
+          case "error": {
+            alert(t("fatalError", { message: payload.message }));
+            break;
+          }
+          case "closed": {
+            affects(roomInfo);
+            void refresh(roomInfo);
+            break;
+          }
+          default: {
+            console.log("%c%s", "color: green", JSON.stringify(payload));
+            break;
+          }
         }
-        case "error": {
-          alert(t("fatalError", { message: payload.message }));
-          break;
-        }
-        default: {
-          console.log("%c%s", "color: green", JSON.stringify(payload));
-          break;
-        }
-      }
-    },
-    reportStreamError,
-  );
+      },
+      {
+        onError: reportStreamError,
+        isTerminal: (payload) => payload.type === "closed",
+        parse: parseRoomSsePayload,
+      },
+    );
 
   const getOppPlayerId = () => initialized()?.oppPlayerInfo.id;
   const allowWatchOpp = () => !props.action;
 
-  const [fetchOppNotification, abortOppNotification] = createReconnectSse(
-    () => `rooms/${id()}/players/${getOppPlayerId()}/notification`,
-    (payload: any) => {
-      switch (payload.type) {
-        case "initialized": {
-          const myPlayerIo = playerIo();
-          if (myPlayerIo) {
-            const oppPlayerIo = myPlayerIo.oppController.open();
-            setOppPlayerIo(oppPlayerIo);
+  const [fetchOppNotification, abortOppNotification, ensureOppNotification] =
+    createReconnectSse<SSEPayload>(
+      () =>
+        api.rooms[":roomId"].players[":targetPlayerId"].notification
+          .$url({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(getOppPlayerId()),
+            },
+          })
+          .toString(),
+      (payload) => {
+        switch (payload.type) {
+          case "initialized": {
+            const myPlayerIo = playerIo();
+            if (myPlayerIo) {
+              const oppPlayerIo = myPlayerIo.oppController.open();
+              setOppPlayerIo(oppPlayerIo);
+            }
+            break;
           }
-          break;
-        }
-        case "notification": {
-          const notification = Notification.decode(base64Decode(payload.data));
-          oppPlayerIo()?.notify(notification);
-          break;
-        }
-        case "rpc": {
-          const rpc: ActionRequestPayload | null = payload.data;
-          if (rpc) {
-            const request = RpcRequest.decode(base64Decode(rpc.request));
-            oppPlayerIo()
-              ?.rpc(request)
-              .catch(() => void 0);
-          } else {
-            oppPlayerIo()?.cancelRpc?.();
-            setCurrentOppTimer(null);
+          case "notification": {
+            const notification = Notification.decode(base64Decode(payload.data));
+            oppPlayerIo()?.notify(notification);
+            break;
           }
-          break;
+          case "rpc": {
+            if (payload.data) {
+              const request = RpcRequest.decode(base64Decode(payload.data.request));
+              oppPlayerIo()
+                ?.rpc(request)
+                .catch(() => void 0);
+            } else {
+              oppPlayerIo()?.cancelRpc?.();
+              oppCountdown.set(null);
+            }
+            break;
+          }
+          case "error":
+          case "closed": {
+            break;
+          }
+          default: {
+            console.log("%c%s", "color: orange", JSON.stringify(payload));
+            break;
+          }
         }
-        case "error": {
-          break;
-        }
-        default: {
-          console.log("%c%s", "color: orange", JSON.stringify(payload));
-          break;
-        }
-      }
-    },
-    reportStreamError,
-  );
+      },
+      {
+        onError: reportStreamError,
+        isTerminal: (payload) => payload.type === "closed",
+        parse: parseRoomSsePayload,
+      },
+    );
 
   createEffect(observerMode, (observing) => {
     if (observing) {
@@ -471,7 +672,9 @@ function RoomSession(props: {
 
   const downloadGameLog = async () => {
     try {
-      const { data } = await axios.get(`rooms/${id()}/gameLog`);
+      const data = await readJson(
+        api.rooms[":roomId"].gameLog.$get({ param: { roomId: String(id()) } }),
+      );
       const blob = new Blob([JSON.stringify(data)], {
         type: "application/json",
       });
@@ -483,7 +686,7 @@ function RoomSession(props: {
       URL.revokeObjectURL(url);
       a.remove();
     } catch (e) {
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e));
       }
       console.error(e);
@@ -502,7 +705,21 @@ function RoomSession(props: {
   onSettled(() => {
     fetchMyNotification();
     setActionTimer();
+    const onReconnectTrigger = () => {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+      countDownTimer();
+      ensureMyNotification();
+      if (observerMode()) {
+        ensureOppNotification();
+      }
+    };
+    document.addEventListener("visibilitychange", onReconnectTrigger);
+    window.addEventListener("online", onReconnectTrigger);
     return () => {
+      document.removeEventListener("visibilitychange", onReconnectTrigger);
+      window.removeEventListener("online", onReconnectTrigger);
       abortMyNotification();
       abortOppNotification();
       cleanActionTimer();
@@ -636,7 +853,7 @@ function RoomSession(props: {
                 autoHeight={!mobile()}
                 class={mobile() && "mobile-chessboard h-100dvh w-100dvw"}
                 chessboardColor={status().chessboardColor ?? void 0}
-                timer={currentMyTimer() ?? currentOppTimer()}
+                timer={myCountdown.timer() ?? oppCountdown.timer()}
                 myPlayerInfo={getClientPlayerInfo(payload().myPlayerInfo)}
                 oppPlayerInfo={getClientPlayerInfo(payload().oppPlayerInfo)}
                 gameEndExtra={

@@ -14,8 +14,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { createSignal, For, Show } from "solid-js";
+import { ApiError } from "../api";
 import { useAuth } from "../auth";
-import { AxiosError } from "axios";
 import { useI18n } from "../i18n";
 import { getErrorMessage } from "../utils";
 
@@ -98,7 +98,7 @@ export function ChessboardColor(props: ChessboardColorProps) {
               await updateInfo({ chessboardColor: color() });
               setDirty(false);
             } catch (e) {
-              if (e instanceof AxiosError) {
+              if (e instanceof ApiError) {
                 alert(getErrorMessage(e));
               }
               console.error(e);

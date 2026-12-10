@@ -15,17 +15,15 @@
 
 import { paths } from "../router";
 import { Show } from "solid-js";
+import type { RoomInfo as RoomInfoData } from "../api";
 import { useAuth } from "../auth";
 import { getPlayerAvatarUrl, roomIdToCode } from "../utils";
-import type { PlayerInfo } from "../utils";
 import { useI18n } from "../i18n";
 
-export interface RoomInfo {
-  id: number;
-  watchable: boolean;
-  config: any;
-  players: PlayerInfo[];
-}
+export type RoomInfo = Pick<
+  RoomInfoData,
+  "id" | "watchable" | "config" | "players"
+>;
 
 export interface RoomInfoProps extends RoomInfo {
   onJoin?: (roomInfo: RoomInfo) => void;

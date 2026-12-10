@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import type { Dirent } from "node:fs";
 import { createHash } from "node:crypto";
-import { readdir, stat } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -35,8 +36,8 @@ import type {
   Preset,
   Profile,
   ProfileGameConfig,
-} from "./types";
-import { loadReference } from "./reference";
+} from "./types.ts";
+import { loadReference } from "./reference.ts";
 import {
   presetSchema,
   inlinePluginSchema,
@@ -44,7 +45,7 @@ import {
   versionMapSchema,
   modSchema,
   overridesSchema,
-} from "./schema";
+} from "./schema.ts";
 
 const DEFAULT_GAME_CONFIG: ProfileGameConfig = (({
   randomSeed,
@@ -117,17 +118,17 @@ export async function compilePreset(
   const versionMap: Record<number, Version> = {};
   const mods: ModSource[] = [];
   const explicitOverrides: OverrideData[] = [];
-  for (const entry of preset.plugins ?? []) {
+  for (const pluginEntry of preset.plugins ?? []) {
     const { value: plugin, source: pluginSource } = await loadReference(
-      entry,
+      pluginEntry,
       source,
       pluginSchema,
       inlinePluginSchema,
       { preset, baseVersion, gameConfig },
     );
-    for (const entry of plugin.version_maps ?? []) {
+    for (const versionMapEntry of plugin.version_maps ?? []) {
       const { value } = await loadReference(
-        entry,
+        versionMapEntry,
         pluginSource,
         versionMapSchema,
       );
@@ -135,9 +136,9 @@ export async function compilePreset(
         versionMap[Number(id)] = selected;
       }
     }
-    for (const entry of plugin.mods ?? []) {
+    for (const modEntry of plugin.mods ?? []) {
       const { value: mod } = await loadReference(
-        entry,
+        modEntry,
         pluginSource,
         modSchema,
       );
@@ -147,9 +148,9 @@ export async function compilePreset(
           mod.fileUri ?? `inmem+profile://${preset.id}/mod-${mods.length}.gts`,
       });
     }
-    for (const entry of plugin.static_data_overrides ?? []) {
+    for (const overrideEntry of plugin.static_data_overrides ?? []) {
       const { value } = await loadReference(
-        entry,
+        overrideEntry,
         pluginSource,
         overridesSchema,
       );
@@ -223,23 +224,35 @@ const presetExtensions = [
 export async function loadPreset(
   directory: string | URL,
 ): Promise<CompiledProfile | null> {
-  const path = directory instanceof URL ? fileURLToPath(directory) : directory;
-  for (const extension of presetExtensions) {
-    const source = pathToFileURL(join(path, `preset.${extension}`));
-    try {
-      await stat(source);
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code === "ENOENT") continue;
-      throw cause;
+  const dirPath =
+    directory instanceof URL ? fileURLToPath(directory) : directory;
+  let dirEntries: Dirent[];
+  try {
+    dirEntries = await readdir(dirPath, { withFileTypes: true });
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
     }
-    try {
-      const { value } = await loadReference(source.href, source, presetSchema);
-      return await compilePreset(value, source);
-    } catch (cause) {
-      throw new Error(`Cannot compile Preset ${source.href}`, { cause });
-    }
+    throw cause;
   }
-  return null;
+  const files = new Set(
+    dirEntries
+      .filter((entry) => entry.isFile() || entry.isSymbolicLink())
+      .map((entry) => entry.name),
+  );
+  const matched = presetExtensions
+    .map((extension) => `preset.${extension}`)
+    .find((filename) => files.has(filename));
+  if (!matched) {
+    return null;
+  }
+  const source = pathToFileURL(join(dirPath, matched));
+  try {
+    const { value } = await loadReference(source.href, source, presetSchema);
+    return await compilePreset(value, source);
+  } catch (cause) {
+    throw new Error(`Cannot compile Preset ${source.href}`, { cause });
+  }
 }
 
 export async function loadPresets(
@@ -247,11 +260,12 @@ export async function loadPresets(
   { recursive = false } = {},
 ): Promise<CompiledProfile[]> {
   const entries = await readdir(directory, { withFileTypes: true, recursive });
-  const profiles: CompiledProfile[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const profile = await loadPreset(join(entry.parentPath, entry.name));
-    if (profile) profiles.push(profile);
-  }
-  return profiles;
+  const loaded = await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => loadPreset(join(entry.parentPath, entry.name))),
+  );
+  return loaded.filter(
+    (profile): profile is CompiledProfile => profile !== null,
+  );
 }

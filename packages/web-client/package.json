@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
+    "lint": "eslint src",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
@@ -21,9 +22,9 @@
     "@solidjs/router": "^2.0.0",
     "@una-ui/preset": "^0.34.0-beta.1",
     "@unocss/reset": "catalog:",
-    "axios": "catalog:",
     "core-js": "3.38.1",
     "dayjs": "^1.11.13",
+    "hono": "^5.0.0",
     "p-limit": "^7.3.0",
     "@solidjs/web": "catalog:",
     "solid-js": "catalog:"
@@ -33,6 +34,7 @@
     "@babel/preset-env": "^7.24.4",
     "@gi-tcg/config": "workspace:*",
     "@gi-tcg/core": "workspace:*",
+    "@gi-tcg/server": "workspace:*",
     "@iconify-json/mdi": "^1.2.3",
     "@rollup/plugin-babel": "^6.0.4",
     "@types/core-js": "^2.5.8",

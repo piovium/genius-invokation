@@ -11,42 +11,33 @@
 // GNU Affero General Public License for more details.
 //
 // You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import axios from "axios";
-import type { AssetsManagerOption } from "@gi-tcg/assets-manager";
+import {
+  api,
+  readJson,
+  type ProfileDetail,
+  type ProfileList,
+  type ProfileSummary,
+} from "./api";
 
-export interface ProfileSummary {
-  id: string;
-  name: string;
-  baseVersion: string;
-  profileHash: string;
-  officialDeckCompatible: boolean;
-}
-export interface ProfileDetail extends ProfileSummary {
-  assets: Pick<
-    AssetsManagerOption,
-    "version" | "customData" | "overrideData" | "officialDeckCompatible"
-  >;
-}
-export interface ProfileList {
-  defaultProfileId: string;
-  profiles: ProfileSummary[];
-}
+export type { ProfileDetail, ProfileList, ProfileSummary };
 
 const details = new Map<string, Promise<ProfileDetail>>();
 
-export function fetchProfile(summary: ProfileSummary) {
-  let result = details.get(summary.profileHash);
-  if (!result) {
-    result = axios
-      .get<ProfileDetail>(`profiles/${encodeURIComponent(summary.id)}`)
-      .then(({ data }) => data)
-      .catch((error) => {
-        details.delete(summary.profileHash);
-        throw error;
-      });
-    details.set(summary.profileHash, result);
+export function fetchProfile(summary: ProfileSummary): Promise<ProfileDetail> {
+  const cached = details.get(summary.profileHash);
+  if (cached) {
+    return cached;
   }
-  return result;
+  const pending = readJson(
+    api.profiles[":id"].$get({
+      param: { id: encodeURIComponent(summary.id) },
+    }),
+  ).catch((error) => {
+    details.delete(summary.profileHash);
+    throw error;
+  });
+  details.set(summary.profileHash, pending);
+  return pending;
 }

@@ -20,16 +20,15 @@ import type {
   VersionBehavior,
 } from "@gi-tcg/core";
 import type { AssetsManagerOption } from "@gi-tcg/assets-manager";
-import type { z } from "zod";
-import type { modSchema, inlinePluginSchema, presetSchema } from "./schema";
+import type { modSchema, inlinePluginSchema, presetSchema } from "./schema.ts";
 
 export type ProfileGameConfig = Omit<
   GameConfig,
   "randomSeed" | "hostWho" | "hostRelatedExecution"
 >;
-export interface ModSource extends z.infer<typeof modSchema> {}
-export interface PluginConfig extends z.output<typeof inlinePluginSchema> {}
-export interface Preset extends z.output<typeof presetSchema> {}
+export type ModSource = typeof modSchema.infer;
+export type PluginConfig = typeof inlinePluginSchema.infer;
+export type Preset = typeof presetSchema.infer;
 export interface PluginContext {
   preset: Preset;
   baseVersion: Version;

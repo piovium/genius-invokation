@@ -26,14 +26,20 @@ import {
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { makePersisted } from "@solid-primitives/storage";
-import axios, { AxiosError } from "axios";
+import {
+  api,
+  ApiError,
+  assertOk,
+  readJson,
+  type ProfileSummary,
+} from "../api";
 import { ToggleSwitch } from "./ToggleSwitch";
 import { DeckInfoProps } from "./DeckBriefInfo";
+import type { RoomInfo } from "./RoomInfo";
 import { getErrorMessage, roomIdToCode } from "../utils";
 import { useNavigate } from "@solidjs/router";
 import { useAuth } from "../auth";
 import { useGuestDecks, useGuestInfo } from "../guest";
-import type { ProfileList, ProfileSummary } from "../profiles";
 import { useI18n } from "../i18n";
 
 function SelectableDeckInfo(
@@ -77,13 +83,24 @@ function SelectableDeckInfo(
 
 export interface RoomDialogProps {
   ref: HTMLDialogElement;
-  joiningRoomInfo?: {
-    id: number;
-    config: TimeConfig & {
-      profile: ProfileSummary;
-      [k: string]: any;
-    };
-  };
+  joiningRoomInfo?: RoomInfo;
+}
+
+interface GuestRoomCreateResult {
+  readonly accessToken: string;
+  readonly playerId: string;
+  readonly room: RoomInfo;
+}
+
+function isGuestRoomCreateResult(
+  data: unknown,
+): data is GuestRoomCreateResult {
+  return Boolean(
+    data &&
+      typeof data === "object" &&
+      "accessToken" in data &&
+      typeof data.accessToken === "string",
+  );
 }
 
 interface TimeConfig {
@@ -179,23 +196,28 @@ export function RoomDialog(props: RoomDialogProps) {
     try {
       let decks: DeckInfoProps[] = [];
       if (type === "user") {
-        const { data } = await axios.get("decks", {
-          params: { profileId },
-          signal,
-        });
+        const data = await readJson(
+          api.decks.$get(
+            { query: { profileId } },
+            { init: { signal } },
+          ),
+        );
         decks = data.data;
       } else if (type === "guest") {
         const guest = guestDecks();
-        const { data } = await axios.post<{ matches: boolean[] }>(
-          "decks/filter",
-          {
-            profileId,
-            decks: guest.map(({ characters, cards }) => ({
-              characters,
-              cards,
-            })),
-          },
-          { signal },
+        const data = await readJson(
+          api.decks.filter.$post(
+            {
+              json: {
+                profileId,
+                decks: guest.map(({ characters, cards }) => ({
+                  characters,
+                  cards,
+                })),
+              },
+            },
+            { init: { signal } },
+          ),
         );
         decks = guest.filter((_, index) => data.matches[index]);
       }
@@ -209,7 +231,7 @@ export function RoomDialog(props: RoomDialogProps) {
       }
       setAvailableDecks([]);
       setSelectedDeck(null);
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e));
       }
       console.error(e);
@@ -233,52 +255,90 @@ export function RoomDialog(props: RoomDialogProps) {
     const { type, name, id } = status();
     try {
       let roomId = props.joiningRoomInfo?.id;
-      let playerId = id ?? null;
-      let response;
+      let playerId: string | number | null = id ?? null;
       if (typeof roomId === "undefined") {
-        const profileId = profile()!.id;
-        setSavedProfile(profileId);
-        const payload: any = {
-          profileId,
-          ...timeConfig(),
+        const selectedTimeConfig = timeConfig()!;
+        const common = {
+          profileId: profile()!.id,
+          initTotalActionTime: selectedTimeConfig.initTotalActionTime,
+          rerollTime: selectedTimeConfig.rerollTime,
+          roundTotalActionTime: selectedTimeConfig.roundTotalActionTime,
+          actionTime: selectedTimeConfig.actionTime,
           private: !isPublic(),
           watchable: watchable(),
           allowGuest: allowGuest(),
         };
+        setSavedProfile(common.profileId);
         if (type === "guest") {
-          payload.name = name;
-          payload.deck = guestDecks().find(
-            (deck) => deck.id === selectedDeck(),
+          const deck = guestDecks().find((d) => d.id === selectedDeck());
+          if (!deck) {
+            return;
+          }
+          const data = await readJson(
+            api.rooms.$post({
+              json: {
+                ...common,
+                name,
+                deck: { characters: deck.characters, cards: deck.cards },
+                avatarUrl: guestInfo()?.avatarUrl ?? null,
+              },
+            }),
           );
-          payload.avatarUrl = guestInfo()?.avatarUrl;
+          roomId = data.room.id;
+          if (isGuestRoomCreateResult(data)) {
+            localStorage.setItem("accessToken", data.accessToken);
+            playerId = data.playerId;
+            setGuestInfo((info) => info && { ...info, id: data.playerId });
+          }
         } else if (type === "user") {
-          payload.hostDeckId = selectedDeck();
+          const deckId = selectedDeck();
+          if (deckId === null) {
+            return;
+          }
+          const data = await readJson(
+            api.rooms.$post({
+              json: {
+                ...common,
+                hostDeckId: deckId,
+              },
+            }),
+          );
+          roomId = data.room.id;
         }
-        const { data } = await axios.post("rooms", payload);
-        response = data;
-        roomId = response.room.id as number;
-      } else {
-        let payload;
-        if (type === "guest") {
-          payload = {
-            deck: guestDecks().find((deck) => deck.id === selectedDeck()),
-            name,
-            avatarUrl: guestInfo()?.avatarUrl,
-          };
-        } else if (type === "user") {
-          payload = {
-            deckId: selectedDeck(),
-          };
+      } else if (type === "guest") {
+        const deck = guestDecks().find((d) => d.id === selectedDeck());
+        if (!deck) {
+          return;
         }
-        const { data } = await axios.post(`rooms/${roomId}/players`, payload);
-        response = data;
+        const data = await readJson(
+          api.rooms[":roomId"].players.$post({
+            param: { roomId: String(roomId) },
+            json: {
+              deck: { characters: deck.characters, cards: deck.cards },
+              name,
+              avatarUrl: guestInfo()?.avatarUrl ?? null,
+            },
+          }),
+        );
+        if (data) {
+          localStorage.setItem("accessToken", data.accessToken);
+          playerId = data.playerId;
+          setGuestInfo((info) => info && { ...info, id: data.playerId });
+        }
+      } else if (type === "user") {
+        const deckId = selectedDeck();
+        if (deckId === null) {
+          return;
+        }
+        await assertOk(
+          api.rooms[":roomId"].players.$post({
+            param: { roomId: String(roomId) },
+            json: { deckId },
+          }),
+        );
       }
-      if (response.accessToken) {
-        localStorage.setItem("accessToken", response.accessToken);
-      }
-      if (response.playerId) {
-        playerId = response.playerId;
-        setGuestInfo((info) => info && { ...info, id: response.playerId });
+      if (typeof roomId === "undefined") {
+        return;
       }
       const roomCode = roomIdToCode(roomId);
       navigate(paths.rooms(roomCode, { player: playerId, action: 1 }));
@@ -349,15 +409,19 @@ export function RoomDialog(props: RoomDialogProps) {
                     data-active={
                       !!props.joiningRoomInfo || config === timeConfig()
                     }
-                    onClick={() => setTimeConfig(config)}
+                    onClick={() => {
+                      if (editable() && "nameKey" in config) {
+                        setTimeConfig(config);
+                      }
+                    }}
                   >
                     <h5 class="font-bold text-gray-400 group-data-[active]:text-black transition-colors">
-                      {config.nameKey
+                      {"nameKey" in config
                         ? t(config.nameKey)
                         : `${config.roundTotalActionTime} + ${config.actionTime}`}
                     </h5>
                     <h5 class="text-gray-400 group-data-[active]:text-gray-600 transition-colors md:mb-1 font-size-80%">
-                      {config.estimationTime &&
+                      {"estimationTime" in config &&
                         t("estimatedEachRound", {
                           minutes: config.estimationTime,
                         })}
@@ -493,9 +557,7 @@ function ProfileSelect(props: {
   selected?: ProfileSummary;
   onSelect: (profile: ProfileSummary) => void;
 }) {
-  const list = createMemo(() =>
-    axios.get<ProfileList>("profiles").then(({ data }) => data),
-  );
+  const list = createMemo(() => readJson(api.profiles.$get()));
   createEffect(
     () => {
       const { profiles, defaultProfileId } = list();

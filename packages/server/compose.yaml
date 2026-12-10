@@ -1,8 +1,17 @@
+x-server-build: &server-build
+  context: ../..
+  dockerfile: packages/server/Dockerfile
+  args:
+    DEFAULT_STATIC_DATA_API_BASE_URL: ${DEFAULT_STATIC_DATA_API_BASE_URL:-}
+
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 2s
@@ -11,28 +20,29 @@ services:
 
   migrate:
     image: genius-invokation-server
-    pull_policy: never
+    build: *server-build
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
     depends_on:
       db:
         condition: service_healthy
     command: ["node", "scripts/migrate.ts"]
-    build:
-      context: ../..
-      dockerfile: packages/server/Dockerfile
-      args:
-        DEFAULT_STATIC_DATA_API_BASE_URL: ${DEFAULT_STATIC_DATA_API_BASE_URL}
 
   server:
     image: genius-invokation-server
+    build: *server-build
     pull_policy: never
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 6m
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
-      JWT_SECRET: ${JWT_SECRET}
-      GH_CLIENT_ID: ${GH_CLIENT_ID}
-      GH_CLIENT_SECRET: ${GH_CLIENT_SECRET}
-      DEBUG_LOG_RECEIVE_URL: ${DEBUG_LOG_RECEIVE_URL}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
     depends_on:
       migrate:
         condition: service_completed_successfully

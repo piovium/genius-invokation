@@ -11,6 +11,7 @@
     ],
     "allowJs": true,
     "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
@@ -24,11 +25,7 @@
   "include": [
     "src",
     "scripts",
+    "__tests__",
     "drizzle.config.ts"
-  ],
-  "ts-node": {
-    "esm": true,
-    "swc": true,
-    "experimentalSpecifierResolution": "node"
-  }
+  ]
 }

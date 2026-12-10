@@ -15,7 +15,7 @@
 
 import { action, affects, createMemo, refresh, isPending, Accessor } from "solid-js";
 import { GuestInfo, useGuestInfo } from "./guest";
-import axios from "axios";
+import { api, assertOk, readJson } from "./api";
 import { EMPTY_IMAGE, getGithubAvatarUrl, getRandomAvatar } from "./utils";
 
 export interface UserInfo {
@@ -23,6 +23,7 @@ export interface UserInfo {
   id: number;
   login: string;
   name: string;
+  avatarUrl: string;
   chessboardColor: string | null;
 }
 
@@ -59,10 +60,15 @@ const userInfo = createMemo<
   UserInfo | NotLogin | { type: "loading" } | { type: "error"; error: unknown }
 >(
   () =>
-    axios.get<UserInfo | null>("users/me").then(
-      ({ data }) =>
+    readJson(api.users.me.$get()).then(
+      (data) =>
         data
-          ? { ...data, type: "user" as const, name: data.name ?? data.login }
+          ? {
+              ...data,
+              type: "user" as const,
+              name: data.name ?? data.login,
+              chessboardColor: data.chessboardColor ?? null,
+            }
           : NOT_LOGIN,
       (error: unknown) => ({ type: "error" as const, error }),
     ),
@@ -75,7 +81,16 @@ const refreshUser = async () => {
 
 const updateUserInfo = action(function* (patch: UpdateInfoPatch) {
   affects(userInfo);
-  yield axios.patch("users/me", patch);
+  yield assertOk(
+    api.users.me.$patch({
+      json: {
+        ...(typeof patch.name !== "undefined" ? { name: patch.name } : {}),
+        ...(typeof patch.chessboardColor !== "undefined"
+          ? { chessboardColor: patch.chessboardColor }
+          : {}),
+      },
+    }),
+  );
   yield refresh(userInfo);
 });
 

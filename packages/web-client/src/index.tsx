@@ -23,7 +23,6 @@ import "virtual:uno.css";
 import "@una-ui/preset/una.css";
 import "@unocss/reset/tailwind-compat.css";
 
-import axios from "axios";
 import { BACKEND_BASE_URL } from "./config";
 
 async function prepareServiceWorker() {
@@ -38,28 +37,19 @@ async function prepareServiceWorker() {
       type: "config",
       payload: {
         backendBaseUrl: BACKEND_BASE_URL,
-      }
+      },
     });
   });
 }
 
 async function main() {
-  await prepareServiceWorker();
+  // Do not await SW registration so restricted or private browsers never block initial render.
+  void prepareServiceWorker().catch((error) => {
+    console.warn("Service worker registration failed:", error);
+  });
   if (import.meta.env.PROD) {
     await import("core-js");
   }
-  axios.defaults.baseURL = BACKEND_BASE_URL;
-  axios.interceptors.request.use((config) => {
-    if (config.url?.includes("https://")) {
-      // non-backend request
-      return config;
-    }
-    const accessToken = localStorage.getItem("accessToken");
-    if (accessToken) {
-      config.headers.Authorization = `Bearer ${accessToken}`;
-    }
-    return config;
-  });
 
   const app = document.getElementById("app")!;
   const { default: App } = await import("./App");

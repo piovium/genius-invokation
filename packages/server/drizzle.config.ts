@@ -13,12 +13,26 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import "dotenv/config";
+import { existsSync } from "node:fs";
 import { defineConfig } from "drizzle-kit";
 
-export default defineConfig({
-  dialect: "postgresql",
-  schema: "./src/db/schema.ts",
-  out: "./drizzle",
-  dbCredentials: { url: process.env.DATABASE_URL ?? "" },
-});
+if (existsSync(".env")) {
+  process.loadEnvFile(".env");
+}
+
+export default defineConfig(
+  process.env.DATABASE_URL
+    ? {
+        dialect: "postgresql",
+        schema: "./src/db/schema.ts",
+        out: "./drizzle",
+        dbCredentials: { url: process.env.DATABASE_URL },
+      }
+    : {
+        dialect: "postgresql",
+        driver: "pglite",
+        schema: "./src/db/schema.ts",
+        out: "./drizzle",
+        dbCredentials: { url: process.env.PGLITE_DATA_DIR || "./.pglite" },
+      },
+);
