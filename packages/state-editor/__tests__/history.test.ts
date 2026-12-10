@@ -19,6 +19,7 @@ import {
   canUndoHistory,
   commitHistory,
   createEditorHistory,
+  jumpHistory,
   redoHistory,
   undoHistory,
 } from "../src/state/history";
@@ -136,5 +137,30 @@ describe("state-editor temporal zipper EditorHistory", () => {
     });
     expect(backwardsClock.past).toEqual([1, 4]);
     expect(backwardsClock.present).toBe(8);
+  });
+
+  test("jumpHistory moves atomically backward and forward and rejects invalid offsets", () => {
+    let h = createEditorHistory("s0", 10);
+    h = commitHistory(h, "s1");
+    h = commitHistory(h, "s2");
+    h = commitHistory(h, "s3");
+
+    expect(jumpHistory(h, 0)).toBeNull();
+    expect(jumpHistory(h, -4)).toBeNull();
+    expect(jumpHistory(h, 1)).toBeNull();
+
+    const backTwo = jumpHistory(h, -2)!;
+    expect(backTwo.past).toEqual(["s0"]);
+    expect(backTwo.present).toBe("s1");
+    expect(backTwo.future).toEqual(["s3", "s2"]);
+
+    const forwardOne = jumpHistory(backTwo, 1)!;
+    expect(forwardOne.past).toEqual(["s0", "s1"]);
+    expect(forwardOne.present).toBe("s2");
+    expect(forwardOne.future).toEqual(["s3"]);
+
+    const backToStart = jumpHistory(forwardOne, -2)!;
+    expect(backToStart.present).toBe("s0");
+    expect(jumpHistory(backToStart, 3)?.present).toBe("s3");
   });
 });

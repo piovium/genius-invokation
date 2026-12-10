@@ -22,6 +22,7 @@ import {
   isEditablePhase,
 } from "../state/constants";
 import {
+  Button,
   FormRow,
   NumberStepper,
   SegmentedControl,
@@ -29,6 +30,7 @@ import {
   Switch,
 } from "../ui/Controls";
 import { EntityRow } from "../ui/EntityRow";
+import { CodeIcon, SwapIcon } from "../ui/Icons";
 import {
   DisclosureSection,
   GroupedSection,
@@ -37,7 +39,16 @@ import {
 import { ExtensionModal } from "./modals/ExtensionModal";
 
 export function GlobalInspector(props: { hasInitialValue: boolean }) {
-  const { gameState, dispatch, openModal, t } = useStateEditorContext();
+  const {
+    gameState,
+    dispatch,
+    openModal,
+    isDirty,
+    notify,
+    resetToInitial,
+    openSnapshotModal,
+    t,
+  } = useStateEditorContext();
 
   const phaseOptions = createMemo(() =>
     EDITABLE_PHASES.map((phase) => ({
@@ -136,6 +147,60 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             />
           </FormRow>
         </Show>
+      </GroupedSection>
+
+      <GroupedSection title={t("scenarioToolsTitle")}>
+        <div class="py-2 grid grid-cols-2 gap-2">
+          <Button
+            size="sm"
+            onClick={() => {
+              dispatch({ type: "swapPlayers" });
+              notify(t("toast.swappedPlayers"), { undoable: true });
+            }}
+          >
+            <SwapIcon class="w-3.5 h-3.5" />
+            <span>{t("swapPlayers")}</span>
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              dispatch({ type: "prepareNewRound" });
+              notify(t("toast.newRound"), { undoable: true });
+            }}
+          >
+            {t("prepareNewRound")}
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              dispatch({ type: "healAllCharacters" });
+              notify(t("toast.healedAll"), { undoable: true });
+            }}
+          >
+            {t("healAllCharacters")}
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              dispatch({ type: "fillAllEnergy" });
+              notify(t("toast.filledEnergy"), { undoable: true });
+            }}
+          >
+            {t("fillAllEnergy")}
+          </Button>
+          <Button size="sm" onClick={() => openSnapshotModal("export")}>
+            <CodeIcon class="w-3.5 h-3.5" />
+            <span>{t("openSnapshotModal")}</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={!isDirty()}
+            onClick={resetToInitial}
+          >
+            {t("resetToInitial")}
+          </Button>
+        </div>
       </GroupedSection>
 
       <GroupedSection title={t("extensionsSection")}>

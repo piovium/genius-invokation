@@ -366,6 +366,7 @@ export function SearchInput(props: {
   value: string;
   onInput: (value: string) => void;
   onEnter?: () => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
   placeholder?: string;
   autofocus?: boolean;
   class?: string;
@@ -394,7 +395,11 @@ export function SearchInput(props: {
         placeholder={props.placeholder ?? t("searchPlaceholder")}
         onInput={(event) => props.onInput(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (props.onEnter && event.key === "Enter" && !event.isComposing) {
+          if (event.isComposing) {
+            return;
+          }
+          props.onKeyDown?.(event);
+          if (!event.defaultPrevented && props.onEnter && event.key === "Enter") {
             event.preventDefault();
             props.onEnter();
           }
@@ -528,5 +533,23 @@ export function Badge(props: {
     >
       {props.children}
     </span>
+  );
+}
+
+export function IssueBadge(props: { count?: number; class?: string }) {
+  const t = useTranslator();
+  return (
+    <Show when={(props.count ?? 0) > 0}>
+      <span
+        title={t("board.validationBadge", { count: props.count ?? 0 })}
+        aria-label={t("board.validationBadge", { count: props.count ?? 0 })}
+        class={[
+          "inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-[var(--gi-editor-danger)] text-white text-[10px] font-semibold leading-none whitespace-nowrap gi-tabular shrink-0",
+          props.class,
+        ]}
+      >
+        {props.count}
+      </span>
+    </Show>
   );
 }

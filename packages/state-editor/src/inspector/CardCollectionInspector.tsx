@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { CharacterState, EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import type { Translator } from "../i18n";
@@ -26,7 +26,7 @@ import { CARD_ENTITY_FILTER_TAGS } from "../state/constants";
 import { getEntityListLimit, getPlayer } from "../state/lookup";
 import { canEquipToCharacter, computeReorderDelta } from "../state/rules";
 import type { CardCollectionArea, PlayerIndex } from "../state/types";
-import { AddRowButton, Button, EmptyState } from "../ui/Controls";
+import { AddRowButton, Button, EmptyState, SearchInput } from "../ui/Controls";
 import { EntityRow, type EntityRowAction } from "../ui/EntityRow";
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../ui/Icons";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
@@ -46,7 +46,9 @@ export function CardCollectionInspector(props: {
   who: PlayerIndex;
   area: CardCollectionArea;
 }) {
-  const { gameState, dispatch, openModal, t } = useStateEditorContext();
+  const { gameState, dispatch, openModal, locale, notify, t } =
+    useStateEditorContext();
+  const [filterQuery, setFilterQuery] = createSignal("");
   const player = () => getPlayer(gameState(), props.who);
   const items = () => player()[props.area];
   const isPile = () => props.area === "pile";
@@ -57,6 +59,35 @@ export function CardCollectionInspector(props: {
       area: props.area,
     }) ?? 0;
   const atLimit = () => items().length >= maxCount();
+  const canDraw = () =>
+    player().pile.length > 0 &&
+    player().hands.length < gameState().config.maxHandsCount;
+
+  createEffect(
+    () => `${props.who}:${props.area}`,
+    () => {
+      setFilterQuery("");
+    },
+  );
+
+  const normalizedQuery = () => filterQuery().trim().toLowerCase();
+  const isFiltering = () => normalizedQuery().length > 0;
+
+  const indexedItems = createMemo(() => {
+    const q = normalizedQuery();
+    const loc = locale();
+    const list = items().map((card, originalIndex) => ({
+      card,
+      originalIndex,
+    }));
+    if (!q) {
+      return list;
+    }
+    return list.filter(({ card }) => {
+      const name = getDefinitionName(card.definition, loc).toLowerCase();
+      return name.includes(q) || String(card.definition.id).includes(q);
+    });
+  });
 
   const openAddCardModal = (position: "start" | "end") => {
     const who = props.who;
@@ -94,7 +125,20 @@ export function CardCollectionInspector(props: {
           },
         )}
         actions={
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center justify-end gap-1.5">
+            <Button
+              size="sm"
+              variant="accentSoft"
+              disabled={!canDraw()}
+              onClick={() => {
+                dispatch({ type: "drawTopCard", who: props.who, count: 1 });
+                notify(t("toast.drewCard", { who: props.who }), {
+                  undoable: true,
+                });
+              }}
+            >
+              {isPile() ? t("drawTopCard") : t("drawFromPile")}
+            </Button>
             <Show when={isPile()}>
               <Button
                 size="sm"
@@ -128,6 +172,21 @@ export function CardCollectionInspector(props: {
         }
       />
 
+      <Show when={items().length >= 6 || isFiltering()}>
+        <div class="space-y-1">
+          <SearchInput
+            value={filterQuery()}
+            onInput={setFilterQuery}
+            placeholder={t("filterCardsPlaceholder")}
+          />
+          <Show when={isFiltering()}>
+            <div class="text-[11px] text-[var(--gi-editor-text-tertiary)] px-1">
+              {t("filterActiveHint")}
+            </div>
+          </Show>
+        </div>
+      </Show>
+
       <GroupedSection>
         <Show when={isPile()}>
           <AddRowButton
@@ -139,20 +198,29 @@ export function CardCollectionInspector(props: {
         </Show>
 
         <Show
-          when={items().length > 0}
+          when={indexedItems().length > 0}
           fallback={
-            <EmptyState title={isPile() ? t("noPileCards") : t("noHandCards")} />
+            <EmptyState
+              title={
+                isFiltering()
+                  ? t("noMatchingCards")
+                  : isPile()
+                    ? t("noPileCards")
+                    : t("noHandCards")
+              }
+            />
           }
         >
           <div>
-            <For each={items()}>
-              {(card, index) => (
+            <For each={indexedItems()}>
+              {(entry) => (
                 <CollectionCardRow
                   who={props.who}
                   area={props.area}
-                  card={card}
-                  index={index()}
+                  card={entry.card}
+                  index={entry.originalIndex}
                   total={items().length}
+                  reorderDisabled={isFiltering()}
                 />
               )}
             </For>
@@ -176,6 +244,7 @@ function CollectionCardRow(props: {
   card: EntityState;
   index: number;
   total: number;
+  reorderDisabled?: boolean;
 }) {
   const { gameState, dispatch, openModal, locale, t } =
     useStateEditorContext();
@@ -222,7 +291,7 @@ function CollectionCardRow(props: {
         label: t("moveUp"),
         icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
         title: t("moveUpTitle"),
-        disabled: index === 0,
+        disabled: props.reorderDisabled || index === 0,
         onClick: () =>
           dispatch({
             type: "moveEntity",
@@ -235,7 +304,7 @@ function CollectionCardRow(props: {
         label: t("moveDown"),
         icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
         title: t("moveDownTitle"),
-        disabled: index >= props.total - 1,
+        disabled: props.reorderDisabled || index >= props.total - 1,
         onClick: () =>
           dispatch({
             type: "moveEntity",
@@ -343,12 +412,16 @@ function CollectionCardRow(props: {
       definition={props.card.definition}
       tags={buildCardTags(props.card, t)}
       onInspect={openDetailModal}
-      dragItem={{
-        kind: "entity",
-        target: listTarget(),
-        index: props.index,
-        entityId: props.card.id,
-      }}
+      dragItem={
+        props.reorderDisabled
+          ? undefined
+          : {
+              kind: "entity",
+              target: listTarget(),
+              index: props.index,
+              entityId: props.card.id,
+            }
+      }
       canAcceptReorder={(item) =>
         item.kind === "entity" &&
         item.target.kind === "collection" &&

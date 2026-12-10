@@ -19,13 +19,15 @@ import { useStateEditorContext } from "../context";
 import { getDiceLabel } from "../state/assets";
 import {
   DICE_OPTIONS,
+  buildTeamPresetDice,
   getDiceLabel as getDiceText,
+  getPlayerTeamDiceTypes,
   isEditableDiceType,
 } from "../state/constants";
 import { getPlayer } from "../state/lookup";
 import { sortDiceList } from "../state/rules";
 import type { PlayerIndex } from "../state/types";
-import { Button, EmptyState, NumberStepper } from "../ui/Controls";
+import { Badge, Button, EmptyState, NumberStepper } from "../ui/Controls";
 import { DiceIcon } from "../ui/DiceIcon";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
@@ -38,6 +40,9 @@ export function DiceInspector(props: { who: PlayerIndex }) {
   const diceCounts = createMemo(() =>
     Map.groupBy(player().dice, (dice) => dice),
   );
+  const teamDiceSet = createMemo(
+    () => new Set<number>(getPlayerTeamDiceTypes(player())),
+  );
 
   return (
     <div class="space-y-5">
@@ -48,7 +53,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
           max: maxDice(),
         })}
         actions={
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center justify-end gap-1.5">
             <Button
               size="sm"
               variant="accentSoft"
@@ -65,6 +70,33 @@ export function DiceInspector(props: { who: PlayerIndex }) {
               }
             >
               {t("presetOmni8")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={maxDice() <= 0}
+              onClick={() =>
+                dispatch({
+                  type: "setDice",
+                  who: props.who,
+                  dice: buildTeamPresetDice(player(), maxDice(), 8),
+                })
+              }
+            >
+              {t("presetTeam8")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={maxDice() <= 0}
+              onClick={() =>
+                dispatch({
+                  type: "rollRandomDice",
+                  who: props.who,
+                  count: 8,
+                  seed: Math.floor(Math.random() * 0x100000000),
+                })
+              }
+            >
+              {t("presetRandom8")}
             </Button>
             <Button
               size="sm"
@@ -150,6 +182,9 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                     <span class="text-[13px] font-medium text-[var(--gi-editor-text)] truncate">
                       {label()}
                     </span>
+                    <Show when={teamDiceSet().has(diceType)}>
+                      <Badge tone="accent">{t("teamElementBadge")}</Badge>
+                    </Show>
                   </button>
 
                   <div class="flex items-center gap-2 shrink-0">

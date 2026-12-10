@@ -24,7 +24,7 @@ import {
   getDiceColorName,
   getDiceLabel as getDiceLabelByTranslator,
 } from "./constants";
-import type { AssetOption, DeckParseResult } from "./types";
+import type { AssetOption, DeckParseResult, LoosePlayerState } from "./types";
 
 const UI_ASSET_URL_BASE = "https://ui-assets.piovium.org/";
 
@@ -125,6 +125,52 @@ export function parseDeckShareCode(
         kind: "invalidShareCode",
         message: Error.isError(error) ? error.message : String(error),
       },
+    };
+  }
+}
+
+export type DeckEncodeResult =
+  | { readonly ok: true; readonly code: string }
+  | { readonly ok: false; readonly reason: "incompleteCharacters" }
+  | {
+      readonly ok: false;
+      readonly reason: "invalidCardCount";
+      readonly count: number;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "encodeFailed";
+      readonly message: string;
+    };
+
+/** Encode a player's 3 characters and 30 selected cards back into a Genius Invokation deck share code. */
+export function encodePlayerDeckShareCode(
+  player: LoosePlayerState,
+  source: "initialPile" | "currentCards",
+): DeckEncodeResult {
+  const characters = player.characters
+    .filter((character) => character !== null)
+    .map((character) => character.definition.id);
+  if (characters.length !== 3) {
+    return { ok: false, reason: "incompleteCharacters" };
+  }
+  const cards =
+    source === "initialPile"
+      ? player.initialPile.map((definition) => definition.id)
+      : [...player.pile, ...player.hands].map((entity) => entity.definition.id);
+  if (cards.length !== 30) {
+    return { ok: false, reason: "invalidCardCount", count: cards.length };
+  }
+  try {
+    return {
+      ok: true,
+      code: DEFAULT_ASSETS_MANAGER.encode({ characters, cards }),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: "encodeFailed",
+      message: Error.isError(error) ? error.message : String(error),
     };
   }
 }

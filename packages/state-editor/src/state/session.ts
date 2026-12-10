@@ -24,34 +24,112 @@ import {
   canUndoHistory,
   commitHistory,
   createEditorHistory,
+  jumpHistory,
   redoHistory,
   undoHistory,
   type EditorHistory,
 } from "./history";
-import type { EditorCatalog } from "./types";
+import type { EditorCatalog, PlayerIndex } from "./types";
 import { validateState } from "./validator";
 
 const DEFAULT_HISTORY_LIMIT = 50;
 const MAX_REPAIR_PASSES = 4;
 
+/** Human-meaningful tag stored alongside each undo/redo snapshot in {@link EditorSession}. */
+export type SessionHistoryLabel =
+  | { readonly kind: "initial" }
+  | {
+      readonly kind: "command";
+      readonly commandType: EditorCommand["type"];
+      readonly who?: PlayerIndex;
+    }
+  | { readonly kind: "batch"; readonly count: number }
+  | { readonly kind: "fixAll" }
+  | { readonly kind: "reset" }
+  | { readonly kind: "importSnapshot" };
+
 /**
  * Immutable editing session bundling the current {@link GameState} snapshot with
- * its undo/redo zipper {@link EditorHistory}.
+ * its undo/redo zipper {@link EditorHistory} and synchronized action labels.
  */
 export interface EditorSession {
   readonly state: GameState;
   readonly history: EditorHistory<GameState>;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  readonly pastLabels: readonly SessionHistoryLabel[];
+  readonly presentLabel: SessionHistoryLabel;
+  readonly futureLabels: readonly SessionHistoryLabel[];
 }
 
-function fromHistory(history: EditorHistory<GameState>): EditorSession {
+function fromParts(
+  history: EditorHistory<GameState>,
+  pastLabels: readonly SessionHistoryLabel[],
+  presentLabel: SessionHistoryLabel,
+  futureLabels: readonly SessionHistoryLabel[],
+): EditorSession {
   return {
     state: history.present,
     history,
     canUndo: canUndoHistory(history),
     canRedo: canRedoHistory(history),
+    pastLabels,
+    presentLabel,
+    futureLabels,
   };
+}
+
+function extractCommandWho(command: EditorCommand): PlayerIndex | undefined {
+  if ("who" in command && (command.who === 0 || command.who === 1)) {
+    return command.who;
+  }
+  if ("target" in command && "who" in command.target) {
+    return command.target.who;
+  }
+  if ("to" in command && "who" in command.to) {
+    return command.to.who;
+  }
+  return undefined;
+}
+
+function labelForCommands(
+  commands: readonly EditorCommand[],
+): SessionHistoryLabel {
+  if (commands.length === 1) {
+    const command = commands[0];
+    return {
+      kind: "command",
+      commandType: command.type,
+      who: extractCommandWho(command),
+    };
+  }
+  return { kind: "batch", count: commands.length };
+}
+
+function commitWithLabel(
+  session: EditorSession,
+  nextState: GameState,
+  label: SessionHistoryLabel,
+  coalesceKey: string | null,
+  now?: number,
+): EditorSession {
+  if (Object.is(nextState, session.state)) {
+    return session;
+  }
+  const nextHistory = commitHistory(session.history, nextState, {
+    coalesceKey,
+    now,
+  });
+  // `commitHistory` reuses the exact `history.past` reference only when coalescing.
+  if (nextHistory.past === session.history.past) {
+    return fromParts(nextHistory, session.pastLabels, label, []);
+  }
+  return fromParts(
+    nextHistory,
+    [...session.pastLabels, session.presentLabel].slice(-nextHistory.limit),
+    label,
+    [],
+  );
 }
 
 /** Create a new headless editing session seeded with `initialState`. */
@@ -59,7 +137,12 @@ export function createEditorSession(
   initialState: GameState,
   historyLimit = DEFAULT_HISTORY_LIMIT,
 ): EditorSession {
-  return fromHistory(createEditorHistory(initialState, historyLimit));
+  return fromParts(
+    createEditorHistory(initialState, historyLimit),
+    [],
+    { kind: "initial" },
+    [],
+  );
 }
 
 /** Commit one atomic batch of commands to `session` via Immer structural sharing. */
@@ -73,11 +156,12 @@ export function commitSessionCommands(
     return session;
   }
   const nextState = executeEditorCommands(session.state, commands);
-  if (Object.is(nextState, session.state)) {
-    return session;
-  }
-  return fromHistory(
-    commitHistory(session.history, nextState, { coalesceKey, now }),
+  return commitWithLabel(
+    session,
+    nextState,
+    labelForCommands(commands),
+    coalesceKey,
+    now,
   );
 }
 
@@ -95,16 +179,83 @@ export function dispatchSessionCommand(
   );
 }
 
+/** Commit an externally constructed state snapshot (e.g. reset or JSON import) as an undoable step. */
+export function replaceSessionState(
+  session: EditorSession,
+  nextState: GameState,
+  label: SessionHistoryLabel,
+  now?: number,
+): EditorSession {
+  return commitWithLabel(session, nextState, label, null, now);
+}
+
 /** Step back one snapshot in `session`, returning `null` if undo history is empty. */
 export function undoSession(session: EditorSession): EditorSession | null {
   const next = undoHistory(session.history);
-  return next ? fromHistory(next) : null;
+  if (!next) {
+    return null;
+  }
+  const previousLabel =
+    session.pastLabels[session.pastLabels.length - 1] ??
+    ({ kind: "initial" } as const);
+  return fromParts(
+    next,
+    session.pastLabels.slice(0, -1),
+    previousLabel,
+    [...session.futureLabels, session.presentLabel].slice(-next.limit),
+  );
 }
 
 /** Step forward one snapshot in `session`, returning `null` if redo history is empty. */
 export function redoSession(session: EditorSession): EditorSession | null {
   const next = redoHistory(session.history);
-  return next ? fromHistory(next) : null;
+  if (!next) {
+    return null;
+  }
+  const nextLabel =
+    session.futureLabels[session.futureLabels.length - 1] ??
+    ({ kind: "initial" } as const);
+  return fromParts(
+    next,
+    [...session.pastLabels, session.presentLabel].slice(-next.limit),
+    nextLabel,
+    session.futureLabels.slice(0, -1),
+  );
+}
+
+/** Jump backward (`offset < 0`) or forward (`offset > 0`) in history, returning `null` if invalid. */
+export function jumpSessionHistory(
+  session: EditorSession,
+  offset: number,
+): EditorSession | null {
+  const next = jumpHistory(session.history, offset);
+  if (!next) {
+    return null;
+  }
+  if (offset < 0) {
+    const splitIndex = session.pastLabels.length + offset;
+    const targetLabel = session.pastLabels[splitIndex];
+    const movedLabels = session.pastLabels.slice(splitIndex + 1).toReversed();
+    return fromParts(
+      next,
+      session.pastLabels.slice(0, splitIndex),
+      targetLabel,
+      [...session.futureLabels, session.presentLabel, ...movedLabels].slice(
+        -next.limit,
+      ),
+    );
+  }
+  const splitIndex = session.futureLabels.length - offset;
+  const targetLabel = session.futureLabels[splitIndex];
+  const movedLabels = session.futureLabels.slice(splitIndex + 1).toReversed();
+  return fromParts(
+    next,
+    [...session.pastLabels, session.presentLabel, ...movedLabels].slice(
+      -next.limit,
+    ),
+    targetLabel,
+    session.futureLabels.slice(0, splitIndex),
+  );
 }
 
 /** Apply all repairable validation diagnostics to a fixpoint in one atomic history entry. */
@@ -133,10 +284,5 @@ export function fixAllSessionIssues(
     }
     cursor = next;
   }
-  if (Object.is(cursor, session.state)) {
-    return session;
-  }
-  return fromHistory(
-    commitHistory(session.history, cursor, { coalesceKey: null, now }),
-  );
+  return commitWithLabel(session, cursor, { kind: "fixAll" }, null, now);
 }

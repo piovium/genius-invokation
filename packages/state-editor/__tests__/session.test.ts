@@ -23,7 +23,9 @@ import {
   createEditorSession,
   dispatchSessionCommand,
   fixAllSessionIssues,
+  jumpSessionHistory,
   redoSession,
+  replaceSessionState,
   undoSession,
   validateState,
 } from "../src/state";
@@ -150,5 +152,60 @@ describe("headless EditorSession", () => {
     expect(afterNoopMove).toBe(undone);
     expect(afterNoopMove.canRedo).toBe(true);
     expect(redoSession(afterNoopMove)?.state.roundNumber).toBe(3);
+  });
+
+  test("keeps labeled timeline in lockstep across dispatch, coalesce, undo, redo, jump, and replaceSessionState", () => {
+    const initial = createDefaultGameState();
+    let session = createEditorSession(initial, 10);
+    expect(session.presentLabel).toEqual({ kind: "initial" });
+
+    session = dispatchSessionCommand(
+      session,
+      { type: "setRoundNumber", roundNumber: 2 },
+      1000,
+    );
+    session = dispatchSessionCommand(
+      session,
+      { type: "setRoundNumber", roundNumber: 3 },
+      1200,
+    );
+    session = dispatchSessionCommand(
+      session,
+      { type: "swapPlayers" },
+      1500,
+    );
+    session = replaceSessionState(
+      session,
+      initial,
+      { kind: "reset" },
+      1800,
+    );
+
+    expect(session.state).toBe(initial);
+    expect(session.presentLabel).toEqual({ kind: "reset" });
+    expect(session.pastLabels).toEqual([
+      { kind: "initial" },
+      { kind: "command", commandType: "setRoundNumber", who: undefined },
+      { kind: "command", commandType: "swapPlayers", who: undefined },
+    ]);
+
+    const jumpedBack = jumpSessionHistory(session, -2)!;
+    expect(jumpedBack.state.roundNumber).toBe(3);
+    expect(jumpedBack.presentLabel).toEqual({
+      kind: "command",
+      commandType: "setRoundNumber",
+      who: undefined,
+    });
+    expect(jumpedBack.futureLabels.length).toBe(2);
+
+    const jumpedForward = jumpSessionHistory(jumpedBack, 2)!;
+    expect(jumpedForward.state).toBe(initial);
+    expect(jumpedForward.presentLabel).toEqual({ kind: "reset" });
+    expect(jumpedForward.futureLabels).toEqual([]);
+
+    // replaceSessionState with identical reference is a no-op.
+    expect(replaceSessionState(jumpedForward, initial, { kind: "reset" })).toBe(
+      jumpedForward,
+    );
   });
 });

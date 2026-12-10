@@ -24,7 +24,7 @@ import type {
 } from "@gi-tcg/core";
 import { Aura } from "@gi-tcg/typings";
 import { castDraft, enableMapSet, produce, type Draft } from "immer";
-import type { EditableAura, EditableDiceType } from "./constants";
+import { DICE_OPTIONS, type EditableAura, type EditableDiceType } from "./constants";
 import {
   allocateId,
   buildImportedCharacterStates,
@@ -36,6 +36,7 @@ import {
 import {
   getAttachment,
   getCharacter,
+  getCharacterEnergy,
   getEntity,
   getEntityListLimit,
   isSameEntityListTarget,
@@ -47,6 +48,7 @@ import {
   findExistingCategoryConflict,
   moveInArray,
   shuffleList,
+  sortDiceList,
   sortImportedCards,
 } from "./rules";
 import type {
@@ -218,6 +220,21 @@ export type EditorCommand =
         readonly importInitialPile: boolean;
         readonly importPile: boolean;
       };
+    }
+  | { readonly type: "swapPlayers" }
+  | { readonly type: "healAllCharacters"; readonly who?: PlayerIndex }
+  | { readonly type: "fillAllEnergy"; readonly who?: PlayerIndex }
+  | { readonly type: "prepareNewRound" }
+  | {
+      readonly type: "drawTopCard";
+      readonly who: PlayerIndex;
+      readonly count?: number;
+    }
+  | {
+      readonly type: "rollRandomDice";
+      readonly who: PlayerIndex;
+      readonly count?: number;
+      readonly seed?: number;
     };
 
 export type DispatchEditorCommand = (command: EditorCommand) => void;
@@ -420,6 +437,12 @@ export function getCommandCoalesceKey(command: EditorCommand): string | null {
     case "setPlayerFlag":
     case "setRoundSkillRows":
     case "importDeck":
+    case "swapPlayers":
+    case "healAllCharacters":
+    case "fillAllEnergy":
+    case "prepareNewRound":
+    case "drawTopCard":
+    case "rollRandomDice":
       return null;
     default: {
       const unreachable: never = command;
@@ -799,6 +822,104 @@ export function applyEditorCommand(
         player.pile = castDraft(
           buildImportedPileStates(draft, command.deck.cards),
         );
+      }
+      return;
+    }
+    case "swapPlayers": {
+      const [p0, p1] = draft.players;
+      p1.who = 0;
+      p0.who = 1;
+      draft.players = [p1, p0];
+      draft.currentTurn = draft.currentTurn === 0 ? 1 : 0;
+      if (draft.config.hostWho === 0 || draft.config.hostWho === 1) {
+        draft.config.hostWho = draft.config.hostWho === 0 ? 1 : 0;
+      }
+      return;
+    }
+    case "healAllCharacters": {
+      const targets: readonly PlayerIndex[] =
+        typeof command.who === "number" ? [command.who] : [0, 1];
+      for (const who of targets) {
+        for (const character of draft.players[who].characters) {
+          if (
+            character &&
+            character.variables.alive !== 0 &&
+            character.variables.health !== character.variables.maxHealth
+          ) {
+            character.variables.health = character.variables.maxHealth;
+          }
+        }
+      }
+      return;
+    }
+    case "fillAllEnergy": {
+      const targets: readonly PlayerIndex[] =
+        typeof command.who === "number" ? [command.who] : [0, 1];
+      for (const who of targets) {
+        for (const character of draft.players[who].characters) {
+          if (!character || character.variables.alive === 0) {
+            continue;
+          }
+          const info = getCharacterEnergy(character);
+          if (info.max > 0 && info.current !== info.max) {
+            Object.assign(character.variables, {
+              [info.variableName]: info.max,
+            });
+          }
+        }
+      }
+      return;
+    }
+    case "prepareNewRound": {
+      const maxRound = Math.max(1, draft.config.maxRoundsCount - 1);
+      draft.roundNumber = Math.min(maxRound, draft.roundNumber + 1);
+      draft.phase = "action";
+      for (const player of draft.players) {
+        player.declaredEnd = false;
+        player.hasDefeated = false;
+        player.skipNextTurn = false;
+        if (player.roundSkillLog.size > 0) {
+          player.roundSkillLog = new Map();
+        }
+      }
+      return;
+    }
+    case "drawTopCard": {
+      const player = draft.players[command.who];
+      const availableSpace = Math.max(
+        0,
+        draft.config.maxHandsCount - player.hands.length,
+      );
+      const drawCount = Math.min(
+        Math.max(0, Math.trunc(command.count ?? 1)),
+        player.pile.length,
+        availableSpace,
+      );
+      if (drawCount <= 0) {
+        return;
+      }
+      const drawn = player.pile.splice(0, drawCount);
+      player.hands.push(...drawn);
+      return;
+    }
+    case "rollRandomDice": {
+      const player = draft.players[command.who];
+      const targetCount = Math.min(
+        Math.max(0, Math.trunc(command.count ?? 8)),
+        Math.max(0, draft.config.maxDiceCount),
+      );
+      const rng = createSeededRng(command.seed ?? draft.iterators.random);
+      const rolled = sortDiceList(
+        Array.from(
+          { length: targetCount },
+          () => DICE_OPTIONS[Math.floor(rng() * DICE_OPTIONS.length)],
+        ),
+      );
+      if (
+        rolled.length !== player.dice.length ||
+        rolled.some((die, index) => die !== player.dice[index])
+      ) {
+        player.dice = rolled;
       }
       return;
     }

@@ -150,3 +150,67 @@ export function CopyIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function HistoryIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M3 8a5 5 0 1 0 1.46-3.54L3 6" />
+      <path d="M3 3v3h3" />
+      <path d="M8 5.5V8l1.75 1" />
+    </SvgIcon>
+  );
+}
+
+export function CodeIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M5.5 4.5 2 8l3.5 3.5" />
+      <path d="M10.5 4.5 14 8l-3.5 3.5" />
+      <path d="m9 3.5-2 9" />
+    </SvgIcon>
+  );
+}
+
+export function DownloadIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M8 2.5v7.5" />
+      <path d="m5 7.5 3 3 3-3" />
+      <path d="M3 11.5v1a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5v-1" />
+    </SvgIcon>
+  );
+}
+
+export function UploadIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M8 10V2.5" />
+      <path d="M5 5.5 8 2.5l3 3" />
+      <path d="M3 11.5v1a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5v-1" />
+    </SvgIcon>
+  );
+}
+
+export function KeyboardIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <rect x="2" y="3.5" width="12" height="9" rx="1.5" />
+      <path d="M4.5 6.5h.01" />
+      <path d="M7 6.5h.01" />
+      <path d="M9.5 6.5h.01" />
+      <path d="M11.5 6.5h.01" />
+      <path d="M5 9.5h6" />
+    </SvgIcon>
+  );
+}
+
+export function SwapIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M3 5.5h10" />
+      <path d="m10.5 3 2.5 2.5-2.5 2.5" />
+      <path d="M13 10.5H3" />
+      <path d="m5.5 8-2.5 2.5L5.5 13" />
+    </SvgIcon>
+  );
+}

@@ -101,26 +101,84 @@ export function CharacterInspector(props: {
   };
 
   return (
-    <Show
-      when={character()}
-      fallback={
-        <div class="space-y-4">
-          <InspectorHeader
-            title={t("characterUnselectedTitle", {
-              index: props.characterIndex + 1,
-            })}
-            subtitle={t("characterSideSubtitle", {
-              who: props.who,
-              side: t(props.who === 0 ? "selfSide" : "opponentSide"),
-            })}
-          />
-          <AddRowButton
-            label={t("selectCharacter")}
-            onClick={openCharacterPicker}
-          />
-        </div>
-      }
-    >
+    <div class="space-y-4">
+      <div
+        role="tablist"
+        aria-label={t("charSlotSwitcherAria", { who: props.who })}
+        class="grid grid-cols-3 gap-1.5"
+      >
+        <For each={[0, 1, 2]}>
+          {(slotIndex) => {
+            const slotChar = () => player().characters[slotIndex] ?? null;
+            const slotName = () => {
+              const ch = slotChar();
+              return ch
+                ? getDefinitionName(ch.definition, locale())
+                : t("unselected");
+            };
+            const isSelectedSlot = () => props.characterIndex === slotIndex;
+            const isActiveSlot = () => {
+              const ch = slotChar();
+              return Boolean(ch && player().activeCharacterId === ch.id);
+            };
+            const isDefeatedSlot = () => {
+              const ch = slotChar();
+              return Boolean(ch && isCharacterDefeated(ch));
+            };
+            return (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isSelectedSlot() ? "true" : "false"}
+                title={slotName()}
+                onClick={() =>
+                  props.onSelectSection({
+                    kind: "character",
+                    who: props.who,
+                    characterIndex: slotIndex,
+                  })
+                }
+                class={[
+                  "flex items-center justify-center gap-1.5 rounded-[8px] border px-2 py-1.5 text-[12px] font-medium transition cursor-pointer min-w-0",
+                  isSelectedSlot()
+                    ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                    : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] hover:border-[var(--gi-editor-border-strong)]",
+                ]}
+              >
+                <span class="shrink-0 gi-tabular">{slotIndex + 1}</span>
+                <span class="truncate text-[11px]">{slotName()}</span>
+                <Show when={isDefeatedSlot()}>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-danger)] shrink-0" />
+                </Show>
+                <Show when={!isDefeatedSlot() && isActiveSlot()}>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-success)] shrink-0" />
+                </Show>
+              </button>
+            );
+          }}
+        </For>
+      </div>
+
+      <Show
+        when={character()}
+        fallback={
+          <div class="space-y-4">
+            <InspectorHeader
+              title={t("characterUnselectedTitle", {
+                index: props.characterIndex + 1,
+              })}
+              subtitle={t("characterSideSubtitle", {
+                who: props.who,
+                side: t(props.who === 0 ? "selfSide" : "opponentSide"),
+              })}
+            />
+            <AddRowButton
+              label={t("selectCharacter")}
+              onClick={openCharacterPicker}
+            />
+          </div>
+        }
+      >
       {(resolved) => {
         const current = () => resolved();
         const defeated = () => isCharacterDefeated(current());
@@ -477,7 +535,8 @@ export function CharacterInspector(props: {
           </div>
         );
       }}
-    </Show>
+      </Show>
+    </div>
   );
 }
 

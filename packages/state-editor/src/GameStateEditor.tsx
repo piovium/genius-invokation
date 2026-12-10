@@ -31,6 +31,7 @@ import { BoardCanvas } from "./board/BoardCanvas";
 import { StateEditorContext } from "./context";
 import {
   createReactiveTranslator,
+  formatSessionHistoryLabel,
   formatValidationIssue,
   type Locale,
   type Translator,
@@ -42,6 +43,9 @@ import { DiceInspector } from "./inspector/DiceInspector";
 import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
+import { CommandPaletteModal } from "./inspector/modals/CommandPaletteModal";
+import { ShortcutsModal } from "./inspector/modals/ShortcutsModal";
+import { SnapshotModal } from "./inspector/modals/SnapshotModal";
 import {
   buildBaseEditorCatalog,
   getDefinitionName,
@@ -54,9 +58,12 @@ import {
   createEditorSession,
   dispatchSessionCommand,
   fixAllSessionIssues,
+  jumpSessionHistory,
   redoSession,
+  replaceSessionState,
   undoSession,
   type EditorSession,
+  type SessionHistoryLabel,
 } from "./state/session";
 import type {
   EditorDragItem,
@@ -66,7 +73,14 @@ import type {
 } from "./state/types";
 import { validateState } from "./state/validator";
 import { Button, SegmentedControl } from "./ui/Controls";
-import { RedoIcon, UndoIcon } from "./ui/Icons";
+import {
+  CodeIcon,
+  HistoryIcon,
+  KeyboardIcon,
+  RedoIcon,
+  SearchIcon,
+  UndoIcon,
+} from "./ui/Icons";
 import { ModalContextProvider } from "./ui/Modal";
 
 export interface GameStateEditorProps
@@ -82,6 +96,47 @@ export interface GameStateEditorProps
 const THEME_STORAGE_KEY = "gi-tcg-state-editor-theme";
 const LOCALE_STORAGE_KEY = "gi-tcg-state-editor-locale";
 const MAX_HISTORY_SIZE = 50;
+const TOAST_DURATION_MS = 3500;
+
+interface ToastState {
+  readonly id: number;
+  readonly message: string;
+  readonly undoable: boolean;
+}
+
+interface TimelineEntry {
+  readonly key: string;
+  readonly offset: number;
+  readonly label: SessionHistoryLabel;
+  readonly kind: "future" | "present" | "past";
+}
+
+function bindPopoverDismiss(
+  getAnchor: () => HTMLElement | undefined,
+  onDismiss: () => void,
+) {
+  const onPointerDown = (event: PointerEvent) => {
+    const anchor = getAnchor();
+    if (
+      anchor &&
+      event.target instanceof Node &&
+      !anchor.contains(event.target)
+    ) {
+      onDismiss();
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      onDismiss();
+    }
+  };
+  window.addEventListener("pointerdown", onPointerDown);
+  window.addEventListener("keydown", onKeyDown);
+  return () => {
+    window.removeEventListener("pointerdown", onPointerDown);
+    window.removeEventListener("keydown", onKeyDown);
+  };
+}
 
 function readStoredTheme(): EditorThemeMode {
   if (typeof window === "undefined") {
@@ -248,16 +303,37 @@ export function GameStateEditor(props: GameStateEditorProps) {
     readStoredTheme(),
   );
   const [showIssuesPopover, setShowIssuesPopover] = createSignal(false);
+  const [showHistoryPopover, setShowHistoryPopover] = createSignal(false);
+  const [toast, setToast] = createSignal<ToastState | null>(null);
 
   const validation = createMemo(() => validateState(gameState(), catalog()));
   const issues = createMemo(() => {
     const result = validation();
     return result.ok ? [] : result.errors;
   });
+  const isDirty = createMemo(() => !Object.is(gameState(), initialState));
   const [formValid, setFormValid] = createSignal(true);
   let formRef!: HTMLFormElement;
   let inspectorRef!: HTMLElement;
   let validationAnchorRef!: HTMLDivElement;
+  let historyAnchorRef!: HTMLDivElement;
+  let toastSeq = 0;
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const notify = (
+    message: string,
+    options?: { readonly undoable?: boolean },
+  ) => {
+    toastSeq += 1;
+    const id = toastSeq;
+    if (typeof toastTimer !== "undefined") {
+      clearTimeout(toastTimer);
+    }
+    setToast({ id, message, undoable: Boolean(options?.undoable) });
+    toastTimer = setTimeout(() => {
+      setToast((prev) => (prev?.id === id ? null : prev));
+    }, TOAST_DURATION_MS);
+  };
 
   const selectSection = (section: EditorSection) => {
     setSelectedSection(section);
@@ -280,26 +356,20 @@ export function GameStateEditor(props: GameStateEditorProps) {
     if (!open) {
       return;
     }
-    const onPointerDown = (event: PointerEvent) => {
-      if (
-        validationAnchorRef &&
-        event.target instanceof Node &&
-        !validationAnchorRef.contains(event.target)
-      ) {
-        setShowIssuesPopover(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setShowIssuesPopover(false);
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
+    return bindPopoverDismiss(
+      () => validationAnchorRef,
+      () => setShowIssuesPopover(false),
+    );
+  });
+
+  createEffect(showHistoryPopover, (open) => {
+    if (!open) {
+      return;
+    }
+    return bindPopoverDismiss(
+      () => historyAnchorRef,
+      () => setShowHistoryPopover(false),
+    );
   });
 
   const setTheme = (next: EditorThemeMode) => {
@@ -331,20 +401,113 @@ export function GameStateEditor(props: GameStateEditorProps) {
   );
 
   const fixAllIssues = () => {
-    setSession((prev) => fixAllSessionIssues(prev, catalog(), performance.now()));
+    const prev = session();
+    const next = fixAllSessionIssues(prev, catalog(), performance.now());
+    if (next === prev) {
+      return;
+    }
+    setSession(next);
     queueMicrotask(refreshFormValidity);
+    notify(t("toast.fixedIssues"), { undoable: true });
+  };
+
+  const resetToInitial = () => {
+    const prev = session();
+    const next = replaceSessionState(
+      prev,
+      initialState,
+      { kind: "reset" },
+      performance.now(),
+    );
+    if (next === prev) {
+      return;
+    }
+    setSession(next);
+    setShowHistoryPopover(false);
+    queueMicrotask(refreshFormValidity);
+    notify(t("toast.resetInitial"), { undoable: true });
+  };
+
+  const loadSnapshotState = (nextState: GameState) => {
+    const prev = session();
+    const next = replaceSessionState(
+      prev,
+      nextState,
+      { kind: "importSnapshot" },
+      performance.now(),
+    );
+    if (next === prev) {
+      return;
+    }
+    setSession(next);
+    selectSection({ kind: "global" });
+    setShowHistoryPopover(false);
+    queueMicrotask(refreshFormValidity);
+    notify(t("toast.importedSnapshot"), { undoable: true });
   };
 
   const canUndo = () => session().canUndo;
   const canRedo = () => session().canRedo;
 
+  const undoTooltipText = createMemo(() => {
+    if (!canUndo()) {
+      return t("undoTooltip");
+    }
+    return t("undoActionTooltip", {
+      action: formatSessionHistoryLabel(session().presentLabel, t),
+    });
+  });
+
+  const redoTooltipText = createMemo(() => {
+    const labels = session().futureLabels;
+    const nextLabel = labels[labels.length - 1];
+    if (!nextLabel) {
+      return t("redoTooltip");
+    }
+    return t("redoActionTooltip", {
+      action: formatSessionHistoryLabel(nextLabel, t),
+    });
+  });
+
+  const timelineEntries = createMemo<readonly TimelineEntry[]>(() => {
+    const cur = session();
+    const future: TimelineEntry[] = cur.futureLabels.map((label, idx) => {
+      const offset = cur.futureLabels.length - idx;
+      return { key: `f-${offset}`, offset, label, kind: "future" };
+    });
+    const present: TimelineEntry = {
+      key: "present",
+      offset: 0,
+      label: cur.presentLabel,
+      kind: "present",
+    };
+    const past: TimelineEntry[] = cur.pastLabels
+      .map((label, idx) => {
+        const offset = -(cur.pastLabels.length - idx);
+        return {
+          key: `p-${offset}`,
+          offset,
+          label,
+          kind: "past" as const,
+        };
+      })
+      .toReversed();
+    return [...future, present, ...past];
+  });
+
   const undo = () => {
-    const next = undoSession(session());
+    const current = session();
+    const next = undoSession(current);
     if (!next) {
       return;
     }
     setSession(next);
     queueMicrotask(refreshFormValidity);
+    notify(
+      t("toast.undone", {
+        action: formatSessionHistoryLabel(current.presentLabel, t),
+      }),
+    );
   };
 
   const redo = () => {
@@ -354,36 +517,26 @@ export function GameStateEditor(props: GameStateEditorProps) {
     }
     setSession(next);
     queueMicrotask(refreshFormValidity);
+    notify(
+      t("toast.redone", {
+        action: formatSessionHistoryLabel(next.presentLabel, t),
+      }),
+    );
   };
 
-  onSettled(() => {
-    const stack = new DisposableStack();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (modalStack().length > 0 || isEditableTarget(event.target)) {
-        return;
-      }
-      if (!(event.metaKey || event.ctrlKey)) {
-        return;
-      }
-      const key = event.key.toLowerCase();
-      if (key === "z" && !event.shiftKey) {
-        event.preventDefault();
-        undo();
-      } else if ((key === "z" && event.shiftKey) || key === "y") {
-        event.preventDefault();
-        redo();
-      }
-    };
-    registerKeydownDisposable(stack, onKeyDown);
-    const onDragEnd = () => {
-      setDragItem(null);
-    };
-    window.addEventListener("dragend", onDragEnd);
-    stack.defer(() => window.removeEventListener("dragend", onDragEnd));
-    return () => stack.dispose();
-  });
+  const jumpToHistoryOffset = (offset: number) => {
+    const next = jumpSessionHistory(session(), offset);
+    if (!next) {
+      return;
+    }
+    setSession(next);
+    setShowHistoryPopover(false);
+    queueMicrotask(refreshFormValidity);
+  };
 
   const openModal = (modalCode: () => JSX.Element) => {
+    setShowHistoryPopover(false);
+    setShowIssuesPopover(false);
     function Wrapper() {
       return (
         <ModalContextProvider
@@ -401,14 +554,110 @@ export function GameStateEditor(props: GameStateEditorProps) {
     setModalStack((stack) => [...stack, Wrapper]);
   };
 
+  const openSnapshotModal = (initialTab: "export" | "import" = "export") => {
+    openModal(() => <SnapshotModal initialTab={initialTab} />);
+  };
+
+  const openShortcutsModal = () => {
+    openModal(() => <ShortcutsModal />);
+  };
+
+  const openCommandPalette = () => {
+    const undoLabel = canUndo()
+      ? formatSessionHistoryLabel(session().presentLabel, t)
+      : undefined;
+    const futureLabels = session().futureLabels;
+    const redoTarget = futureLabels[futureLabels.length - 1];
+    const redoLabel = redoTarget
+      ? formatSessionHistoryLabel(redoTarget, t)
+      : undefined;
+    openModal(() => (
+      <CommandPaletteModal
+        hasFixedLocale={Boolean(props.locale)}
+        undoActionLabel={undoLabel}
+        redoActionLabel={redoLabel}
+        repairableIssueCount={repairableCommands().length}
+        onFixAllIssues={fixAllIssues}
+      />
+    ));
+  };
+
   const submit = () => {
     const result = validation();
     if (!formValid() || !result.ok) {
+      setShowHistoryPopover(false);
       setShowIssuesPopover(true);
       return;
     }
     props.onSubmit(result.value);
   };
+
+  onSettled(() => {
+    const stack = new DisposableStack();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (modalStack().length > 0) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (event.metaKey || event.ctrlKey) {
+        if (key === "k") {
+          event.preventDefault();
+          openCommandPalette();
+          return;
+        }
+        if (key === "s") {
+          event.preventDefault();
+          submit();
+          return;
+        }
+        if (isEditableTarget(event.target)) {
+          return;
+        }
+        if (key === "z" && !event.shiftKey) {
+          event.preventDefault();
+          undo();
+        } else if ((key === "z" && event.shiftKey) || key === "y") {
+          event.preventDefault();
+          redo();
+        }
+        return;
+      }
+      if (isEditableTarget(event.target) || event.altKey) {
+        return;
+      }
+      if (event.key === "?") {
+        event.preventDefault();
+        openShortcutsModal();
+      } else if (key === "g" && !event.shiftKey) {
+        event.preventDefault();
+        selectSection({ kind: "global" });
+      } else if (
+        !event.shiftKey &&
+        event.key >= "1" &&
+        event.key <= "6"
+      ) {
+        event.preventDefault();
+        const slotNum = Number(event.key) - 1;
+        selectSection({
+          kind: "character",
+          who: slotNum < 3 ? 0 : 1,
+          characterIndex: slotNum % 3,
+        });
+      }
+    };
+    registerKeydownDisposable(stack, onKeyDown);
+    const onDragEnd = () => {
+      setDragItem(null);
+    };
+    window.addEventListener("dragend", onDragEnd);
+    stack.defer(() => window.removeEventListener("dragend", onDragEnd));
+    stack.defer(() => {
+      if (typeof toastTimer !== "undefined") {
+        clearTimeout(toastTimer);
+      }
+    });
+    return () => stack.dispose();
+  });
 
   const themeOptions = createMemo(() => [
     { value: "system" as const, label: t("themeAuto") },
@@ -455,6 +704,12 @@ export function GameStateEditor(props: GameStateEditorProps) {
           canRedo,
           undo,
           redo,
+          issues,
+          isDirty,
+          notify,
+          resetToInitial,
+          loadSnapshotState,
+          openSnapshotModal,
         }}
       >
         <form
@@ -477,8 +732,15 @@ export function GameStateEditor(props: GameStateEditorProps) {
                   </div>
                 </Show>
 
-                <h1 class="gi-editor-title text-[15px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap m-0">
-                  {t("editorTitle")}
+                <h1 class="gi-editor-title flex items-center gap-1.5 text-[15px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap m-0">
+                  <span>{t("editorTitle")}</span>
+                  <Show when={isDirty()}>
+                    <span
+                      title={t("history.unsavedDot")}
+                      aria-label={t("history.unsavedDot")}
+                      class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0"
+                    />
+                  </Show>
                 </h1>
                 <div class="flex items-center gap-1">
                   <Button
@@ -486,7 +748,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                     disabled={!canUndo()}
                     onClick={undo}
                     aria-label={t("undo")}
-                    title={t("undoTooltip")}
+                    title={undoTooltipText()}
                   >
                     <UndoIcon class="w-3.5 h-3.5" />
                     <span class="gi-editor-btn-label">{t("undo")}</span>
@@ -496,15 +758,115 @@ export function GameStateEditor(props: GameStateEditorProps) {
                     disabled={!canRedo()}
                     onClick={redo}
                     aria-label={t("redo")}
-                    title={t("redoTooltip")}
+                    title={redoTooltipText()}
                   >
                     <RedoIcon class="w-3.5 h-3.5" />
                     <span class="gi-editor-btn-label">{t("redo")}</span>
                   </Button>
+
+                  <div
+                    ref={historyAnchorRef}
+                    class="gi-editor-history-anchor"
+                  >
+                    <Button
+                      size="sm"
+                      aria-label={t("history.buttonTitle")}
+                      title={t("history.buttonTitle")}
+                      aria-expanded={showHistoryPopover() ? "true" : "false"}
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        setShowIssuesPopover(false);
+                        setShowHistoryPopover((prev) => !prev);
+                      }}
+                    >
+                      <HistoryIcon class="w-3.5 h-3.5" />
+                      <Show when={session().history.past.length > 0}>
+                        <span class="gi-tabular text-[11px] text-[var(--gi-editor-text-secondary)]">
+                          {session().history.past.length}
+                        </span>
+                      </Show>
+                    </Button>
+
+                    <Show when={showHistoryPopover()}>
+                      <div class="gi-editor-history-popover max-h-80 overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
+                        <div class="px-2 py-1 space-y-0.5">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
+                              {t("history.title")}
+                            </span>
+                            <span class="text-[10px] text-[var(--gi-editor-text-tertiary)] gi-tabular">
+                              {t("history.stepsCount", {
+                                past: session().history.past.length,
+                                future: session().history.future.length,
+                              })}
+                            </span>
+                          </div>
+                          <div class="text-[10px] text-[var(--gi-editor-text-tertiary)]">
+                            {t("history.jumpHint")}
+                          </div>
+                        </div>
+
+                        <For each={timelineEntries()}>
+                          {(entry) => (
+                            <button
+                              type="button"
+                              disabled={entry.kind === "present"}
+                              onClick={() => jumpToHistoryOffset(entry.offset)}
+                              class={[
+                                "w-full flex items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] transition",
+                                entry.kind === "present"
+                                  ? "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] font-semibold cursor-default"
+                                  : entry.kind === "future"
+                                    ? "text-[var(--gi-editor-text-tertiary)] hover:bg-[var(--gi-editor-zone-bg)] hover:text-[var(--gi-editor-text)] cursor-pointer"
+                                    : "text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-zone-bg)] cursor-pointer",
+                              ]}
+                            >
+                              <span class="truncate">
+                                {formatSessionHistoryLabel(entry.label, t)}
+                              </span>
+                              <Show when={entry.kind === "present"}>
+                                <span class="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--gi-editor-accent)] text-white">
+                                  {t("history.currentBadge")}
+                                </span>
+                              </Show>
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </div>
                 </div>
               </div>
 
               <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <Button
+                  size="sm"
+                  onClick={openCommandPalette}
+                  aria-label={t("cmd.buttonTooltip")}
+                  title={t("cmd.buttonTooltip")}
+                >
+                  <SearchIcon class="w-3.5 h-3.5" />
+                  <span class="gi-editor-btn-label">{t("cmd.button")}</span>
+                  <kbd class="hidden sm:inline-flex gi-kbd">⌘K</kbd>
+                </Button>
+
+                <Button
+                  size="sm"
+                  onClick={() => openSnapshotModal("export")}
+                  aria-label={t("snapshot.buttonTitle")}
+                  title={t("snapshot.buttonTitle")}
+                >
+                  <CodeIcon class="w-3.5 h-3.5" />
+                </Button>
+
+                <Button
+                  size="sm"
+                  onClick={openShortcutsModal}
+                  aria-label={t("shortcuts.buttonTitle")}
+                  title={t("shortcuts.buttonTitle")}
+                >
+                  <KeyboardIcon class="w-3.5 h-3.5" />
+                </Button>
                 <Show when={!props.locale}>
                   <SegmentedControl
                     size="sm"
@@ -535,7 +897,10 @@ export function GameStateEditor(props: GameStateEditorProps) {
                       type="button"
                       aria-expanded={showIssuesPopover() ? "true" : "false"}
                       aria-haspopup="dialog"
-                      onClick={() => setShowIssuesPopover((prev) => !prev)}
+                      onClick={() => {
+                        setShowHistoryPopover(false);
+                        setShowIssuesPopover((prev) => !prev);
+                      }}
                       class="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--gi-editor-danger)]/35 bg-[var(--gi-editor-danger-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-danger-text)] cursor-pointer hover:opacity-90 transition gi-tabular"
                     >
                       <span>
@@ -697,6 +1062,30 @@ export function GameStateEditor(props: GameStateEditorProps) {
         </form>
 
         <For each={modalStack()}>{(modal) => modal()}</For>
+
+        <Show when={toast()}>
+          {(current) => (
+            <div
+              role="status"
+              aria-live="polite"
+              class="gi-editor-toast flex items-center gap-2.5 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-[var(--gi-editor-sheet-shadow)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--gi-editor-text)]"
+            >
+              <span class="truncate">{current().message}</span>
+              <Show when={current().undoable && canUndo()}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToast(null);
+                    undo();
+                  }}
+                  class="shrink-0 px-2 py-0.5 rounded-full bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] text-[11px] font-semibold hover:opacity-85 cursor-pointer transition"
+                >
+                  {t("toast.undoAction")}
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
       </StateEditorContext>
     </div>
   );

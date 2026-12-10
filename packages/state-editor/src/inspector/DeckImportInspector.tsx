@@ -17,20 +17,61 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import type { CharacterDefinition, EntityDefinition } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { formatDeckImportError } from "../i18n";
-import { getImageUrl, parseDeckShareCode } from "../state/assets";
+import {
+  encodePlayerDeckShareCode,
+  getImageUrl,
+  parseDeckShareCode,
+} from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
+import { getPlayer } from "../state/lookup";
 import type { PlayerIndex } from "../state/types";
-import { Button, FormRow, Switch } from "../ui/Controls";
+import { Button, FormRow, SegmentedControl, Switch } from "../ui/Controls";
+import { CopyIcon } from "../ui/Icons";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
 export function DeckImportInspector(props: { who: PlayerIndex }) {
-  const { gameState, dispatch, locale, t } = useStateEditorContext();
+  const { gameState, dispatch, locale, notify, t } = useStateEditorContext();
   const [shareCode, setShareCode] = createSignal("");
   const [importCharacters, setImportCharacters] = createSignal(true);
   const [importInitialPile, setImportInitialPile] = createSignal(true);
   const [importPile, setImportPile] = createSignal(true);
   const [importError, setImportError] = createSignal<string | null>(null);
   const [importSuccess, setImportSuccess] = createSignal(false);
+  const [exportSource, setExportSource] = createSignal<
+    "initialPile" | "currentCards"
+  >("initialPile");
+
+  const player = () => getPlayer(gameState(), props.who);
+  const exportSourceOptions = createMemo(() => [
+    { value: "initialPile" as const, label: t("exportSourceInitial") },
+    { value: "currentCards" as const, label: t("exportSourceCurrent") },
+  ]);
+  const exportedDeck = createMemo(() =>
+    encodePlayerDeckShareCode(player(), exportSource()),
+  );
+  const exportErrorText = () => {
+    const result = exportedDeck();
+    if (result.ok) {
+      return null;
+    }
+    switch (result.reason) {
+      case "incompleteCharacters":
+        return t("exportIncompleteChars");
+      case "invalidCardCount":
+        return t("exportInvalidCardCount", { count: result.count });
+      case "encodeFailed":
+        return t("exportEncodeFailed", { message: result.message });
+    }
+  };
+
+  const handleCopyShareCode = async () => {
+    const result = exportedDeck();
+    if (!result.ok || typeof navigator === "undefined" || !navigator.clipboard) {
+      return;
+    }
+    await navigator.clipboard.writeText(result.code);
+    notify(t("toast.copiedShareCode", { who: props.who }));
+  };
 
   const parsedResult = createMemo(() => {
     const code = shareCode().trim();
@@ -211,6 +252,49 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
           {t("importSuccess", { who: props.who })}
         </div>
       </Show>
+
+      <GroupedSection title={t("exportShareCodeTitle")}>
+        <div class="py-2 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl
+              size="sm"
+              value={exportSource()}
+              options={exportSourceOptions()}
+              onChange={setExportSource}
+            />
+            <Button
+              size="sm"
+              variant="accentSoft"
+              disabled={!exportedDeck().ok}
+              onClick={handleCopyShareCode}
+            >
+              <CopyIcon class="w-3.5 h-3.5" />
+              <span>{t("copyShareCode")}</span>
+            </Button>
+          </div>
+          <Show
+            when={(() => {
+              const result = exportedDeck();
+              return result.ok ? result.code : null;
+            })()}
+            fallback={
+              <div class="text-[12px] text-[var(--gi-editor-text-tertiary)]">
+                {exportErrorText()}
+              </div>
+            }
+          >
+            {(code) => (
+              <input
+                type="text"
+                readonly
+                value={code()}
+                onClick={(event) => event.currentTarget.select()}
+                class="w-full h-[32px] rounded-[7px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] px-2.5 text-[12px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)]"
+              />
+            )}
+          </Show>
+        </div>
+      </GroupedSection>
     </div>
   );
 }

@@ -19,7 +19,12 @@ export {
   prioritizeEditorCatalog,
   type BaseEditorCatalog,
 } from "./catalog";
-export type { EditableAura, EditableDiceType } from "./constants";
+export {
+  buildTeamPresetDice,
+  getPlayerTeamDiceTypes,
+  type EditableAura,
+  type EditableDiceType,
+} from "./constants";
 export {
   applyEditorCommand,
   applyEditorCommands,
@@ -35,6 +40,7 @@ export {
   canUndoHistory,
   commitHistory,
   createEditorHistory,
+  jumpHistory,
   redoHistory,
   undoHistory,
   type CommitHistoryOptions,
@@ -57,10 +63,19 @@ export {
   createEditorSession,
   dispatchSessionCommand,
   fixAllSessionIssues,
+  jumpSessionHistory,
   redoSession,
+  replaceSessionState,
   undoSession,
   type EditorSession,
+  type SessionHistoryLabel,
 } from "./session";
+export {
+  parseStateSnapshot,
+  serializeStateSnapshot,
+  type SnapshotParseError,
+  type SnapshotParseResult,
+} from "./snapshot";
 export { validateGameState, validateState } from "./validator";
 export type {
   CapacityArea,

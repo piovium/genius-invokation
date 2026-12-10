@@ -23,6 +23,7 @@ import type {
   EditorDragItem,
   EditorSection,
   EditorThemeMode,
+  ValidationIssue,
 } from "./state/types";
 
 export interface StateEditorContextValue {
@@ -43,6 +44,15 @@ export interface StateEditorContextValue {
   readonly canRedo: Accessor<boolean>;
   readonly undo: () => void;
   readonly redo: () => void;
+  readonly issues: Accessor<readonly ValidationIssue[]>;
+  readonly isDirty: Accessor<boolean>;
+  readonly notify: (
+    message: string,
+    options?: { readonly undoable?: boolean },
+  ) => void;
+  readonly resetToInitial: () => void;
+  readonly loadSnapshotState: (nextState: GameState) => void;
+  readonly openSnapshotModal: (initialTab?: "export" | "import") => void;
 }
 
 export const StateEditorContext = createContext<StateEditorContextValue>();

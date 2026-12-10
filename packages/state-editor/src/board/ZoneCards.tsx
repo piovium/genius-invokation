@@ -22,12 +22,15 @@ import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
 import { sortDiceList } from "../state/rules";
 import type { EditorDragItem, PlayerIndex } from "../state/types";
+import { IssueBadge } from "../ui/Controls";
 import { DiceIcon } from "../ui/DiceIcon";
 import { createZoneDropHandlers } from "../ui/dnd";
 
 function ZoneShell(props: {
   title: string;
   meta?: string;
+  issueCount?: number;
+  headerAction?: JSX.Element;
   isSelected: boolean;
   onClick: () => void;
   canAcceptDrop?: (item: EditorDragItem) => boolean;
@@ -71,14 +74,20 @@ function ZoneShell(props: {
       ]}
     >
       <div class="flex items-center justify-between gap-2 w-full min-w-0">
-        <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
-          {props.title}
-        </span>
-        <Show when={props.meta}>
-          <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
-            {props.meta}
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
+            {props.title}
           </span>
-        </Show>
+          <IssueBadge count={props.issueCount} />
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <Show when={props.headerAction}>{props.headerAction}</Show>
+          <Show when={props.meta}>
+            <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
+              {props.meta}
+            </span>
+          </Show>
+        </div>
       </div>
       <div class="mt-1.5 w-full min-w-0">{props.children}</div>
     </div>
@@ -92,6 +101,7 @@ export function EntityGridZoneCard(props: {
   items: readonly EntityState[];
   max: number;
   isSelected: boolean;
+  issueCount?: number;
   onClick: () => void;
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
@@ -102,6 +112,7 @@ export function EntityGridZoneCard(props: {
     <ZoneShell
       title={props.title}
       meta={`${props.items.length}/${props.max}`}
+      issueCount={props.issueCount}
       isSelected={props.isSelected}
       onClick={props.onClick}
       canAcceptDrop={props.canAcceptDrop}
@@ -163,6 +174,7 @@ export function EntityGridZoneCard(props: {
 export function CombatStatusZoneCard(props: {
   items: readonly EntityState[];
   isSelected: boolean;
+  issueCount?: number;
   onClick: () => void;
 }) {
   const { locale, t } = useStateEditorContext();
@@ -185,9 +197,12 @@ export function CombatStatusZoneCard(props: {
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
       ]}
     >
-      <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap shrink-0">
-        {t("combatStatuses")}
-      </span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
+          {t("combatStatuses")}
+        </span>
+        <IssueBadge count={props.issueCount} />
+      </div>
 
       <div class="flex-1 min-w-0 flex items-center gap-1 overflow-hidden">
         <Show
@@ -232,6 +247,7 @@ export function HandsZoneCard(props: {
   items: readonly EntityState[];
   max: number;
   isSelected: boolean;
+  issueCount?: number;
   onClick: () => void;
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
@@ -242,6 +258,7 @@ export function HandsZoneCard(props: {
     <ZoneShell
       title={t("hands")}
       meta={`${props.items.length}/${props.max}`}
+      issueCount={props.issueCount}
       isSelected={props.isSelected}
       onClick={props.onClick}
       canAcceptDrop={props.canAcceptDrop}
@@ -303,7 +320,10 @@ export function PileZoneCard(props: {
   who: PlayerIndex;
   items: readonly EntityState[];
   max: number;
+  canDrawOne?: boolean;
+  onDrawOne?: () => void;
   isSelected: boolean;
+  issueCount?: number;
   onClick: () => void;
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
@@ -320,6 +340,22 @@ export function PileZoneCard(props: {
     <ZoneShell
       title={t("pile")}
       meta={`${props.items.length}/${props.max}`}
+      issueCount={props.issueCount}
+      headerAction={
+        <Show when={props.canDrawOne && props.onDrawOne}>
+          <button
+            type="button"
+            title={t("board.quickDrawOneTitle")}
+            onClick={(event) => {
+              event.stopPropagation();
+              props.onDrawOne?.();
+            }}
+            class="px-1.5 py-0.5 rounded-[5px] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] text-[10px] font-semibold leading-none hover:opacity-85 transition cursor-pointer"
+          >
+            {t("board.quickDrawOne")}
+          </button>
+        </Show>
+      }
       isSelected={props.isSelected}
       onClick={props.onClick}
       canAcceptDrop={props.canAcceptDrop}
@@ -386,6 +422,7 @@ export function DiceStripCard(props: {
   dice: readonly DiceType[];
   max: number;
   isSelected: boolean;
+  issueCount?: number;
   onClick: () => void;
 }) {
   const { t } = useStateEditorContext();
@@ -406,6 +443,7 @@ export function DiceStripCard(props: {
       <span class="gi-board-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
         {t("dice")}
       </span>
+      <IssueBadge count={props.issueCount} />
       <Show when={sorted().length > 0}>
         <div class="flex items-center -space-x-1 overflow-hidden">
           <For each={sorted().slice(0, 10)}>

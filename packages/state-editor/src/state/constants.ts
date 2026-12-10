@@ -22,8 +22,13 @@ import {
   type PhaseType,
 } from "@gi-tcg/core";
 import { Aura, DiceType } from "@gi-tcg/typings";
+import { diceIndex, toSortedBy } from "@gi-tcg/utils";
 import type { I18nKey, Translator } from "../i18n";
-import type { ConflictEquipmentCategory, EditablePhase } from "./types";
+import type {
+  ConflictEquipmentCategory,
+  EditablePhase,
+  LoosePlayerState,
+} from "./types";
 
 export const EDITABLE_PHASES = ["roll", "action", "end"] as const;
 
@@ -375,3 +380,54 @@ export const ALL_ENTITY_FILTER_TAGS: readonly EntityTag[] = [
   "blessing",
   "adventureSpot",
 ];
+
+const CHARACTER_ELEMENT_TO_DICE: Readonly<
+  Partial<Record<CharacterTag, EditableDiceType>>
+> = {
+  cryo: DiceType.Cryo,
+  hydro: DiceType.Hydro,
+  pyro: DiceType.Pyro,
+  electro: DiceType.Electro,
+  geo: DiceType.Geo,
+  dendro: DiceType.Dendro,
+  anemo: DiceType.Anemo,
+};
+
+/** Return the distinct elemental dice types corresponding to the player's characters. */
+export function getPlayerTeamDiceTypes(
+  player: LoosePlayerState,
+): readonly EditableDiceType[] {
+  const found = new Set<EditableDiceType>();
+  for (const character of player.characters) {
+    if (!character) {
+      continue;
+    }
+    for (const tag of character.definition.tags) {
+      const diceType = CHARACTER_ELEMENT_TO_DICE[tag];
+      if (diceType) {
+        found.add(diceType);
+      }
+    }
+  }
+  return DICE_OPTIONS.filter((dice) => found.has(dice));
+}
+
+/** Build an even dice distribution matching the player's character elements (fallback Omni). */
+export function buildTeamPresetDice(
+  player: LoosePlayerState,
+  maxDiceCount: number,
+  count = 8,
+): EditableDiceType[] {
+  const targetCount = Math.min(Math.max(0, Math.trunc(count)), Math.max(0, maxDiceCount));
+  if (targetCount === 0) {
+    return [];
+  }
+  const elements = getPlayerTeamDiceTypes(player);
+  const pool: readonly EditableDiceType[] =
+    elements.length > 0 ? elements : [DiceType.Omni];
+  const raw = Array.from(
+    { length: targetCount },
+    (_, index) => pool[index % pool.length],
+  );
+  return toSortedBy(raw, (item) => diceIndex(item));
+}

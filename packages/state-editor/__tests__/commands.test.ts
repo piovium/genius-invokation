@@ -686,4 +686,93 @@ describe("state-editor command interpreter and deck boundary", () => {
       }),
     ).toBe(withSkillLog);
   });
+
+  test("executes swapPlayers as an involution and supports healAll, fillAllEnergy, prepareNewRound, drawTopCard, and rollRandomDice", () => {
+    const base = createDefaultGameState();
+    const cardA = Array.from(base.data.entities.values())[0]!;
+    const cardB = Array.from(base.data.entities.values())[1]!;
+    const p0Char0 = base.players[0].characters[0]!;
+    const p0Char1 = base.players[0].characters[1]!;
+
+    const modified = runCommands(base, [
+      { type: "setCurrentTurn", who: 1 },
+      { type: "setHostRelatedExecution", enabled: true },
+      { type: "setHostWho", who: 1 },
+      { type: "setStateVariable", targetId: p0Char0.id, key: "health", value: 4 },
+      { type: "defeatCharacter", characterId: p0Char1.id },
+      { type: "setPhase", phase: "end" },
+      { type: "setPlayerFlag", who: 0, flag: "declaredEnd", value: true },
+      { type: "setPlayerFlag", who: 1, flag: "skipNextTurn", value: true },
+      { type: "setRoundSkillRows", who: 0, rows: [[1301, [13011]]] },
+      {
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "pile" },
+        definition: cardA,
+      },
+      {
+        type: "addEntity",
+        target: { kind: "collection", who: 0, area: "pile" },
+        definition: cardB,
+      },
+    ]);
+
+    // swapPlayers exchanges player seats, normalizes `.who`, and flips currentTurn/hostWho.
+    const swapped = executeEditorCommand(modified, { type: "swapPlayers" });
+    expect(swapped.players[0].who).toBe(0);
+    expect(swapped.players[1].who).toBe(1);
+    expect(swapped.players[0].activeCharacterId).toBe(modified.players[1].activeCharacterId);
+    expect(swapped.players[1].activeCharacterId).toBe(modified.players[0].activeCharacterId);
+    expect(swapped.currentTurn).toBe(0);
+    expect(swapped.config.hostWho).toBe(0);
+
+    // Double swap restores the original player identities and turn state.
+    const unswapped = executeEditorCommand(swapped, { type: "swapPlayers" });
+    expect(unswapped.currentTurn).toBe(1);
+    expect(unswapped.config.hostWho).toBe(1);
+    expect(unswapped.players[0].pile.length).toBe(2);
+
+    // healAllCharacters & fillAllEnergy restore alive characters while leaving defeated characters untouched.
+    const healed = runCommands(unswapped, [
+      { type: "healAllCharacters", who: 0 },
+      { type: "fillAllEnergy", who: 0 },
+    ]);
+    expect(healed.players[0].characters[0]!.variables.health).toBe(
+      healed.players[0].characters[0]!.variables.maxHealth,
+    );
+    expect(healed.players[0].characters[0]!.variables.energy).toBe(
+      healed.players[0].characters[0]!.variables.maxEnergy,
+    );
+    expect(healed.players[0].characters[1]!.variables.alive).toBe(0);
+    expect(healed.players[0].characters[1]!.variables.health).toBe(0);
+
+    // Executing healAllCharacters again at full health is a referential no-op.
+    expect(
+      executeEditorCommand(healed, { type: "healAllCharacters", who: 0 }),
+    ).toBe(healed);
+
+    // prepareNewRound advances round, enters action phase, and resets round flags/skill logs.
+    const nextRound = executeEditorCommand(healed, { type: "prepareNewRound" });
+    expect(nextRound.roundNumber).toBe(2);
+    expect(nextRound.phase).toBe("action");
+    expect(nextRound.players[0].declaredEnd).toBe(false);
+    expect(nextRound.players[1].skipNextTurn).toBe(false);
+    expect(nextRound.players[0].roundSkillLog.size).toBe(0);
+
+    // drawTopCard moves top card from pile to hands; rollRandomDice is deterministic by seed.
+    const drawn = runCommands(nextRound, [
+      { type: "drawTopCard", who: 0, count: 1 },
+      { type: "rollRandomDice", who: 0, count: 8, seed: 42 },
+    ]);
+    expect(drawn.players[0].hands.map((e) => e.definition.id)).toEqual([cardA.id]);
+    expect(drawn.players[0].pile.map((e) => e.definition.id)).toEqual([cardB.id]);
+    expect(drawn.players[0].dice.length).toBe(8);
+    expect(drawn.players[0].dice).toEqual(
+      executeEditorCommand(nextRound, {
+        type: "rollRandomDice",
+        who: 0,
+        count: 8,
+        seed: 42,
+      }).players[0].dice,
+    );
+  });
 });

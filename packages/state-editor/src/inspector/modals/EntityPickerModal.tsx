@@ -43,12 +43,14 @@ export function EntityPickerModal(props: {
 }) {
   const { catalog, t } = useStateEditorContext();
   let dialogRef!: HTMLDialogElement;
+  let gridContainerRef!: HTMLDivElement;
   const [query, setQuery] = createSignal("");
   const [selectedType, setSelectedType] = createSignal<EntityType | null>(null);
   const [selectedTags, setSelectedTags] = createSignal<ReadonlySet<EntityTag>>(
     new Set(),
   );
   const [selectedOther, setSelectedOther] = createSignal(false);
+  const [highlightedIndex, setHighlightedIndex] = createSignal(0);
   const [addedCounts, setAddedCounts] = createSignal<ReadonlyMap<number, number>>(
     new Map(),
   );
@@ -143,15 +145,57 @@ export function EntityPickerModal(props: {
   };
 
   const handleEnter = () => {
-    const first = displayedCards()[0];
-    if (!first) {
+    const target = displayedCards()[highlightedIndex()] ?? displayedCards()[0];
+    if (!target) {
       return;
     }
-    selectCard(first.definition);
+    selectCard(target.definition);
     if (props.multiSelect) {
       setQuery("");
     } else if (props.autoClose) {
       dialogRef.close();
+    }
+  };
+
+  createEffect(
+    () => [query(), selectedType(), selectedTags(), selectedOther()] as const,
+    () => {
+      setHighlightedIndex(0);
+    },
+  );
+
+  createEffect(
+    () => displayedCards().length,
+    (len) => {
+      if (len === 0) {
+        setHighlightedIndex(0);
+      } else if (highlightedIndex() >= len) {
+        setHighlightedIndex(len - 1);
+      }
+    },
+  );
+
+  createEffect(
+    () => highlightedIndex(),
+    (idx) => {
+      const el = gridContainerRef?.querySelector(`[data-picker-index="${idx}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ block: "nearest" });
+      }
+    },
+  );
+
+  const handleSearchKeyDown = (event: KeyboardEvent) => {
+    const len = displayedCards().length;
+    if (len === 0) {
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      event.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % len);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      setHighlightedIndex((prev) => (prev - 1 + len) % len);
     }
   };
 
@@ -166,9 +210,16 @@ export function EntityPickerModal(props: {
       size="lg"
       title={t("entityPickerTitle")}
       footer={
-        props.multiSelect ? (
-          <div class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2 text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+            <Show
+              when={props.multiSelect}
+              fallback={
+                <span class="text-[11px] text-[var(--gi-editor-text-tertiary)]">
+                  {t("pickerKeyboardHint")}
+                </span>
+              }
+            >
               <Show when={props.statusText}>
                 <span>{props.statusText}</span>
               </Show>
@@ -177,12 +228,17 @@ export function EntityPickerModal(props: {
                   {t("pickerAddedCount", { count: totalAdded() })}
                 </span>
               </Show>
-            </div>
+              <span class="hidden sm:inline text-[11px] text-[var(--gi-editor-text-tertiary)]">
+                · {t("pickerKeyboardHint")}
+              </span>
+            </Show>
+          </div>
+          <Show when={props.multiSelect}>
             <Button variant="primary" data-close-dialog>
               {t("done")}
             </Button>
-          </div>
-        ) : undefined
+          </Show>
+        </div>
       }
     >
       <div class="space-y-4">
@@ -191,6 +247,7 @@ export function EntityPickerModal(props: {
           value={query()}
           onInput={setQuery}
           onEnter={handleEnter}
+          onKeyDown={handleSearchKeyDown}
           placeholder={t("entitySearchPlaceholder")}
         />
 
@@ -296,7 +353,10 @@ export function EntityPickerModal(props: {
           </Show>
         </div>
 
-        <div class="h-[clamp(260px,48dvh,760px)] overflow-y-auto pr-1 gi-editor-scroll">
+        <div
+          ref={gridContainerRef}
+          class="h-[clamp(260px,48dvh,760px)] overflow-y-auto pr-1 gi-editor-scroll"
+        >
           <Show
             when={displayedCards().length > 0}
             fallback={
@@ -314,7 +374,7 @@ export function EntityPickerModal(props: {
               }}
             >
               <For each={displayedCards()}>
-                {(card) => {
+                {(card, index) => {
                   const cardMode =
                     card.definition.type === "status" ||
                     card.definition.type === "combatStatus"
@@ -329,14 +389,22 @@ export function EntityPickerModal(props: {
                         ? "aspect-[28/33]"
                         : "aspect-[7/12]";
                   const addedCount = () => addedCounts().get(card.id) ?? 0;
+                  const isHighlighted = () => highlightedIndex() === index();
                   return (
                     <button
                       type="button"
+                      data-picker-index={index()}
                       data-close-dialog={
                         props.autoClose && !props.multiSelect ? "" : undefined
                       }
+                      onMouseEnter={() => setHighlightedIndex(index())}
                       onClick={() => selectCard(card.definition)}
-                      class="relative group flex flex-col items-center gap-1.5 p-2 rounded-[11px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)] transition cursor-pointer"
+                      class={[
+                        "relative group flex flex-col items-center gap-1.5 p-2 rounded-[11px] border transition cursor-pointer",
+                        isHighlighted()
+                          ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
+                          : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)]",
+                      ]}
                     >
                       <Show when={addedCount() > 0}>
                         <span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[var(--gi-editor-accent)] text-white text-[10px] font-semibold leading-none shadow-xs gi-tabular">

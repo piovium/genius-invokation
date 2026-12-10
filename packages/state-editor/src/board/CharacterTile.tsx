@@ -22,7 +22,7 @@ import { getDefinitionName } from "../state/catalog";
 import { getAuraIconIds } from "../state/constants";
 import { getCharacterEnergy, isCharacterDefeated } from "../state/lookup";
 import type { EditorDragItem, PlayerIndex } from "../state/types";
-import { Badge } from "../ui/Controls";
+import { Badge, IssueBadge } from "../ui/Controls";
 import { createZoneDropHandlers } from "../ui/dnd";
 
 export function CharacterTile(props: {
@@ -31,12 +31,14 @@ export function CharacterTile(props: {
   character: CharacterState | null;
   isActive: boolean;
   isSelected: boolean;
+  issueCount?: number;
   onClick: () => void;
   onDoubleClick?: () => void;
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { dragItem, setDragItem, locale, t } = useStateEditorContext();
+  const { dispatch, dragItem, setDragItem, locale, t } =
+    useStateEditorContext();
   const drop = createZoneDropHandlers({
     dragItem,
     setDragItem,
@@ -75,6 +77,40 @@ export function CharacterTile(props: {
   const defeated = () =>
     props.character ? isCharacterDefeated(props.character) : false;
 
+  const hpPercent = () => {
+    const ch = props.character;
+    if (!ch || isCharacterDefeated(ch) || ch.variables.maxHealth <= 0) {
+      return 0;
+    }
+    return Math.min(
+      100,
+      Math.max(0, (ch.variables.health / ch.variables.maxHealth) * 100),
+    );
+  };
+
+  const hpBarToneClass = () => {
+    const pct = hpPercent();
+    if (pct <= 30) {
+      return "bg-[var(--gi-editor-danger)]";
+    }
+    if (pct <= 50) {
+      return "bg-[var(--gi-editor-warning)]";
+    }
+    return "bg-[var(--gi-editor-success)]";
+  };
+
+  const tileTitle = () => {
+    if (!props.character) {
+      return t("board.dblClickPickChar");
+    }
+    if (defeated() || props.isActive) {
+      return undefined;
+    }
+    return t("board.dblClickSetActive", {
+      name: getDefinitionName(props.character.definition, locale()),
+    });
+  };
+
   const displayedEntities = createMemo(() => {
     const entities = props.character?.entities ?? [];
     if (entities.length <= 5) {
@@ -88,6 +124,7 @@ export function CharacterTile(props: {
       role="button"
       tabindex={0}
       aria-pressed={props.isSelected ? "true" : "false"}
+      title={tileTitle()}
       draggable={props.character ? "true" : "false"}
       onClick={() => props.onClick()}
       onDblClick={() => props.onDoubleClick?.()}
@@ -131,9 +168,12 @@ export function CharacterTile(props: {
       ]}
     >
       <div class="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 mb-1.5 min-w-0">
-        <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] whitespace-nowrap">
-          {t("characterSlot", { index: props.index + 1 })}
-        </span>
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] whitespace-nowrap">
+            {t("characterSlot", { index: props.index + 1 })}
+          </span>
+          <IssueBadge count={props.issueCount} />
+        </div>
         <Show when={defeated()}>
           <Badge tone="danger">{t("defeated")}</Badge>
         </Show>
@@ -183,29 +223,128 @@ export function CharacterTile(props: {
                 </Show>
               </div>
 
-              <div class="gi-char-name mt-1.5 w-full text-center text-[12px] font-semibold text-[var(--gi-editor-text)] truncate">
+              <div class="mt-1.5 w-full h-[3px] rounded-full bg-[var(--gi-editor-control-bg)] overflow-hidden">
+                <div
+                  class={[
+                    "h-full rounded-full transition-all duration-150",
+                    hpBarToneClass(),
+                  ]}
+                  style={{ width: `${hpPercent()}%` }}
+                />
+              </div>
+
+              <div class="gi-char-name mt-1 w-full text-center text-[12px] font-semibold text-[var(--gi-editor-text)] truncate">
                 {name()}
               </div>
 
               <div class="mt-1 flex flex-wrap items-center justify-center gap-1 gi-tabular">
-                <span class="gi-char-stat px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[var(--gi-editor-hp-soft)] text-[var(--gi-editor-hp-text)] whitespace-nowrap">
-                  {t("hpShort")} {character().variables.health}/
-                  {character().variables.maxHealth}
-                </span>
+                <div class="gi-char-stat inline-flex items-center gap-0.5 px-1 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[var(--gi-editor-hp-soft)] text-[var(--gi-editor-hp-text)] whitespace-nowrap">
+                  <Show when={!defeated()}>
+                    <button
+                      type="button"
+                      tabindex={-1}
+                      aria-label={t("board.hpDecAria", { name: name() })}
+                      disabled={character().variables.health <= 0}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        dispatch({
+                          type: "setStateVariable",
+                          targetId: character().id,
+                          key: "health",
+                          value: Math.max(0, character().variables.health - 1),
+                        });
+                      }}
+                      onDblClick={(event) => event.stopPropagation()}
+                      class="gi-char-quick-step"
+                    >
+                      −
+                    </button>
+                  </Show>
+                  <span class="px-0.5">
+                    {t("hpShort")} {character().variables.health}/
+                    {character().variables.maxHealth}
+                  </span>
+                  <Show when={!defeated()}>
+                    <button
+                      type="button"
+                      tabindex={-1}
+                      aria-label={t("board.hpIncAria", { name: name() })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        dispatch({
+                          type: "setStateVariable",
+                          targetId: character().id,
+                          key: "health",
+                          value: character().variables.health + 1,
+                        });
+                      }}
+                      onDblClick={(event) => event.stopPropagation()}
+                      class="gi-char-quick-step"
+                    >
+                      +
+                    </button>
+                  </Show>
+                </div>
+
                 <Show when={energyInfo()}>
                   {(energy) => (
-                    <span
+                    <div
                       class={[
-                        "gi-char-stat px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold whitespace-nowrap",
+                        "gi-char-stat inline-flex items-center gap-0.5 px-1 py-0.5 rounded-[5px] text-[10px] font-semibold whitespace-nowrap",
                         energy().isSpecial
                           ? "bg-[var(--gi-editor-special-soft)] text-[var(--gi-editor-special-text)]"
                           : "bg-[var(--gi-editor-energy-soft)] text-[var(--gi-editor-energy-text)]",
                       ]}
                       title={energy().label}
                     >
-                      {energy().isSpecial ? energy().label : t("energyShort")}{" "}
-                      {energy().current}/{energy().max}
-                    </span>
+                      <Show when={!defeated()}>
+                        <button
+                          type="button"
+                          tabindex={-1}
+                          aria-label={t("board.energyDecAria", {
+                            name: name(),
+                          })}
+                          disabled={energy().current <= 0}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            dispatch({
+                              type: "setCharacterEnergy",
+                              characterId: character().id,
+                              value: Math.max(0, energy().current - 1),
+                            });
+                          }}
+                          onDblClick={(event) => event.stopPropagation()}
+                          class="gi-char-quick-step"
+                        >
+                          −
+                        </button>
+                      </Show>
+                      <span class="px-0.5">
+                        {energy().isSpecial ? energy().label : t("energyShort")}{" "}
+                        {energy().current}/{energy().max}
+                      </span>
+                      <Show when={!defeated()}>
+                        <button
+                          type="button"
+                          tabindex={-1}
+                          aria-label={t("board.energyIncAria", {
+                            name: name(),
+                          })}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            dispatch({
+                              type: "setCharacterEnergy",
+                              characterId: character().id,
+                              value: energy().current + 1,
+                            });
+                          }}
+                          onDblClick={(event) => event.stopPropagation()}
+                          class="gi-char-quick-step"
+                        >
+                          +
+                        </button>
+                      </Show>
+                    </div>
                   )}
                 </Show>
               </div>

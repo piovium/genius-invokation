@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { CharacterDefinition, CharacterTag } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { getImageUrl, matchesSearch } from "../../state/assets";
@@ -67,10 +67,12 @@ export function CharacterPickerModal(props: {
 }) {
   const { catalog, t } = useStateEditorContext();
   let dialogRef!: HTMLDialogElement;
+  let gridContainerRef!: HTMLDivElement;
   const [query, setQuery] = createSignal("");
   const [selectedTags, setSelectedTags] = createSignal<ReadonlySet<CharacterTag>>(
     new Set(),
   );
+  const [highlightedIndex, setHighlightedIndex] = createSignal(0);
 
   const toggleTag = (tag: CharacterTag) => {
     setSelectedTags((prev) => prev.symmetricDifference(new Set([tag])));
@@ -97,10 +99,53 @@ export function CharacterPickerModal(props: {
   });
 
   const handleEnter = () => {
-    const first = filteredCharacters()[0];
-    if (first) {
-      props.onSelect(first.definition);
+    const target =
+      filteredCharacters()[highlightedIndex()] ?? filteredCharacters()[0];
+    if (target) {
+      props.onSelect(target.definition);
       dialogRef.close();
+    }
+  };
+
+  createEffect(
+    () => [query(), selectedTags()] as const,
+    () => {
+      setHighlightedIndex(0);
+    },
+  );
+
+  createEffect(
+    () => filteredCharacters().length,
+    (len) => {
+      if (len === 0) {
+        setHighlightedIndex(0);
+      } else if (highlightedIndex() >= len) {
+        setHighlightedIndex(len - 1);
+      }
+    },
+  );
+
+  createEffect(
+    () => highlightedIndex(),
+    (idx) => {
+      const el = gridContainerRef?.querySelector(`[data-picker-index="${idx}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ block: "nearest" });
+      }
+    },
+  );
+
+  const handleSearchKeyDown = (event: KeyboardEvent) => {
+    const len = filteredCharacters().length;
+    if (len === 0) {
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      event.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % len);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      setHighlightedIndex((prev) => (prev - 1 + len) % len);
     }
   };
 
@@ -111,6 +156,11 @@ export function CharacterPickerModal(props: {
       }}
       size="lg"
       title={t("characterPickerTitle")}
+      footer={
+        <div class="text-[11px] text-[var(--gi-editor-text-tertiary)]">
+          {t("pickerKeyboardHint")}
+        </div>
+      }
     >
       <div class="space-y-4">
         <SearchInput
@@ -118,6 +168,7 @@ export function CharacterPickerModal(props: {
           value={query()}
           onInput={setQuery}
           onEnter={handleEnter}
+          onKeyDown={handleSearchKeyDown}
           placeholder={t("characterSearchPlaceholder")}
         />
 
@@ -161,7 +212,10 @@ export function CharacterPickerModal(props: {
           {t("foundCharactersCount", { count: filteredCharacters().length })}
         </div>
 
-        <div class="h-[clamp(260px,48dvh,760px)] overflow-y-auto pr-1 gi-editor-scroll">
+        <div
+          ref={gridContainerRef}
+          class="h-[clamp(260px,48dvh,760px)] overflow-y-auto pr-1 gi-editor-scroll"
+        >
           <Show
             when={filteredCharacters().length > 0}
             fallback={
@@ -179,19 +233,24 @@ export function CharacterPickerModal(props: {
               }}
             >
               <For each={filteredCharacters()}>
-                {(char) => {
+                {(char, index) => {
                   const tagSummary = () =>
                     getCharacterTagSummary(char.definition, t);
+                  const isHighlighted = () => highlightedIndex() === index();
                   return (
                     <button
                       type="button"
+                      data-picker-index={index()}
                       data-close-dialog
+                      onMouseEnter={() => setHighlightedIndex(index())}
                       onClick={() => props.onSelect(char.definition)}
                       class={[
                         "group flex flex-col items-center gap-1.5 p-2.5 rounded-[11px] border text-center transition cursor-pointer",
-                        char.id === props.currentDefinitionId
-                          ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
-                          : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)]",
+                        isHighlighted()
+                          ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
+                          : char.id === props.currentDefinitionId
+                            ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+                            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-surface-subtle)]",
                       ]}
                     >
                       <div class="w-14 h-14 rounded-full overflow-hidden border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)]">

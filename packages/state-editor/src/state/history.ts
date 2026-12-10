@@ -127,3 +127,49 @@ export function redoHistory<T>(
     lastCommitAt: null,
   };
 }
+
+/**
+ * Jump backward (`offset < 0`) or forward (`offset > 0`) by `|offset|` steps
+ * in the temporal zipper, returning `null` if `offset === 0` or out of bounds.
+ */
+export function jumpHistory<T>(
+  history: EditorHistory<T>,
+  offset: number,
+): EditorHistory<T> | null {
+  if (!Number.isInteger(offset) || offset === 0) {
+    return null;
+  }
+  if (offset < 0) {
+    const steps = -offset;
+    if (steps > history.past.length) {
+      return null;
+    }
+    const splitIndex = history.past.length - steps;
+    const target = history.past[splitIndex];
+    const moved = history.past.slice(splitIndex + 1).toReversed();
+    return {
+      past: history.past.slice(0, splitIndex),
+      present: target,
+      future: [...history.future, history.present, ...moved].slice(
+        -history.limit,
+      ),
+      limit: history.limit,
+      lastCoalesceKey: null,
+      lastCommitAt: null,
+    };
+  }
+  if (offset > history.future.length) {
+    return null;
+  }
+  const splitIndex = history.future.length - offset;
+  const target = history.future[splitIndex];
+  const moved = history.future.slice(splitIndex + 1).toReversed();
+  return {
+    past: [...history.past, history.present, ...moved].slice(-history.limit),
+    present: target,
+    future: history.future.slice(0, splitIndex),
+    limit: history.limit,
+    lastCoalesceKey: null,
+    lastCommitAt: null,
+  };
+}

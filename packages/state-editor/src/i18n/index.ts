@@ -13,6 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import type { EditorCommand } from "../state/commands";
+import type { SessionHistoryLabel } from "../state/session";
+import type { SnapshotParseError } from "../state/snapshot";
 import type {
   CapacityArea,
   CharacterEnergyInfo,
@@ -280,5 +283,96 @@ export function formatDeckImportError(
       return t("errUnknownCharacter", { id: error.id });
     case "unknownCard":
       return t("errUnknownCard", { id: error.id });
+  }
+}
+
+const COMMAND_LABEL_KEYS = {
+  setRandomSeed: "historyCmd.setRandomSeed",
+  setPhase: "historyCmd.setPhase",
+  setRoundNumber: "historyCmd.setRoundNumber",
+  setCurrentTurn: "historyCmd.setCurrentTurn",
+  setInsufficientDiceBehavior: "historyCmd.setInsufficientDiceBehavior",
+  setHostRelatedExecution: "historyCmd.setHostRelatedExecution",
+  setHostWho: "historyCmd.setHostWho",
+  setExtensionState: "historyCmd.setExtensionState",
+  moveCharacter: "historyCmd.moveCharacter",
+  setActiveCharacter: "historyCmd.setActiveCharacter",
+  defeatCharacter: "historyCmd.defeatCharacter",
+  reviveCharacter: "historyCmd.reviveCharacter",
+  replaceCharacter: "historyCmd.replaceCharacter",
+  setCharacterEnergy: "historyCmd.setCharacterEnergy",
+  setCharacterAura: "historyCmd.setCharacterAura",
+  addEntity: "historyCmd.addEntity",
+  replaceEntity: "historyCmd.replaceEntity",
+  moveEntity: "historyCmd.moveEntity",
+  removeEntity: "historyCmd.removeEntity",
+  transferEntity: "historyCmd.transferEntity",
+  clearEntities: "historyCmd.clearEntities",
+  shufflePile: "historyCmd.shufflePile",
+  equipHandCardToCharacter: "historyCmd.equipHandCardToCharacter",
+  setStateVariable: "historyCmd.setStateVariable",
+  addAttachment: "historyCmd.addAttachment",
+  replaceAttachment: "historyCmd.replaceAttachment",
+  moveAttachment: "historyCmd.moveAttachment",
+  removeAttachment: "historyCmd.removeAttachment",
+  setDiceCount: "historyCmd.setDiceCount",
+  setDice: "historyCmd.setDice",
+  fillDiceType: "historyCmd.fillDiceType",
+  clearDice: "historyCmd.clearDice",
+  setPlayerFlag: "historyCmd.setPlayerFlag",
+  setRoundSkillRows: "historyCmd.setRoundSkillRows",
+  importDeck: "historyCmd.importDeck",
+  swapPlayers: "historyCmd.swapPlayers",
+  healAllCharacters: "historyCmd.healAllCharacters",
+  fillAllEnergy: "historyCmd.fillAllEnergy",
+  prepareNewRound: "historyCmd.prepareNewRound",
+  drawTopCard: "historyCmd.drawTopCard",
+  rollRandomDice: "historyCmd.rollRandomDice",
+} as const satisfies Record<EditorCommand["type"], I18nKey>;
+
+export function formatSessionHistoryLabel(
+  label: SessionHistoryLabel,
+  t: Translator,
+): string {
+  switch (label.kind) {
+    case "initial":
+      return t("historyLabel.initial");
+    case "batch":
+      return t("historyLabel.batch", { count: label.count });
+    case "fixAll":
+      return t("historyLabel.fixAll");
+    case "reset":
+      return t("historyLabel.reset");
+    case "importSnapshot":
+      return t("historyLabel.importSnapshot");
+    case "command": {
+      const action = t(COMMAND_LABEL_KEYS[label.commandType]);
+      if (typeof label.who === "number") {
+        return t("historyLabel.withPlayer", { who: label.who, action });
+      }
+      return action;
+    }
+    default: {
+      const unreachable: never = label;
+      return String(unreachable);
+    }
+  }
+}
+
+export function formatSnapshotParseError(
+  error: SnapshotParseError,
+  t: Translator,
+): string {
+  switch (error.kind) {
+    case "invalidJson":
+      return t("snapshot.errInvalidJson", { message: error.message });
+    case "emptySnapshot":
+      return t("snapshot.errEmptySnapshot");
+    case "deserializeFailed":
+      return t("snapshot.errDeserialize", { message: error.message });
+    default: {
+      const unreachable: never = error;
+      return String(unreachable);
+    }
   }
 }
