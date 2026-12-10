@@ -13,8 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show, createMemo, createSignal, untrack } from "solid-js";
-import { CURRENT_VERSION, type GameState } from "@gi-tcg/core";
+import { Show, createMemo, createSignal, snapshot, untrack } from "solid-js";
+import { type GameState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { getDefinitionName } from "../../state/catalog";
 import { getPhaseLabel } from "../../state/constants";
@@ -41,7 +41,7 @@ function summarizePlayers(
 }
 
 export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
-  const { gameState, locale, t, notify, replaceState } =
+  const { gameState, snapshotVersion, locale, t, notify, replaceState } =
     useStateEditorContext();
   let dialogRef!: HTMLDialogElement;
   let fileInputRef!: HTMLInputElement;
@@ -59,7 +59,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
 
   const serializedJson = createMemo(() =>
     tab() === "export"
-      ? serializeStateSnapshot(gameState(), CURRENT_VERSION)
+      ? serializeStateSnapshot(snapshot(gameState()), snapshotVersion())
       : "",
   );
 
@@ -131,8 +131,10 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const handleFileChange = async (event: Event) => {
-    const input = event.currentTarget as HTMLInputElement;
+  const handleFileChange = async (
+    event: Event & { currentTarget: HTMLInputElement },
+  ) => {
+    const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
     if (!file) {
@@ -151,7 +153,10 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     if (!result || !result.ok) {
       return;
     }
-    replaceState(result.value);
+    replaceState(
+      result.value,
+      !result.versionWarning && result.version ? result.version : undefined,
+    );
     notify(t("toast.importedSnapshot"));
     dialogRef.close();
   };
@@ -289,7 +294,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
             <div class="rounded-[9px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] px-3 py-2 text-[12px] text-[var(--gi-editor-text-secondary)] flex flex-wrap items-center justify-between gap-2">
               <span>{currentSummary()}</span>
               <span class="text-[11px] text-[var(--gi-editor-text-tertiary)] gi-tabular">
-                {t("versionInfo")}: {CURRENT_VERSION}
+                {t("versionInfo")}: {snapshotVersion()}
               </span>
             </div>
             <textarea

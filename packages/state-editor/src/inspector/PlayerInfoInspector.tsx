@@ -53,12 +53,10 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
     Array.from(player().roundSkillLog.entries()),
   );
 
-  const usedCharacterIds = createMemo(() =>
-    roundSkillRows().map(([charId]) => charId),
-  );
-
-  const commitRows = (rows: readonly (readonly [number, number[]])[]) => {
-    const who = props.who;
+  const commitRows = (
+    who: PlayerIndex,
+    rows: readonly (readonly [number, number[]])[],
+  ) => {
     updateState((draft) => {
       draft.players[who].roundSkillLog = new Map(
         rows.map(([charId, skillIds]) => [charId, [...skillIds]]),
@@ -71,34 +69,52 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
     openModal(() => (
       <RoundSkillModal
         who={who}
-        disabledCharacterIds={usedCharacterIds()}
+        disabledCharacterIds={Array.from(
+          gameState().players[who].roundSkillLog.keys(),
+        )}
         onSubmit={(characterId, skillIds) => {
-          commitRows([...roundSkillRows(), [characterId, skillIds]]);
+          updateState((draft) => {
+            const next = new Map(draft.players[who].roundSkillLog);
+            next.set(characterId, [...skillIds]);
+            draft.players[who].roundSkillLog = next;
+          });
         }}
       />
     ));
   };
 
-  const openEditSkillModal = (rowIndex: number) => {
-    const row = roundSkillRows()[rowIndex];
-    if (!row) {
+  const openEditSkillModal = (editingCharacterId: number) => {
+    const who = props.who;
+    const editingSkillIds = player().roundSkillLog.get(editingCharacterId);
+    if (!editingSkillIds) {
       return;
     }
-    const who = props.who;
-    const [editingCharacterId, editingSkillIds] = row;
-    const disabledCharacterIds = usedCharacterIds().filter(
-      (id) => id !== editingCharacterId,
-    );
     openModal(() => (
       <RoundSkillModal
         who={who}
         editingCharacterId={editingCharacterId}
-        editingSkillIds={editingSkillIds}
-        disabledCharacterIds={disabledCharacterIds}
+        editingSkillIds={[...editingSkillIds]}
+        disabledCharacterIds={Array.from(
+          gameState().players[who].roundSkillLog.keys(),
+        ).filter((id) => id !== editingCharacterId)}
         onSubmit={(characterId, skillIds) => {
-          const next = [...roundSkillRows()];
-          next[rowIndex] = [characterId, skillIds];
-          commitRows(next);
+          updateState((draft) => {
+            const entries = Array.from(
+              draft.players[who].roundSkillLog.entries(),
+            );
+            const replaced = entries.some(([id]) => id === editingCharacterId)
+              ? entries.flatMap(([id, existingSkills]): [number, number[]][] => {
+                  if (id === editingCharacterId) {
+                    return [[characterId, [...skillIds]]];
+                  }
+                  if (id === characterId) {
+                    return [];
+                  }
+                  return [[id, [...existingSkills]]];
+                })
+              : [...entries, [characterId, [...skillIds]] as [number, number[]]];
+            draft.players[who].roundSkillLog = new Map(replaced);
+          });
         }}
       />
     ));
@@ -210,18 +226,19 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                       t("characterFallback", { id: characterId() })
                     }
                     tags={skillNames()}
-                    onInspect={() => openEditSkillModal(index())}
+                    onInspect={() => openEditSkillModal(characterId())}
                     actions={[
                       {
                         label: t("edit"),
                         tone: "accent",
-                        onClick: () => openEditSkillModal(index()),
+                        onClick: () => openEditSkillModal(characterId()),
                       },
                       {
                         label: t("delete"),
                         tone: "danger",
                         onClick: () =>
                           commitRows(
+                            props.who,
                             roundSkillRows().filter((_, i) => i !== index()),
                           ),
                       },
@@ -277,7 +294,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
             </Button>
           </div>
         </FormRow>
-        <FormRow label="phaseDamageLog">
+        <FormRow label={t("phaseDamageLogLabel")}>
           <div class="flex items-center gap-2">
             <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
               {player().phaseDamageLog.length}
@@ -297,7 +314,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
             </Button>
           </div>
         </FormRow>
-        <FormRow label="phaseReactionLog">
+        <FormRow label={t("phaseReactionLogLabel")}>
           <div class="flex items-center gap-2">
             <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
               {player().phaseReactionLog.length}

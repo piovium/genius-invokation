@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { createEffect, createSignal, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { EditorDragItem } from "../state/types";
 
 export function isRelatedTargetInside(event: DragEvent): boolean {
@@ -31,27 +31,39 @@ export function createZoneDropHandlers(options: {
   readonly onDrop: (item: EditorDragItem) => void;
 }) {
   const [isOver, setIsOver] = createSignal(false);
+  let dragDepth = 0;
 
   createEffect(options.dragItem, (active) => {
     if (!active) {
+      dragDepth = 0;
       setIsOver(false);
     }
   });
 
-  const canDrop = () => {
+  const canDrop = createMemo(() => {
     const active = options.dragItem();
     return Boolean(active && options.canAccept(active));
-  };
+  });
 
   return {
     canDrop,
     isOver,
-    dropClass: () =>
-      isOver() && canDrop()
+    dropClass: () => {
+      const valid = canDrop();
+      return isOver() && valid
         ? "gi-drop-over"
-        : canDrop()
+        : valid
           ? "gi-drop-valid"
-          : "",
+          : "";
+    },
+    onDragEnter: (event: DragEvent) => {
+      if (!canDrop()) {
+        return;
+      }
+      event.preventDefault();
+      dragDepth += 1;
+      setIsOver(true);
+    },
     onDragOver: (event: DragEvent) => {
       if (!canDrop()) {
         return;
@@ -60,15 +72,21 @@ export function createZoneDropHandlers(options: {
       if (event.dataTransfer) {
         event.dataTransfer.dropEffect = "move";
       }
-      setIsOver(true);
+      if (!isOver()) {
+        setIsOver(true);
+      }
     },
     onDragLeave: (event: DragEvent) => {
       if (isRelatedTargetInside(event)) {
         return;
       }
-      setIsOver(false);
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        setIsOver(false);
+      }
     },
     onDrop: (event: DragEvent) => {
+      dragDepth = 0;
       setIsOver(false);
       const active = options.dragItem();
       if (!active || !options.canAccept(active)) {

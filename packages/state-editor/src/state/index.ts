@@ -134,6 +134,7 @@ export type {
   EditorEntityArea,
   EditorSection,
   EntityListTarget,
+  MutableDraft,
   PlayerBooleanFlag,
   PlayerEntityArea,
   PlayerFlagKey,

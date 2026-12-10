@@ -24,7 +24,6 @@ import {
   type GameState,
 } from "@gi-tcg/core";
 import { Aura } from "@gi-tcg/typings";
-import type { Draft } from "immer";
 import { DICE_OPTIONS, type EditableDiceType } from "./constants";
 import {
   cloneEntityState,
@@ -50,15 +49,16 @@ import {
 import { isRecord, parseEditableSchema, type EditableSchema } from "./schema";
 import type {
   EntityListTarget,
+  MutableDraft,
   ParsedDeckCode,
   PlayerIndex,
 } from "./types";
 
 function resolveEntityList(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   target: EntityListTarget,
 ): {
-  readonly list: Draft<EntityState>[];
+  readonly list: MutableDraft<EntityState>[];
   readonly limit?: number;
 } | null {
   if (target.kind === "characterEntities") {
@@ -99,7 +99,7 @@ function swapExtensionPairsBySchema(
 }
 
 /** Allocate a fresh unique ID strictly below all existing state IDs (including removed entities). */
-export function allocateNextId(draft: Draft<GameState>): number {
+export function allocateNextId(draft: MutableDraft<GameState>): number {
   const minExisting = walkGameStates(draft, { includeRemoved: true }).reduce(
     (min, item) => Math.min(min, item.id),
     0,
@@ -110,7 +110,7 @@ export function allocateNextId(draft: Draft<GameState>): number {
 }
 
 export function replaceCharacter(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   characterIndex: number,
   definition: CharacterDefinition,
@@ -131,14 +131,14 @@ export function replaceCharacter(
   player.characters[characterIndex] = {
     ...nextCharacter,
     entities: validEntities,
-  } as Draft<CharacterState>;
+  } as MutableDraft<CharacterState>;
   if (!hadActive || existing?.id === player.activeCharacterId) {
     player.activeCharacterId = nextCharacter.id;
   }
 }
 
 export function transformCharacterDefinition(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   characterIndex: number,
   definition: CharacterDefinition,
@@ -149,7 +149,7 @@ export function transformCharacterDefinition(
     return;
   }
   const previousDefId = character.definition.id;
-  character.definition = definition as Draft<CharacterDefinition>;
+  character.definition = definition as MutableDraft<CharacterDefinition>;
   Object.entries(definition.varConfigs).forEach(([key, config]) => {
     if (!(key in character.variables)) {
       character.variables[key] = config.initialValue;
@@ -164,35 +164,46 @@ export function transformCharacterDefinition(
 }
 
 export function swapCharacters(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   fromIndex: number,
   toIndex: number,
-): void {
-  const characters = draft.players[who].characters;
+): boolean {
+  const characters = draft.players[who].characters as (CharacterState | null)[];
   if (
     fromIndex === toIndex ||
     fromIndex < 0 ||
     toIndex < 0 ||
-    fromIndex >= characters.length ||
-    toIndex >= characters.length
+    fromIndex >= 3 ||
+    toIndex >= 3 ||
+    !characters[fromIndex]
   ) {
-    return;
+    return false;
+  }
+  const requiredLength = Math.max(fromIndex, toIndex) + 1;
+  if (characters.length < requiredLength) {
+    characters.push(
+      ...Array.from(
+        { length: requiredLength - characters.length },
+        () => null,
+      ),
+    );
   }
   const temp = characters[fromIndex];
   characters[fromIndex] = characters[toIndex];
   characters[toIndex] = temp;
+  return true;
 }
 
 export function removeCharacter(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   characterIndex: number,
-): void {
+): boolean {
   const player = draft.players[who];
   const existing = player.characters[characterIndex];
   if (!existing) {
-    return;
+    return false;
   }
   (player.characters as (CharacterState | null)[])[characterIndex] = null;
   if (player.activeCharacterId === existing.id) {
@@ -201,15 +212,16 @@ export function removeCharacter(
       player.characters.find((ch) => Boolean(ch));
     player.activeCharacterId = nextActive ? nextActive.id : 0;
   }
+  return true;
 }
 
 export function defeatCharacter(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   characterId: number,
-): void {
+): boolean {
   const target = getCharacter(draft, characterId);
   if (!target) {
-    return;
+    return false;
   }
   target.variables.health = 0;
   const energyKey = target.definition.specialEnergy?.variableName ?? "energy";
@@ -227,15 +239,16 @@ export function defeatCharacter(
       }
     }
   });
+  return true;
 }
 
 export function reviveCharacter(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   characterId: number,
-): void {
+): boolean {
   const target = getCharacter(draft, characterId);
   if (!target || target.variables.alive !== 0) {
-    return;
+    return false;
   }
   target.variables.health = Math.max(1, target.variables.health);
   target.variables.alive = 1;
@@ -250,10 +263,11 @@ export function reviveCharacter(
       player.activeCharacterId = target.id;
     }
   });
+  return true;
 }
 
 export function addEntity(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   target: EntityListTarget,
   definition: EntityDefinition,
   position: "start" | "end" = "end",
@@ -269,7 +283,7 @@ export function addEntity(
   const nextEntity = createEntityState(
     definition,
     allocateNextId(draft),
-  ) as Draft<EntityState>;
+  ) as MutableDraft<EntityState>;
   if (position === "start") {
     resolved.list.unshift(nextEntity);
   } else {
@@ -279,7 +293,7 @@ export function addEntity(
 }
 
 export function cloneEntity(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   target: EntityListTarget,
   index: number,
 ): EntityState | null {
@@ -295,24 +309,26 @@ export function cloneEntity(
   }
   const cloned = cloneEntityState(resolved.list[index], () =>
     allocateNextId(draft),
-  ) as Draft<EntityState>;
+  ) as MutableDraft<EntityState>;
   resolved.list.splice(index + 1, 0, cloned);
   return cloned;
 }
 
 export function removeEntity(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   target: EntityListTarget,
   index: number,
-): void {
+): boolean {
   const resolved = resolveEntityList(draft, target);
   if (resolved && index >= 0 && index < resolved.list.length) {
     resolved.list.splice(index, 1);
+    return true;
   }
+  return false;
 }
 
 export function moveEntity(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   from: EntityListTarget,
   fromIndex: number,
   to: EntityListTarget,
@@ -352,7 +368,7 @@ export function moveEntity(
 }
 
 export function equipEntityToCharacter(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   from: EntityListTarget,
   fromIndex: number,
   who: PlayerIndex,
@@ -385,7 +401,7 @@ export function equipEntityToCharacter(
 }
 
 export function addAttachment(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   entityId: number,
   definition: AttachmentDefinition,
 ): AttachmentState | null {
@@ -396,13 +412,13 @@ export function addAttachment(
   const attachment = createAttachmentState(
     definition,
     allocateNextId(draft),
-  ) as Draft<AttachmentState>;
+  ) as MutableDraft<AttachmentState>;
   entity.attachments.push(attachment);
   return attachment;
 }
 
 export function removeAttachment(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   entityId: number,
   index: number,
 ): void {
@@ -413,7 +429,7 @@ export function removeAttachment(
 }
 
 export function reorderAttachment(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   entityId: number,
   fromIndex: number,
   toIndex: number,
@@ -434,7 +450,7 @@ export function reorderAttachment(
 }
 
 export function setDiceCount(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   diceType: EditableDiceType,
   nextCount: number,
@@ -463,7 +479,7 @@ export function setDiceCount(
 }
 
 export function addDice(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   dice: readonly EditableDiceType[],
 ): void {
@@ -475,7 +491,7 @@ export function addDice(
 }
 
 export function setDicePreset(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   dice: readonly EditableDiceType[],
 ): void {
@@ -483,7 +499,7 @@ export function setDicePreset(
 }
 
 export function rollRandomDice(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   count = 8,
 ): void {
@@ -504,7 +520,7 @@ export function rollRandomDice(
 }
 
 export function importDeck(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   deck: ParsedDeckCode,
   options: {
@@ -517,10 +533,10 @@ export function importDeck(
   if (options.importCharacters) {
     player.characters = deck.characters
       .map((id) => draft.data.characters.get(id))
-      .filter((def): def is Draft<CharacterDefinition> => Boolean(def))
+      .filter((def): def is MutableDraft<CharacterDefinition> => Boolean(def))
       .map(
         (def) =>
-          createCharacterState(def, allocateNextId(draft)) as Draft<CharacterState>,
+          createCharacterState(def, allocateNextId(draft)) as MutableDraft<CharacterState>,
       );
     if (player.characters.length > 0) {
       player.activeCharacterId = player.characters[0].id;
@@ -529,29 +545,29 @@ export function importDeck(
   const cardDefs = sortImportedCards(
     deck.cards
       .map((id) => draft.data.entities.get(id))
-      .filter((def): def is Draft<EntityDefinition> => Boolean(def)),
+      .filter((def): def is MutableDraft<EntityDefinition> => Boolean(def)),
   );
   if (options.importInitialPile) {
     player.initialPile = cardDefs;
   }
   if (options.importPile) {
     player.pile = cardDefs.map(
-      (def) => createEntityState(def, allocateNextId(draft)) as Draft<EntityState>,
+      (def) => createEntityState(def, allocateNextId(draft)) as MutableDraft<EntityState>,
     );
   }
 }
 
 export function syncPileFromInitialPile(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
 ): void {
   const player = draft.players[who];
   player.pile = player.initialPile.map(
-    (def) => createEntityState(def, allocateNextId(draft)) as Draft<EntityState>,
+    (def) => createEntityState(def, allocateNextId(draft)) as MutableDraft<EntityState>,
   );
 }
 
-export function prepareNewRound(draft: Draft<GameState>): void {
+export function prepareNewRound(draft: MutableDraft<GameState>): void {
   const maxRound = Math.max(1, draft.config.maxRoundsCount - 1);
   draft.roundNumber = Math.min(maxRound, draft.roundNumber + 1);
   draft.prevPhase = "end";
@@ -569,7 +585,7 @@ export function prepareNewRound(draft: Draft<GameState>): void {
   });
 }
 
-export function swapPlayers(draft: Draft<GameState>): void {
+export function swapPlayers(draft: MutableDraft<GameState>): void {
   const [p0, p1] = draft.players;
   p1.who = 0;
   p0.who = 1;
@@ -585,7 +601,7 @@ export function swapPlayers(draft: Draft<GameState>): void {
 }
 
 export function clearBattlefield(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who?: PlayerIndex,
 ): void {
   const targets: readonly PlayerIndex[] = typeof who === "number" ? [who] : [0, 1];
@@ -603,7 +619,7 @@ export function clearBattlefield(
 }
 
 export function healAllCharacters(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who?: PlayerIndex,
 ): void {
   const targets: readonly PlayerIndex[] = typeof who === "number" ? [who] : [0, 1];
@@ -617,7 +633,7 @@ export function healAllCharacters(
 }
 
 export function fillAllEnergy(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who?: PlayerIndex,
 ): void {
   const targets: readonly PlayerIndex[] = typeof who === "number" ? [who] : [0, 1];
@@ -635,7 +651,7 @@ export function fillAllEnergy(
 }
 
 export function drawTopCard(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   who: PlayerIndex,
   count = 1,
 ): void {

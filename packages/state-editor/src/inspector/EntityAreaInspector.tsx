@@ -15,7 +15,6 @@
 
 import { For, Show, type Accessor } from "solid-js";
 import type { EntityDefinition, EntityState, EntityTag } from "@gi-tcg/core";
-import type { Draft } from "immer";
 import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
 import {
@@ -136,10 +135,7 @@ export function EntityAreaInspector(props: {
                 liveList.splice(
                   liveIndex,
                   1,
-                  createEntityState(
-                    definition,
-                    allocateNextId(draft),
-                  ) as Draft<EntityState>,
+                  createEntityState(definition, allocateNextId(draft)),
                 );
               } else {
                 addEntity(draft, target, definition);
@@ -309,22 +305,65 @@ function AreaEntityRow(props: {
       {
         label: t("moveToOpponent"),
         disabled: atOpponentLimit(),
-        onClick: () =>
+        onClick: () => {
+          const movingEntity = props.entity;
+          const oppWho = opponent();
+          if (area !== "supports") {
+            const oppList = gameState().players[oppWho][area];
+            const dupIndex = findDuplicateDefinitionIndex(
+              oppList,
+              movingEntity.definition.id,
+            );
+            if (dupIndex !== -1) {
+              const currentLocale = locale();
+              openModal(() => (
+                <ConfirmModal
+                  title={t("duplicateEntityTitle")}
+                  message={t("duplicateAreaEntityMessage", {
+                    name: getDefinitionName(
+                      movingEntity.definition,
+                      currentLocale,
+                    ),
+                  })}
+                  confirmText={t("confirmOverride")}
+                  onConfirm={() => {
+                    updateState((draft) => {
+                      const liveFromIndex = draft.players[who][area].findIndex(
+                        (item) => item.id === movingEntity.id,
+                      );
+                      if (liveFromIndex === -1) {
+                        return false;
+                      }
+                      const liveOppList = draft.players[oppWho][area];
+                      const liveDupIndex = findDuplicateDefinitionIndex(
+                        liveOppList,
+                        movingEntity.definition.id,
+                      );
+                      if (liveDupIndex !== -1) {
+                        liveOppList.splice(liveDupIndex, 1);
+                      }
+                      moveEntity(draft, target, liveFromIndex, opponentTarget);
+                    });
+                  }}
+                />
+              ));
+              return;
+            }
+          }
           updateState((draft) => {
             moveEntity(draft, target, index, opponentTarget);
-          }),
+          });
+        },
       },
       {
         label: t("detail"),
         tone: "accent",
-        onClick: () =>
+        onClick: () => {
+          const entityId = props.entity.id;
           openModal(() => (
-            <EntityDetailModal
-              who={who}
-              area={area}
-              entityId={props.entity.id}
-            />
-          )),
+            <EntityDetailModal area={area} entityId={entityId} />
+          ));
+        },
       },
       {
         label: t("remove"),
@@ -375,11 +414,9 @@ function AreaEntityRow(props: {
     ({ kind: "area", who: props.who, area: props.area }) as const;
 
   const openDetailModal = () => {
-    const who = props.who;
     const area = props.area;
-    openModal(() => (
-      <EntityDetailModal who={who} area={area} entityId={props.entity.id} />
-    ));
+    const entityId = props.entity.id;
+    openModal(() => <EntityDetailModal area={area} entityId={entityId} />);
   };
 
   return (

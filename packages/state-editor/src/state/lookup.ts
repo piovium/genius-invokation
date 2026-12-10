@@ -21,11 +21,11 @@ import {
   type EntityState,
   type GameState,
 } from "@gi-tcg/core";
-import type { Draft } from "immer";
 import type {
   CharacterEnergyInfo,
   CoreCharacterVariableKey,
   EntityListTarget,
+  MutableDraft,
 } from "./types";
 
 const CORE_CHARACTER_VARIABLE_MAP = {
@@ -143,10 +143,10 @@ export function findEntityById(
 }
 
 export function getCharacter(
-  state: Draft<GameState>,
+  state: MutableDraft<GameState>,
   id: number,
   options?: { readonly includeRemoved?: boolean },
-): Draft<CharacterState> | null;
+): MutableDraft<CharacterState> | null;
 export function getCharacter(
   state: GameState,
   id: number,
@@ -162,10 +162,10 @@ export function getCharacter(
 }
 
 export function getEntity(
-  state: Draft<GameState>,
+  state: MutableDraft<GameState>,
   id: number,
   options?: { readonly includeRemoved?: boolean },
-): Draft<EntityState> | null;
+): MutableDraft<EntityState> | null;
 export function getEntity(
   state: GameState,
   id: number,
@@ -181,10 +181,10 @@ export function getEntity(
 }
 
 export function getAttachment(
-  state: Draft<GameState>,
+  state: MutableDraft<GameState>,
   id: number,
   options?: { readonly includeRemoved?: boolean },
-): Draft<AttachmentState> | null;
+): MutableDraft<AttachmentState> | null;
 export function getAttachment(
   state: GameState,
   id: number,

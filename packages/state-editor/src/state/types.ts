@@ -20,11 +20,34 @@ import type {
   CharacterVariables,
   EntityDefinition,
   EntityType,
+  ExtensionDefinition,
+  GameData,
   GameState,
   InitiativeSkillDefinition,
   PlayerState,
 } from "@gi-tcg/core";
-import type { Draft } from "immer";
+
+type AtomicDraftType =
+  | GameData
+  | CharacterDefinition
+  | EntityDefinition
+  | AttachmentDefinition
+  | ExtensionDefinition;
+
+/** Deeply mutable view of a Solid store draft while keeping static definition and game data refs intact. */
+export type MutableDraft<T> = T extends AtomicDraftType
+  ? T
+  : T extends ReadonlyMap<infer K, infer V>
+    ? Map<K, V>
+    : T extends ReadonlySet<infer V>
+      ? Set<V>
+      : T extends readonly [infer A, infer B]
+        ? [MutableDraft<A>, MutableDraft<B>]
+        : T extends readonly (infer U)[]
+          ? MutableDraft<U>[]
+          : T extends object
+            ? { -readonly [K in keyof T]: MutableDraft<T[K]> }
+            : T;
 
 export type PlayerIndex = 0 | 1;
 
@@ -152,12 +175,14 @@ export type EditorDragItem =
       readonly index: number;
     };
 
-export type UpdateGameState = (updater: (draft: Draft<GameState>) => void) => void;
+export type UpdateGameState = (
+  updater: (draft: MutableDraft<GameState>) => boolean | void,
+) => void;
 
 export interface ValidationIssue {
   readonly message: string;
   readonly section?: EditorSection;
-  readonly repair?: (draft: Draft<GameState>) => void;
+  readonly repair?: (draft: MutableDraft<GameState>) => void;
 }
 
 export type EquipFailureReason =

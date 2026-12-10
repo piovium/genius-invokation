@@ -21,10 +21,13 @@ import { Modal } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
 import { JsonSchemaEditor, RawJsonValueEditor } from "../JsonSchemaEditor";
 
-export function ExtensionModal(props: { index: number }) {
+export function ExtensionModal(props: { extensionId: number }) {
   const { gameState, updateState, t } = useStateEditorContext();
   const [rawMode, setRawMode] = createSignal(false);
-  const extension = () => gameState().extensions[props.index];
+  const extension = () =>
+    gameState().extensions.find(
+      (item) => item.definition.id === props.extensionId,
+    );
 
   return (
     <Modal size="md" title={t("extensionDetailTitle")}>
@@ -32,15 +35,16 @@ export function ExtensionModal(props: { index: number }) {
         when={extension()}
         fallback={<EmptyState title={t("extensionNotFound")} />}
       >
-        {(resolved) => {
-          const current = () => resolved();
+        {(current) => {
           const parsedSchema = createMemo(() =>
             parseEditableSchema(current().definition.schema),
           );
           const updateExtensionState = (value: unknown) => {
-            const index = props.index;
+            const extensionId = props.extensionId;
             updateState((draft) => {
-              const target = draft.extensions[index];
+              const target = draft.extensions.find(
+                (item) => item.definition.id === extensionId,
+              );
               if (target) {
                 target.state = value;
               }

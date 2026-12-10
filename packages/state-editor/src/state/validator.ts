@@ -19,7 +19,6 @@ import type {
   EntityState,
   GameState,
 } from "@gi-tcg/core";
-import type { Draft } from "immer";
 import { Aura } from "@gi-tcg/typings";
 import type { I18nKey, Translator } from "../i18n";
 import {
@@ -35,6 +34,7 @@ import type {
   CapacityArea,
   EditorCatalog,
   EditorSection,
+  MutableDraft,
   PlayerIndex,
   ValidationIssue,
 } from "./types";
@@ -63,7 +63,7 @@ function validateSafeInteger(
 }
 
 function repairAliveFlag(
-  draft: Draft<GameState>,
+  draft: MutableDraft<GameState>,
   playerIndex: PlayerIndex,
   characterId: number,
 ) {
@@ -99,7 +99,7 @@ function validateVarBounds(
   >,
   formatLabel: (key: string) => string,
   applyClamp: (
-    draft: Draft<GameState>,
+    draft: MutableDraft<GameState>,
     key: string,
     clamped: number,
   ) => void,
@@ -139,7 +139,7 @@ function validateConflictEntities(
   pool: readonly EntityState[],
   who: PlayerIndex,
   section: EditorSection,
-  removeIds: (draft: Draft<GameState>, ids: ReadonlySet<number>) => void,
+  removeIds: (draft: MutableDraft<GameState>, ids: ReadonlySet<number>) => void,
   issues: ValidationIssue[],
   t: Translator,
 ) {
@@ -398,7 +398,7 @@ function validatePlayerState(
     }
   });
 
-  if (!new Set(player.dice).isSubsetOf(validDiceTypes)) {
+  if (!player.dice.every((dice) => validDiceTypes.has(dice))) {
     issues.push({
       message: t("val.invalidDice", { who: playerIndex }),
       section: { kind: "dice", who: playerIndex },
@@ -421,7 +421,7 @@ function validatePlayerState(
           },
         });
       }
-      if (!new Set(skillIds).isSubsetOf(validSkillIds)) {
+      if (!skillIds.every((skillId) => validSkillIds.has(skillId))) {
         issues.push({
           message: t("val.invalidRoundSkill", { who: playerIndex }),
           section: infoSection,

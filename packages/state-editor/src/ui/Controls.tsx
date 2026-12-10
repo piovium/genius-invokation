@@ -237,11 +237,23 @@ export function NumberStepper(props: NumberStepperProps) {
           if (parsed !== props.value) {
             props.onChange(parsed);
           }
-          setDraftText(formatPropValue(props.value));
+          setDraftText(formatPropValue(parsed));
           event.currentTarget.setCustomValidity("");
         }}
+        onKeyDown={(event) => {
+          if (props.disabled || props.readOnly) {
+            return;
+          }
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            applyDelta(stepAmount());
+          } else if (event.key === "ArrowDown") {
+            event.preventDefault();
+            applyDelta(-stepAmount());
+          }
+        }}
         class={[
-          "h-full px-1.5 m-0 p-0 border-0 appearance-none text-center text-[13px] font-medium bg-transparent text-[var(--gi-editor-text)] outline-none gi-tabular disabled:opacity-50 disabled:cursor-not-allowed",
+          "h-full px-1.5 m-0 border-0 appearance-none text-center text-[13px] font-medium bg-transparent text-[var(--gi-editor-text)] outline-none gi-tabular disabled:opacity-50 disabled:cursor-not-allowed",
           props.widthClass ?? "w-14",
         ]}
       />
@@ -338,6 +350,7 @@ export function SelectField<T extends string | number>(props: {
   options: readonly {
     readonly value: T;
     readonly label: string;
+    readonly disabled?: boolean;
   }[];
   onChange: (value: T) => void;
   disabled?: boolean;
@@ -352,7 +365,9 @@ export function SelectField<T extends string | number>(props: {
         disabled={props.disabled}
         onChange={(event) => {
           const matched = props.options.find(
-            (option) => String(option.value) === event.currentTarget.value,
+            (option) =>
+              !option.disabled &&
+              String(option.value) === event.currentTarget.value,
           );
           if (matched) {
             props.onChange(matched.value);
@@ -365,7 +380,12 @@ export function SelectField<T extends string | number>(props: {
       >
         <For each={props.options} keyed={(option) => option.value}>
           {(option) => (
-            <option value={String(option().value)}>{option().label}</option>
+            <option
+              value={String(option().value)}
+              disabled={option().disabled}
+            >
+              {option().label}
+            </option>
           )}
         </For>
       </select>
@@ -403,11 +423,12 @@ export function SearchInput(props: {
       <input
         ref={inputRef}
         type="text"
+        autofocus={props.autofocus}
         value={props.value}
         placeholder={props.placeholder ?? t("searchPlaceholder")}
         onInput={(event) => props.onInput(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.isComposing) {
+          if (event.isComposing || event.keyCode === 229) {
             return;
           }
           props.onKeyDown?.(event);

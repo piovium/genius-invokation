@@ -33,7 +33,7 @@ import { DeckBuilder } from "@gi-tcg/deck-builder";
 import "@gi-tcg/deck-builder/style.css";
 import "@gi-tcg/state-editor/style.css";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
-import { GameStateEditor } from "@gi-tcg/state-editor";
+import { GameStateEditor, normalizeEditableInitialState } from "@gi-tcg/state-editor";
 
 enum GameMode {
   NotStarted = 0,
@@ -145,22 +145,7 @@ export function App() {
         data: getData(version()),
         versionBehavior: getVersionBehavior(version()),
       });
-      return {
-        ...initial,
-        phase: "action",
-        prevPhase: "roll",
-        roundNumber: 1,
-        players: [
-          {
-            ...initial.players[0],
-            activeCharacterId: initial.players[0].characters[0]?.id ?? 0,
-          },
-          {
-            ...initial.players[1],
-            activeCharacterId: initial.players[1].characters[0]?.id ?? 0,
-          },
-        ],
-      };
+      return normalizeEditableInitialState(initial);
     } catch (e) {
       if (e instanceof Error) {
         alert(e.message);

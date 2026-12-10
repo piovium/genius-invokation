@@ -60,7 +60,7 @@ export function parseStateSnapshot(
     } catch (error) {
       return {
         ok: false as const,
-        error: Error.isError(error) ? error.message : String(error),
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   })();
@@ -114,7 +114,7 @@ export function parseStateSnapshot(
   } catch (error) {
     return {
       ok: false,
-      error: Error.isError(error) ? error.message : String(error),
+      error: error instanceof Error ? error.message : String(error),
     };
   }
 }

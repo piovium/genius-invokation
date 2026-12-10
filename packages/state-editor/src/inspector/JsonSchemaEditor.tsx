@@ -91,31 +91,22 @@ function replaceTupleItem(
 function groupObjectProperties(
   properties: ReadonlyMap<string, EditableSchema>,
 ): PropertySegment[] {
-  const grouped = Array.from(properties.entries()).reduce<{
-    readonly segments: PropertySegment[];
-    readonly pending: [string, EditableSchema][];
-  }>(
-    (acc, [key, child]) => {
-      if (isScalarSchema(child)) {
-        return {
-          segments: acc.segments,
-          pending: [...acc.pending, [key, child]],
-        };
-      }
-      const nextSegments =
-        acc.pending.length > 0
-          ? [...acc.segments, { kind: "scalars" as const, entries: acc.pending }]
-          : acc.segments;
-      return {
-        segments: [...nextSegments, { kind: "complex" as const, key, schema: child }],
-        pending: [],
-      };
-    },
-    { segments: [], pending: [] },
-  );
-  return grouped.pending.length > 0
-    ? [...grouped.segments, { kind: "scalars", entries: grouped.pending }]
-    : grouped.segments;
+  const segments: PropertySegment[] = [];
+  const pending: [string, EditableSchema][] = [];
+  properties.forEach((child, key) => {
+    if (isScalarSchema(child)) {
+      pending.push([key, child]);
+      return;
+    }
+    if (pending.length > 0) {
+      segments.push({ kind: "scalars", entries: pending.splice(0) });
+    }
+    segments.push({ kind: "complex", key, schema: child });
+  });
+  if (pending.length > 0) {
+    segments.push({ kind: "scalars", entries: pending });
+  }
+  return segments;
 }
 
 export function RawJsonValueEditor(props: {
@@ -130,13 +121,13 @@ export function RawJsonValueEditor(props: {
   const [parseError, setParseError] = createSignal<string | null>(null);
 
   createEffect(
-    () => props.value,
-    (nextValue) => {
+    () => formatJson(props.value),
+    (nextText) => {
       const isFocused =
         typeof document !== "undefined" &&
         document.activeElement === textareaRef;
       if (!isFocused) {
-        setText(formatJson(nextValue));
+        setText(nextText);
         setParseError(null);
       }
     },
@@ -149,7 +140,14 @@ export function RawJsonValueEditor(props: {
       setParseError(null);
       props.onChange(parsed);
     } catch (error) {
-      setParseError(Error.isError(error) ? error.message : String(error));
+      setParseError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handleBlur = () => {
+    if (parseError() !== null) {
+      setText(formatJson(props.value));
+      setParseError(null);
     }
   };
 
@@ -164,6 +162,7 @@ export function RawJsonValueEditor(props: {
         ref={textareaRef}
         value={text()}
         onInput={(event) => handleInput(event.currentTarget.value)}
+        onBlur={handleBlur}
         placeholder={t("rawJson")}
         class="w-full min-h-[120px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-2.5 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y gi-editor-scroll"
       />
@@ -423,10 +422,10 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
       </Match>
 
       <Match when={props.schema.kind === "string"}>
-        <FormRow label={props.label ?? "String"}>
+        <FormRow label={props.label ?? t("stringFallback")}>
           <input
             type="text"
-            aria-label={props.label ?? "String"}
+            aria-label={props.label ?? t("stringFallback")}
             value={typeof props.value === "string" ? props.value : ""}
             onInput={(event) => props.onChange(event.currentTarget.value)}
             class="h-[28px] w-44 max-w-full rounded-[6px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-2.5 text-[13px] text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition"
@@ -436,24 +435,37 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
 
       <Match when={props.schema.kind === "enum" ? props.schema : false}>
         {(enumSchema) => {
-          const options = createMemo(() =>
-            enumSchema().values.map((val, idx) => ({
+          const matchedIndex = () =>
+            enumSchema().values.findIndex((val) => Object.is(val, props.value));
+          const options = createMemo(() => {
+            const baseOptions = enumSchema().values.map((val, idx) => ({
               value: idx,
               label: typeof val === "string" ? val : JSON.stringify(val),
-            })),
-          );
-          const selectedIndex = () =>
-            Math.max(
-              0,
-              enumSchema().values.findIndex((val) => Object.is(val, props.value)),
-            );
+              disabled: false,
+            }));
+            if (matchedIndex() === -1) {
+              return [
+                {
+                  value: -1,
+                  label: t("enumInvalidOption", { value: String(props.value) }),
+                  disabled: true,
+                },
+                ...baseOptions,
+              ];
+            }
+            return baseOptions;
+          });
           return (
-            <FormRow label={props.label ?? "Enum"}>
+            <FormRow label={props.label ?? t("enumFallback")}>
               <SelectField
-                ariaLabel={props.label ?? "Enum"}
-                value={selectedIndex()}
+                ariaLabel={props.label ?? t("enumFallback")}
+                value={matchedIndex()}
                 options={options()}
-                onChange={(idx) => props.onChange(enumSchema().values[idx])}
+                onChange={(idx) => {
+                  if (idx >= 0 && idx < enumSchema().values.length) {
+                    props.onChange(enumSchema().values[idx]);
+                  }
+                }}
               />
             </FormRow>
           );

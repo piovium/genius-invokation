@@ -127,7 +127,7 @@ export function parseDeckShareCode(
       ok: false,
       error: {
         kind: "invalidShareCode",
-        message: Error.isError(error) ? error.message : String(error),
+        message: error instanceof Error ? error.message : String(error),
       },
     };
   }
@@ -174,7 +174,7 @@ export function encodePlayerDeckShareCode(
     return {
       ok: false,
       reason: "encodeFailed",
-      message: Error.isError(error) ? error.message : String(error),
+      message: error instanceof Error ? error.message : String(error),
     };
   }
 }

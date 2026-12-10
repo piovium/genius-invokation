@@ -20,4 +20,5 @@ export {
   GameStateEditor,
   type GameStateEditorProps,
 } from "./GameStateEditor";
+export { normalizeEditableInitialState } from "./state/factory";
 export type { Locale } from "./i18n";

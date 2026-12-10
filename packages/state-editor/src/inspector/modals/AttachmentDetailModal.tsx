@@ -32,21 +32,22 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
     getAttachment(gameState(), props.attachmentId),
   );
 
+  const modalTitle = createMemo(() => {
+    const current = attachment();
+    return t("attachmentDetailTitle", {
+      target: current
+        ? getDefinitionName(current.definition, locale())
+        : `#${props.attachmentId}`,
+    });
+  });
+
   return (
-    <Modal
-      size="md"
-      title={t("attachmentDetailTitle", {
-        target: attachment()
-          ? getDefinitionName(attachment()?.definition, locale())
-          : `#${props.attachmentId}`,
-      })}
-    >
+    <Modal size="md" title={modalTitle()}>
       <Show
         when={attachment()}
         fallback={<EmptyState title={t("attachmentNotFound")} />}
       >
-        {(resolved) => {
-          const current = () => resolved();
+        {(current) => {
           const name = () =>
             getDefinitionName(current().definition, locale());
           return (

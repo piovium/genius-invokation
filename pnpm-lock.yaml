@@ -855,9 +855,6 @@ importers:
       '@solid-primitives/storage':
         specifier: ^5.0.0
         version: 5.0.0(@solidjs/web@2.0.1(solid-js@2.0.1))(solid-js@2.0.1)
-      remeda:
-        specifier: ^2.39.0
-        version: 2.39.0
     devDependencies:
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
@@ -865,9 +862,6 @@ importers:
       '@solidjs/web':
         specifier: 'catalog:'
         version: 2.0.1(solid-js@2.0.1)
-      immer:
-        specifier: ^11.1.4
-        version: 11.1.4
       rollup-plugin-node-externals:
         specifier: 'catalog:'
         version: 8.0.1(rollup@4.46.2)
@@ -10293,7 +10287,7 @@ snapshots:
 
   '@types/yauzl@2.10.3':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
     optional: true
 
   '@typescript-eslint/eslint-plugin@8.57.2(@typescript-eslint/parser@8.57.2(eslint@10.1.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3))(eslint@10.1.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)':
@@ -12110,7 +12104,7 @@ snapshots:
 
   jest-worker@27.5.1:
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       merge-stream: 2.0.0
       supports-color: 8.1.1
     optional: true

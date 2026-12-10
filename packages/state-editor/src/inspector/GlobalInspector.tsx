@@ -14,11 +14,10 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createMemo } from "solid-js";
-import type { GameConfig, PhaseType } from "@gi-tcg/core";
+import type { GameConfig, PhaseType, VersionBehavior } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import {
   EDITABLE_PHASES,
-  EDITABLE_PHASE_SET,
   getInsufficientDiceOptions,
   getPhaseLabel,
   getPhaseShortLabel,
@@ -30,9 +29,9 @@ import {
   prepareNewRound,
   swapPlayers,
 } from "../state/mutations";
-import type { EditablePhase } from "../state/types";
 import {
   Button,
+  EmptyState,
   FormRow,
   NumberStepper,
   SegmentedControl,
@@ -113,6 +112,22 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       ? 0
       : 1;
 
+  const updateConfig = <K extends keyof GameConfig>(
+    key: K,
+    value: GameConfig[K],
+  ) =>
+    updateState((draft) => {
+      draft.config = { ...draft.config, [key]: value };
+    });
+
+  const updateVersionBehavior = <K extends keyof VersionBehavior>(
+    key: K,
+    value: VersionBehavior[K],
+  ) =>
+    updateState((draft) => {
+      draft.versionBehavior = { ...draft.versionBehavior, [key]: value };
+    });
+
   return (
     <div class="space-y-5">
       <InspectorHeader title={t("globalInspectorTitle")} />
@@ -122,13 +137,11 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <SegmentedControl
             value={gameState().phase}
             options={phaseOptions()}
-            onChange={(phase) => {
-              if (EDITABLE_PHASE_SET.has(phase)) {
-                updateState((draft) => {
-                  draft.phase = phase as EditablePhase;
-                });
-              }
-            }}
+            onChange={(phase) =>
+              updateState((draft) => {
+                draft.phase = phase;
+              })
+            }
           />
         </FormRow>
 
@@ -178,21 +191,15 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
               hideSteppers
               widthClass="w-40"
               value={gameState().config.randomSeed}
-              onChange={(seed) =>
-                updateState((draft) => {
-                  draft.config = { ...draft.config, randomSeed: seed };
-                })
-              }
+              onChange={(seed) => updateConfig("randomSeed", seed)}
             />
             <Button
               size="sm"
               onClick={() =>
-                updateState((draft) => {
-                  draft.config = {
-                    ...draft.config,
-                    randomSeed: Math.floor(Math.random() * 0x100000000),
-                  };
-                })
+                updateConfig(
+                  "randomSeed",
+                  Math.floor(Math.random() * 0x100000000),
+                )
               }
             >
               {t("randomizeSeed")}
@@ -208,12 +215,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             value={gameState().config.unexpectedInsufficientDice}
             options={insufficientDiceOptions()}
             onChange={(behavior) =>
-              updateState((draft) => {
-                draft.config = {
-                  ...draft.config,
-                  unexpectedInsufficientDice: behavior,
-                };
-              })
+              updateConfig("unexpectedInsufficientDice", behavior)
             }
           />
         </FormRow>
@@ -223,12 +225,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             ariaLabel={t("hostRelatedExecution")}
             checked={gameState().config.hostRelatedExecution}
             onChange={(enabled) =>
-              updateState((draft) => {
-                draft.config = {
-                  ...draft.config,
-                  hostRelatedExecution: enabled,
-                };
-              })
+              updateConfig("hostRelatedExecution", enabled)
             }
           />
         </FormRow>
@@ -238,17 +235,13 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             <SegmentedControl
               value={gameState().config.hostWho}
               options={playerOptions()}
-              onChange={(who) =>
-                updateState((draft) => {
-                  draft.config = { ...draft.config, hostWho: who };
-                })
-              }
+              onChange={(who) => updateConfig("hostWho", who)}
             />
           </FormRow>
         </Show>
       </GroupedSection>
 
-      <DisclosureSection title="GameConfig & VersionBehavior">
+      <DisclosureSection title={t("advancedConfigTitle")}>
           <For each={NUMERIC_CONFIG_FIELDS} keyed={(field) => field.key}>
             {(field) => {
               const key = () => field().key;
@@ -258,15 +251,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
                     ariaLabel={key()}
                     min={field().min}
                     value={gameState().config[key()]}
-                    onChange={(val) => {
-                      const configKey = key();
-                      updateState((draft) => {
-                        draft.config = {
-                          ...draft.config,
-                          [configKey]: val,
-                        };
-                      });
-                    }}
+                    onChange={(val) => updateConfig(key(), val)}
                   />
                 </FormRow>
               );
@@ -277,12 +262,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             ariaLabel="randomElementIncludesOmni"
             checked={gameState().config.randomElementIncludesOmni}
             onChange={(checked) =>
-              updateState((draft) => {
-                draft.config = {
-                  ...draft.config,
-                  randomElementIncludesOmni: checked,
-                };
-              })
+              updateConfig("randomElementIncludesOmni", checked)
             }
           />
         </FormRow>
@@ -292,12 +272,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             value={gameState().versionBehavior.defaultRecreateBehavior}
             options={recreateBehaviorOptions()}
             onChange={(value) =>
-              updateState((draft) => {
-                draft.versionBehavior = {
-                  ...draft.versionBehavior,
-                  defaultRecreateBehavior: value,
-                };
-              })
+              updateVersionBehavior("defaultRecreateBehavior", value)
             }
           />
         </FormRow>
@@ -306,12 +281,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             ariaLabel="foodOmitInjuredOnly"
             checked={gameState().versionBehavior.foodOmitInjuredOnly}
             onChange={(checked) =>
-              updateState((draft) => {
-                draft.versionBehavior = {
-                  ...draft.versionBehavior,
-                  foodOmitInjuredOnly: checked,
-                };
-              })
+              updateVersionBehavior("foodOmitInjuredOnly", checked)
             }
           />
         </FormRow>
@@ -322,12 +292,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
               gameState().versionBehavior.discardMaxCostHandsAbortPreview
             }
             onChange={(checked) =>
-              updateState((draft) => {
-                draft.versionBehavior = {
-                  ...draft.versionBehavior,
-                  discardMaxCostHandsAbortPreview: checked,
-                };
-              })
+              updateVersionBehavior("discardMaxCostHandsAbortPreview", checked)
             }
           />
         </FormRow>
@@ -336,12 +301,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             ariaLabel="diceCostApplyAttachments"
             checked={gameState().versionBehavior.diceCostApplyAttachments}
             onChange={(checked) =>
-              updateState((draft) => {
-                draft.versionBehavior = {
-                  ...draft.versionBehavior,
-                  diceCostApplyAttachments: checked,
-                };
-              })
+              updateVersionBehavior("diceCostApplyAttachments", checked)
             }
           />
         </FormRow>
@@ -416,37 +376,49 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       </GroupedSection>
 
       <GroupedSection title={t("extensionsSection")}>
-        <div>
-          <For
-            each={gameState().extensions}
-            keyed={(ext) => ext.definition.id}
-          >
-            {(extension, index) => (
-              <EntityRow
-                title={
-                  extension().definition.description ||
-                  t("extensionFallback", { id: extension().definition.id })
-                }
-                subtitle={
-                  extension().definition.description
-                    ? t("extensionFallback", { id: extension().definition.id })
-                    : t("noDescription")
-                }
-                onInspect={() =>
-                  openModal(() => <ExtensionModal index={index()} />)
-                }
-                actions={[
-                  {
-                    label: t("edit"),
-                    tone: "accent",
-                    onClick: () =>
-                      openModal(() => <ExtensionModal index={index()} />),
-                  },
-                ]}
-              />
-            )}
-          </For>
-        </div>
+        <Show
+          when={gameState().extensions.length > 0}
+          fallback={<EmptyState title={t("extensionsEmpty")} />}
+        >
+          <div>
+            <For
+              each={gameState().extensions}
+              keyed={(ext) => ext.definition.id}
+            >
+              {(extension) => (
+                <EntityRow
+                  title={
+                    extension().definition.description ||
+                    t("extensionFallback", { id: extension().definition.id })
+                  }
+                  subtitle={
+                    extension().definition.description
+                      ? t("extensionFallback", { id: extension().definition.id })
+                      : t("noDescription")
+                  }
+                  onInspect={() => {
+                    const extensionId = extension().definition.id;
+                    openModal(() => (
+                      <ExtensionModal extensionId={extensionId} />
+                    ));
+                  }}
+                  actions={[
+                    {
+                      label: t("edit"),
+                      tone: "accent",
+                      onClick: () => {
+                        const extensionId = extension().definition.id;
+                        openModal(() => (
+                          <ExtensionModal extensionId={extensionId} />
+                        ));
+                      },
+                    },
+                  ]}
+                />
+              )}
+            </For>
+          </div>
+        </Show>
       </GroupedSection>
 
       <DisclosureSection

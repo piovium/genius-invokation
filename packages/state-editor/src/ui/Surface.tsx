@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show, createSignal, untrack } from "solid-js";
+import { Show, children, createSignal, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { ChevronRightIcon } from "./Icons";
 
@@ -22,6 +22,8 @@ export function InspectorHeader(props: {
   subtitle?: string;
   actions?: JSX.Element;
 }) {
+  const resolvedActions = children(() => props.actions);
+
   return (
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
@@ -34,8 +36,10 @@ export function InspectorHeader(props: {
           </p>
         </Show>
       </div>
-      <Show when={props.actions}>
-        <div class="flex shrink-0 items-center gap-1.5">{props.actions}</div>
+      <Show when={resolvedActions()}>
+        {(actions) => (
+          <div class="flex shrink-0 items-center gap-1.5">{actions()}</div>
+        )}
       </Show>
     </div>
   );
@@ -49,9 +53,11 @@ export function GroupedSection(props: {
   children: JSX.Element;
   class?: string;
 }) {
+  const resolvedHeaderRight = children(() => props.headerRight);
+
   return (
     <section class={["space-y-1.5", props.class]}>
-      <Show when={props.title || props.headerRight}>
+      <Show when={props.title || props.description || resolvedHeaderRight()}>
         <div class="flex items-center justify-between gap-2 px-1">
           <div class="min-w-0">
             <Show when={props.title}>
@@ -65,8 +71,8 @@ export function GroupedSection(props: {
               </p>
             </Show>
           </div>
-          <Show when={props.headerRight}>
-            <div class="shrink-0">{props.headerRight}</div>
+          <Show when={resolvedHeaderRight()}>
+            {(headerRight) => <div class="shrink-0">{headerRight()}</div>}
           </Show>
         </div>
       </Show>

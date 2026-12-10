@@ -15,7 +15,6 @@
 
 import { For, Show, createMemo } from "solid-js";
 import type { EntityDefinition, EntityState } from "@gi-tcg/core";
-import type { Draft } from "immer";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
 import { getImageUrl } from "../state/assets";
@@ -27,13 +26,12 @@ import {
   AURA_META,
   AURA_OPTIONS,
   CHARACTER_ENTITY_FILTER_TAGS,
-  EDITABLE_AURA_SET,
   EQUIPMENT_CATEGORY_KEYS,
   getAuraLabel,
-  type EditableAura,
 } from "../state/constants";
 import { createEntityState } from "../state/factory";
 import {
+  CORE_CHARACTER_VARIABLE_KEYS,
   getCharacter,
   getCharacterEnergy,
   getExtraCharacterVariables,
@@ -52,7 +50,9 @@ import {
   computeReorderDelta,
   findDuplicateDefinitionIndex,
   findExistingCategoryConflict,
+  getEquipmentCategory,
   getEquipmentInvalidity,
+  isConflictEquipmentCategory,
 } from "../state/rules";
 import type { EditorSection, PlayerIndex } from "../state/types";
 import {
@@ -172,7 +172,6 @@ export function CharacterInspector(props: {
 
       <Show
         when={character()}
-        keyed
         fallback={
           <div class="space-y-4">
             <InspectorHeader
@@ -191,8 +190,7 @@ export function CharacterInspector(props: {
           </div>
         }
       >
-        {(resolved) => {
-          const current = () => resolved;
+        {(current) => {
           const defeated = () => current().variables.alive === 0;
           const isActive = () => player().activeCharacterId === current().id;
           const energyInfo = createMemo(() => {
@@ -205,6 +203,21 @@ export function CharacterInspector(props: {
           const extraVariables = createMemo(() =>
             getExtraCharacterVariables(current()),
           );
+          const extraVarConfigs = createMemo(() => {
+            const specialVar = current().definition.specialEnergy?.variableName;
+            return Object.fromEntries(
+              Object.entries(current().definition.varConfigs).filter(
+                ([key]) =>
+                  !CORE_CHARACTER_VARIABLE_KEYS.has(key) && key !== specialVar,
+              ),
+            );
+          });
+          const hasMissingExtraVars = createMemo(() => {
+            const existing = new Set(extraVariables().map(([key]) => key));
+            return Object.keys(extraVarConfigs()).some(
+              (key) => !existing.has(key),
+            );
+          });
           const characterName = () =>
             getDefinitionName(current().definition, locale());
 
@@ -479,25 +492,24 @@ export function CharacterInspector(props: {
                     />
                   </div>
                 </FormRow>
-                <FormRow label={t("maxEnergy")}>
-                  <NumberStepper
-                    ariaLabel={t("maxEnergy")}
-                    value={current().variables.maxEnergy}
-                    min={0}
-                    disabled={defeated()}
-                    onChange={(value) => setCharacterVar("maxEnergy", value)}
-                  />
-                </FormRow>
+                <Show when={!energyInfo().isSpecial}>
+                  <FormRow label={t("maxEnergy")}>
+                    <NumberStepper
+                      ariaLabel={t("maxEnergy")}
+                      value={current().variables.maxEnergy}
+                      min={0}
+                      disabled={defeated()}
+                      onChange={(value) => setCharacterVar("maxEnergy", value)}
+                    />
+                  </FormRow>
+                </Show>
                 <FormRow label={t("elementAura")} stacked>
                   <div class="flex flex-wrap gap-1.5">
                     <For each={AURA_OPTIONS} keyed={(aura) => aura}>
                       {(aura) => {
                         const selected = () =>
                           current().variables.aura === aura();
-                        const icons = () =>
-                          EDITABLE_AURA_SET.has(aura())
-                            ? AURA_META[aura() as EditableAura].iconIds
-                            : [];
+                        const icons = () => AURA_META[aura()].iconIds;
                         return (
                           <button
                             type="button"
@@ -528,7 +540,7 @@ export function CharacterInspector(props: {
                 </FormRow>
               </GroupedSection>
 
-              <Show when={extraVariables().length > 0}>
+              <Show when={extraVariables().length > 0 || hasMissingExtraVars()}>
                 <DisclosureSection
                   title={t("extraVariables")}
                   summary={t("countItems", { count: extraVariables().length })}
@@ -536,9 +548,21 @@ export function CharacterInspector(props: {
                 >
                   <VariableGrid
                     entries={extraVariables()}
-                    varConfigs={current().definition.varConfigs}
+                    varConfigs={extraVarConfigs()}
                     disabled={defeated()}
                     onChange={setCharacterVar}
+                    onRestoreDefaults={(defaults) => {
+                      const targetId = current().id;
+                      updateState((draft) => {
+                        const target = getCharacter(draft, targetId);
+                        if (!target) {
+                          return false;
+                        }
+                        Object.entries(defaults).forEach(([key, value]) => {
+                          target.variables[key] = value;
+                        });
+                      });
+                    }}
                   />
                 </DisclosureSection>
               </Show>
@@ -624,10 +648,7 @@ function CharacterEntitiesSection(props: {
                 targetChar.entities.splice(
                   liveIndex,
                   1,
-                  createEntityState(
-                    definition,
-                    allocateNextId(draft),
-                  ) as Draft<EntityState>,
+                  createEntityState(definition, allocateNextId(draft)),
                 );
               } else {
                 addEntity(
@@ -676,10 +697,7 @@ function CharacterEntitiesSection(props: {
                 targetChar.entities.splice(
                   liveConflict.index,
                   1,
-                  createEntityState(
-                    definition,
-                    allocateNextId(draft),
-                  ) as Draft<EntityState>,
+                  createEntityState(definition, allocateNextId(draft)),
                 );
               } else {
                 addEntity(
@@ -752,23 +770,26 @@ function CharacterEntitiesSection(props: {
                   definition={entity().definition}
                   tags={getEntityVisibleVarBadges(entity())}
                   onInspect={() => {
-                    const who = props.who;
                     const entityId = entity().id;
                     openModal(() => (
                       <EntityDetailModal
-                        who={who}
                         area="characterEntities"
                         entityId={entityId}
                       />
                     ));
                   }}
-                  dragItem={{
-                    kind: "entity",
-                    target: target(),
-                    index: index(),
-                    entityId: entity().id,
-                  }}
+                  dragItem={
+                    props.defeated
+                      ? undefined
+                      : {
+                          kind: "entity",
+                          target: target(),
+                          index: index(),
+                          entityId: entity().id,
+                        }
+                  }
                   canAcceptReorder={(item) =>
+                    !props.defeated &&
                     item.kind === "entity" &&
                     item.target.kind === "characterEntities" &&
                     item.target.characterId === props.character.id &&
@@ -796,7 +817,7 @@ function CharacterEntitiesSection(props: {
                       label: t("moveUp"),
                       icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
                       title: t("moveUpTitle"),
-                      disabled: index() === 0,
+                      disabled: props.defeated || index() === 0,
                       onClick: () => {
                         const listTarget = target();
                         const fromIndex = index();
@@ -809,7 +830,9 @@ function CharacterEntitiesSection(props: {
                       label: t("moveDown"),
                       icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
                       title: t("moveDownTitle"),
-                      disabled: index() >= props.character.entities.length - 1,
+                      disabled:
+                        props.defeated ||
+                        index() >= props.character.entities.length - 1,
                       onClick: () => {
                         const listTarget = target();
                         const fromIndex = index();
@@ -822,10 +845,28 @@ function CharacterEntitiesSection(props: {
                       label: t("duplicateWithState"),
                       icon: <CopyIcon class="w-3.5 h-3.5" />,
                       title: t("duplicateWithState"),
+                      disabled:
+                        props.defeated ||
+                        isConflictEquipmentCategory(
+                          getEquipmentCategory(entity().definition),
+                        ),
                       onClick: () => {
                         const listTarget = target();
                         const fromIndex = index();
                         updateState((draft) => {
+                          const targetChar = getCharacter(
+                            draft,
+                            listTarget.characterId,
+                          );
+                          const currentEntity = targetChar?.entities[fromIndex];
+                          if (
+                            !currentEntity ||
+                            isConflictEquipmentCategory(
+                              getEquipmentCategory(currentEntity.definition),
+                            )
+                          ) {
+                            return false;
+                          }
                           cloneEntity(draft, listTarget, fromIndex);
                         });
                       },
@@ -834,11 +875,9 @@ function CharacterEntitiesSection(props: {
                       label: t("detail"),
                       tone: "accent",
                       onClick: () => {
-                        const who = props.who;
                         const entityId = entity().id;
                         openModal(() => (
                           <EntityDetailModal
-                            who={who}
                             area="characterEntities"
                             entityId={entityId}
                           />
@@ -848,6 +887,7 @@ function CharacterEntitiesSection(props: {
                     {
                       label: t("remove"),
                       tone: "danger",
+                      disabled: props.defeated,
                       onClick: () => {
                         const listTarget = target();
                         const fromIndex = index();

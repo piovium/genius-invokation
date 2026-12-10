@@ -16,7 +16,6 @@
 import type { Accessor } from "solid-js";
 import type { CharacterTag, EntityTag, EntityType } from "@gi-tcg/core";
 import {
-  flatten,
   resolveTemplate,
   translator,
   type Flatten,
@@ -37,8 +36,13 @@ export type I18nDictionary = Record<I18nKey, string>;
 export type Translator = SolidTranslator<I18nDictionary>;
 
 const translations: Record<Locale, I18nDictionary> = {
-  "zh-CN": flatten(zhCN),
-  en: flatten(en),
+  "zh-CN": zhCN,
+  en,
+};
+
+const cachedTranslators: Record<Locale, Translator> = {
+  "zh-CN": translator(() => translations["zh-CN"], resolveTemplate),
+  en: translator(() => translations.en, resolveTemplate),
 };
 
 export function createEditorTranslator(locale: Accessor<Locale>): Translator {
@@ -46,7 +50,7 @@ export function createEditorTranslator(locale: Accessor<Locale>): Translator {
 }
 
 export function createTranslator(locale: Locale): Translator {
-  return translator(() => translations[locale], resolveTemplate);
+  return cachedTranslators[locale];
 }
 
 export function localeToAssetLanguage(locale: Locale): "CHS" | "EN" {
@@ -66,7 +70,8 @@ export function formatEntityTypeLabel(
   type: EntityType,
   t: Translator,
 ): string {
-  return t(ENTITY_TYPE_KEYS[type]);
+  const key = ENTITY_TYPE_KEYS[type];
+  return key ? t(key) : type;
 }
 
 const TAG_KEYS = {
@@ -102,7 +107,8 @@ const TAG_KEYS = {
 } as const satisfies Record<EntityTag, I18nKey>;
 
 export function formatTagLabel(tag: EntityTag, t: Translator): string {
-  return t(TAG_KEYS[tag]);
+  const key = TAG_KEYS[tag];
+  return key ? t(key) : tag;
 }
 
 const CHARACTER_TAG_KEYS = {
@@ -140,7 +146,8 @@ export function formatCharacterTagLabel(
   tag: CharacterTag,
   t: Translator,
 ): string {
-  return t(CHARACTER_TAG_KEYS[tag]);
+  const key = CHARACTER_TAG_KEYS[tag];
+  return key ? t(key) : tag;
 }
 
 const SPECIAL_ENERGY_KEYS: Readonly<

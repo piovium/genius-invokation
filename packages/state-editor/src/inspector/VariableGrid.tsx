@@ -27,13 +27,10 @@ export function VariableGrid(props: {
   entries: readonly [string, number | undefined][];
   varConfigs?: Readonly<Record<string, VariableConfigBound>>;
   disabled?: boolean;
-  readOnlyKeys?: readonly string[];
-  emptyText?: string;
   onChange: (key: string, value: number) => void;
   onRestoreDefaults?: (defaults: Readonly<Record<string, number>>) => void;
 }) {
   const { t } = useStateEditorContext();
-  const readOnly = () => new Set(props.readOnlyKeys ?? []);
 
   const missingDefaults = createMemo(() => {
     if (!props.varConfigs) {
@@ -67,7 +64,7 @@ export function VariableGrid(props: {
     <div class="space-y-2">
       <Show
         when={props.entries.length > 0}
-        fallback={<EmptyState title={props.emptyText ?? t("noEditableVars")} />}
+        fallback={<EmptyState title={t("noEditableVars")} />}
       >
         <div>
           <For each={props.entries} keyed={([key]) => key}>
@@ -94,7 +91,6 @@ export function VariableGrid(props: {
                     min={min()}
                     max={max()}
                     disabled={props.disabled}
-                    readOnly={readOnly().has(key())}
                     onChange={(nextValue) => props.onChange(key(), nextValue)}
                   />
                 </FormRow>
@@ -112,7 +108,7 @@ export function VariableGrid(props: {
             disabled={props.disabled}
             onClick={handleRestoreDefaults}
           >
-            + Restore default vars ({missingDefaults().length})
+            {t("restoreDefaultVars", { count: missingDefaults().length })}
           </Button>
         </div>
       </Show>

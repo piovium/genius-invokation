@@ -30,8 +30,7 @@ import {
 } from "solid-js";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { makePersisted } from "@solid-primitives/storage";
-import type { GameState } from "@gi-tcg/core";
-import type { Draft } from "immer";
+import { CURRENT_VERSION, type GameState } from "@gi-tcg/core";
 import { BoardCanvas } from "./board/BoardCanvas";
 import { StateEditorContext } from "./context";
 import { createEditorTranslator, type Locale, type Translator } from "./i18n";
@@ -50,12 +49,7 @@ import {
 } from "./state/catalog";
 import { cloneGameState, createDefaultGameState } from "./state/factory";
 import { prepareNewRound, swapPlayers } from "./state/mutations";
-import type {
-  EditorDragItem,
-  EditorSection,
-  EditorThemeMode,
-  UpdateGameState,
-} from "./state/types";
+import type { EditorDragItem, EditorSection, EditorThemeMode, MutableDraft, UpdateGameState } from "./state/types";
 import { validateGameState } from "./state/validator";
 import { Button, SegmentedControl } from "./ui/Controls";
 import { CodeIcon, RedoIcon, SwapIcon, UndoIcon } from "./ui/Icons";
@@ -189,6 +183,8 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [cleanAtUndoDepth, setCleanAtUndoDepth] = createSignal<number | null>(
     0,
   );
+  const [snapshotVersion, setSnapshotVersion] =
+    createSignal<string>(CURRENT_VERSION);
 
   const defaultLocale = getDefaultLocale();
   const [internalLocale, setInternalLocale] = makePersisted(
@@ -311,7 +307,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
     const cloned = cloneGameState(nextState);
     setState(reconcile(cloned));
     setState((draft) => {
-      const mutable = draft as Draft<GameState>;
+      const mutable = draft as MutableDraft<GameState>;
       mutable.players[0].roundSkillLog = new Map(
         cloned.players[0].roundSkillLog,
       );
@@ -342,14 +338,18 @@ export function GameStateEditor(props: GameStateEditorProps) {
   };
 
   const updateState: UpdateGameState = (updater) => {
-    pushUndoSnapshot(cloneGameState(snapshot(state)));
+    const before = cloneGameState(snapshot(state));
+    let mutated = true;
     setState((draft) => {
-      const mutable = draft as Draft<GameState>;
+      const mutable = draft as MutableDraft<GameState>;
       const prevLog0 = mutable.players[0].roundSkillLog;
       const prevLog1 = mutable.players[1].roundSkillLog;
       const sig0 = skillLogSignature(prevLog0);
       const sig1 = skillLogSignature(prevLog1);
-      updater(mutable);
+      if (updater(mutable) === false) {
+        mutated = false;
+        return;
+      }
       if (
         mutable.players[0].roundSkillLog === prevLog0 &&
         skillLogSignature(mutable.players[0].roundSkillLog) !== sig0
@@ -367,11 +367,18 @@ export function GameStateEditor(props: GameStateEditorProps) {
         );
       }
     });
+    if (!mutated) {
+      return;
+    }
+    pushUndoSnapshot(before);
     queueMicrotask(refreshFormValidity);
   };
 
-  const replaceState = (nextState: GameState) => {
+  const replaceState = (nextState: GameState, version?: string) => {
     pushUndoSnapshot(cloneGameState(snapshot(state)));
+    if (version) {
+      setSnapshotVersion(version);
+    }
     applySnapshotToStore(nextState);
     ensureValidSelection(nextState);
     queueMicrotask(refreshFormValidity);
@@ -413,7 +420,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
     if (!isDirty()) {
       return;
     }
-    replaceState(initialState);
+    replaceState(initialState, CURRENT_VERSION);
     setCleanAtUndoDepth(undoStack().length);
     notify(t("toast.resetInitial"));
   };
@@ -474,7 +481,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
     issues()
       .map((issue) => issue.repair)
       .filter(
-        (repair): repair is (draft: Draft<GameState>) => void =>
+        (repair): repair is (draft: MutableDraft<GameState>) => void =>
           typeof repair === "function",
       ),
   );
@@ -515,7 +522,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
       setShowIssuesPopover(true);
       return;
     }
-    props.onSubmit(snapshot(state));
+    props.onSubmit(cloneGameState(snapshot(state)));
   };
 
   onSettled(() => {
@@ -611,6 +618,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
           gameState,
           updateState,
           replaceState,
+          snapshotVersion,
           catalog,
           selectedSection,
           selectSection,
@@ -636,7 +644,6 @@ export function GameStateEditor(props: GameStateEditorProps) {
           onInput={refreshFormValidity}
           onChange={refreshFormValidity}
           onFocusOut={() => queueMicrotask(refreshFormValidity)}
-          onClick={() => queueMicrotask(refreshFormValidity)}
         >
           {/* Unified Toolbar */}
           <header class="gi-editor-toolbar relative z-20 flex-none border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-3 py-2 sm:px-4 sm:py-2.5">

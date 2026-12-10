@@ -78,7 +78,7 @@ export function getCharacterTransformFormIds(
 }
 
 function getWeaponTag(tags: readonly string[]) {
-  return WEAPON_TAG_SET.intersection(new Set(tags)).values().next().value;
+  return tags.find((tag) => WEAPON_TAG_SET.has(tag));
 }
 
 export function getEquipmentCategory(

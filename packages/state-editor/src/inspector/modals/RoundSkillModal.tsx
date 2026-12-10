@@ -15,7 +15,7 @@
 
 import { For, Show, createMemo, createSignal, untrack } from "solid-js";
 import { useStateEditorContext } from "../../context";
-import { matchesSearch } from "../../state/assets";
+import { getSafeName, matchesSearch } from "../../state/assets";
 import { getDefinitionName } from "../../state/catalog";
 import type { PlayerIndex } from "../../state/types";
 import { Button, SearchInput, SelectField } from "../../ui/Controls";
@@ -85,8 +85,10 @@ export function RoundSkillModal(props: {
     }
     return (
       deckCharacters().find((char) => char.id === id) ??
-      catalog().characters.find((char) => char.id === id) ??
-      null
+      catalog().characters.find((char) => char.id === id) ?? {
+        id,
+        name: getSafeName(id, locale()),
+      }
     );
   });
 
@@ -200,11 +202,12 @@ export function RoundSkillModal(props: {
                     type="button"
                     disabled={isDisabled()}
                     onClick={() => {
-                      if (!isDisabled()) {
-                        setSelectedCharacterId(character().id);
-                        setSelectedSkillIds([]);
-                        setShowOtherCharacterSelect(false);
+                      if (isDisabled() || isSelected()) {
+                        return;
                       }
+                      setSelectedCharacterId(character().id);
+                      setSelectedSkillIds([]);
+                      setShowOtherCharacterSelect(false);
                     }}
                     class={[
                       "px-3 py-1.5 rounded-[9px] border text-[13px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",

@@ -26,7 +26,6 @@ const DEFAULT_MAX_RESULTS = 60;
 
 export function EntityPickerModal(props: {
   ref?: HTMLDialogElement | ((el: HTMLDialogElement) => void);
-  autoClose?: boolean;
   multiSelect?: boolean;
   statusText?: string;
   isAtLimit?: boolean;
@@ -35,7 +34,6 @@ export function EntityPickerModal(props: {
   showTypeFilter?: boolean;
   showTagFilter?: boolean;
   availableTags?: readonly EntityTag[];
-  showOtherTag?: boolean;
   maxResults?: number;
 }) {
   const { catalog, t } = useStateEditorContext();
@@ -51,6 +49,7 @@ export function EntityPickerModal(props: {
   const [addedCounts, setAddedCounts] = createSignal<ReadonlyMap<number, number>>(
     new Map(),
   );
+  let highlightFromKeyboard = false;
 
   const totalAdded = createMemo(() =>
     addedCounts()
@@ -105,10 +104,10 @@ export function EntityPickerModal(props: {
       .filter((card) => !type || card.definition.type === type)
       .filter((card) => {
         if (otherSelected) {
-          return known.isDisjointFrom(new Set(card.definition.tags));
+          return !card.definition.tags.some((tag) => known.has(tag));
         }
         if (tags.size > 0) {
-          return !tags.isDisjointFrom(new Set(card.definition.tags));
+          return card.definition.tags.some((tag) => tags.has(tag));
         }
         return true;
       })
@@ -127,10 +126,21 @@ export function EntityPickerModal(props: {
     !isFiltered() && filteredCards().length > maxResults();
 
   const toggleTag = (tag: EntityTag) => {
-    setSelectedTags((prev) => prev.symmetricDifference(new Set([tag])));
+    setSelectedTags((prev) => {
+      const next = new Set(prev);
+      if (next.has(tag)) {
+        next.delete(tag);
+      } else {
+        next.add(tag);
+      }
+      return next;
+    });
   };
 
   const selectCard = (definition: EntityDefinition) => {
+    if (props.multiSelect && props.isAtLimit) {
+      return;
+    }
     props.onSelect(definition);
     if (props.multiSelect) {
       setAddedCounts((prev) => {
@@ -147,9 +157,6 @@ export function EntityPickerModal(props: {
       return;
     }
     selectCard(target.definition);
-    if (!props.multiSelect && props.autoClose) {
-      dialogRef.close();
-    }
   };
 
   createEffect(
@@ -176,6 +183,10 @@ export function EntityPickerModal(props: {
   createEffect(
     () => highlightedIndex(),
     (idx) => {
+      if (!highlightFromKeyboard) {
+        return;
+      }
+      highlightFromKeyboard = false;
       const el = gridContainerRef?.querySelector(`[data-picker-index="${idx}"]`);
       if (el instanceof HTMLElement) {
         el.scrollIntoView({ block: "nearest" });
@@ -190,9 +201,11 @@ export function EntityPickerModal(props: {
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
+      highlightFromKeyboard = true;
       setHighlightedIndex((prev) => (prev + 1) % len);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
+      highlightFromKeyboard = true;
       setHighlightedIndex((prev) => (prev - 1 + len) % len);
     }
   };
@@ -320,23 +333,21 @@ export function EntityPickerModal(props: {
                     </button>
                   )}
                 </For>
-                <Show when={props.showOtherTag !== false}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTags(new Set<EntityTag>());
-                      setSelectedOther((prev) => !prev);
-                    }}
-                    class={[
-                      "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
-                      selectedOther()
-                        ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
-                        : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
-                    ]}
-                  >
-                    {t("other")}
-                  </button>
-                </Show>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTags(new Set<EntityTag>());
+                    setSelectedOther((prev) => !prev);
+                  }}
+                  class={[
+                    "px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer",
+                    selectedOther()
+                      ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+                      : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                  ]}
+                >
+                  {t("other")}
+                </button>
               </div>
             </Show>
           </div>
@@ -392,10 +403,10 @@ export function EntityPickerModal(props: {
                     <button
                       type="button"
                       data-picker-index={index()}
-                      data-close-dialog={
-                        props.autoClose && !props.multiSelect ? "" : undefined
-                      }
-                      onMouseEnter={() => setHighlightedIndex(index())}
+                      onMouseEnter={() => {
+                        highlightFromKeyboard = false;
+                        setHighlightedIndex(index());
+                      }}
                       onClick={() => selectCard(card.definition)}
                       class={[
                         "relative group flex flex-col items-center gap-1.5 p-2 rounded-[11px] border transition cursor-pointer",

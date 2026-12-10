@@ -16,7 +16,6 @@
 import { For, Show, createMemo } from "solid-js";
 import { DiceType } from "@gi-tcg/typings";
 import { useStateEditorContext } from "../context";
-import { getDiceLabel } from "../state/assets";
 import {
   DICE_OPTIONS,
   EDITABLE_DICE_SET,
@@ -38,7 +37,7 @@ import { DiceIcon } from "../ui/DiceIcon";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
 export function DiceInspector(props: { who: PlayerIndex }) {
-  const { gameState, updateState, locale, t } = useStateEditorContext();
+  const { gameState, updateState, t } = useStateEditorContext();
   const player = () => gameState().players[props.who];
   const maxDice = () => gameState().config.maxDiceCount;
   const sortedDice = createMemo(() => sortDiceList(player().dice));
@@ -143,7 +142,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                   <button
                     type="button"
                     title={t("removeDieTitle", {
-                      label: getDiceLabel(diceType(), locale()),
+                      label: getDiceText(diceType(), t),
                     })}
                     onClick={() => {
                       const who = props.who;
@@ -158,9 +157,11 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                             nextCount,
                           );
                         } else {
-                          draft.players[who].dice = draft.players[
-                            who
-                          ].dice.filter((d) => EDITABLE_DICE_SET.has(d));
+                          const removeIdx = draft.players[who].dice.indexOf(type);
+                          if (removeIdx === -1) {
+                            return false;
+                          }
+                          draft.players[who].dice.splice(removeIdx, 1);
                         }
                       });
                     }}

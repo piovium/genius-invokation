@@ -16,10 +16,8 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type {
   CharacterState,
-  EntityDefinition,
   EntityState,
 } from "@gi-tcg/core";
-import type { Draft } from "immer";
 import { useStateEditorContext } from "../context";
 import type { Translator } from "../i18n";
 import { getImageUrl } from "../state/assets";
@@ -143,9 +141,7 @@ export function CardCollectionInspector(props: {
         availableTags={CARD_ENTITY_FILTER_TAGS}
         onSelect={(definition) =>
           updateState((draft) => {
-            draft.players[who].initialPile.push(
-              definition as Draft<EntityDefinition>,
-            );
+            draft.players[who].initialPile.push(definition);
           })
         }
       />
@@ -472,14 +468,12 @@ function CollectionCardRow(props: {
       {
         label: t("detail"),
         tone: "accent",
-        onClick: () =>
+        onClick: () => {
+          const entityId = props.card.id;
           openModal(() => (
-            <EntityDetailModal
-              who={who}
-              area={area}
-              entityId={props.card.id}
-            />
-          )),
+            <EntityDetailModal area={area} entityId={entityId} />
+          ));
+        },
       },
       {
         label: t("remove"),
@@ -532,11 +526,9 @@ function CollectionCardRow(props: {
     ({ kind: "collection", who: props.who, area: props.area }) as const;
 
   const openDetailModal = () => {
-    const who = props.who;
     const area = props.area;
-    openModal(() => (
-      <EntityDetailModal who={who} area={area} entityId={props.card.id} />
-    ));
+    const entityId = props.card.id;
+    openModal(() => <EntityDetailModal area={area} entityId={entityId} />);
   };
 
   return (
@@ -559,6 +551,7 @@ function CollectionCardRow(props: {
             }
       }
       canAcceptReorder={(item) =>
+        !props.reorderDisabled &&
         item.kind === "entity" &&
         item.target.kind === "collection" &&
         item.target.who === props.who &&

@@ -27,7 +27,8 @@ import type {
 export interface StateEditorContextValue {
   readonly gameState: Accessor<GameState>;
   readonly updateState: UpdateGameState;
-  readonly replaceState: (nextState: GameState) => void;
+  readonly replaceState: (nextState: GameState, version?: string) => void;
+  readonly snapshotVersion: Accessor<string>;
   readonly catalog: Accessor<EditorCatalog>;
   readonly selectedSection: Accessor<EditorSection>;
   readonly selectSection: (section: EditorSection) => void;

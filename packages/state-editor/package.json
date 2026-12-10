@@ -27,8 +27,7 @@
     "@gi-tcg/typings": "workspace:*",
     "@gi-tcg/utils": "workspace:*",
     "@solid-primitives/i18n": "^3.0.0",
-    "@solid-primitives/storage": "^5.0.0",
-    "remeda": "^2.39.0"
+    "@solid-primitives/storage": "^5.0.0"
   },
   "peerDependencies": {
     "@solidjs/web": "catalog:",
@@ -37,7 +36,6 @@
   "devDependencies": {
     "@solidjs/vite-plugin": "catalog:",
     "@solidjs/web": "catalog:",
-    "immer": "^11.1.4",
     "rollup-plugin-node-externals": "catalog:",
     "solid-js": "catalog:",
     "unocss": "catalog:",

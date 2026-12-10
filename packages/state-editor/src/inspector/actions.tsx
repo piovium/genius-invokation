@@ -23,18 +23,19 @@ import {
   transformCharacterDefinition,
 } from "../state/mutations";
 import { findExistingCategoryConflict } from "../state/rules";
-import type { PlayerIndex } from "../state/types";
+import type { EntityListTarget, PlayerIndex } from "../state/types";
 import { ConfirmModal } from "../ui/Modal";
 import { CharacterPickerModal } from "./modals/CharacterPickerModal";
 
-export function equipHandCardWithConfirm(
+export function equipEntityWithConfirm(
   ctx: Pick<
     StateEditorContextValue,
     "gameState" | "updateState" | "openModal" | "locale" | "t"
   >,
+  sourceTarget: EntityListTarget,
+  entity: EntityState,
+  entityIndex: number,
   who: PlayerIndex,
-  card: EntityState,
-  cardIndex: number,
   characterId: number,
 ) {
   const player = ctx.gameState().players[who];
@@ -47,7 +48,7 @@ export function equipHandCardWithConfirm(
   }
   const conflict = findExistingCategoryConflict(
     destination.entities,
-    card.definition,
+    entity.definition,
   );
   if (conflict) {
     const existing = destination.entities[conflict.index];
@@ -63,18 +64,21 @@ export function equipHandCardWithConfirm(
         onConfirm={() => {
           ctx.updateState((draft) => {
             const livePlayer = draft.players[who];
-            const liveIndex = livePlayer.hands.findIndex(
-              (item) => item.id === card.id,
-            );
+            const liveList =
+              sourceTarget.kind === "characterEntities"
+                ? getCharacter(draft, sourceTarget.characterId)?.entities
+                : draft.players[sourceTarget.who][sourceTarget.area];
+            const liveIndex =
+              liveList?.findIndex((item) => item.id === entity.id) ?? -1;
             const liveCharIndex = livePlayer.characters.findIndex(
               (ch) => ch?.id === characterId,
             );
             if (liveIndex === -1 || liveCharIndex === -1) {
-              return;
+              return false;
             }
             equipEntityToCharacter(
               draft,
-              { kind: "collection", who, area: "hands" },
+              sourceTarget,
               liveIndex,
               who,
               liveCharIndex,
@@ -89,13 +93,33 @@ export function equipHandCardWithConfirm(
   ctx.updateState((draft) => {
     equipEntityToCharacter(
       draft,
-      { kind: "collection", who, area: "hands" },
-      cardIndex,
+      sourceTarget,
+      entityIndex,
       who,
       characterIndex,
       false,
     );
   });
+}
+
+export function equipHandCardWithConfirm(
+  ctx: Pick<
+    StateEditorContextValue,
+    "gameState" | "updateState" | "openModal" | "locale" | "t"
+  >,
+  who: PlayerIndex,
+  card: EntityState,
+  cardIndex: number,
+  characterId: number,
+) {
+  equipEntityWithConfirm(
+    ctx,
+    { kind: "collection", who, area: "hands" },
+    card,
+    cardIndex,
+    who,
+    characterId,
+  );
 }
 
 export function openCharacterPickerModal(

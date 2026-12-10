@@ -71,9 +71,18 @@ export function CharacterPickerModal(props: {
     new Set(),
   );
   const [highlightedIndex, setHighlightedIndex] = createSignal(0);
+  let highlightFromKeyboard = false;
 
   const toggleTag = (tag: CharacterTag) => {
-    setSelectedTags((prev) => prev.symmetricDifference(new Set([tag])));
+    setSelectedTags((prev) => {
+      const next = new Set(prev);
+      if (next.has(tag)) {
+        next.delete(tag);
+      } else {
+        next.add(tag);
+      }
+      return next;
+    });
   };
 
   const filteredCharacters = createMemo(() => {
@@ -92,7 +101,9 @@ export function CharacterPickerModal(props: {
       if (tags.size === 0) {
         return true;
       }
-      return tags.isSubsetOf(new Set(char.definition.tags));
+      return Array.from(tags).every((tag) =>
+        char.definition.tags.includes(tag),
+      );
     });
   });
 
@@ -129,6 +140,10 @@ export function CharacterPickerModal(props: {
   createEffect(
     () => highlightedIndex(),
     (idx) => {
+      if (!highlightFromKeyboard) {
+        return;
+      }
+      highlightFromKeyboard = false;
       const el = gridContainerRef?.querySelector(`[data-picker-index="${idx}"]`);
       if (el instanceof HTMLElement) {
         el.scrollIntoView({ block: "nearest" });
@@ -143,9 +158,11 @@ export function CharacterPickerModal(props: {
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
+      highlightFromKeyboard = true;
       setHighlightedIndex((prev) => (prev + 1) % len);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
+      highlightFromKeyboard = true;
       setHighlightedIndex((prev) => (prev - 1 + len) % len);
     }
   };
@@ -243,7 +260,10 @@ export function CharacterPickerModal(props: {
                       type="button"
                       data-picker-index={index()}
                       data-close-dialog
-                      onMouseEnter={() => setHighlightedIndex(index())}
+                      onMouseEnter={() => {
+                        highlightFromKeyboard = false;
+                        setHighlightedIndex(index());
+                      }}
                       onClick={() => props.onSelect(char.definition)}
                       class={[
                         "group flex flex-col items-center gap-1.5 p-2.5 rounded-[11px] border text-center transition cursor-pointer",

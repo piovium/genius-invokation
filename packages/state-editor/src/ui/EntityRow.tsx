@@ -16,6 +16,7 @@
 import {
   For,
   Show,
+  children,
   createEffect,
   createMemo,
   createSignal,
@@ -42,11 +43,13 @@ type RowEntityDefinition = {
   readonly tags: readonly EntityTag[];
 };
 
+export type EntityRowActionTone = "default" | "accent" | "danger";
+
 export interface EntityRowAction {
   readonly label: string;
   readonly icon?: JSX.Element;
   readonly onClick: () => void;
-  readonly tone?: "default" | "accent" | "danger";
+  readonly tone?: EntityRowActionTone;
   readonly disabled?: boolean;
   readonly title?: string;
 }
@@ -94,11 +97,13 @@ export function EntityRow(props: EntityRowProps) {
   const [dropPosition, setDropPosition] = createSignal<"before" | "after" | null>(
     null,
   );
+  let dragDepth = 0;
 
   createEffect(
     () => editorCtx?.dragItem() ?? null,
     (active) => {
       if (!active) {
+        dragDepth = 0;
         setDropPosition(null);
       }
     },
@@ -111,10 +116,10 @@ export function EntityRow(props: EntityRowProps) {
     );
   };
 
-  const canDrop = () => {
+  const canDrop = createMemo(() => {
     const active = editorCtx?.dragItem() ?? null;
     return Boolean(active && props.canAcceptReorder?.(active));
-  };
+  });
 
   const metaSummary = createMemo(() => {
     const def = props.definition;
@@ -132,11 +137,12 @@ export function EntityRow(props: EntityRowProps) {
     return labels.length > 0 ? labels.join(" · ") : undefined;
   });
 
-  const subtitleContent = () => props.subtitle ?? metaSummary();
+  const resolvedSubtitle = children(() => props.subtitle);
+  const subtitleContent = createMemo(() => resolvedSubtitle() ?? metaSummary());
 
   const dynamicTags = () => props.tags ?? [];
 
-  const actionToneClass = (tone: EntityRowAction["tone"]) => {
+  const actionToneClass = (tone: EntityRowActionTone | undefined) => {
     switch (tone) {
       case "accent":
         return "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] hover:opacity-85";
@@ -162,8 +168,16 @@ export function EntityRow(props: EntityRowProps) {
         editorCtx.setDragItem(props.dragItem);
       }}
       onDragEnd={() => {
+        dragDepth = 0;
         editorCtx?.setDragItem(null);
         setDropPosition(null);
+      }}
+      onDragEnter={(event) => {
+        if (!canDrop()) {
+          return;
+        }
+        event.preventDefault();
+        dragDepth += 1;
       }}
       onDragOver={(event) => {
         if (!canDrop()) {
@@ -182,16 +196,22 @@ export function EntityRow(props: EntityRowProps) {
         if (isRelatedTargetInside(event)) {
           return;
         }
-        setDropPosition(null);
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          setDropPosition(null);
+        }
       }}
       onDrop={(event) => {
-        const position = dropPosition();
+        dragDepth = 0;
         setDropPosition(null);
         const active = editorCtx?.dragItem() ?? null;
-        if (!active || !position || !props.canAcceptReorder?.(active)) {
+        if (!active || !props.canAcceptReorder?.(active)) {
           return;
         }
         event.preventDefault();
+        const rect = event.currentTarget.getBoundingClientRect();
+        const position =
+          event.clientY < rect.top + rect.height / 2 ? "before" : "after";
         editorCtx?.setDragItem(null);
         props.onReorderDrop?.(active, position);
       }}
@@ -260,9 +280,11 @@ export function EntityRow(props: EntityRowProps) {
                 {props.title}
               </div>
               <Show when={subtitleContent()}>
-                <div class="mt-0.5 text-[11px] text-[var(--gi-editor-text-tertiary)] truncate gi-tabular">
-                  {subtitleContent()}
-                </div>
+                {(subtitle) => (
+                  <div class="mt-0.5 text-[11px] text-[var(--gi-editor-text-tertiary)] truncate gi-tabular">
+                    {subtitle()}
+                  </div>
+                )}
               </Show>
               <Show when={dynamicTags().length > 0}>
                 <div class="mt-1 flex flex-wrap gap-1">
@@ -276,21 +298,21 @@ export function EntityRow(props: EntityRowProps) {
 
           <Show when={props.actions && props.actions.length > 0}>
             <div class="flex flex-wrap shrink-0 items-center gap-1">
-              <For each={props.actions}>
+              <For each={props.actions} keyed={false}>
                 {(action) => (
                   <button
                     type="button"
-                    aria-label={action.title ?? action.label}
-                    title={action.title ?? action.label}
-                    disabled={action.disabled}
-                    onClick={() => action.onClick()}
+                    aria-label={action().title ?? action().label}
+                    title={action().title ?? action().label}
+                    disabled={action().disabled}
+                    onClick={() => action().onClick()}
                     class={[
                       "h-7 inline-flex items-center justify-center rounded-[6px] text-[11px] font-medium whitespace-nowrap transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed",
-                      action.icon ? "w-7" : "px-2",
-                      actionToneClass(action.tone),
+                      action().icon ? "w-7" : "px-2",
+                      actionToneClass(action().tone),
                     ]}
                   >
-                    {action.icon ?? action.label}
+                    {action().icon ?? action().label}
                   </button>
                 )}
               </For>
@@ -306,15 +328,15 @@ export function EntityRow(props: EntityRowProps) {
             props.imageSrc ? "pl-[52px]" : "",
           ]}
         >
-          <For each={props.footerActions}>
+          <For each={props.footerActions} keyed={false}>
             {(action) => (
               <button
                 type="button"
-                disabled={action.disabled}
-                onClick={() => action.onClick()}
+                disabled={action().disabled}
+                onClick={() => action().onClick()}
                 class="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] hover:opacity-85 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
               >
-                {action.label}
+                {action().label}
               </button>
             )}
           </For>

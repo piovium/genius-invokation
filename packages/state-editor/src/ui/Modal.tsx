@@ -13,7 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Show, createContext, onCleanup, onSettled, useContext } from "solid-js";
+import {
+  Show,
+  children,
+  createContext,
+  onSettled,
+  useContext,
+} from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { StateEditorContext } from "../context";
 import { createTranslator } from "../i18n";
@@ -48,7 +54,9 @@ export function Modal(props: ModalProps) {
   const editorCtx = useContext(StateEditorContext);
   const t = editorCtx ? editorCtx.t : fallbackTranslator;
   let dialogRef!: HTMLDialogElement;
-  let disposed = false;
+  let pointerDownOnBackdrop = false;
+
+  const resolvedFooter = children(() => props.footer);
 
   const sizeClass = () => {
     switch (props.size) {
@@ -62,16 +70,22 @@ export function Modal(props: ModalProps) {
   };
 
   const handleClose = () => {
-    if (disposed) {
-      return;
-    }
     props.onClose?.();
     removeSelf();
   };
 
+  const handlePointerDown = (event: PointerEvent) => {
+    pointerDownOnBackdrop = event.target === dialogRef;
+  };
+
   const handleClick = (event: MouseEvent) => {
+    const dismissBackdrop =
+      props.dismissOnBackdrop !== false &&
+      pointerDownOnBackdrop &&
+      event.target === dialogRef;
+    pointerDownOnBackdrop = false;
     if (
-      (props.dismissOnBackdrop !== false && event.target === dialogRef) ||
+      dismissBackdrop ||
       (event.target instanceof Element &&
         event.target.closest("[data-close-dialog]"))
     ) {
@@ -79,17 +93,15 @@ export function Modal(props: ModalProps) {
     }
   };
 
-  onCleanup(() => {
-    disposed = true;
-    if (dialogRef?.open) {
-      dialogRef.close();
-    }
-  });
-
   onSettled(() => {
-    if (!disposed && !dialogRef.open) {
+    if (dialogRef.isConnected && !dialogRef.open) {
       dialogRef.showModal();
     }
+    return () => {
+      if (dialogRef?.open) {
+        dialogRef.close();
+      }
+    };
   });
 
   return (
@@ -101,6 +113,7 @@ export function Modal(props: ModalProps) {
         }
       }}
       class={["gi-editor-sheet gi-editor-scroll", sizeClass()]}
+      onPointerDown={handlePointerDown}
       onClick={handleClick}
       onClose={handleClose}
     >
@@ -128,10 +141,12 @@ export function Modal(props: ModalProps) {
 
       <div class="p-4 sm:p-5">{props.children}</div>
 
-      <Show when={props.footer}>
-        <div class="sticky bottom-0 z-10 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-2.5 sm:px-5 sm:py-3 backdrop-blur-md">
-          {props.footer}
-        </div>
+      <Show when={resolvedFooter()}>
+        {(footer) => (
+          <div class="sticky bottom-0 z-10 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-2.5 sm:px-5 sm:py-3 backdrop-blur-md">
+            {footer()}
+          </div>
+        )}
       </Show>
     </dialog>
   );

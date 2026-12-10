@@ -14,8 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
-import type { AttachmentDefinition, AttachmentState, EntityState } from "@gi-tcg/core";
-import type { Draft } from "immer";
+import type { AttachmentDefinition, EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { getImageUrl, matchesSearch } from "../../state/assets";
 import {
@@ -36,7 +35,7 @@ import {
   findDuplicateDefinitionIndex,
 } from "../../state/rules";
 import { isRecord } from "../../state/schema";
-import type { EditorEntityArea, PlayerIndex } from "../../state/types";
+import type { EditorEntityArea } from "../../state/types";
 import { Badge, Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { EntityRow } from "../../ui/EntityRow";
 import { ArrowDownIcon, ArrowUpIcon } from "../../ui/Icons";
@@ -46,7 +45,6 @@ import { VariableGrid } from "../VariableGrid";
 import { AttachmentDetailModal } from "./AttachmentDetailModal";
 
 export function EntityDetailModal(props: {
-  who: PlayerIndex;
   area: EditorEntityArea;
   entityId: number;
 }) {
@@ -94,10 +92,7 @@ export function EntityDetailModal(props: {
                 liveEntity.attachments.splice(
                   liveDuplicateIndex,
                   1,
-                  createAttachmentState(
-                    definition,
-                    allocateNextId(draft),
-                  ) as Draft<AttachmentState>,
+                  createAttachmentState(definition, allocateNextId(draft)),
                 );
               } else {
                 addAttachment(draft, current.id, definition);
@@ -113,21 +108,22 @@ export function EntityDetailModal(props: {
     });
   };
 
+  const modalTitle = createMemo(() => {
+    const current = entity();
+    return t("entityDetailTitle", {
+      target: current
+        ? getDefinitionName(current.definition, locale())
+        : `#${props.entityId}`,
+    });
+  });
+
   return (
-    <Modal
-      size="lg"
-      title={t("entityDetailTitle", {
-        target: entity()
-          ? getDefinitionName(entity()?.definition, locale())
-          : `#${props.entityId}`,
-      })}
-    >
+    <Modal size="lg" title={modalTitle()}>
       <Show
         when={entity()}
         fallback={<EmptyState title={t("entityNotFound")} />}
       >
-        {(resolved) => {
-          const current = () => resolved();
+        {(current) => {
           const imageMode = () =>
             current().definition.type === "status" ||
             current().definition.type === "combatStatus"
@@ -442,6 +438,7 @@ function EntityVariablesRawEditor(props: {
   variables: Readonly<Record<string, number | undefined>>;
   onApply: (next: Record<string, number>) => void;
 }) {
+  const { t } = useStateEditorContext();
   let textareaRef!: HTMLTextAreaElement;
   const format = (vars: Readonly<Record<string, number | undefined>>) =>
     JSON.stringify(vars, null, 2);
@@ -449,13 +446,13 @@ function EntityVariablesRawEditor(props: {
   const [error, setError] = createSignal<string | null>(null);
 
   createEffect(
-    () => props.variables,
-    (nextVars) => {
+    () => format(props.variables),
+    (nextText) => {
       const isFocused =
         typeof document !== "undefined" &&
         document.activeElement === textareaRef;
       if (!isFocused) {
-        setText(format(nextVars));
+        setText(nextText);
         setError(null);
       }
     },
@@ -466,20 +463,27 @@ function EntityVariablesRawEditor(props: {
     try {
       const parsed: unknown = JSON.parse(raw);
       if (!isRecord(parsed)) {
-        setError("Variables must be a JSON object");
+        setError(t("rawVarsMustBeObject"));
         return;
       }
       const invalidEntry = Object.entries(parsed).find(
         ([, val]) => typeof val !== "number" || !Number.isFinite(val),
       );
       if (invalidEntry) {
-        setError(`"${invalidEntry[0]}" must be a finite number`);
+        setError(t("rawVarsMustBeFiniteNumber", { key: invalidEntry[0] }));
         return;
       }
       setError(null);
       props.onApply(parsed as Record<string, number>);
     } catch (err) {
-      setError(Error.isError(err) ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleBlur = () => {
+    if (error() !== null) {
+      setText(format(props.variables));
+      setError(null);
     }
   };
 
@@ -489,6 +493,7 @@ function EntityVariablesRawEditor(props: {
         ref={textareaRef}
         value={text()}
         onInput={(event) => handleInput(event.currentTarget.value)}
+        onBlur={handleBlur}
         class="w-full min-h-[140px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-2.5 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y gi-editor-scroll"
       />
       <Show when={error()}>
