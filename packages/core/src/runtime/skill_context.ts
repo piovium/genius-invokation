@@ -55,6 +55,7 @@ import {
   type PhaseType,
   type PlayerState,
   stringifyState,
+  EntryStatus,
   PlungingStatus,
 } from "../base/state";
 import {
@@ -1527,6 +1528,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const cardTemplate = {
       id: 0,
       definition: cardDef,
+      entryStatus: EntryStatus.Pending,
       variables: {},
       attachments: [],
     };
@@ -1566,35 +1568,16 @@ export class SkillContext<Meta extends SkillContextMeta> {
     this.ops.insertPileCards(payloads, strategy, who);
   }
 
-  // TODO use StateMutator method
   stealHandCard(card: PlainEntityState) {
     const cardState = this.get(card).latest();
     const who = flip(this.self.who);
-    this.mutate({
+    this.ops.insertHandCard({
       type: "moveEntity",
       from: { who, type: "hands", cardId: card.id },
       target: { who: this.self.who, type: "hands", cardId: card.id },
       value: cardState,
       reason: "steal",
     });
-    let overflowed = false;
-    if (this.player.hands.length > this.state.config.maxHandsCount) {
-      this.mutate({
-        type: "removeEntity",
-        from: { who: this.self.who, type: "hands", cardId: card.id },
-        oldState: cardState,
-        reason: "overflow",
-      });
-      overflowed = true;
-    }
-    this.emitEvent(
-      "onHandCardInserted",
-      this.rawState,
-      this.self.who,
-      cardState,
-      "steal",
-      overflowed,
-    );
   }
 
   swapPlayerHandCards() {
@@ -1612,14 +1595,6 @@ export class SkillContext<Meta extends SkillContextMeta> {
         value: card,
         reason: "swap",
       });
-      this.emitEvent(
-        "onHandCardInserted",
-        this.rawState,
-        this.self.who,
-        card,
-        "steal",
-        false,
-      );
     }
     for (const card of myHands) {
       this.mutate({
@@ -1633,50 +1608,26 @@ export class SkillContext<Meta extends SkillContextMeta> {
         value: card,
         reason: "swap",
       });
-      this.emitEvent(
-        "onHandCardInserted",
-        this.rawState,
-        flip(this.self.who),
-        card,
-        "steal",
-        false,
-      );
     }
   }
 
   /** 舍弃一张行动牌，并触发其“舍弃时”效果。 */
   discard(...cards: PlainEntityState[]) {
     for (const c of cards) {
-      if (!c) {
-        continue;
-      }
       const card = this.get(c);
       const cardState = card.latest();
       const area = card.area;
       if (area.type !== "hands" && area.type !== "pile") {
         throw new GiTcgDataError(
-          `Cannot dispose card ${stringifyState(card)} from player ${
+          `Cannot discard card ${stringifyState(card)} from player ${
             area.who
           }, not found in either hands or pile`,
         );
       }
-      using l = this.mutator.subLog(
-        DetailLogType.Primitive,
-        `Dispose card ${stringifyState(cardState)} from player ${area.who}`,
-      );
-      this.emitEvent(
-        "onDispose",
-        this.rawState,
-        cardState as EntityStateO,
-        "discarded",
-        area,
-        this.skillInfo,
-      );
-      this.mutate({
-        type: "removeEntity",
-        from: area,
-        oldState: cardState,
+      this.ops.dispose(cardState, {
         reason: "discarded",
+        direct: true,
+        via: this.skillInfo,
       });
     }
   }

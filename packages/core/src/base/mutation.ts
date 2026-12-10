@@ -26,6 +26,7 @@ import {
   stringifyState,
   type AnyState,
   StateSymbol,
+  EntryStatus,
   type PlungingStatus,
   type StateKind,
   type AttachmentState,
@@ -40,10 +41,7 @@ import {
 import type { CharacterDefinition } from "./character";
 import { GiTcgCoreInternalError } from "../error";
 import { nextRandom } from "./random";
-import type {
-  DamageEventArg,
-  ReactionEventArg,
-} from "./skill";
+import type { DamageEventArg, ReactionEventArg } from "./skill";
 
 enableMapSet();
 
@@ -132,6 +130,11 @@ export interface MoveEntityM {
     | "unequip"
     | "unsupport"
     | "unspecified";
+}
+
+export interface MarkEntrySettledM {
+  readonly type: "markEntrySettled";
+  readonly value: EntityState;
 }
 
 export interface RemoveEntityM {
@@ -259,6 +262,7 @@ export type Mutation =
   | CreateEntityM
   | CreateAttachmentM
   | MoveEntityM
+  | MarkEntrySettledM
   | RemoveEntityM
   | ModifyEntityVarM
   | TransformDefinitionM
@@ -418,8 +422,19 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "moveEntity": {
       return produce(state, (draft) => {
-        const latestState = removeEntity(draft, m.value.id);
+        const latestState = removeEntity(
+          draft,
+          m.value.id,
+        ) as Draft<EntityState>;
         const { target: to, targetIndex } = m;
+        if (to.type === "pile" || to.type === "hands") {
+          latestState.entryStatus =
+            m.reason === "draw" || m.reason === "switch"
+              ? EntryStatus.PendingFromDrawn
+              : EntryStatus.Pending;
+        } else {
+          latestState.entryStatus = EntryStatus.Settled;
+        }
         let area: Draft<EntityState[]>;
         if (to.type === "characters") {
           const character = draft.players[to.who].characters.find(
@@ -439,10 +454,16 @@ function doMutation(state: GameState, m: Mutation): GameState {
           targetIndex < 0 ||
           targetIndex > area.length
         ) {
-          area.push(latestState as Draft<EntityState>);
+          area.push(latestState);
         } else {
-          area.splice(targetIndex, 0, latestState as Draft<EntityState>);
+          area.splice(targetIndex, 0, latestState);
         }
+      });
+    }
+    case "markEntrySettled": {
+      return produce(state, (draft) => {
+        const entity = getEntityById(draft, m.value.id) as Draft<EntityState>;
+        entity.entryStatus = EntryStatus.Settled;
       });
     }
     case "removeEntity": {
@@ -455,7 +476,10 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "modifyEntityVar": {
       // Not representable, skip.
-      if (m.value > DEFAULT_VARIABLE_UPPER_BOUND || m.value < DEFAULT_VARIABLE_LOWER_BOUND) {
+      if (
+        m.value > DEFAULT_VARIABLE_UPPER_BOUND ||
+        m.value < DEFAULT_VARIABLE_LOWER_BOUND
+      ) {
         return state;
       }
       const newState = produce(state, (draft) => {

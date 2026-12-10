@@ -29,6 +29,7 @@ import {
   CharacterVariables,
   ExtensionState,
   StateSymbol,
+  EntryStatus,
   PlungingStatus,
   getVersionBehavior,
   CURRENT_VERSION,
@@ -368,6 +369,7 @@ export function setup(state: JSX.Element): TestController {
             [StateSymbol]: "entity",
             id,
             definition,
+            entryStatus: EntryStatus.Settled,
             variables,
             attachments: [],
           };
@@ -438,6 +440,7 @@ export function setup(state: JSX.Element): TestController {
           [StateSymbol]: "entity",
           id,
           definition,
+          entryStatus: pile ? EntryStatus.Pending : EntryStatus.Settled,
           variables: Object.fromEntries(
             Object.entries(definition.varConfigs).map(
               ([name, { initialValue }]) => [name, initialValue],
@@ -480,6 +483,7 @@ export function setup(state: JSX.Element): TestController {
           [StateSymbol]: "entity",
           id,
           definition,
+          entryStatus: EntryStatus.Settled,
           variables,
           attachments: [],
         };

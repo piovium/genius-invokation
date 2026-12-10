@@ -36,11 +36,11 @@ import {
   ModifyAction4EventArg,
   type SkillContextOptions,
 } from "../base/skill";
-import type {
-  AnyState,
-  CharacterState,
-  EntityState,
-  GameState,
+import {
+  type AnyState,
+  type CharacterState,
+  type EntityState,
+  type GameState,
 } from "../base/state";
 import {
   type CallingAreaType,
@@ -455,7 +455,7 @@ export const detailedEventDictionary = {
     const area = getEntityArea(curState, e.card.id);
     return (
       checkRelative(e.onTimeState, { who: e.who }, r) &&
-      ["draw", "switch"].includes(e.reason) &&
+      e.fromDrawn &&
       (area.type === "hands" || e.overflowed)
     );
   }),

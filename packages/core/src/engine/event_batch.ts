@@ -24,7 +24,6 @@ import {
   ZeroHealthEventArg,
   type EventOrRequest,
   type EventArgOf,
-  type HandCardInsertedEventArg,
   type InlineEventNames,
   type SkillInfo,
   type TriggeredSkillDefinition,
@@ -34,6 +33,8 @@ import {
   type RecordedDamageSet,
 } from "../base/skill";
 import {
+  StateSymbol,
+  EntryStatus,
   stringifyState,
   type AnyState,
   type CharacterState,
@@ -163,11 +164,6 @@ export class EventBatch {
 
   settleBoundary() {
     const failedPlayers = new Set<0 | 1>();
-    const otherEvents: EventOrRequest[] = [];
-    const hciEvents: Extract<
-      EventOrRequest,
-      ["onHandCardInserted", unknown]
-    >[] = [];
     const safeDamageEvents: EventOrRequest[] = [];
     const criticalDamageEvents: EventOrRequest[] = [];
     for (const targetId of this.#pendingDamageTargets) {
@@ -203,35 +199,32 @@ export class EventBatch {
         damageEvent,
       });
     }
-    for (const event of this.#pendingEvents) {
-      const [name, arg] = event;
-      if (name === "onHandCardInserted") {
-        if (!arg.overflowed) {
-          const area = getEntityArea(this.#mutator.state, arg.card.id);
-          if (area.who !== arg.who || area.type !== "hands") {
-            continue;
+    const state = this.#mutator.state;
+    const { config } = state;
+    const firstWho = config.hostRelatedExecution ? config.hostWho : 0;
+    const playerOrder = [firstWho, flip(firstWho)];
+    // 爆牌的在 removedEntities 区域保持 EntryStatus.Pending[FromDrawn]，收入以触发抓牌后
+    for (const area of ["hands", "removedEntities"] as const) {
+      for (const who of playerOrder) {
+        for (const card of state.players[who][area]) {
+          if (
+            card[StateSymbol] === "entity" &&
+            card.entryStatus !== EntryStatus.Settled
+          ) {
+            this.enqueue(
+              "onHandCardInserted",
+              state,
+              who,
+              card,
+              area === "removedEntities",
+            );
+            this.#mutator.mutate({
+              type: "markEntrySettled",
+              value: card,
+            });
           }
         }
-        hciEvents.push(event);
-      } else {
-        otherEvents.push(event);
       }
-    }
-
-    const { players, config } = this.#mutator.state;
-    if (config.hostRelatedExecution) {
-      const cards = [
-        ...players[config.hostWho].hands,
-        ...players[flip(config.hostWho)].hands,
-      ];
-      const indexOfHciEvent = (e: HandCardInsertedEventArg) => {
-        const index = cards.findIndex((c) => c.id === e.card.id);
-        if (index === -1) {
-          return Number.POSITIVE_INFINITY;
-        }
-        return index;
-      };
-      hciEvents.sort(([, a], [, b]) => indexOfHciEvent(a) - indexOfHciEvent(b));
     }
 
     if (failedPlayers.size > 0) {
@@ -253,8 +246,7 @@ export class EventBatch {
       }
     }
     this.#eventsToResolve.push(
-      ...otherEvents,
-      ...hciEvents,
+      ...this.#pendingEvents,
       ...safeDamageEvents,
       ...criticalDamageEvents,
     );
