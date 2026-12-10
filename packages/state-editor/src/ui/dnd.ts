@@ -28,6 +28,30 @@ export function isNoDragTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest("[data-no-drag]"));
 }
 
+const BOARD_SIZE_VARS = [
+  "--gi-char-card-w",
+  "--gi-zone-slot-max-w",
+  "--gi-hand-card-w",
+  "--gi-pile-card-w",
+  "--gi-status-icon-size",
+  "--gi-dice-icon-size",
+  "--gi-aura-icon-size",
+  "--gi-char-entity-icon-size",
+] as const;
+
+const GHOST_STRIP_CLASSES = [
+  "gi-pile-top-stack",
+  "gi-dragging",
+  "gi-drop-valid",
+  "gi-drop-over",
+  "gi-drop-before",
+  "gi-drop-after",
+  "gi-drop-insert-before",
+  "gi-drop-insert-after",
+  "gi-char-active-self",
+  "gi-char-active-opp",
+] as const;
+
 export function applyCardDragImage(
   event: DragEvent,
   sourceEl: HTMLElement | null,
@@ -39,21 +63,42 @@ export function applyCardDragImage(
   if (rect.width <= 0 || rect.height <= 0) {
     return;
   }
+
+  const host = document.createElement("div");
+  host.className = "gi-state-editor gi-drag-ghost-host";
+  const editorTheme =
+    sourceEl.closest<HTMLElement>(".gi-state-editor")?.dataset.theme;
+  if (editorTheme) {
+    host.dataset.theme = editorTheme;
+  }
+  const computed = getComputedStyle(sourceEl);
+  BOARD_SIZE_VARS.forEach((varName) => {
+    const val = computed.getPropertyValue(varName).trim();
+    if (val) {
+      host.style.setProperty(varName, val);
+    }
+  });
+
   const ghost = sourceEl.cloneNode(true) as HTMLElement;
-  ghost.style.position = "fixed";
-  ghost.style.top = "-9999px";
-  ghost.style.left = "-9999px";
+  ghost
+    .querySelectorAll(
+      ".gi-char-quick-step, .gi-row-hover-actions, .gi-row-menu-btn",
+    )
+    .forEach((node) => node.remove());
+  ghost.classList.remove(...GHOST_STRIP_CLASSES);
   ghost.style.width = `${rect.width}px`;
   ghost.style.height = `${rect.height}px`;
   ghost.style.margin = "0";
+  ghost.style.transform = "none";
+  ghost.style.boxShadow = "none";
+  ghost.style.transition = "none";
+  ghost.style.opacity = "1";
   ghost.style.pointerEvents = "none";
-  ghost.style.transform = "rotate(2deg) scale(1.03)";
-  ghost.style.boxShadow = "0 14px 30px rgba(0, 0, 0, 0.32)";
-  ghost.style.opacity = "0.96";
-  ghost.style.zIndex = "9999";
-  document.body.appendChild(ghost);
+
+  host.appendChild(ghost);
+  document.body.appendChild(host);
   event.dataTransfer.setDragImage(ghost, rect.width / 2, rect.height / 2);
-  requestAnimationFrame(() => ghost.remove());
+  requestAnimationFrame(() => host.remove());
 }
 
 export function createZoneDropHandlers(options: {

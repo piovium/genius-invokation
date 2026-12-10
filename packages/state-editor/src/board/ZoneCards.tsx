@@ -45,6 +45,7 @@ function startEntityDrag(
   index: number,
   entityId: number,
 ) {
+  event.stopPropagation();
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", String(entityId));
@@ -692,7 +693,7 @@ export function PileStackCard(props: {
               }
               onDragEnd={() => setDragItem(null)}
               class={[
-                "gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] overflow-hidden border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing transition-transform hover:scale-105",
+                "gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] overflow-hidden border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)] cursor-grab active:cursor-grabbing",
                 props.items.length > 1 ? "gi-pile-top-stack" : "",
                 isDraggingEntity(dragItem(), card().id) ? "gi-dragging" : "",
               ]}
