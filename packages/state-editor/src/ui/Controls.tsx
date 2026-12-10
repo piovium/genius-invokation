@@ -22,25 +22,17 @@ import {
   omit,
   onSettled,
   untrack,
-  useContext,
 } from "solid-js";
-import type { ComponentProps, JSX } from "@solidjs/web";
-import { StateEditorContext } from "../context";
-import { createTranslator } from "../i18n";
+import { Portal, type ComponentProps, type JSX } from "@solidjs/web";
+import { useEditorTranslator } from "../context";
 import {
   ChevronDownIcon,
   CloseIcon,
   MinusIcon,
+  MoreHorizontalIcon,
   PlusIcon,
   SearchIcon,
 } from "./Icons";
-
-const fallbackTranslator = createTranslator("zh-CN");
-
-function useTranslator() {
-  const ctx = useContext(StateEditorContext);
-  return ctx ? ctx.t : fallbackTranslator;
-}
 
 export function FormRow(props: {
   label: string;
@@ -97,7 +89,7 @@ export interface NumberStepperProps {
 }
 
 export function NumberStepper(props: NumberStepperProps) {
-  const t = useTranslator();
+  const t = useEditorTranslator();
   let inputRef!: HTMLInputElement;
 
   const formatPropValue = (value: number | undefined): string =>
@@ -403,7 +395,7 @@ export function SearchInput(props: {
   autofocus?: boolean;
   class?: string;
 }) {
-  const t = useTranslator();
+  const t = useEditorTranslator();
   let inputRef!: HTMLInputElement;
 
   onSettled(() => {
@@ -570,7 +562,7 @@ export function Badge(props: {
 }
 
 export function IssueBadge(props: { count?: number; class?: string }) {
-  const t = useTranslator();
+  const t = useEditorTranslator();
   return (
     <Show when={(props.count ?? 0) > 0}>
       <span
@@ -584,5 +576,209 @@ export function IssueBadge(props: { count?: number; class?: string }) {
         {props.count}
       </span>
     </Show>
+  );
+}
+
+export interface ActionMenuItem {
+  readonly label: string;
+  readonly icon?: JSX.Element;
+  readonly tone?: "default" | "accent" | "danger";
+  readonly disabled?: boolean;
+  readonly dividerBefore?: boolean;
+  readonly onClick: () => void;
+}
+
+export function ActionMenu(props: {
+  readonly items: readonly ActionMenuItem[];
+  readonly footer?: JSX.Element;
+  readonly ariaLabel?: string;
+  readonly title?: string;
+  readonly triggerClass?: string;
+  readonly size?: "sm" | "md";
+  readonly align?: "left" | "right";
+}) {
+  const t = useEditorTranslator();
+  const [open, setOpen] = createSignal(false);
+  const [mountHost, setMountHost] = createSignal<HTMLElement | null>(null);
+  const [coords, setCoords] = createSignal<{
+    readonly position: "absolute" | "fixed";
+    readonly top?: number;
+    readonly bottom?: number;
+    readonly left?: number;
+    readonly right?: number;
+    readonly dropUp: boolean;
+  }>({ position: "absolute", top: 0, right: 0, dropUp: false });
+
+  let triggerRef!: HTMLButtonElement;
+  let menuRef: HTMLDivElement | undefined;
+
+  const updateCoords = (host: HTMLElement | null) => {
+    if (!triggerRef) {
+      return;
+    }
+    const rect = triggerRef.getBoundingClientRect();
+    if (host) {
+      const hostRect = host.getBoundingClientRect();
+      const spaceBelow = hostRect.bottom - rect.bottom;
+      const spaceAbove = rect.top - hostRect.top;
+      const dropUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+      const baseY = dropUp
+        ? { bottom: Math.max(8, hostRect.bottom - rect.top + 6) }
+        : { top: Math.min(hostRect.height - 16, rect.bottom - hostRect.top + 6) };
+      const baseX =
+        props.align === "left"
+          ? { left: Math.max(8, rect.left - hostRect.left) }
+          : { right: Math.max(8, hostRect.right - rect.right) };
+      setCoords({ position: "absolute", ...baseY, ...baseX, dropUp });
+      return;
+    }
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const dropUp = spaceBelow < 220 && rect.top > spaceBelow;
+    const baseY = dropUp
+      ? { bottom: Math.max(8, window.innerHeight - rect.top + 6) }
+      : { top: Math.min(window.innerHeight - 16, rect.bottom + 6) };
+    const baseX =
+      props.align === "left"
+        ? { left: Math.max(8, rect.left) }
+        : { right: Math.max(8, window.innerWidth - rect.right) };
+    setCoords({ position: "fixed", ...baseY, ...baseX, dropUp });
+  };
+
+  createEffect(open, (isOpen) => {
+    if (!isOpen) {
+      return;
+    }
+    const host = triggerRef?.closest(".gi-state-editor") as HTMLElement | null;
+    setMountHost(host);
+    updateCoords(host);
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) {
+        return;
+      }
+      if (
+        triggerRef?.contains(event.target) ||
+        menuRef?.contains(event.target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef?.focus();
+      }
+    };
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && menuRef?.contains(event.target)) {
+        return;
+      }
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  });
+
+  const itemToneClass = (tone: ActionMenuItem["tone"]) => {
+    switch (tone) {
+      case "accent":
+        return "text-[var(--gi-editor-accent-text)] hover:bg-[var(--gi-editor-accent-soft)]";
+      case "danger":
+        return "text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)]";
+      default:
+        return "text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-zone-hover)]";
+    }
+  };
+
+  return (
+    <div class="relative inline-flex">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open() ? "true" : "false"}
+        aria-label={props.ariaLabel ?? t("moreActions")}
+        title={props.title ?? props.ariaLabel ?? t("moreActions")}
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen((prev) => !prev);
+        }}
+        class={[
+          "inline-flex items-center justify-center rounded-[7px] text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)] transition-colors cursor-pointer",
+          props.size === "md" ? "w-8 h-8" : "w-7 h-7",
+          open() ? "bg-[var(--gi-editor-control-bg)] text-[var(--gi-editor-text)]" : "",
+          props.triggerClass,
+        ]}
+      >
+        <MoreHorizontalIcon class="w-4 h-4" />
+      </button>
+
+      <Show when={open()}>
+        <Portal mount={mountHost() ?? document.body}>
+          <div
+            ref={menuRef}
+            role="menu"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              position: coords().position,
+              ...(typeof coords().top === "number" ? { top: `${coords().top}px` } : {}),
+              ...(typeof coords().bottom === "number"
+                ? { bottom: `${coords().bottom}px` }
+                : {}),
+              ...(typeof coords().left === "number" ? { left: `${coords().left}px` } : {}),
+              ...(typeof coords().right === "number" ? { right: `${coords().right}px` } : {}),
+            }}
+            class={[
+              "gi-popover-enter z-50 min-w-[11.5rem] max-w-[min(18rem,calc(100vw-1rem))] rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/96 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] p-1.5 space-y-0.5",
+              coords().dropUp ? "origin-bottom-right" : "origin-top-right",
+            ]}
+          >
+            <For each={props.items} keyed={(item) => item.label}>
+              {(item) => (
+                <>
+                  <Show when={item().dividerBefore}>
+                    <div
+                      role="separator"
+                      class="my-1 h-px bg-[var(--gi-editor-separator)] mx-1"
+                    />
+                  </Show>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={item().disabled}
+                    onClick={() => {
+                      if (item().disabled) {
+                        return;
+                      }
+                      setOpen(false);
+                      item().onClick();
+                    }}
+                    class={[
+                      "w-full flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+                      itemToneClass(item().tone),
+                    ]}
+                  >
+                    <Show when={item().icon}>
+                      <span class="shrink-0 opacity-80">{item().icon}</span>
+                    </Show>
+                    <span class="truncate">{item().label}</span>
+                  </button>
+                </>
+              )}
+            </For>
+            <Show when={props.footer}>{props.footer}</Show>
+          </div>
+        </Portal>
+      </Show>
+    </div>
   );
 }

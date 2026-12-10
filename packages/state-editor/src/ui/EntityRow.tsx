@@ -17,25 +17,20 @@ import {
   For,
   Show,
   children,
-  createEffect,
   createMemo,
-  createSignal,
   useContext,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { EntityTag, EntityType } from "@gi-tcg/core";
-import { StateEditorContext } from "../context";
+import { StateEditorContext, useEditorTranslator } from "../context";
 import {
-  createTranslator,
   formatEntityTypeLabel,
   formatTagLabel,
 } from "../i18n";
 import type { EditorDragItem } from "../state/types";
-import { Badge } from "./Controls";
+import { Badge, ActionMenu } from "./Controls";
 import { GripIcon } from "./Icons";
-import { isRelatedTargetInside } from "./dnd";
-
-const fallbackTranslator = createTranslator("zh-CN");
+import { applyCardDragImage, createInlineReorderHandlers } from "./dnd";
 
 type RowEntityDefinition = {
   readonly id?: number;
@@ -63,6 +58,7 @@ export interface EntityRowProps {
   tags?: readonly string[];
   definition?: RowEntityDefinition;
   actions?: readonly EntityRowAction[];
+  menuActions?: readonly EntityRowAction[];
   footerActions?: readonly EntityRowAction[];
   onInspect?: () => void;
   dragItem?: EditorDragItem;
@@ -93,21 +89,14 @@ function matchesDragItem(
 
 export function EntityRow(props: EntityRowProps) {
   const editorCtx = useContext(StateEditorContext);
-  const t = editorCtx ? editorCtx.t : fallbackTranslator;
-  const [dropPosition, setDropPosition] = createSignal<"before" | "after" | null>(
-    null,
-  );
-  let dragDepth = 0;
-
-  createEffect(
-    () => editorCtx?.dragItem() ?? null,
-    (active) => {
-      if (!active) {
-        dragDepth = 0;
-        setDropPosition(null);
-      }
-    },
-  );
+  const t = useEditorTranslator();
+  const reorder = createInlineReorderHandlers({
+    dragItem: () => editorCtx?.dragItem() ?? null,
+    setDragItem: (item) => editorCtx?.setDragItem(item),
+    canAccept: (item) => Boolean(props.canAcceptReorder?.(item)),
+    onDrop: (item, position) => props.onReorderDrop?.(item, position),
+    axis: "vertical",
+  });
 
   const isDraggingSelf = () => {
     const active = editorCtx?.dragItem() ?? null;
@@ -115,11 +104,6 @@ export function EntityRow(props: EntityRowProps) {
       active && props.dragItem && matchesDragItem(active, props.dragItem),
     );
   };
-
-  const canDrop = createMemo(() => {
-    const active = editorCtx?.dragItem() ?? null;
-    return Boolean(active && props.canAcceptReorder?.(active));
-  });
 
   const metaSummary = createMemo(() => {
     const def = props.definition;
@@ -165,65 +149,21 @@ export function EntityRow(props: EntityRowProps) {
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", props.dragItem.kind);
         }
+        applyCardDragImage(event, event.currentTarget);
         editorCtx.setDragItem(props.dragItem);
       }}
       onDragEnd={() => {
-        dragDepth = 0;
         editorCtx?.setDragItem(null);
-        setDropPosition(null);
       }}
-      onDragEnter={(event) => {
-        if (!canDrop()) {
-          return;
-        }
-        event.preventDefault();
-        dragDepth += 1;
-      }}
-      onDragOver={(event) => {
-        if (!canDrop()) {
-          return;
-        }
-        event.preventDefault();
-        if (event.dataTransfer) {
-          event.dataTransfer.dropEffect = "move";
-        }
-        const rect = event.currentTarget.getBoundingClientRect();
-        setDropPosition(
-          event.clientY < rect.top + rect.height / 2 ? "before" : "after",
-        );
-      }}
-      onDragLeave={(event) => {
-        if (isRelatedTargetInside(event)) {
-          return;
-        }
-        dragDepth = Math.max(0, dragDepth - 1);
-        if (dragDepth === 0) {
-          setDropPosition(null);
-        }
-      }}
-      onDrop={(event) => {
-        dragDepth = 0;
-        setDropPosition(null);
-        const active = editorCtx?.dragItem() ?? null;
-        if (!active || !props.canAcceptReorder?.(active)) {
-          return;
-        }
-        event.preventDefault();
-        const rect = event.currentTarget.getBoundingClientRect();
-        const position =
-          event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-        editorCtx?.setDragItem(null);
-        props.onReorderDrop?.(active, position);
-      }}
+      onDragEnter={reorder.onDragEnter}
+      onDragOver={reorder.onDragOver}
+      onDragLeave={reorder.onDragLeave}
+      onDrop={reorder.onDrop}
       class={[
-        "py-2.5 border-b border-[var(--gi-editor-separator)] last:border-b-0 transition",
+        "gi-entity-row relative py-2.5 border-b border-[var(--gi-editor-separator)] last:border-b-0 transition",
         props.dragItem ? "select-none" : "",
         isDraggingSelf() ? "gi-dragging" : "",
-        dropPosition() === "before"
-          ? "gi-drop-before"
-          : dropPosition() === "after"
-            ? "gi-drop-after"
-            : "",
+        reorder.insertClass(),
       ]}
     >
       <div class="flex items-center gap-2.5">
@@ -296,26 +236,41 @@ export function EntityRow(props: EntityRowProps) {
             </div>
           </div>
 
-          <Show when={props.actions && props.actions.length > 0}>
-            <div class="flex flex-wrap shrink-0 items-center gap-1">
-              <For each={props.actions} keyed={false}>
-                {(action) => (
-                  <button
-                    type="button"
-                    aria-label={action().title ?? action().label}
-                    title={action().title ?? action().label}
-                    disabled={action().disabled}
-                    onClick={() => action().onClick()}
-                    class={[
-                      "h-7 inline-flex items-center justify-center rounded-[6px] text-[11px] font-medium whitespace-nowrap transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed",
-                      action().icon ? "w-7" : "px-2",
-                      actionToneClass(action().tone),
-                    ]}
-                  >
-                    {action().icon ?? action().label}
-                  </button>
-                )}
-              </For>
+          <Show
+            when={
+              (props.actions && props.actions.length > 0) ||
+              (props.menuActions && props.menuActions.length > 0)
+            }
+          >
+            <div class="flex shrink-0 items-center gap-1">
+              <Show when={props.actions && props.actions.length > 0}>
+                <div class="gi-row-hover-actions flex flex-wrap items-center gap-1">
+                  <For each={props.actions} keyed={false}>
+                    {(action) => (
+                      <button
+                        type="button"
+                        aria-label={action().title ?? action().label}
+                        title={action().title ?? action().label}
+                        disabled={action().disabled}
+                        onClick={() => action().onClick()}
+                        class={[
+                          "h-7 inline-flex items-center justify-center rounded-[6px] text-[11px] font-medium whitespace-nowrap transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed",
+                          action().icon ? "w-7" : "px-2",
+                          actionToneClass(action().tone),
+                        ]}
+                      >
+                        {action().icon ?? action().label}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <Show when={props.menuActions && props.menuActions.length > 0}>
+                <ActionMenu
+                  items={props.menuActions ?? []}
+                  triggerClass="gi-row-menu-btn"
+                />
+              </Show>
             </div>
           </Show>
         </div>

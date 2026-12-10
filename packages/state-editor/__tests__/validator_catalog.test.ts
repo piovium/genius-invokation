@@ -30,6 +30,12 @@ import {
 } from "../src/state/factory";
 import { addEntity, transformCharacterDefinition } from "../src/state/mutations";
 import { parseEditableSchema, validateEditableSchemaValue } from "../src/state/schema";
+import {
+  formatSectionLabel,
+  getEntityCounterValue,
+  isSameSection,
+  sectionKey,
+} from "../src/state";
 import { validateGameState } from "../src/state/validator";
 
 function mutate(
@@ -284,5 +290,55 @@ describe("state-editor validator, catalog, and i18n", () => {
     expect(nestedErrors.some((msg) => msg.includes("pair"))).toBe(true);
     expect(nestedErrors.some((msg) => msg.includes("pair[1]"))).toBe(true);
     expect(nestedErrors.some((msg) => msg.includes("tags[1]"))).toBe(true);
+  });
+
+  test("getEntityCounterValue and section helpers produce stable keys and localized labels", () => {
+    const state = createDefaultGameState();
+    const tZh = createTranslator("zh-CN");
+    const tEn = createTranslator("en");
+
+    const countedDef = Array.from(state.data.entities.values()).find((def) =>
+      Boolean(def.visibleVarName),
+    )!;
+    const uncountedDef = Array.from(state.data.entities.values()).find(
+      (def) => !def.visibleVarName,
+    )!;
+    const countedEntity = createEntityState(countedDef, -601);
+    const uncountedEntity = createEntityState(uncountedDef, -602);
+
+    expect(getEntityCounterValue(countedEntity)).toBe(
+      countedEntity.variables[countedDef.visibleVarName!],
+    );
+    expect(getEntityCounterValue(uncountedEntity)).toBeUndefined();
+
+    expect(sectionKey({ kind: "global" })).toBe("global");
+    expect(sectionKey({ kind: "character", who: 1, characterIndex: 2 })).toBe(
+      "character:1:2",
+    );
+    expect(sectionKey({ kind: "dice", who: 0 })).toBe("dice:0");
+    expect(
+      isSameSection(
+        { kind: "character", who: 0, characterIndex: 1 },
+        { kind: "character", who: 0, characterIndex: 1 },
+      ),
+    ).toBe(true);
+    expect(
+      isSameSection(
+        { kind: "character", who: 0, characterIndex: 1 },
+        { kind: "character", who: 1, characterIndex: 1 },
+      ),
+    ).toBe(false);
+
+    expect(formatSectionLabel({ kind: "global" }, state, "zh-CN", tZh)).toBe(
+      tZh("globalTitle"),
+    );
+    expect(
+      formatSectionLabel(
+        { kind: "character", who: 0, characterIndex: 0 },
+        state,
+        "en",
+        tEn,
+      ),
+    ).toContain("1");
   });
 });

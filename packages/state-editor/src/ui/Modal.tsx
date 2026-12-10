@@ -21,12 +21,9 @@ import {
   useContext,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { StateEditorContext } from "../context";
-import { createTranslator } from "../i18n";
+import { useEditorTranslator } from "../context";
 import { Button } from "./Controls";
 import { CloseIcon } from "./Icons";
-
-const fallbackTranslator = createTranslator("zh-CN");
 
 export interface ModalContextValue {
   removeSelf: () => void;
@@ -51,8 +48,7 @@ export interface ModalProps {
 
 export function Modal(props: ModalProps) {
   const { removeSelf } = useContext(ModalContext);
-  const editorCtx = useContext(StateEditorContext);
-  const t = editorCtx ? editorCtx.t : fallbackTranslator;
+  const t = useEditorTranslator();
   let dialogRef!: HTMLDialogElement;
   let pointerDownOnBackdrop = false;
 
@@ -162,8 +158,7 @@ export function ConfirmModal(props: {
   onConfirm?: () => void;
   onCancel?: () => void;
 }) {
-  const editorCtx = useContext(StateEditorContext);
-  const t = editorCtx ? editorCtx.t : fallbackTranslator;
+  const t = useEditorTranslator();
 
   let confirmed = false;
 

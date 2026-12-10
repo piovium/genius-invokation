@@ -50,6 +50,7 @@ import {
   computeReorderDelta,
   findDuplicateDefinitionIndex,
   findExistingCategoryConflict,
+  getCharacterTransformFormIds,
   getEquipmentCategory,
   getEquipmentInvalidity,
   isConflictEquipmentCategory,
@@ -64,7 +65,8 @@ import {
   NumberStepper,
 } from "../ui/Controls";
 import { EntityRow } from "../ui/EntityRow";
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../ui/Icons";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "../ui/Icons";
+import { createZoneDropHandlers } from "../ui/dnd";
 import { ConfirmModal } from "../ui/Modal";
 import {
   DisclosureSection,
@@ -81,7 +83,7 @@ export function CharacterInspector(props: {
   characterIndex: number;
   onSelectSection: (section: EditorSection) => void;
 }) {
-  const { gameState, updateState, openModal, locale, t } =
+  const { gameState, updateState, dragItem, setDragItem, openModal, locale, t } =
     useStateEditorContext();
   const player = () => gameState().players[props.who];
   const character = () => player().characters[props.characterIndex] ?? null;
@@ -93,23 +95,6 @@ export function CharacterInspector(props: {
       props.characterIndex,
       mode,
     );
-
-  const handleMove = (delta: number) => {
-    const who = props.who;
-    const characterIndex = props.characterIndex;
-    const nextIndex = characterIndex + delta;
-    if (nextIndex < 0 || nextIndex >= 3) {
-      return;
-    }
-    updateState((draft) => {
-      swapCharacters(draft, who, characterIndex, nextIndex);
-    });
-    props.onSelectSection({
-      kind: "character",
-      who,
-      characterIndex: nextIndex,
-    });
-  };
 
   return (
     <div class="space-y-4">
@@ -136,12 +121,57 @@ export function CharacterInspector(props: {
               const ch = slotChar();
               return Boolean(ch && ch.variables.alive === 0);
             };
+            const drop = createZoneDropHandlers({
+              dragItem,
+              setDragItem,
+              canAccept: (item) =>
+                item.kind === "character" &&
+                item.who === props.who &&
+                item.index !== slotIndex(),
+              onDrop: (item) => {
+                if (item.kind !== "character") {
+                  return;
+                }
+                const who = props.who;
+                const toIndex = slotIndex();
+                updateState((draft) =>
+                  swapCharacters(draft, who, item.index, toIndex),
+                );
+                props.onSelectSection({
+                  kind: "character",
+                  who,
+                  characterIndex: toIndex,
+                });
+              },
+            });
             return (
               <button
                 type="button"
                 role="tab"
                 aria-selected={isSelectedSlot() ? "true" : "false"}
                 title={slotName()}
+                draggable={slotChar() ? "true" : "false"}
+                onDragStart={(event) => {
+                  const ch = slotChar();
+                  if (!ch) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (event.dataTransfer) {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", String(ch.id));
+                  }
+                  setDragItem({
+                    kind: "character",
+                    who: props.who,
+                    index: slotIndex(),
+                  });
+                }}
+                onDragEnd={() => setDragItem(null)}
+                onDragEnter={drop.onDragEnter}
+                onDragOver={drop.onDragOver}
+                onDragLeave={drop.onDragLeave}
+                onDrop={drop.onDrop}
                 onClick={() =>
                   props.onSelectSection({
                     kind: "character",
@@ -154,6 +184,7 @@ export function CharacterInspector(props: {
                   isSelectedSlot()
                     ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
                     : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] hover:border-[var(--gi-editor-border-strong)]",
+                  drop.dropClass(),
                 ]}
               >
                 <span class="shrink-0 gi-tabular">{slotIndex() + 1}</span>
@@ -248,6 +279,10 @@ export function CharacterInspector(props: {
             ));
           };
 
+          const canTransform = createMemo(
+            () => getCharacterTransformFormIds(current().definition.id).length > 0,
+          );
+
           return (
             <div class="space-y-5">
               <InspectorHeader
@@ -260,67 +295,49 @@ export function CharacterInspector(props: {
                   side: t(props.who === 0 ? "selfSide" : "opponentSide"),
                 })} · #${current().id} · Def ${current().definition.id}`}
                 actions={
-                  <div class="flex flex-wrap items-center gap-1.5">
+                  <Show when={canTransform()}>
                     <Button
                       size="sm"
                       onClick={() => openCharacterPicker("transform")}
                     >
                       {t("transformForm")}
                     </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => openCharacterPicker("replace")}
-                    >
-                      {t("changeCharacter")}
-                    </Button>
-                  </div>
+                  </Show>
                 }
               />
 
               <div class="flex items-center gap-3 rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] p-3">
-                <div class="w-[clamp(52px,10cqi,84px)] aspect-[7/12] shrink-0 rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)]">
+                <button
+                  type="button"
+                  title={t("changeCharacter")}
+                  onClick={() => openCharacterPicker("replace")}
+                  class="group relative w-[clamp(52px,10cqi,80px)] aspect-[7/12] shrink-0 rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] cursor-pointer"
+                >
                   <img
                     src={getImageUrl(current().definition, "card")}
                     alt={characterName()}
                     class={[
-                      "w-full h-full object-cover object-center block",
+                      "w-full h-full object-cover object-center block transition-transform duration-150 group-hover:scale-105",
                       defeated() ? "grayscale opacity-55" : "",
                     ]}
                   />
-                </div>
+                  <span class="pointer-events-none absolute inset-x-0 bottom-0 bg-black/65 py-0.5 text-center text-[10px] font-medium text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+                    {t("changeCharacterShort")}
+                  </span>
+                </button>
 
-                <div class="flex-1 min-w-0 space-y-2">
-                  <Show when={isActive() || defeated()}>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <Show when={isActive()}>
-                        <Badge tone="success">{t("activeCharacter")}</Badge>
-                      </Show>
-                      <Show when={defeated()}>
-                        <Badge tone="danger">{t("defeatedFull")}</Badge>
-                      </Show>
-                    </div>
-                  </Show>
-
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        size="sm"
-                        disabled={props.characterIndex === 0}
-                        onClick={() => handleMove(-1)}
-                      >
-                        {t("moveLeft")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={props.characterIndex >= 2}
-                        onClick={() => handleMove(1)}
-                      >
-                        {t("moveRight")}
-                      </Button>
+                <div class="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <Show when={isActive()}>
+                      <Badge tone="success">{t("activeCharacter")}</Badge>
+                    </Show>
+                    <Show when={defeated()}>
+                      <Badge tone="danger">{t("defeatedFull")}</Badge>
+                    </Show>
+                    <Show when={!isActive() && !defeated()}>
                       <Button
                         size="sm"
                         variant="accentSoft"
-                        disabled={isActive() || defeated()}
                         onClick={() => {
                           const who = props.who;
                           const targetId = current().id;
@@ -331,53 +348,57 @@ export function CharacterInspector(props: {
                       >
                         {t("setActive")}
                       </Button>
-                    </div>
-                    <Show
-                      when={defeated()}
-                      fallback={
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={openDefeatConfirm}
-                        >
-                          {t("markDefeated")}
-                        </Button>
-                      }
-                    >
-                      <Button
-                        size="sm"
-                        variant="accentSoft"
-                        onClick={() => {
-                          const targetId = current().id;
-                          updateState((draft) => {
-                            reviveCharacter(draft, targetId);
-                          });
-                        }}
-                      >
-                        {t("reviveCharacter")}
-                      </Button>
                     </Show>
                   </div>
+
+                  <Show
+                    when={defeated()}
+                    fallback={
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={openDefeatConfirm}
+                      >
+                        {t("markDefeated")}
+                      </Button>
+                    }
+                  >
+                    <Button
+                      size="sm"
+                      variant="accentSoft"
+                      onClick={() => {
+                        const targetId = current().id;
+                        updateState((draft) => {
+                          reviveCharacter(draft, targetId);
+                        });
+                      }}
+                    >
+                      {t("reviveCharacter")}
+                    </Button>
+                  </Show>
                 </div>
               </div>
 
               <GroupedSection title={t("baseAttributes")}>
                 <FormRow label={t("health")}>
                   <div class="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="subtle"
-                      disabled={
-                        defeated() ||
-                        current().variables.health ===
+                    <Show
+                      when={
+                        !defeated() &&
+                        current().variables.health <
                           current().variables.maxHealth
                       }
-                      onClick={() =>
-                        setCharacterVar("health", current().variables.maxHealth)
-                      }
                     >
-                      {t("fullHealth")}
-                    </Button>
+                      <Button
+                        size="sm"
+                        variant="subtle"
+                        onClick={() =>
+                          setCharacterVar("health", current().variables.maxHealth)
+                        }
+                      >
+                        {t("fullHealth")}
+                      </Button>
+                    </Show>
                     <NumberStepper
                       ariaLabel={t("health")}
                       value={current().variables.health}
@@ -483,6 +504,14 @@ export function CharacterInspector(props: {
                     </Show>
                     <NumberStepper
                       ariaLabel={energyInfo().label}
+                      hideSteppers={
+                        energyInfo().max >= 1 && energyInfo().max <= 5
+                      }
+                      widthClass={
+                        energyInfo().max >= 1 && energyInfo().max <= 5
+                          ? "w-10"
+                          : undefined
+                      }
                       value={energyInfo().current}
                       min={0}
                       disabled={defeated()}
@@ -814,37 +843,36 @@ function CharacterEntitiesSection(props: {
                   }}
                   actions={[
                     {
-                      label: t("moveUp"),
-                      icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
-                      title: t("moveUpTitle"),
-                      disabled: props.defeated || index() === 0,
+                      label: t("remove"),
+                      icon: <TrashIcon class="w-3.5 h-3.5" />,
+                      tone: "danger",
+                      disabled: props.defeated,
                       onClick: () => {
                         const listTarget = target();
                         const fromIndex = index();
                         updateState((draft) => {
-                          moveEntity(draft, listTarget, fromIndex, listTarget, fromIndex - 1);
+                          removeEntity(draft, listTarget, fromIndex);
                         });
                       },
                     },
+                  ]}
+                  menuActions={[
                     {
-                      label: t("moveDown"),
-                      icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
-                      title: t("moveDownTitle"),
-                      disabled:
-                        props.defeated ||
-                        index() >= props.character.entities.length - 1,
+                      label: t("detail"),
+                      tone: "accent",
                       onClick: () => {
-                        const listTarget = target();
-                        const fromIndex = index();
-                        updateState((draft) => {
-                          moveEntity(draft, listTarget, fromIndex, listTarget, fromIndex + 1);
-                        });
+                        const entityId = entity().id;
+                        openModal(() => (
+                          <EntityDetailModal
+                            area="characterEntities"
+                            entityId={entityId}
+                          />
+                        ));
                       },
                     },
                     {
                       label: t("duplicateWithState"),
                       icon: <CopyIcon class="w-3.5 h-3.5" />,
-                      title: t("duplicateWithState"),
                       disabled:
                         props.defeated ||
                         isConflictEquipmentCategory(
@@ -872,27 +900,40 @@ function CharacterEntitiesSection(props: {
                       },
                     },
                     {
-                      label: t("detail"),
-                      tone: "accent",
-                      onClick: () => {
-                        const entityId = entity().id;
-                        openModal(() => (
-                          <EntityDetailModal
-                            area="characterEntities"
-                            entityId={entityId}
-                          />
-                        ));
-                      },
-                    },
-                    {
-                      label: t("remove"),
-                      tone: "danger",
-                      disabled: props.defeated,
+                      label: t("moveUpTitle"),
+                      icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
+                      disabled: props.defeated || index() === 0,
                       onClick: () => {
                         const listTarget = target();
                         const fromIndex = index();
                         updateState((draft) => {
-                          removeEntity(draft, listTarget, fromIndex);
+                          moveEntity(
+                            draft,
+                            listTarget,
+                            fromIndex,
+                            listTarget,
+                            fromIndex - 1,
+                          );
+                        });
+                      },
+                    },
+                    {
+                      label: t("moveDownTitle"),
+                      icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
+                      disabled:
+                        props.defeated ||
+                        index() >= props.character.entities.length - 1,
+                      onClick: () => {
+                        const listTarget = target();
+                        const fromIndex = index();
+                        updateState((draft) => {
+                          moveEntity(
+                            draft,
+                            listTarget,
+                            fromIndex,
+                            listTarget,
+                            fromIndex + 1,
+                          );
                         });
                       },
                     },

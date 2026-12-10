@@ -227,3 +227,8 @@ export function getExtraCharacterVariables(
     ([key]) => !CORE_CHARACTER_VARIABLE_KEYS.has(key) && key !== specialVar,
   );
 }
+
+export function getEntityCounterValue(entity: EntityState): number | undefined {
+  const varName = entity.definition.visibleVarName;
+  return varName ? entity.variables[varName] : undefined;
+}

@@ -16,7 +16,7 @@
 import { createContext, useContext, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { GameState } from "@gi-tcg/core";
-import type { Locale, Translator } from "./i18n";
+import { createTranslator, type Locale, type Translator } from "./i18n";
 import type {
   EditorCatalog,
   EditorDragItem,
@@ -49,10 +49,16 @@ export interface StateEditorContextValue {
 
 export const StateEditorContext = createContext<StateEditorContextValue>();
 
+const fallbackTranslator = createTranslator("zh-CN");
+
 export function useStateEditorContext(): StateEditorContextValue {
   const ctx = useContext(StateEditorContext);
   if (!ctx) {
     throw new Error("useStateEditorContext must be used inside GameStateEditor");
   }
   return ctx;
+}
+
+export function useEditorTranslator(): Translator {
+  return useContext(StateEditorContext)?.t ?? fallbackTranslator;
 }

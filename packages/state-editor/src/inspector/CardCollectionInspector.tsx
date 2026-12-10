@@ -41,9 +41,16 @@ import {
   shuffleList,
 } from "../state/rules";
 import type { CardCollectionArea, PlayerIndex } from "../state/types";
-import { AddRowButton, Button, EmptyState, SearchInput } from "../ui/Controls";
+import {
+  ActionMenu,
+  AddRowButton,
+  Button,
+  EmptyState,
+  SearchInput,
+  type ActionMenuItem,
+} from "../ui/Controls";
 import { EntityRow, type EntityRowAction } from "../ui/EntityRow";
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../ui/Icons";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "../ui/Icons";
 import {
   DisclosureSection,
   GroupedSection,
@@ -65,7 +72,7 @@ export function CardCollectionInspector(props: {
   who: PlayerIndex;
   area: CardCollectionArea;
 }) {
-  const { gameState, updateState, openModal, locale, notify, t } =
+  const { gameState, updateState, openModal, selectSection, locale, notify, t } =
     useStateEditorContext();
   const [filterQuery, setFilterQuery] = createSignal("");
   const player = () => gameState().players[props.who];
@@ -148,6 +155,51 @@ export function CardCollectionInspector(props: {
     ));
   };
 
+  const headerMenuItems = createMemo<ActionMenuItem[]>(() => {
+    const who = props.who;
+    const area = props.area;
+    const itemsList: ActionMenuItem[] = [];
+    if (isPile()) {
+      itemsList.push(
+        {
+          label: t("shufflePile"),
+          disabled: items().length < 2,
+          onClick: () =>
+            updateState((draft) => {
+              draft.players[who].pile = shuffleList(draft.players[who].pile);
+            }),
+        },
+        {
+          label: t("syncInitialPile"),
+          disabled: player().initialPile.length === 0 && items().length === 0,
+          onClick: () => {
+            updateState((draft) => {
+              syncPileFromInitialPile(draft, who);
+            });
+            notify(t("toast.syncedInitialPile"));
+          },
+        },
+      );
+    }
+    itemsList.push(
+      {
+        label: t("deckImportButton"),
+        onClick: () => selectSection({ kind: "deckImport", who }),
+      },
+      {
+        label: t("clear"),
+        tone: "danger",
+        dividerBefore: true,
+        disabled: items().length === 0,
+        onClick: () =>
+          updateState((draft) => {
+            draft.players[who][area] = [];
+          }),
+      },
+    );
+    return itemsList;
+  });
+
   return (
     <div class="space-y-4">
       <InspectorHeader
@@ -162,7 +214,7 @@ export function CardCollectionInspector(props: {
           },
         )}
         actions={
-          <div class="flex flex-wrap items-center justify-end gap-1.5">
+          <div class="flex items-center gap-1">
             <Button
               size="sm"
               variant="accentSoft"
@@ -177,52 +229,7 @@ export function CardCollectionInspector(props: {
             >
               {isPile() ? t("drawTopCard") : t("drawFromPile")}
             </Button>
-            <Show when={isPile()}>
-              <Button
-                size="sm"
-                variant="accentSoft"
-                disabled={items().length < 2}
-                onClick={() => {
-                  const who = props.who;
-                  updateState((draft) => {
-                    draft.players[who].pile = shuffleList(
-                      draft.players[who].pile,
-                    );
-                  });
-                }}
-              >
-                {t("shufflePile")}
-              </Button>
-              <Button
-                size="sm"
-                disabled={
-                  player().initialPile.length === 0 && items().length === 0
-                }
-                onClick={() => {
-                  const who = props.who;
-                  updateState((draft) => {
-                    syncPileFromInitialPile(draft, who);
-                  });
-                  notify(t("toast.syncedInitialPile"));
-                }}
-              >
-                {t("syncInitialPile")}
-              </Button>
-            </Show>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={items().length === 0}
-              onClick={() => {
-                const who = props.who;
-                const area = props.area;
-                updateState((draft) => {
-                  draft.players[who][area] = [];
-                });
-              }}
-            >
-              {t("clear")}
-            </Button>
+            <ActionMenu items={headerMenuItems()} />
           </div>
         }
       />
@@ -310,6 +317,7 @@ export function CardCollectionInspector(props: {
                     actions={[
                       {
                         label: t("remove"),
+                        icon: <TrashIcon class="w-3.5 h-3.5" />,
                         tone: "danger",
                         onClick: () => {
                           const who = props.who;
@@ -400,45 +408,44 @@ function CollectionCardRow(props: {
       characterId,
     );
 
-  const actions = (): EntityRowAction[] => {
+  const hoverActions = (): EntityRowAction[] => {
+    const target = {
+      kind: "collection",
+      who: props.who,
+      area: props.area,
+    } as const;
+    const index = props.index;
+    return [
+      {
+        label: t("remove"),
+        icon: <TrashIcon class="w-3.5 h-3.5" />,
+        tone: "danger",
+        onClick: () =>
+          updateState((draft) => {
+            removeEntity(draft, target, index);
+          }),
+      },
+    ];
+  };
+
+  const menuActions = (): EntityRowAction[] => {
     const who = props.who;
     const area = props.area;
     const target = { kind: "collection", who, area } as const;
     const index = props.index;
     return [
       {
-        label: t("moveUp"),
-        icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
-        title: t("moveUpTitle"),
-        disabled: props.reorderDisabled || index === 0,
-        onClick: () =>
-          updateState((draft) => {
-            moveEntity(draft, target, index, target, index - 1);
-          }),
+        label: t("detail"),
+        tone: "accent",
+        onClick: () => {
+          const entityId = props.card.id;
+          openModal(() => (
+            <EntityDetailModal area={area} entityId={entityId} />
+          ));
+        },
       },
       {
-        label: t("moveDown"),
-        icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
-        title: t("moveDownTitle"),
-        disabled: props.reorderDisabled || index >= props.total - 1,
-        onClick: () =>
-          updateState((draft) => {
-            moveEntity(draft, target, index, target, index + 1);
-          }),
-      },
-      {
-        label: t("duplicateWithState"),
-        icon: <CopyIcon class="w-3.5 h-3.5" />,
-        title: t("duplicateWithState"),
-        disabled: atLimit(),
-        onClick: () =>
-          updateState((draft) => {
-            cloneEntity(draft, target, index);
-          }),
-      },
-      {
-        label: isPile() ? t("toHands") : t("toPile"),
-        title: isPile() ? t("toHandsTitle") : t("toPileTitle"),
+        label: isPile() ? t("toHandsTitle") : t("toPileTitle"),
         disabled: atTransferLimit(),
         onClick: () => {
           const destArea = isPile() ? "hands" : "pile";
@@ -450,6 +457,15 @@ function CollectionCardRow(props: {
             });
           });
         },
+      },
+      {
+        label: t("duplicateWithState"),
+        icon: <CopyIcon class="w-3.5 h-3.5" />,
+        disabled: atLimit(),
+        onClick: () =>
+          updateState((draft) => {
+            cloneEntity(draft, target, index);
+          }),
       },
       {
         label: t("moveToOpponent"),
@@ -466,21 +482,21 @@ function CollectionCardRow(props: {
         },
       },
       {
-        label: t("detail"),
-        tone: "accent",
-        onClick: () => {
-          const entityId = props.card.id;
-          openModal(() => (
-            <EntityDetailModal area={area} entityId={entityId} />
-          ));
-        },
-      },
-      {
-        label: t("remove"),
-        tone: "danger",
+        label: t("moveUpTitle"),
+        icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
+        disabled: props.reorderDisabled || index === 0,
         onClick: () =>
           updateState((draft) => {
-            removeEntity(draft, target, index);
+            moveEntity(draft, target, index, target, index - 1);
+          }),
+      },
+      {
+        label: t("moveDownTitle"),
+        icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
+        disabled: props.reorderDisabled || index >= props.total - 1,
+        onClick: () =>
+          updateState((draft) => {
+            moveEntity(draft, target, index, target, index + 1);
           }),
       },
     ];
@@ -571,7 +587,8 @@ function CollectionCardRow(props: {
           });
         }
       }}
-      actions={actions()}
+      actions={hoverActions()}
+      menuActions={menuActions()}
       footerActions={footerActions()}
     />
   );

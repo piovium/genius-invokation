@@ -18,12 +18,25 @@
 import "./index";
 
 import { makePersisted } from "@solid-primitives/storage";
-import { createMemo, createSignal } from "solid-js";
+import { For, createMemo, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import getData from "@gi-tcg/data";
-import { CURRENT_VERSION, type GameState } from "@gi-tcg/core";
+import { CURRENT_VERSION, Game, type GameState } from "@gi-tcg/core";
+import { Aura, DiceType } from "@gi-tcg/typings";
 import { GameStateEditor } from "./GameStateEditor";
-import { parseStateSnapshot, serializeStateSnapshot } from "./state/snapshot";
+import {
+  addEntity,
+  canEquipToCharacter,
+  cloneGameState,
+  createDefaultGameState,
+  createEntityState,
+  normalizeEditableInitialState,
+  parseStateSnapshot,
+  serializeStateSnapshot,
+  setDicePreset,
+  type MutableDraft,
+} from "./state";
+import { Button } from "./ui/Controls";
 
 const STORAGE_KEY = "gi-tcg-state-editor-latest";
 
@@ -37,13 +50,134 @@ function downloadState(serialized: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function createSampleMatchState(): GameState {
+  const data = getData(CURRENT_VERSION);
+  const entities = Array.from(data.entities.values());
+  const cardIds = entities
+    .filter(
+      (def) =>
+        def.type === "eventCard" ||
+        def.type === "support" ||
+        def.type === "equipment",
+    )
+    .slice(0, 12)
+    .map((def) => def.id);
+  const raw = Game.createInitialState({
+    decks: [
+      { characters: [1301, 1211, 1501], cards: cardIds },
+      { characters: [1103, 1401, 1601], cards: cardIds },
+    ],
+    data,
+    randomSeed: 2026,
+  });
+  const base = normalizeEditableInitialState(raw);
+  const draft = cloneGameState(base) as MutableDraft<GameState>;
+  draft.roundNumber = 2;
+  draft.phase = "action";
+  draft.prevPhase = "roll";
+  draft.currentTurn = 0;
+
+  const p0Chars = draft.players[0].characters;
+  const p1Chars = draft.players[1].characters;
+  if (p0Chars[0]) {
+    p0Chars[0].variables.health = 7;
+    p0Chars[0].variables.energy = 2;
+    p0Chars[0].variables.aura = Aura.Hydro;
+  }
+  if (p0Chars[1]) {
+    draft.players[0].activeCharacterId = p0Chars[1].id;
+    p0Chars[1].variables.health = 9;
+    p0Chars[1].variables.energy = 1;
+    p0Chars[1].variables.aura = Aura.Pyro;
+  }
+  if (p1Chars[0]) {
+    p1Chars[0].variables.health = 6;
+    p1Chars[0].variables.energy = 2;
+    p1Chars[0].variables.aura = Aura.Electro;
+  }
+  if (p1Chars[1]) {
+    draft.players[1].activeCharacterId = p1Chars[1].id;
+    p1Chars[1].variables.health = 8;
+    p1Chars[1].variables.energy = 1;
+  }
+
+  const supportDefs = entities.filter((def) => def.type === "support").slice(0, 3);
+  const summonDefs = entities.filter((def) => def.type === "summon").slice(0, 3);
+  const combatStatusDef = entities.find((def) => def.type === "combatStatus");
+  const handDefs = entities
+    .filter((def) => def.type === "eventCard" || def.type === "equipment")
+    .slice(0, 6);
+
+  supportDefs.forEach((def) => {
+    addEntity(draft, { kind: "area", who: 0, area: "supports" }, def);
+    addEntity(draft, { kind: "area", who: 1, area: "supports" }, def);
+  });
+  summonDefs.forEach((def) => {
+    addEntity(draft, { kind: "area", who: 0, area: "summons" }, def);
+    addEntity(draft, { kind: "area", who: 1, area: "summons" }, def);
+  });
+  if (combatStatusDef) {
+    addEntity(draft, { kind: "area", who: 0, area: "combatStatuses" }, combatStatusDef);
+    addEntity(draft, { kind: "area", who: 1, area: "combatStatuses" }, combatStatusDef);
+  }
+  handDefs.forEach((def, idx) => {
+    addEntity(draft, { kind: "collection", who: 0, area: "hands" }, def);
+    if (idx < 4) {
+      addEntity(draft, { kind: "collection", who: 1, area: "hands" }, def);
+    }
+  });
+
+  if (p0Chars[1]) {
+    const equipDef = entities.find(
+      (def) =>
+        def.type === "equipment" &&
+        canEquipToCharacter(createEntityState(def, -9000), p0Chars[1]).ok,
+    );
+    if (equipDef) {
+      addEntity(
+        draft,
+        { kind: "characterEntities", characterId: p0Chars[1].id },
+        equipDef,
+      );
+    }
+  }
+
+  setDicePreset(draft, 0, [
+    DiceType.Omni,
+    DiceType.Omni,
+    DiceType.Pyro,
+    DiceType.Pyro,
+    DiceType.Hydro,
+    DiceType.Hydro,
+    DiceType.Anemo,
+    DiceType.Anemo,
+  ]);
+  setDicePreset(draft, 1, [
+    DiceType.Omni,
+    DiceType.Cryo,
+    DiceType.Cryo,
+    DiceType.Electro,
+    DiceType.Electro,
+    DiceType.Geo,
+  ]);
+  return draft;
+}
+
 function App() {
   const [persistedState, setPersistedState] = makePersisted(
     createSignal<string | null>(null),
     { name: STORAGE_KEY },
   );
+  const [sessionSeed, setSessionSeed] = createSignal<{
+    readonly key: number;
+    readonly state?: GameState;
+  }>({ key: 0 });
 
   const initialState = createMemo(() => {
+    const explicit = sessionSeed().state;
+    if (explicit) {
+      return explicit;
+    }
     const source = persistedState();
     if (!source) {
       return undefined;
@@ -58,8 +192,39 @@ function App() {
     downloadState(serialized);
   };
 
+  const loadSample = () => {
+    setSessionSeed((prev) => ({
+      key: prev.key + 1,
+      state: createSampleMatchState(),
+    }));
+  };
+
+  const resetBlank = () => {
+    setPersistedState(null);
+    setSessionSeed((prev) => ({
+      key: prev.key + 1,
+      state: createDefaultGameState(),
+    }));
+  };
+
   return (
-    <GameStateEditor initialValue={initialState()} onSubmit={handleSubmit} />
+    <For each={[sessionSeed().key]}>
+      {() => (
+        <GameStateEditor
+          initialValue={initialState()}
+          onSubmit={handleSubmit}
+        >
+          <div class="flex items-center gap-1">
+            <Button size="sm" variant="accentSoft" onClick={loadSample}>
+              示例对局
+            </Button>
+            <Button size="sm" variant="subtle" onClick={resetBlank}>
+              空白
+            </Button>
+          </div>
+        </GameStateEditor>
+      )}
+    </For>
   );
 }
 

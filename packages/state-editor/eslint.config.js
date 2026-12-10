@@ -34,8 +34,8 @@ export default [
   },
   {
     files: ["**/*.cjs"],
-    env: {
-      commonjs: true,
-    }
+    languageOptions: {
+      sourceType: "commonjs",
+    },
   }
 ];

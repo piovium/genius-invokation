@@ -28,6 +28,7 @@ import {
   Switch,
 } from "../ui/Controls";
 import { EntityRow } from "../ui/EntityRow";
+import { TrashIcon } from "../ui/Icons";
 import {
   DisclosureSection,
   GroupedSection,
@@ -36,7 +37,7 @@ import {
 import { RoundSkillModal } from "./modals/RoundSkillModal";
 
 export function PlayerInfoInspector(props: { who: PlayerIndex }) {
-  const { gameState, updateState, openModal, catalog, locale, t } =
+  const { gameState, updateState, openModal, selectSection, catalog, locale, t } =
     useStateEditorContext();
   const player = () => gameState().players[props.who];
 
@@ -127,7 +128,19 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
 
   return (
     <div class="space-y-5">
-      <InspectorHeader title={t("playerInfoTitle", { who: props.who })} />
+      <InspectorHeader
+        title={t("playerInfoTitle", { who: props.who })}
+        actions={
+          <Button
+            size="sm"
+            onClick={() =>
+              selectSection({ kind: "deckImport", who: props.who })
+            }
+          >
+            {t("deckImportButton")}
+          </Button>
+        }
+      />
 
       <GroupedSection title={t("playerFlags")}>
         <FormRow label={t("declaredEndFlag")}>
@@ -229,12 +242,8 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                     onInspect={() => openEditSkillModal(characterId())}
                     actions={[
                       {
-                        label: t("edit"),
-                        tone: "accent",
-                        onClick: () => openEditSkillModal(characterId()),
-                      },
-                      {
                         label: t("delete"),
+                        icon: <TrashIcon class="w-3.5 h-3.5" />,
                         tone: "danger",
                         onClick: () =>
                           commitRows(

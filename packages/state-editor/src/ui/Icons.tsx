@@ -191,3 +191,37 @@ export function SwapIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function NextRoundIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M3.5 4.5v7l5-3.5-5-3.5Z" />
+      <path d="M9.5 4.5v7l4.5-3.5-4.5-3.5Z" />
+    </SvgIcon>
+  );
+}
+
+export function MoreHorizontalIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      aria-hidden="true"
+      class={props.class ?? "w-3.5 h-3.5 shrink-0"}
+    >
+      <circle cx="3.25" cy="8" r="1.25" />
+      <circle cx="8" cy="8" r="1.25" />
+      <circle cx="12.75" cy="8" r="1.25" />
+    </svg>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <SvgIcon class={props.class}>
+      <path d="M3 4.5h10" />
+      <path d="M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5" />
+      <path d="M4.5 4.5 5 12.5a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1l.5-8" />
+    </SvgIcon>
+  );
+}

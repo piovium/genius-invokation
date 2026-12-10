@@ -55,6 +55,7 @@ export {
   getCharacter,
   getCharacterEnergy,
   getEntity,
+  getEntityCounterValue,
   getEntityList,
   getEntityListLimit,
   getExtraCharacterVariables,
@@ -121,6 +122,11 @@ export {
   serializeStateSnapshot,
   type SnapshotParseResult,
 } from "./snapshot";
+export {
+  formatSectionLabel,
+  isSameSection,
+  sectionKey,
+} from "./section";
 export { validateGameState } from "./validator";
 export type {
   CapacityArea,

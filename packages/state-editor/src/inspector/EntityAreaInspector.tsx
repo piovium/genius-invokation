@@ -42,7 +42,7 @@ import {
 import type { PlayerEntityArea, PlayerIndex } from "../state/types";
 import { AddRowButton, Button, EmptyState } from "../ui/Controls";
 import { EntityRow, type EntityRowAction } from "../ui/EntityRow";
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "../ui/Icons";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "../ui/Icons";
 import { ConfirmModal } from "../ui/Modal";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
 import { EntityDetailModal } from "./modals/EntityDetailModal";
@@ -271,7 +271,23 @@ function AreaEntityRow(props: {
     return gameState().players[opponent()][props.area].length >= oppLimit;
   };
 
-  const actions = (): EntityRowAction[] => {
+  const hoverActions = (): EntityRowAction[] => {
+    const target = { kind: "area", who: props.who, area: props.area } as const;
+    const index = props.index();
+    return [
+      {
+        label: t("remove"),
+        icon: <TrashIcon class="w-3.5 h-3.5" />,
+        tone: "danger",
+        onClick: () =>
+          updateState((draft) => {
+            removeEntity(draft, target, index);
+          }),
+      },
+    ];
+  };
+
+  const menuActions = (): EntityRowAction[] => {
     const who = props.who;
     const area = props.area;
     const target = { kind: "area", who, area } as const;
@@ -283,24 +299,14 @@ function AreaEntityRow(props: {
     const index = props.index();
     const list: EntityRowAction[] = [
       {
-        label: t("moveUp"),
-        icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
-        title: t("moveUpTitle"),
-        disabled: index === 0,
-        onClick: () =>
-          updateState((draft) => {
-            moveEntity(draft, target, index, target, index - 1);
-          }),
-      },
-      {
-        label: t("moveDown"),
-        icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
-        title: t("moveDownTitle"),
-        disabled: index >= props.total - 1,
-        onClick: () =>
-          updateState((draft) => {
-            moveEntity(draft, target, index, target, index + 1);
-          }),
+        label: t("detail"),
+        tone: "accent",
+        onClick: () => {
+          const entityId = props.entity.id;
+          openModal(() => (
+            <EntityDetailModal area={area} entityId={entityId} />
+          ));
+        },
       },
       {
         label: t("moveToOpponent"),
@@ -356,33 +362,32 @@ function AreaEntityRow(props: {
         },
       },
       {
-        label: t("detail"),
-        tone: "accent",
-        onClick: () => {
-          const entityId = props.entity.id;
-          openModal(() => (
-            <EntityDetailModal area={area} entityId={entityId} />
-          ));
-        },
-      },
-      {
-        label: t("remove"),
-        tone: "danger",
+        label: t("moveUpTitle"),
+        icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
+        disabled: index === 0,
         onClick: () =>
           updateState((draft) => {
-            removeEntity(draft, target, index);
+            moveEntity(draft, target, index, target, index - 1);
+          }),
+      },
+      {
+        label: t("moveDownTitle"),
+        icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
+        disabled: index >= props.total - 1,
+        onClick: () =>
+          updateState((draft) => {
+            moveEntity(draft, target, index, target, index + 1);
           }),
       },
     ];
 
     if (area === "supports") {
       list.splice(
-        2,
+        1,
         0,
         {
           label: t("duplicateWithState"),
           icon: <CopyIcon class="w-3.5 h-3.5" />,
-          title: t("duplicateWithState"),
           disabled: props.atLimit,
           onClick: () =>
             updateState((draft) => {
@@ -390,8 +395,7 @@ function AreaEntityRow(props: {
             }),
         },
         {
-          label: t("returnToHands"),
-          title: t("returnToHandsTitle"),
+          label: t("returnToHandsTitle"),
           disabled:
             gameState().players[who].hands.length >=
             gameState().config.maxHandsCount,
@@ -461,7 +465,8 @@ function AreaEntityRow(props: {
           });
         }
       }}
-      actions={actions()}
+      actions={hoverActions()}
+      menuActions={menuActions()}
     />
   );
 }

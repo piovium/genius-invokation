@@ -24,11 +24,19 @@ import {
   EDITABLE_AURA_SET,
   type EditableAura,
 } from "../state/constants";
-import { getCharacter, getCharacterEnergy } from "../state/lookup";
+import {
+  getCharacter,
+  getCharacterEnergy,
+  getEntityCounterValue,
+} from "../state/lookup";
 import { defeatCharacter, reviveCharacter } from "../state/mutations";
 import type { EditorDragItem, PlayerIndex } from "../state/types";
 import { Badge, IssueBadge } from "../ui/Controls";
-import { createZoneDropHandlers } from "../ui/dnd";
+import {
+  applyCardDragImage,
+  createZoneDropHandlers,
+  isNoDragTarget,
+} from "../ui/dnd";
 
 export function CharacterTile(props: {
   who: PlayerIndex;
@@ -122,10 +130,10 @@ export function CharacterTile(props: {
 
   const displayedEntities = createMemo(() => {
     const entities = props.character?.entities ?? [];
-    if (entities.length <= 5) {
+    if (entities.length <= 4) {
       return { items: entities, overflow: 0 };
     }
-    return { items: entities.slice(0, 4), overflow: entities.length - 4 };
+    return { items: entities.slice(0, 3), overflow: entities.length - 3 };
   });
 
   const activeOffsetClass = () => {
@@ -138,9 +146,10 @@ export function CharacterTile(props: {
   return (
     <div
       data-selected={props.isSelected ? "true" : "false"}
+      data-active={props.isActive && !defeated() ? "true" : "false"}
       draggable={props.character ? "true" : "false"}
       onDragStart={(event) => {
-        if (!props.character) {
+        if (!props.character || isNoDragTarget(event.target)) {
           event.preventDefault();
           return;
         }
@@ -148,6 +157,7 @@ export function CharacterTile(props: {
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", String(props.character.id));
         }
+        applyCardDragImage(event, event.currentTarget);
         setDragItem({
           kind: "character",
           who: props.who,
@@ -160,32 +170,18 @@ export function CharacterTile(props: {
       onDragLeave={drop.onDragLeave}
       onDrop={drop.onDrop}
       class={[
-        "gi-char-tile relative flex flex-col rounded-[12px] border text-left transition-all min-w-0",
+        "gi-char-tile relative aspect-[7/12] rounded-[11px] border select-none min-w-0",
+        props.character ? "cursor-grab active:cursor-grabbing" : "",
         props.isSelected
-          ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-2 ring-[var(--gi-editor-accent)]"
+          ? "border-[var(--gi-editor-accent)] ring-2 ring-[var(--gi-editor-accent)] shadow-[var(--gi-editor-selected-card-shadow)]"
           : props.isActive && !defeated()
-            ? "border-[var(--gi-editor-success)]/65 bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-active-card-shadow)] hover:border-[var(--gi-editor-success)]"
-            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-border-strong)]",
+            ? "border-[var(--gi-editor-success)]/85 shadow-[var(--gi-editor-active-card-shadow)]"
+            : "border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)] shadow-[var(--gi-editor-shadow)] hover:border-[var(--gi-editor-accent)]/65",
         activeOffsetClass(),
         isDraggingSelf() ? "gi-dragging" : "",
         drop.dropClass(),
       ]}
     >
-      <div class="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 mb-1 min-w-0">
-        <div class="flex items-center gap-1 min-w-0">
-          <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] whitespace-nowrap gi-tabular">
-            #{props.index + 1}
-          </span>
-          <IssueBadge count={props.issueCount} />
-        </div>
-        <Show when={defeated()}>
-          <Badge tone="danger">{t("defeated")}</Badge>
-        </Show>
-        <Show when={!defeated() && props.isActive}>
-          <Badge tone="success">{t("board.activeCharacter")}</Badge>
-        </Show>
-      </div>
-
       <Show
         when={props.character}
         fallback={
@@ -195,15 +191,29 @@ export function CharacterTile(props: {
             title={tileTitle()}
             onClick={() => props.onClick()}
             onDblClick={() => props.onDoubleClick?.()}
-            class="flex-1 flex flex-col items-center justify-center py-6 rounded-[8px] border border-dashed border-[var(--gi-editor-border)] text-[12px] text-[var(--gi-editor-text-tertiary)] hover:border-[var(--gi-editor-border-strong)] hover:text-[var(--gi-editor-text-secondary)] transition cursor-pointer"
+            class="gi-char-empty-slot w-full h-full flex flex-col items-center justify-between p-2 rounded-[10px] text-[11px] text-[var(--gi-editor-text-tertiary)] hover:text-[var(--gi-editor-text-secondary)] transition cursor-pointer"
           >
-            {t("unselected")}
+            <div class="w-full flex items-center justify-between gap-1">
+              <span class="text-[10px] font-semibold opacity-75 gi-tabular">
+                #{props.index + 1}
+              </span>
+              <IssueBadge count={props.issueCount} />
+            </div>
+            <span class="w-5 h-5 rounded-full border border-dashed border-current/45 flex items-center justify-center text-[12px] opacity-65">
+              +
+            </span>
+            <span class="text-[11px] font-medium truncate max-w-full">
+              {t("unselected")}
+            </span>
           </button>
         }
       >
         {(character) => {
           const name = () => getDefinitionName(character().definition, locale());
           const adjustHp = (delta: number) => {
+            if (delta === 0) {
+              return;
+            }
             const charId = character().id;
             updateState((draft) => {
               const target = getCharacter(draft, charId);
@@ -221,6 +231,9 @@ export function CharacterTile(props: {
             });
           };
           const adjustEnergy = (delta: number) => {
+            if (delta === 0) {
+              return;
+            }
             const info = energyInfo();
             if (!info) {
               return;
@@ -238,6 +251,56 @@ export function CharacterTile(props: {
               );
             });
           };
+          const setEnergyLevel = (level: number) => {
+            const info = energyInfo();
+            if (!info || defeated()) {
+              return;
+            }
+            const charId = character().id;
+            const varName = info.variableName;
+            const next = info.current === level ? level - 1 : level;
+            updateState((draft) => {
+              const target = getCharacter(draft, charId);
+              if (!target) {
+                return false;
+              }
+              target.variables[varName] = Math.max(0, next);
+            });
+          };
+
+          const handleHpPointerDown = (event: PointerEvent) => {
+            if (
+              event.button !== 0 ||
+              (event.target instanceof Element &&
+                event.target.closest("button"))
+            ) {
+              return;
+            }
+            event.stopPropagation();
+            const target = event.currentTarget as HTMLElement;
+            target.setPointerCapture(event.pointerId);
+            const startX = event.clientX;
+            const lastAppliedStep = { value: 0 };
+
+            const onPointerMove = (moveEvent: PointerEvent) => {
+              const step = Math.trunc((moveEvent.clientX - startX) / 10);
+              const delta = step - lastAppliedStep.value;
+              if (delta !== 0) {
+                lastAppliedStep.value = step;
+                adjustHp(delta);
+              }
+            };
+
+            const onPointerEnd = () => {
+              target.removeEventListener("pointermove", onPointerMove);
+              target.removeEventListener("pointerup", onPointerEnd);
+              target.removeEventListener("pointercancel", onPointerEnd);
+            };
+
+            target.addEventListener("pointermove", onPointerMove);
+            target.addEventListener("pointerup", onPointerEnd);
+            target.addEventListener("pointercancel", onPointerEnd);
+          };
 
           const showEnergyPips = () => {
             const info = energyInfo();
@@ -250,288 +313,266 @@ export function CharacterTile(props: {
           };
 
           return (
-            <div class="flex flex-col items-center min-w-0 w-full">
-              {/* Portrait + On-Card GI-TCG HUD Overlays */}
-              <div class="gi-char-portrait relative w-full aspect-[7/12] rounded-[9px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
-                <button
-                  type="button"
-                  aria-label={name()}
-                  aria-pressed={props.isSelected ? "true" : "false"}
-                  title={tileTitle()}
-                  onClick={() => props.onClick()}
-                  onDblClick={() => props.onDoubleClick?.()}
-                  class="block w-full h-full cursor-pointer"
-                >
-                  <img
-                    src={getImageUrl(character().definition, "card")}
-                    alt={name()}
-                    draggable="false"
-                    class={[
-                      "w-full h-full object-cover object-center block transition-opacity",
-                      defeated() ? "grayscale opacity-45" : "",
-                    ]}
-                    loading="lazy"
-                  />
-                </button>
-
-                {/* Top-left: GI-TCG Crimson HP Pill */}
-                <div class="gi-char-hud-pill gi-char-hp-badge absolute top-1 left-1 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm gi-tabular">
-                  <Show when={!defeated()}>
-                    <button
-                      type="button"
-                      aria-label={t("board.hpDecAria", { name: name() })}
-                      disabled={character().variables.health <= 0}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        adjustHp(-1);
-                      }}
-                      onDblClick={(event) => event.stopPropagation()}
-                      class="gi-char-quick-step"
-                    >
-                      −
-                    </button>
-                  </Show>
-                  <span class="px-0.5 leading-none">
-                    {character().variables.health}
-                    <Show
-                      when={
-                        !defeated() &&
-                        character().variables.health !==
-                          character().variables.maxHealth
-                      }
-                    >
-                      <span class="opacity-75 font-medium">
-                        /{character().variables.maxHealth}
-                      </span>
-                    </Show>
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={
-                      defeated()
-                        ? t("board.reviveAria", { name: name() })
-                        : t("board.hpIncAria", { name: name() })
-                    }
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      adjustHp(1);
-                    }}
-                    onDblClick={(event) => event.stopPropagation()}
-                    class="gi-char-quick-step"
-                  >
-                    +
-                  </button>
-                </div>
-
-                {/* Top-center / top-right: Elemental Aura Icons */}
-                <Show when={auraIcons().length > 0}>
-                  <div class="absolute top-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 rounded-full bg-black/65 backdrop-blur-xs px-1 py-0.5 pointer-events-none">
-                    <For each={auraIcons()}>
-                      {(id) => (
-                        <img
-                          src={getImageUrl({ id }, "icon")}
-                          alt=""
-                          draggable="false"
-                          class="gi-aura-icon rounded-full object-cover object-center block"
-                          loading="lazy"
-                        />
-                      )}
-                    </For>
-                  </div>
-                </Show>
-
-                {/* Right-edge: GI-TCG Vertical Energy Pips (or compact pill for >5 max) */}
-                <Show
-                  when={(() => {
-                    const info = energyInfo();
-                    return info && info.max > 0 ? info : false;
-                  })()}
-                >
-                  {(info) => (
-                      <Show
-                        when={showEnergyPips()}
-                        fallback={
-                          <div
-                            class={[
-                              "gi-char-hud-pill absolute top-1 right-1 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm gi-tabular",
-                              info().isSpecial
-                                ? "gi-char-energy-badge-special"
-                                : "gi-char-energy-badge",
-                            ]}
-                            title={info().label}
-                          >
-                            <Show when={!defeated()}>
-                              <button
-                                type="button"
-                                aria-label={t("board.energyDecAria", {
-                                  name: name(),
-                                })}
-                                disabled={info().current <= 0}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  adjustEnergy(-1);
-                                }}
-                                onDblClick={(event) => event.stopPropagation()}
-                                class="gi-char-quick-step"
-                              >
-                                −
-                              </button>
-                            </Show>
-                            <span class="px-0.5 leading-none">
-                              {info().current}/{info().max}
-                            </span>
-                            <Show when={!defeated()}>
-                              <button
-                                type="button"
-                                aria-label={t("board.energyIncAria", {
-                                  name: name(),
-                                })}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  adjustEnergy(1);
-                                }}
-                                onDblClick={(event) => event.stopPropagation()}
-                                class="gi-char-quick-step"
-                              >
-                                +
-                              </button>
-                            </Show>
-                          </div>
-                        }
-                      >
-                        <div
-                          class="gi-char-energy-rail absolute top-1.5 right-1 z-10 flex flex-col items-center gap-0.5 rounded-full bg-black/50 backdrop-blur-xs px-0.5 py-1"
-                          title={`${info().label} ${info().current}/${info().max}`}
-                        >
-                          <Show when={!defeated()}>
-                            <button
-                              type="button"
-                              aria-label={t("board.energyIncAria", {
-                                name: name(),
-                              })}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                adjustEnergy(1);
-                              }}
-                              onDblClick={(event) => event.stopPropagation()}
-                              class="gi-char-quick-step text-white"
-                            >
-                              +
-                            </button>
-                          </Show>
-                          <For
-                            each={Array.from(
-                              { length: info().max },
-                              (_, idx) => info().max - idx,
-                            )}
-                            keyed={(level) => level}
-                          >
-                            {(level) => {
-                              const filled = () => info().current >= level();
-                              return (
-                                <span
-                                  class={[
-                                    "gi-char-energy-pip",
-                                    filled()
-                                      ? info().isSpecial
-                                        ? "gi-char-energy-pip-special"
-                                        : "gi-char-energy-pip-filled"
-                                      : "gi-char-energy-pip-empty",
-                                  ]}
-                                />
-                              );
-                            }}
-                          </For>
-                          <Show when={!defeated()}>
-                            <button
-                              type="button"
-                              aria-label={t("board.energyDecAria", {
-                                name: name(),
-                              })}
-                              disabled={info().current <= 0}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                adjustEnergy(-1);
-                              }}
-                              onDblClick={(event) => event.stopPropagation()}
-                              class="gi-char-quick-step text-white"
-                            >
-                              −
-                            </button>
-                          </Show>
-                        </div>
-                      </Show>
-                  )}
-                </Show>
-
-                {/* Defeated Overlay */}
-                <Show when={defeated()}>
-                  <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
-                    <span class="rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white">
-                      {t("defeated")}
-                    </span>
-                  </div>
-                </Show>
-              </div>
-
-              {/* Slim HP hairline */}
-              <div class="mt-1.5 w-full h-[3px] rounded-full bg-[var(--gi-editor-control-bg)] overflow-hidden">
-                <div
-                  class={[
-                    "h-full rounded-full transition-all duration-150",
-                    hpBarToneClass(),
-                  ]}
-                  style={{ width: `${hpPercent()}%` }}
-                />
-              </div>
-
-              {/* Name trigger */}
+            <div class="relative w-full h-full rounded-[10px] overflow-hidden bg-[var(--gi-editor-surface-subtle)]">
               <button
                 type="button"
+                aria-label={name()}
+                aria-pressed={props.isSelected ? "true" : "false"}
+                title={tileTitle()}
                 onClick={() => props.onClick()}
                 onDblClick={() => props.onDoubleClick?.()}
-                class="gi-char-name mt-1 w-full text-center text-[12px] font-semibold text-[var(--gi-editor-text)] truncate cursor-pointer hover:text-[var(--gi-editor-accent-text)] transition-colors"
+                class="block w-full h-full cursor-pointer"
               >
-                {name()}
+                <img
+                  src={getImageUrl(character().definition, "card")}
+                  alt={name()}
+                  draggable="false"
+                  class={[
+                    "w-full h-full object-cover object-center block transition-[opacity,filter,transform] duration-200",
+                    defeated() ? "grayscale opacity-45" : "",
+                  ]}
+                  loading="lazy"
+                />
               </button>
 
-              {/* Character Statuses & Equipment Icon Strip with usage counters */}
-              <Show when={character().entities.length > 0}>
-                <div class="mt-1 flex flex-wrap items-center justify-center gap-1">
-                  <For each={displayedEntities().items} keyed={(entity) => entity.id}>
-                    {(entity) => {
-                      const entityName = () =>
-                        getDefinitionName(entity().definition, locale());
-                      const badgeCount = () => {
-                        const varName = entity().definition.visibleVarName;
-                        return varName ? entity().variables[varName] : undefined;
-                      };
-                      return (
-                        <div class="relative shrink-0">
-                          <img
-                            src={getImageUrl(entity().definition, "icon")}
-                            alt={entityName()}
-                            title={entityName()}
-                            draggable="false"
-                            class="gi-char-entity-icon rounded-[4px] object-cover object-center border border-[var(--gi-editor-border)] block"
-                            loading="lazy"
-                          />
-                          <Show when={typeof badgeCount() === "number"}>
-                            <span class="gi-entity-counter">
-                              {badgeCount()}
-                            </span>
-                          </Show>
-                        </div>
-                      );
+              {/* Top-left: GI-TCG Crimson HP Pill (wheel + drag-scrub + hover steps) */}
+              <div
+                data-no-drag
+                title={t("board.hpScrubHint")}
+                onPointerDown={handleHpPointerDown}
+                onWheel={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  adjustHp(event.deltaY < 0 ? 1 : -1);
+                }}
+                onDblClick={(event) => event.stopPropagation()}
+                class="gi-char-hud-pill gi-char-hp-badge absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm gi-tabular cursor-ew-resize"
+              >
+                <Show when={!defeated()}>
+                  <button
+                    type="button"
+                    aria-label={t("board.hpDecAria", { name: name() })}
+                    disabled={character().variables.health <= 0}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      adjustHp(-1);
                     }}
-                  </For>
-                  <Show when={displayedEntities().overflow > 0}>
-                    <span class="px-1 h-4 rounded-[4px] bg-[var(--gi-editor-control-bg)] text-[10px] font-medium text-[var(--gi-editor-text-secondary)] flex items-center gi-tabular">
-                      +{displayedEntities().overflow}
+                    class="gi-char-quick-step"
+                  >
+                    −
+                  </button>
+                </Show>
+                <span class="px-0.5 leading-none select-none">
+                  {character().variables.health}
+                  <Show
+                    when={
+                      !defeated() &&
+                      character().variables.health !==
+                        character().variables.maxHealth
+                    }
+                  >
+                    <span class="opacity-75 font-medium">
+                      /{character().variables.maxHealth}
                     </span>
                   </Show>
+                </span>
+                <button
+                  type="button"
+                  aria-label={
+                    defeated()
+                      ? t("board.reviveAria", { name: name() })
+                      : t("board.hpIncAria", { name: name() })
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    adjustHp(1);
+                  }}
+                  class="gi-char-quick-step"
+                >
+                  +
+                </button>
+              </div>
+
+              {/* Upper-left below HP pill: Elemental Aura Icons */}
+              <Show when={auraIcons().length > 0}>
+                <div class="gi-char-hud-pill absolute top-7 left-1.5 z-10 flex items-center gap-0.5 rounded-full bg-black/65 border border-white/15 px-1 py-0.5 pointer-events-none">
+                  <For each={auraIcons()}>
+                    {(id) => (
+                      <img
+                        src={getImageUrl({ id }, "icon")}
+                        alt=""
+                        draggable="false"
+                        class="gi-aura-icon rounded-full object-cover object-center block"
+                        loading="lazy"
+                      />
+                    )}
+                  </For>
                 </div>
               </Show>
+
+              {/* Right-edge: GI-TCG Vertical Energy Pips (click + wheel) */}
+              <Show
+                when={(() => {
+                  const info = energyInfo();
+                  return info && info.max > 0 ? info : false;
+                })()}
+              >
+                {(info) => (
+                  <Show
+                    when={showEnergyPips()}
+                    fallback={
+                      <div
+                        data-no-drag
+                        onWheel={(event) => {
+                          if (defeated()) {
+                            return;
+                          }
+                          event.preventDefault();
+                          event.stopPropagation();
+                          adjustEnergy(event.deltaY < 0 ? 1 : -1);
+                        }}
+                        class={[
+                          "gi-char-hud-pill absolute top-1.5 right-1.5 z-10 inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm gi-tabular",
+                          info().isSpecial
+                            ? "gi-char-energy-badge-special"
+                            : "gi-char-energy-badge",
+                        ]}
+                        title={`${info().label} ${info().current}/${info().max} · ${t("board.energyScrollHint")}`}
+                      >
+                        <span class="px-0.5 leading-none">
+                          {info().current}/{info().max}
+                        </span>
+                      </div>
+                    }
+                  >
+                    <div
+                      data-no-drag
+                      onWheel={(event) => {
+                        if (defeated()) {
+                          return;
+                        }
+                        event.preventDefault();
+                        event.stopPropagation();
+                        adjustEnergy(event.deltaY < 0 ? 1 : -1);
+                      }}
+                      class="gi-char-hud-pill gi-char-energy-rail absolute top-1.5 right-1.5 z-10 flex flex-col items-center gap-1 rounded-full bg-black/50 border border-white/15 px-1 py-1.5"
+                      title={`${info().label} ${info().current}/${info().max} · ${t("board.energyScrollHint")}`}
+                    >
+                      <For
+                        each={Array.from(
+                          { length: info().max },
+                          (_, idx) => info().max - idx,
+                        )}
+                        keyed={(level) => level}
+                      >
+                        {(level) => {
+                          const filled = () => info().current >= level();
+                          return (
+                            <button
+                              type="button"
+                              disabled={defeated()}
+                              aria-label={t("energyPipAria", {
+                                label: info().label,
+                                value: level(),
+                              })}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setEnergyLevel(level());
+                              }}
+                              onDblClick={(event) => event.stopPropagation()}
+                              class={[
+                                "gi-char-energy-pip",
+                                defeated()
+                                  ? "cursor-default"
+                                  : "cursor-pointer hover:scale-125",
+                                filled()
+                                  ? info().isSpecial
+                                    ? "gi-char-energy-pip-special"
+                                    : "gi-char-energy-pip-filled"
+                                  : "gi-char-energy-pip-empty",
+                              ]}
+                            />
+                          );
+                        }}
+                      </For>
+                    </div>
+                  </Show>
+                )}
+              </Show>
+
+              {/* Defeated Overlay */}
+              <Show when={defeated()}>
+                <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
+                  <span class="rounded-full bg-black/75 border border-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    {t("defeated")}
+                  </span>
+                </div>
+              </Show>
+
+              {/* Bottom Frosted Card Scrim: Equipment/Status Icons + Name + HP Bar */}
+              <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end bg-gradient-to-t from-black/88 via-black/62 to-transparent pt-5 pb-1 px-1.5">
+                <Show when={character().entities.length > 0}>
+                  <div class="mb-1 flex flex-wrap items-center justify-center gap-1">
+                    <For
+                      each={displayedEntities().items}
+                      keyed={(entity) => entity.id}
+                    >
+                      {(entity) => {
+                        const entityName = () =>
+                          getDefinitionName(entity().definition, locale());
+                        const badgeCount = () => getEntityCounterValue(entity());
+                        return (
+                          <div class="relative shrink-0">
+                            <img
+                              src={getImageUrl(entity().definition, "icon")}
+                              alt={entityName()}
+                              draggable="false"
+                              class="gi-char-entity-icon rounded-[4px] object-cover object-center border border-white/30 bg-black/50 block"
+                              loading="lazy"
+                            />
+                            <Show when={typeof badgeCount() === "number"}>
+                              <span class="gi-entity-counter">
+                                {badgeCount()}
+                              </span>
+                            </Show>
+                          </div>
+                        );
+                      }}
+                    </For>
+                    <Show when={displayedEntities().overflow > 0}>
+                      <span class="px-1 h-4 rounded-[4px] bg-black/65 border border-white/20 text-[9px] font-semibold text-white/90 flex items-center gi-tabular">
+                        +{displayedEntities().overflow}
+                      </span>
+                    </Show>
+                  </div>
+                </Show>
+
+                <div class="flex items-center justify-center gap-1 min-w-0">
+                  <span class="gi-char-name text-[11px] font-semibold text-white truncate drop-shadow-xs">
+                    {name()}
+                  </span>
+                  <Show when={!defeated() && props.isActive}>
+                    <Badge
+                      tone="success"
+                      class="!px-1 !py-0 text-[9px] shrink-0 bg-emerald-500/85 text-white border border-emerald-200/35"
+                    >
+                      {t("active")}
+                    </Badge>
+                  </Show>
+                  <IssueBadge count={props.issueCount} />
+                </div>
+
+                {/* Embedded Slim HP Hairline */}
+                <div class="mt-1 w-full h-[3px] rounded-full bg-white/20 overflow-hidden">
+                  <div
+                    class={[
+                      "h-full rounded-full transition-[width,background-color] duration-200",
+                      hpBarToneClass(),
+                    ]}
+                    style={{ width: `${hpPercent()}%` }}
+                  />
+                </div>
+              </div>
             </div>
           );
         }}

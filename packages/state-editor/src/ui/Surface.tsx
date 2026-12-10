@@ -25,7 +25,7 @@ export function InspectorHeader(props: {
   const resolvedActions = children(() => props.actions);
 
   return (
-    <div class="flex items-start justify-between gap-3">
+    <div class="gi-inspector-header sticky top-0 z-10 -mx-2 px-2 py-1.5 rounded-[10px] bg-[var(--gi-editor-inspector-bg)]/90 backdrop-blur-md flex items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="gi-inspector-title text-[17px] font-semibold leading-snug text-[var(--gi-editor-text)] truncate">
           {props.title}
