@@ -222,12 +222,18 @@ export function deserializeGameStateLog(
       restoredStore,
       entry.s,
     );
+    restoredState[StateSymbol] = "game";
     for (const player of restoredState.players) {
       player[StateSymbol] = "player";
       for (const ch of player.characters) {
-        ch[StateSymbol] = "character";
-        for (const e of ch.entities) {
-          e[StateSymbol] = "entity";
+        if (ch) {
+          ch[StateSymbol] = "character";
+          for (const e of ch.entities) {
+            e[StateSymbol] = "entity";
+            for (const att of e.attachments) {
+              att[StateSymbol] = "attachment";
+            }
+          }
         }
       }
       for (const e of [
@@ -240,6 +246,24 @@ export function deserializeGameStateLog(
         e[StateSymbol] = "entity";
         for (const att of e.attachments) {
           att[StateSymbol] = "attachment";
+        }
+      }
+      for (const item of player.removedEntities) {
+        if ("entities" in item) {
+          item[StateSymbol] = "character";
+          for (const e of item.entities) {
+            e[StateSymbol] = "entity";
+            for (const att of e.attachments) {
+              att[StateSymbol] = "attachment";
+            }
+          }
+        } else if ("attachments" in item) {
+          item[StateSymbol] = "entity";
+          for (const att of item.attachments) {
+            att[StateSymbol] = "attachment";
+          }
+        } else if ("definition" in item) {
+          item[StateSymbol] = "attachment";
         }
       }
     }
