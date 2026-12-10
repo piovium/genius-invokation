@@ -26,14 +26,13 @@ import {
   untrack,
 } from "solid-js";
 import { Layout } from "../layouts/Layout";
-import axios from "axios";
+import { api, assertOk, readJson } from "../api";
 import type { Deck } from "@gi-tcg/typings";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { useParams, useSearchParams } from "@solidjs/router";
 import { DeckBuilder } from "@gi-tcg/deck-builder";
 import "@gi-tcg/deck-builder/style.css";
 import { type DeckWithName, useGuestDecks } from "../guest";
-import type { DeckInfo } from "./Decks";
 import { useAuth } from "../auth";
 import { copyShareCode, getErrorMessage } from "../utils";
 import { useI18n } from "../i18n";
@@ -138,7 +137,9 @@ function DeckEditor(props: DeckRouteProps) {
       }
       return snapshot(deck);
     }
-    return axios.get<DeckInfo>(`decks/${deckId}`).then(({ data }) => data);
+    return readJson(
+      api.decks[":deckId"].$get({ param: { deckId: String(deckId) } }),
+    );
   });
   // Seed the editable draft once for this route and owner.
   const [deckName, setDeckName] = createSignal(() => untrack(initialDeck).name);
@@ -215,7 +216,12 @@ function DeckEditor(props: DeckRouteProps) {
         if (props.guest) {
           await updateGuestDeck(deckId, { name: newName });
         } else {
-          await axios.patch(`decks/${deckId}`, { name: newName });
+          await assertOk(
+            api.decks[":deckId"].$patch({
+              param: { deckId: String(deckId) },
+              json: { name: newName },
+            }),
+          );
         }
       }
       setDeckName(newName);
@@ -234,14 +240,19 @@ function DeckEditor(props: DeckRouteProps) {
         if (props.guest) {
           await addGuestDeck(deckInfo);
         } else {
-          await axios.post("decks", deckInfo);
+          await assertOk(api.decks.$post({ json: deckInfo }));
         }
         setDirty(false);
       } else {
         if (props.guest) {
           await updateGuestDeck(deckId, deckInfo);
         } else {
-          await axios.patch(`decks/${deckId}`, deckInfo);
+          await assertOk(
+            api.decks[":deckId"].$patch({
+              param: { deckId: String(deckId) },
+              json: deckInfo,
+            }),
+          );
         }
         setDirty(false);
         setUploadDone(true);

@@ -130,14 +130,16 @@ export interface SSEClosed {
   type: "closed";
 }
 
+export interface SSERpcData {
+  id: number;
+  timer: RpcTimer;
+  request: string;
+}
+
 export interface SSERpc {
   type: "rpc";
   /** The current RPC request. `null` means that the previous RPC has ended. */
-  data: {
-    id: number;
-    timer: RpcTimer;
-    request: string;
-  } | null;
+  data: SSERpcData | null;
 }
 
 export interface SSEOppRpc {

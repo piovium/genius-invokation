@@ -16,11 +16,21 @@
 import { createHash } from "node:crypto";
 import { IS_BETA } from "@gi-tcg/config";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
-import { Hono, type Context } from "hono";
+import type { Context, TypedResponse } from "hono";
+import type { JSONParsed } from "hono/utils/types";
 import { DomainError } from "../errors.ts";
-import { etagMatches } from "../http.ts";
+import { apiFactory, etagMatches, rawJsonResponse } from "../http.ts";
 import { loadPresets, officialProfile } from "./compiler.ts";
-import type { CompiledProfile } from "./types.ts";
+import type { CompiledProfile, Profile, ProfileSummary } from "./types.ts";
+
+export interface ProfileList {
+  readonly defaultProfileId: string;
+  readonly profiles: ProfileSummary[];
+}
+
+export interface ProfileDetail extends ProfileSummary {
+  readonly assets: Profile["assets"];
+}
 
 interface CachedJsonPayload {
   readonly json: string;
@@ -106,20 +116,27 @@ export class ProfileRegistry {
   }
 }
 
-function respondCachedJson(c: Context, payload: CachedJsonPayload) {
+function respondCachedJson<T>(
+  c: Context,
+  payload: CachedJsonPayload,
+): Response & TypedResponse<JSONParsed<T>, 200, "json"> {
   c.header("ETag", payload.etag);
   c.header("Cache-Control", "public, max-age=300");
   if (etagMatches(c.req.header("if-none-match"), payload.etag)) {
-    return c.body(null, 304);
+    return c.body(null, 304) as unknown as Response &
+      TypedResponse<JSONParsed<T>, 200, "json">;
   }
-  c.header("Content-Type", "application/json; charset=UTF-8");
-  return c.body(payload.json);
+  return rawJsonResponse<T>(c, payload.json);
 }
 
 export function createProfilesRoutes(profiles: ProfileRegistry) {
-  return new Hono()
-    .get("/", (c) => respondCachedJson(c, profiles.getSerializedList()))
+  return apiFactory
+    .createApp()
+    .get("/", (c) => respondCachedJson<ProfileList>(c, profiles.getSerializedList()))
     .get("/:id", (c) =>
-      respondCachedJson(c, profiles.getSerializedDetail(c.req.param("id"))),
+      respondCachedJson<ProfileDetail>(
+        c,
+        profiles.getSerializedDetail(c.req.param("id")),
+      ),
     );
 }

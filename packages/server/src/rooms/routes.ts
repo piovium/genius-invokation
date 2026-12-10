@@ -23,11 +23,14 @@ import {
   apiFactory,
   parseInput,
   type Principal,
+  rawJsonResponse,
   roomIdParam,
+  typedJsonInput,
   validate,
 } from "../http.ts";
 import { asUserId, isGuestId } from "../ids.ts";
 import type { RoomManager } from "./manager.ts";
+import type { Room } from "./room.ts";
 import {
   guestCreateRoomSchema,
   guestJoinRoomSchema,
@@ -36,6 +39,14 @@ import {
   userCreateRoomSchema,
   userJoinRoomSchema,
 } from "./types.ts";
+
+export type RoomGameLog = ReturnType<Room["getStateLog"]>;
+export type CreateRoomInput =
+  | typeof userCreateRoomSchema.inferIn
+  | typeof guestCreateRoomSchema.inferIn;
+export type JoinRoomInput =
+  | typeof userJoinRoomSchema.inferIn
+  | typeof guestJoinRoomSchema.inferIn;
 
 const playerIdParam = type.string.pipe((value, ctx) => {
   const trimmed = value.trim();
@@ -113,13 +124,16 @@ export function createRoomsRoutes(deps: {
     .post(
       "/",
       apiFactory
-        .defineHandler({ json: (value) => value })(async (c, { json }) =>
-          c.var.principal?.kind === "user"
-            ? rooms.createRoomFromUser(
-                c.var.principal.userId,
-                parseInput(userCreateRoomSchema, json),
-              )
-            : rooms.createRoomFromGuest(parseInput(guestCreateRoomSchema, json)),
+        .defineHandler({ json: typedJsonInput<CreateRoomInput>() })(
+          async (c, { json }) =>
+            c.var.principal?.kind === "user"
+              ? rooms.createRoomFromUser(
+                  c.var.principal.userId,
+                  parseInput(userCreateRoomSchema, json),
+                )
+              : rooms.createRoomFromGuest(
+                  parseInput(guestCreateRoomSchema, json),
+                ),
         )
         .respondWith((c, result) => c.json(result, 201)),
     )
@@ -151,12 +165,11 @@ export function createRoomsRoutes(deps: {
       "/:roomId/gameLog",
       apiFactory.defineHandler({ param: validate(roomParamSchema) })(
         auth.requirePlayer,
-        (c, { param }) => {
-          c.header("Content-Type", "application/json; charset=UTF-8");
-          return c.body(
+        (c, { param }) =>
+          rawJsonResponse<RoomGameLog>(
+            c,
             rooms.getRoomGameLogJson(c.var.playerId, param.roomId),
-          );
-        },
+          ),
       ),
     )
     .delete(
@@ -173,7 +186,7 @@ export function createRoomsRoutes(deps: {
       "/:roomId/players",
       apiFactory.defineHandler({
         param: validate(roomParamSchema),
-        json: (value) => value,
+        json: typedJsonInput<JoinRoomInput>(),
       })(async (c, { param: { roomId }, json }) => {
         if (c.var.principal?.kind === "user") {
           const dto = parseInput(userJoinRoomSchema, json);
@@ -182,12 +195,14 @@ export function createRoomsRoutes(deps: {
             roomId,
             dto.deckId,
           );
-          return c.body(null, 201);
+          return c.json(null, 201);
         }
-        c.status(201);
-        return rooms.joinRoomFromGuest(
-          roomId,
-          parseInput(guestJoinRoomSchema, json),
+        return c.json(
+          await rooms.joinRoomFromGuest(
+            roomId,
+            parseInput(guestJoinRoomSchema, json),
+          ),
+          201,
         );
       }),
     )

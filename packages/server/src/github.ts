@@ -119,7 +119,26 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
     },
 
     async fetchUser(ghToken: string): Promise<GitHubUser | null> {
-      const { response, data } = await fetchRawUser(ghToken);
+      let response: Response;
+      let data: unknown;
+      try {
+        ({ response, data } = await fetchRawUser(ghToken));
+      } catch (error) {
+        console.error("GitHub API request failed:", error);
+        throw new DomainError(
+          "service_unavailable",
+          "GitHub API is temporarily unavailable",
+          { cause: error, code: "github_unavailable" },
+        );
+      }
+      if (response.status >= 500 || response.status === 429) {
+        console.error("GitHub API unavailable:", response.status, data);
+        throw new DomainError(
+          "service_unavailable",
+          "GitHub API is temporarily unavailable",
+          { code: "github_unavailable" },
+        );
+      }
       const user = githubUserSchema(data);
       if (response.status !== 200 || user instanceof type.errors) {
         console.error("Get User detail failure", response.status, data);

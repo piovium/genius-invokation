@@ -10,13 +10,7 @@ Backend server for the Genius Invokation TCG online platform.
    pnpm build server...
    ```
 
-2. Create `packages/server/.env` with `JWT_SECRET`:
-
-   ```env
-   JWT_SECRET=your-local-secret
-   ```
-
-   Optionally set `GH_CLIENT_ID` and `GH_CLIENT_SECRET` to enable GitHub OAuth.
+2. Optionally copy `packages/server/.env.example` to `packages/server/.env` (in development, `JWT_SECRET` falls back to an insecure dev secret and `DATABASE_URL` falls back to PGlite in `packages/server/.pglite` with automatic migrations).
 
 3. Start the development server in `packages/server`:
 
@@ -26,7 +20,7 @@ Backend server for the Genius Invokation TCG online platform.
 
    Use `pnpm debug` to attach the Node.js inspector at `127.0.0.1:9229`.
 
-When `DATABASE_URL` is unset in development, data is stored locally in `packages/server/.pglite` via PGlite; when set, the configured PostgreSQL database is used.
+When `DATABASE_URL` is unset in development, data is stored locally in `packages/server/.pglite` via PGlite and migrations run automatically on startup; when set, the configured PostgreSQL database is used.
 
 ## Database Migrations
 

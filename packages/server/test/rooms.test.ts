@@ -15,7 +15,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import {
+  DEFAULT_ASSETS_MANAGER,
+  type CharacterRawData,
+  type EntityRawData,
+} from "@gi-tcg/assets-manager";
 import { CURRENT_VERSION } from "@gi-tcg/core";
+import getData from "@gi-tcg/data";
 import type { VerifiedDeck } from "../src/decks/verify.ts";
 import { DomainError } from "../src/errors.ts";
 import { asRoomId, asUserId, createGuestId } from "../src/ids.ts";
@@ -39,6 +45,42 @@ const roomConfig: RoomConfig = {
   private: false,
   allowGuest: true,
 };
+
+async function createRealVerifiedDeck(): Promise<VerifiedDeck> {
+  DEFAULT_ASSETS_MANAGER.prepareForSync();
+  const data = getData(CURRENT_VERSION);
+  const characters: number[] = [];
+  for (const id of data.characters.keys()) {
+    const raw = (await DEFAULT_ASSETS_MANAGER.getData(id)) as
+      | CharacterRawData
+      | undefined;
+    if (raw && typeof raw.shareId === "number") {
+      characters.push(id);
+    }
+    if (characters.length === 3) {
+      break;
+    }
+  }
+  const cards: number[] = [];
+  for (const id of data.entities.keys()) {
+    const raw = (await DEFAULT_ASSETS_MANAGER.getData(id)) as
+      | EntityRawData
+      | undefined;
+    if (
+      raw &&
+      typeof raw.shareId === "number" &&
+      raw.relatedCharacterId === null &&
+      raw.relatedCharacterTags.length === 0 &&
+      raw.tags.length === 0
+    ) {
+      cards.push(id, id);
+    }
+    if (cards.length === 30) {
+      break;
+    }
+  }
+  return { characters, cards } as VerifiedDeck;
+}
 
 const dummyDeck = {
   characters: [1101, 1102, 1103],
@@ -217,5 +259,86 @@ describe("RoomManager lifecycle", () => {
         error.kind === "conflict" &&
         error.message.includes("maintenance"),
     );
+  });
+
+  it("stops waiting rooms immediately on waitForShutdown()", async () => {
+    await using tasks = new TaskScope();
+    const manager = new RoomManager({
+      profiles: { get: () => profile },
+      findUser: async () => null,
+      findDeck: async () => null,
+      coordinator: {
+        isDeploying: async () => false,
+        trackActiveRoom: async () => {},
+        untrackActiveRoom: async () => {},
+        probeHealthz: async () => ({ ok: true }),
+      },
+      archiver: {
+        sendDebugLog: () => {},
+        archiveFinishedRoom: () => {},
+      },
+      tasks,
+      signGuestToken: async () => "token",
+    });
+
+    const deck = await createRealVerifiedDeck();
+    const { room } = await manager.createRoomFromGuest({
+      name: "WaitingHost",
+      deck,
+    });
+    assert.equal(manager.getRoom(room.id).status, "waiting");
+
+    await manager.waitForShutdown();
+    assert.throws(
+      () => manager.getRoom(room.id),
+      (error: unknown) =>
+        error instanceof DomainError && error.kind === "not_found",
+    );
+  });
+
+  it("stops playing rooms immediately on shutdown when drainOnShutdown is false", async () => {
+    await using tasks = new TaskScope();
+    const untrackCalls: number[] = [];
+    const trackStarted = Promise.withResolvers<void>();
+    const trackBlocked = Promise.withResolvers<void>();
+    const manager = new RoomManager({
+      profiles: { get: () => profile },
+      findUser: async () => null,
+      findDeck: async () => null,
+      coordinator: {
+        isDeploying: async () => false,
+        trackActiveRoom: async () => {
+          trackStarted.resolve();
+          await trackBlocked.promise;
+        },
+        untrackActiveRoom: async (id) => {
+          untrackCalls.push(id);
+        },
+        probeHealthz: async () => ({ ok: true }),
+      },
+      archiver: {
+        sendDebugLog: () => {},
+        archiveFinishedRoom: () => {},
+      },
+      tasks,
+      signGuestToken: async () => "token",
+      drainOnShutdown: false,
+    });
+
+    const deck = await createRealVerifiedDeck();
+    const { room } = await manager.createRoomFromGuest({
+      name: "Host",
+      deck,
+    });
+    const joinPromise = manager.joinRoomFromGuest(room.id, {
+      name: "Guest",
+      deck,
+    });
+    await trackStarted.promise;
+    await manager.waitForShutdown();
+    trackBlocked.resolve();
+    await joinPromise;
+
+    assert.ok(untrackCalls.includes(room.id));
   });
 });

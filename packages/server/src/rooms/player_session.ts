@@ -103,9 +103,10 @@ export class PlayerSession implements PlayerIO {
   }
 
   private timerOf(active: ActiveRpc): RpcTimer {
-    const current = Number.isFinite(active.deadlineMs)
-      ? Math.max(0, Math.ceil((active.deadlineMs - performance.now()) / 1000))
-      : Number.POSITIVE_INFINITY;
+    const current = Math.max(
+      0,
+      Math.ceil((active.deadlineMs - performance.now()) / 1000),
+    );
     return { current, total: active.totalTimeout };
   }
 
@@ -292,9 +293,7 @@ export class PlayerSession implements PlayerIO {
     const activeState = this.state;
     const id = this.nextRpcId++;
     const turn = activeState.clock.beginTurn(request.request?.$case);
-    const deadlineMs = Number.isFinite(turn.timeoutSeconds)
-      ? performance.now() + turn.timeoutSeconds * 1000
-      : Number.POSITIVE_INFINITY;
+    const deadlineMs = performance.now() + turn.timeoutSeconds * 1000;
     const rpcAbort = new AbortController();
 
     try {
@@ -318,9 +317,9 @@ export class PlayerSession implements PlayerIO {
           totalTimeout: turn.totalSeconds,
           resolve: (response) =>
             settle(() => {
-              const remaining = Number.isFinite(deadlineMs)
-                ? Math.ceil((deadlineMs - performance.now()) / 1000)
-                : Number.POSITIVE_INFINITY;
+              const remaining = Math.ceil(
+                (deadlineMs - performance.now()) / 1000,
+              );
               turn.finish(remaining);
               activeState.contiguousTimeouts = 0;
               resolve(response);
@@ -332,19 +331,17 @@ export class PlayerSession implements PlayerIO {
         this.emitFrame(this.encodeActiveRpc(active, timer));
         activeState.opp.sendOppRpc(timer);
 
-        if (Number.isFinite(turn.timeoutSeconds)) {
-          timeoutHandle = setTimeout(
-            () =>
-              settle(() => {
-                turn.finish(0);
-                Promise.try(() => this.handleTimeout(activeState, request)).then(
-                  resolve,
-                  reject,
-                );
-              }),
-            Math.max(0, (turn.timeoutSeconds + RPC_GRACE_SECONDS) * 1000),
-          );
-        }
+        timeoutHandle = setTimeout(
+          () =>
+            settle(() => {
+              turn.finish(0);
+              Promise.try(() => this.handleTimeout(activeState, request)).then(
+                resolve,
+                reject,
+              );
+            }),
+          Math.max(0, (turn.timeoutSeconds + RPC_GRACE_SECONDS) * 1000),
+        );
 
         activeState.roomSignal.addEventListener(
           "abort",

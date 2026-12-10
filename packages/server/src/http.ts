@@ -15,11 +15,13 @@
 
 import console from "node:console";
 import { STATUS_CODES } from "node:http";
-import type { ErrorHandler } from "hono";
+import type { Context, ErrorHandler, TypedResponse } from "hono";
 import { createFactory } from "hono/factory";
+import type { StandardSchema } from "hono/handler";
 import { DrizzleQueryError } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { JSONParsed } from "hono/utils/types";
 import { type } from "arktype";
 import { DomainError, type DomainErrorKind } from "./errors.ts";
 import {
@@ -31,6 +33,65 @@ import {
   type PlayerId,
   type UserId,
 } from "./ids.ts";
+
+export interface ApiValidationIssue {
+  readonly slot: string;
+  readonly message: string;
+  readonly path?: string;
+}
+
+export interface ApiErrorBody {
+  readonly error: string;
+  readonly code?: string;
+  readonly issues?: ApiValidationIssue[];
+}
+
+interface RawValidationIssue {
+  readonly message: string;
+  readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>;
+}
+
+interface RawValidationSlot {
+  readonly slot: string;
+  readonly issues: ReadonlyArray<RawValidationIssue>;
+}
+
+interface RawValidationCause {
+  readonly issues?: ReadonlyArray<RawValidationSlot>;
+}
+
+function formatIssuePath(
+  path: RawValidationIssue["path"],
+): string | undefined {
+  if (!path || path.length === 0) {
+    return undefined;
+  }
+  return path
+    .map((segment) =>
+      String(typeof segment === "object" ? segment.key : segment),
+    )
+    .join(".");
+}
+
+function extractValidationIssues(
+  cause: unknown,
+): ApiValidationIssue[] | null {
+  if (!cause || typeof cause !== "object" || !("issues" in cause)) {
+    return null;
+  }
+  const rawSlots = (cause as RawValidationCause).issues;
+  if (!Array.isArray(rawSlots) || rawSlots.length === 0) {
+    return null;
+  }
+  return (rawSlots as ReadonlyArray<RawValidationSlot>).flatMap((slotEntry) =>
+    slotEntry.issues.map((issue) => {
+      const path = formatIssuePath(issue.path);
+      return path
+        ? { slot: slotEntry.slot, message: issue.message, path }
+        : { slot: slotEntry.slot, message: issue.message };
+    }),
+  );
+}
 
 const STATUS_BY_KIND = {
   bad_request: 400,
@@ -46,24 +107,45 @@ export const handleError: ErrorHandler = (error, c) => {
   if (error instanceof DomainError) {
     const status = STATUS_BY_KIND[error.kind];
     return c.json(
-      { error: error.message || STATUS_CODES[status] || "Error" },
+      {
+        error: error.message || STATUS_CODES[status] || "Error",
+        ...(error.code ? { code: error.code } : {}),
+      } satisfies ApiErrorBody,
       status,
     );
   }
   if (error instanceof DrizzleQueryError) {
     const cause = error.cause as { code?: string } | undefined;
     if (cause?.code === "23505") {
-      return c.json({ error: "Record already exists" }, 409);
+      return c.json(
+        { error: "Record already exists" } satisfies ApiErrorBody,
+        409,
+      );
     }
   }
   if (error instanceof HTTPException) {
+    const issues = extractValidationIssues(error.cause);
+    if (issues) {
+      return c.json(
+        {
+          error:
+            issues.map((issue) => issue.message).join("; ") ||
+            "Validation failed",
+          code: "validation_error",
+          issues,
+        } satisfies ApiErrorBody,
+        400,
+      );
+    }
     return c.json(
-      { error: error.message || STATUS_CODES[error.status] || "Error" },
+      {
+        error: error.message || STATUS_CODES[error.status] || "Error",
+      } satisfies ApiErrorBody,
       error.status,
     );
   }
-  console.error(error);
-  return c.json({ error: "Internal Server Error" }, 500);
+  console.error(`Unhandled error on ${c.req.method} ${c.req.path}:`, error);
+  return c.json({ error: "Internal Server Error" } satisfies ApiErrorBody, 500);
 };
 
 export const intParam = type.string.pipe((value, ctx) => {
@@ -153,10 +235,40 @@ export function parseInput<T>(
   return result;
 }
 
-// Wrap ArkType schemas as function validators: Hono's Standard Schema path calls
-// `issues.map(...)`, which preserves the ArkErrors subclass and crashes in toJSON().
-export function validate<T>(
-  schema: (data: unknown) => T | InstanceType<typeof type.errors>,
-) {
-  return (value: unknown): T => parseInput(schema, value);
+// Convert ArkErrors into a plain array so Hono's `issues.map(...)` does not trigger
+// ArkErrors.toJSON() bugs while preserving separate In/Out types for Hono RPC clients.
+export function validate<In, Out>(
+  schema: StandardSchema<In, Out>,
+): StandardSchema<In, Out> {
+  return {
+    "~standard": {
+      validate(value) {
+        const result = schema["~standard"].validate(value);
+        if (result instanceof Promise) {
+          return result.then((resolved) =>
+            resolved.issues ? { issues: [...resolved.issues] } : resolved,
+          );
+        }
+        return result.issues ? { issues: [...result.issues] } : result;
+      },
+    },
+  };
+}
+
+export function typedJsonInput<In>(): StandardSchema<In, unknown> {
+  return {
+    "~standard": {
+      validate: (value) => ({ value }),
+    },
+  };
+}
+
+export function rawJsonResponse<T, S extends ContentfulStatusCode = 200>(
+  c: Context,
+  json: string,
+  status?: S,
+): Response & TypedResponse<JSONParsed<T>, S, "json"> {
+  c.header("Content-Type", "application/json; charset=UTF-8");
+  return c.body(json, status) as unknown as Response &
+    TypedResponse<JSONParsed<T>, S, "json">;
 }

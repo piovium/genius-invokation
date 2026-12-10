@@ -26,6 +26,7 @@ import {
   type AppEnv,
   type PlayerEnv,
   type Principal,
+  unicodeLength,
   type UserEnv,
   validate,
 } from "./http.ts";
@@ -136,22 +137,29 @@ const githubCallbackQuery = type({
   code: "string >= 1",
 });
 
+const devLoginSchema = type({
+  id: "number.integer & number.safe & number > 0",
+  "name?": unicodeLength(1, 64),
+});
+
 export function createAuthRoutes(deps: {
   env: ServerEnv;
   github: GitHubClient;
-  upsertUser: (id: UserId, ghToken: string) => Promise<void>;
+  upsertUser: (id: UserId, ghToken: string, name?: string) => Promise<void>;
 }) {
   const { env, github, upsertUser } = deps;
 
-  return apiFactory.createApp().get(
-    "/github/callback",
-    apiFactory.defineHandler({ query: validate(githubCallbackQuery) })(
-      async (_c, { query: { code } }) => {
-        const { id, ghToken } = await github.exchangeCode(code);
-        await upsertUser(id, ghToken);
-        const accessToken = await signUserToken(id, env.jwtSecret);
-        const originExpr = env.isProduction ? "window.location.origin" : '"*"';
-        return `<!DOCTYPE html>
+  return apiFactory
+    .createApp()
+    .get(
+      "/github/callback",
+      apiFactory.defineHandler({ query: validate(githubCallbackQuery) })(
+        async (_c, { query: { code } }) => {
+          const { id, ghToken } = await github.exchangeCode(code);
+          await upsertUser(id, ghToken);
+          const accessToken = await signUserToken(id, env.jwtSecret);
+          const originExpr = env.isProduction ? "window.location.origin" : '"*"';
+          return `<!DOCTYPE html>
 <title>Login Success</title>
 <p>Redirecting back...</p>
 <script>
@@ -164,7 +172,23 @@ export function createAuthRoutes(deps: {
   );
   window.close();
 </script>`;
-      },
-    ),
-  );
+        },
+      ),
+    )
+    .post(
+      "/dev-login",
+      apiFactory.defineHandler({ json: validate(devLoginSchema) })(
+        async (_c, { json }) => {
+          if (env.isProduction) {
+            throw new DomainError("not_found");
+          }
+          const userId = asUserId(json.id);
+          await upsertUser(userId, "dev", json.name);
+          return {
+            accessToken: await signUserToken(userId, env.jwtSecret),
+            userId,
+          };
+        },
+      ),
+    );
 }

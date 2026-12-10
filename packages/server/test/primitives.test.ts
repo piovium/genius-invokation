@@ -86,9 +86,17 @@ describe("loadEnv", () => {
     assert.equal(invalidLimit.databaseConnectionLimit, undefined);
   });
 
-  it("enforces JWT_SECRET and S3 cross-field requirements", () => {
+  it("allows dev JWT fallback outside production and enforces JWT_SECRET in production", () => {
+    const devFallback = loadEnv({ NODE_TEST_CONTEXT: "1" });
+    assert.ok(devFallback.jwtSecret.length > 0);
+    assert.equal(devFallback.isProduction, false);
+
     assert.throws(
-      () => loadEnv({ JWT_SECRET: "" }),
+      () => loadEnv({ NODE_ENV: "production", JWT_SECRET: "" }),
+      /JWT_SECRET environment variable is not set\./,
+    );
+    assert.throws(
+      () => loadEnv({ NODE_ENV: "production" }),
       /JWT_SECRET environment variable is not set\./,
     );
     assert.throws(() => loadEnv({ JWT_SECRET: "secret", PORT: "99999" }));

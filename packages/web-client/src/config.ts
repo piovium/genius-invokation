@@ -15,6 +15,10 @@
 
 import { SERVER_HOST, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 
-export const BACKEND_BASE_URL = `${SERVER_HOST || location.origin}${WEB_CLIENT_BASE_PATH}api`;
+const ORIGIN = import.meta.env.DEV
+  ? location.origin
+  : SERVER_HOST || location.origin;
+
+export const BACKEND_BASE_URL = `${ORIGIN}${WEB_CLIENT_BASE_PATH}api`;
 
 export const GITHUB_AUTH_REDIRECT_URL = `${BACKEND_BASE_URL}/auth/github/callback`;

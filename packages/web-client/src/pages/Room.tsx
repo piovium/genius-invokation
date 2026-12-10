@@ -17,7 +17,18 @@ import { paths } from "../router";
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { Layout } from "../layouts/Layout";
 import {
-  PlayerInfo,
+  api,
+  ApiError,
+  assertOk,
+  openSseStream,
+  readJson,
+  type PlayerInfo,
+  type RpcTimer,
+  type SSEInitialized,
+  type SSEPayload,
+  type SSERpcData,
+} from "../api";
+import {
   roomCodeToId,
   getPlayerAvatarUrl,
   getErrorMessage,
@@ -39,7 +50,6 @@ import {
   Component,
   createUniqueId,
 } from "solid-js";
-import axios, { AxiosError } from "axios";
 import "@gi-tcg/web-ui-core/style.css";
 import EventSourceStream from "@server-sent-stream/web";
 import {
@@ -61,28 +71,7 @@ import type { CancellablePlayerIO } from "@gi-tcg/core";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 
-import { fetchProfile, type ProfileSummary } from "../profiles";
-
-interface InitializedPayload {
-  profile: ProfileSummary;
-  who: 0 | 1;
-  config: {
-    watchable: boolean;
-  };
-  myPlayerInfo: PlayerInfo;
-  oppPlayerInfo: PlayerInfo;
-}
-
-interface RpcTimer {
-  current: number;
-  total: number;
-}
-
-interface ActionRequestPayload {
-  id: number;
-  timer: RpcTimer;
-  request: string;
-}
+import { fetchProfile } from "../profiles";
 
 const SSE_RECONNECT_TIMEOUT = 30 * 1000;
 const SSE_RETRY_BASE_MS = 1000;
@@ -96,13 +85,10 @@ const sleepMs = (ms: number) =>
   });
 
 const isRetryableRpcSubmitError = (error: unknown) => {
-  if (!(error instanceof AxiosError)) {
-    return false;
+  if (error instanceof ApiError) {
+    return error.status === 429 || error.status >= 500;
   }
-  const status = error.response?.status;
-  return (
-    typeof status === "undefined" || status === 429 || status >= 500
-  );
+  return error instanceof TypeError;
 };
 
 interface ReconnectSseOptions<T> {
@@ -175,37 +161,14 @@ const createReconnectSse = <T,>(
     activating = true;
     const controller = new AbortController();
     abortController = controller;
-    axios
-      .get(typeof url === "function" ? url() : url, {
-        headers: {
-          Accept: "text/event-stream",
-        },
-        responseType: "stream",
-        signal: controller.signal,
-        adapter: "fetch",
-        // Override axios.defaults.timeout so long-lived SSE streams are not aborted.
-        timeout: 0,
-        validateStatus: () => true, // Accept all status codes
-      })
+    const resolvedUrl = typeof url === "function" ? url() : url;
+    openSseStream(resolvedUrl, controller.signal)
       .then(async (response) => {
-        if (response.status !== 200) {
-          activating = false;
-          onError?.(
-            new AxiosError(
-              response.statusText,
-              `${response.status}`,
-              void 0,
-              void 0,
-              response,
-            ),
-          );
-          if (response.status >= 500 || response.status === 429) {
-            scheduleRetry();
-          }
-          return;
+        console.log(`${resolvedUrl} CONNECTED`);
+        const data = response.body;
+        if (!data) {
+          throw new Error("Empty SSE stream");
         }
-        console.log(`${url} CONNECTED`);
-        const data: ReadableStream = response.data;
         const reader = data.pipeThrough(new EventSourceStream()).getReader();
 
         activating = false;
@@ -248,8 +211,14 @@ const createReconnectSse = <T,>(
         if (cancelled || ended) {
           return;
         }
-        onError?.(error);
-        scheduleRetry();
+        onError?.(error instanceof Error ? error : new Error(String(error)));
+        if (
+          !(error instanceof ApiError) ||
+          error.status >= 500 ||
+          error.status === 429
+        ) {
+          scheduleRetry();
+        }
       });
   };
 
@@ -308,7 +277,7 @@ function RoomSession(props: {
   const id = () => roomCodeToId(props.code);
   const { status } = useAuth();
   const [playerIo, setPlayerIo] = createSignal<WebUiPlayerIO>();
-  const [initialized, setInitialized] = createSignal<InitializedPayload>();
+  const [initialized, setInitialized] = createSignal<SSEInitialized>();
   const [loading, setLoading] = createSignal(true);
   const [failed, setFailed] = createSignal<null | string>(null);
   const [chessboard, setChessboard] =
@@ -318,39 +287,31 @@ function RoomSession(props: {
   const [observerMode, setObserverMode] = createSignal(false);
   const [oppPlayerIo, setOppPlayerIo] = createSignal<CancellablePlayerIO>();
 
-  const reportStreamError = async (e: Error) => {
+  const reportStreamError = (e: Error) => {
+    const message = getErrorMessage(e);
     if (!initialized()) {
       setLoading(false);
-      setFailed(getErrorMessage(e));
-    }
-    if (e instanceof AxiosError) {
-      const response = e.response;
-      if (response?.data instanceof ReadableStream) {
-        try {
-          response.data = await new Response(response.data).json();
-        } catch {}
-        const message = getErrorMessage(e);
-        if (initialized()) {
-          alert(message);
-        } else {
-          setLoading(false);
-          setFailed(message);
-        }
-        console.error(response.data);
-      }
+      setFailed(message);
+    } else if (e instanceof ApiError) {
+      alert(message);
     }
     console.error(e);
   };
 
-  const initializeClient = async (payload: InitializedPayload) => {
+  const initializeClient = async (payload: SSEInitialized) => {
     const profile = await fetchProfile(payload.profile);
     const onGiveUp = async () => {
       try {
-        const { data } = await axios.post(
-          `rooms/${id()}/players/${props.playerId}/giveUp`,
+        await assertOk(
+          api.rooms[":roomId"].players[":targetPlayerId"].giveUp.$post({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(props.playerId),
+            },
+          }),
         );
       } catch (e) {
-        if (e instanceof AxiosError) {
+        if (e instanceof ApiError) {
           alert(getErrorMessage(e));
         }
         console.error(e);
@@ -370,7 +331,7 @@ function RoomSession(props: {
     }
   };
 
-  const onActionRequested = async (payload: ActionRequestPayload) => {
+  const onActionRequested = async (payload: SSERpcData) => {
     const io = playerIo();
     if (!io || payload.id === lastRpcId) {
       return;
@@ -387,21 +348,22 @@ function RoomSession(props: {
     let attemptIndex = 0;
     for (;;) {
       try {
-        await axios.post(
-          `rooms/${id()}/players/${props.playerId}/actionResponse`,
-          {
-            id: payload.id,
-            response: encodedResponse,
-          },
+        await assertOk(
+          api.rooms[":roomId"].players[":targetPlayerId"].actionResponse.$post({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(props.playerId),
+            },
+            json: {
+              id: payload.id,
+              response: encodedResponse,
+            },
+          }),
         );
         return;
       } catch (e) {
         // Retry may observe 404 if the previous attempt already landed on the server.
-        if (
-          attemptIndex > 0 &&
-          e instanceof AxiosError &&
-          e.response?.status === 404
-        ) {
+        if (attemptIndex > 0 && e instanceof ApiError && e.status === 404) {
           return;
         }
         if (
@@ -416,7 +378,7 @@ function RoomSession(props: {
           // Clear deduplication ID after retries fail so a subsequent SSE reconnect can re-prompt.
           lastRpcId = null;
         }
-        if (e instanceof AxiosError) {
+        if (e instanceof ApiError) {
           alert(getErrorMessage(e));
         }
         console.error(e);
@@ -430,10 +392,12 @@ function RoomSession(props: {
       return;
     }
     try {
-      const { data } = await axios.delete(`rooms/${id()}`);
+      await assertOk(
+        api.rooms[":roomId"].$delete({ param: { roomId: String(id()) } }),
+      );
       history.back();
     } catch (e) {
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e));
       }
       console.error(e);
@@ -501,23 +465,31 @@ function RoomSession(props: {
   };
 
   const roomInfo = createMemo(() =>
-    axios.get<{ status: string }>(`rooms/${id()}`).then(({ data }) => data),
+    readJson(api.rooms[":roomId"].$get({ param: { roomId: String(id()) } })),
   );
   const loadingNotice = () => (
     <div class="mb-3 alert alert-outline-info">{t("roomLoading")}</div>
   );
 
   const [fetchMyNotification, abortMyNotification, ensureMyNotification] =
-    createReconnectSse(
-      () => `rooms/${id()}/players/${props.playerId}/notification`,
-      async (payload: any) => {
+    createReconnectSse<SSEPayload>(
+      () =>
+        api.rooms[":roomId"].players[":targetPlayerId"].notification
+          .$url({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(props.playerId),
+            },
+          })
+          .toString(),
+      async (payload) => {
         setLoading(false);
         switch (payload.type) {
           case "initialized": {
             await initializeClient(payload);
             setFailed(null);
             setInitialized(payload);
-            if (payload?.config?.watchable && allowWatchOpp()) {
+            if (payload.config.watchable && allowWatchOpp()) {
               setObserverMode(true);
             }
             break;
@@ -532,7 +504,7 @@ function RoomSession(props: {
             break;
           }
           case "rpc": {
-            const rpc: ActionRequestPayload | null = payload.data;
+            const rpc = payload.data;
             if (rpc) {
               onActionRequested(rpc);
             } else {
@@ -553,7 +525,8 @@ function RoomSession(props: {
             void refresh(roomInfo);
             break;
           }
-          default: {
+          case "waiting":
+          case "ping": {
             console.log("%c%s", "color: green", JSON.stringify(payload));
             break;
           }
@@ -561,7 +534,7 @@ function RoomSession(props: {
       },
       {
         onError: reportStreamError,
-        isTerminal: (payload: { type?: string }) => payload?.type === "closed",
+        isTerminal: (payload) => payload.type === "closed",
       },
     );
 
@@ -569,9 +542,17 @@ function RoomSession(props: {
   const allowWatchOpp = () => !props.action;
 
   const [fetchOppNotification, abortOppNotification, ensureOppNotification] =
-    createReconnectSse(
-      () => `rooms/${id()}/players/${getOppPlayerId()}/notification`,
-      (payload: any) => {
+    createReconnectSse<SSEPayload>(
+      () =>
+        api.rooms[":roomId"].players[":targetPlayerId"].notification
+          .$url({
+            param: {
+              roomId: String(id()),
+              targetPlayerId: String(getOppPlayerId()),
+            },
+          })
+          .toString(),
+      (payload) => {
         switch (payload.type) {
           case "initialized": {
             const myPlayerIo = playerIo();
@@ -587,7 +568,7 @@ function RoomSession(props: {
             break;
           }
           case "rpc": {
-            const rpc: ActionRequestPayload | null = payload.data;
+            const rpc = payload.data;
             if (rpc) {
               const request = RpcRequest.decode(base64Decode(rpc.request));
               oppPlayerIo()
@@ -603,7 +584,9 @@ function RoomSession(props: {
           case "closed": {
             break;
           }
-          default: {
+          case "waiting":
+          case "ping":
+          case "oppRpc": {
             console.log("%c%s", "color: orange", JSON.stringify(payload));
             break;
           }
@@ -611,7 +594,7 @@ function RoomSession(props: {
       },
       {
         onError: reportStreamError,
-        isTerminal: (payload: { type?: string }) => payload?.type === "closed",
+        isTerminal: (payload) => payload.type === "closed",
       },
     );
 
@@ -627,7 +610,9 @@ function RoomSession(props: {
 
   const downloadGameLog = async () => {
     try {
-      const { data } = await axios.get(`rooms/${id()}/gameLog`);
+      const data = await readJson(
+        api.rooms[":roomId"].gameLog.$get({ param: { roomId: String(id()) } }),
+      );
       const blob = new Blob([JSON.stringify(data)], {
         type: "application/json",
       });
@@ -639,7 +624,7 @@ function RoomSession(props: {
       URL.revokeObjectURL(url);
       a.remove();
     } catch (e) {
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e));
       }
       console.error(e);

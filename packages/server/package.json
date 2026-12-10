@@ -3,16 +3,23 @@
   "private": true,
   "version": "0.21.0",
   "type": "module",
+  "exports": {
+    "./contract": {
+      "types": "./src/contract.ts"
+    }
+  },
   "imports": {
     "#custom-data-loader": "@gi-tcg/custom-data-loader/gts/data"
   },
   "scripts": {
-    "dev": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --watch src/main.ts",
+    "dev": "NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --watch --watch-path=src --watch-path=presets src/main.ts",
     "start": "NODE_ENV=production node --experimental-vm-modules src/main.ts",
     "check": "tsc --noEmit",
-    "debug": "pnpm db:migrate && NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --inspect=127.0.0.1:9229 --watch src/main.ts",
+    "check:schemas": "node scripts/generate-schemas.ts --check",
+    "debug": "NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env --experimental-vm-modules --inspect=127.0.0.1:9229 --watch --watch-path=src --watch-path=presets src/main.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
+    "db:studio": "drizzle-kit studio",
     "generate:schemas": "node scripts/generate-schemas.ts",
     "test": "node --experimental-vm-modules --test test/*.test.ts"
   },
@@ -43,7 +50,6 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",
-    "@gi-tcg/web-client": "workspace:*",
     "@types/pg": "^8.15.6",
     "@types/semver": "^7.7.1",
     "drizzle-kit": "1.0.0-rc.4",

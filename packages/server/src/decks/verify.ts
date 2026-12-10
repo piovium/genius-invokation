@@ -51,10 +51,10 @@ export type DeckVerificationErrorCode =
   (typeof DeckVerificationErrorCode)[keyof typeof DeckVerificationErrorCode];
 
 export class DeckVerificationError extends DomainError {
-  readonly code: DeckVerificationErrorCode;
+  override readonly code: DeckVerificationErrorCode;
 
   constructor(code: DeckVerificationErrorCode, message: string) {
-    super("bad_request", message);
+    super("bad_request", message, { code });
     this.code = code;
   }
 }

@@ -64,7 +64,11 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
   const coordinator = createDeployCoordinator(redis);
   const github = createGitHubClient(env.github);
 
-  const users = createUsersService({ db: dbHandle.db, github });
+  const users = createUsersService({
+    db: dbHandle.db,
+    github,
+    allowDevTokens: !env.isProduction,
+  });
   const decks = createDecksService({ db: dbHandle.db, profiles });
   const games = createGamesService({ db: dbHandle.db });
 
@@ -84,6 +88,7 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     archiver,
     tasks,
     signGuestToken: (guestId) => signGuestToken(guestId, env.jwtSecret),
+    drainOnShutdown: env.isProduction,
   });
 
   return {

@@ -24,6 +24,7 @@ import {
 import { DomainError } from "../errors.ts";
 import type { PlayerId, RoomId } from "../ids.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
+import type { TaskScope } from "../tasks.ts";
 import type { PlayerSession } from "./player_session.ts";
 import type {
   CreateRoomConfig,
@@ -192,6 +193,7 @@ export class Room implements Disposable {
   joinAndStart(
     participant: PlayerSession,
     onGameError: (error: unknown) => void,
+    tasks?: TaskScope,
   ) {
     if (this.state.status !== "waiting") {
       throw new DomainError("conflict", `Room ${this.id} is not waiting`);
@@ -223,7 +225,7 @@ export class Room implements Disposable {
       this.stop();
       throw new DomainError(
         "internal",
-        `Failed to create initial game state: ${error}; propably due to invalid decks`,
+        `Failed to create initial game state: ${error}; probably due to invalid decks`,
       );
     }
 
@@ -255,7 +257,13 @@ export class Room implements Disposable {
     player0.bind(0, game, player1, this.config, this.signal);
     player1.bind(1, game, player0, this.config, this.signal);
 
-    void this.runGameLoop(game, player0, player1, onGameError);
+    if (tasks) {
+      tasks.spawn(`game-loop:${this.id}`, () =>
+        this.runGameLoop(game, player0, player1, onGameError),
+      );
+    } else {
+      void this.runGameLoop(game, player0, player1, onGameError);
+    }
   }
 
   private async runGameLoop(

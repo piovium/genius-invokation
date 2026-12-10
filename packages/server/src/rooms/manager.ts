@@ -64,6 +64,7 @@ export interface RoomManagerDeps {
   readonly archiver: RoomArchiver;
   readonly tasks: TaskScope;
   readonly signGuestToken: (guestId: GuestId) => Promise<string>;
+  readonly drainOnShutdown?: boolean;
 }
 
 function toShuffled<T>(array: readonly T[]): T[] {
@@ -94,6 +95,12 @@ export class RoomManager implements AsyncDisposable {
   async waitForShutdown() {
     console.log(`Waiting for ${this.rooms.size} rooms to stop...`);
     this.shutdownAbort.abort();
+    const drainOnShutdown = this.deps.drainOnShutdown ?? true;
+    for (const room of [...this.rooms.values()]) {
+      if (!drainOnShutdown || room.status === "waiting") {
+        room.stop();
+      }
+    }
     if (!this.shutdownResolvers && this.rooms.size !== 0) {
       this.shutdownResolvers = Promise.withResolvers();
     }
@@ -390,7 +397,7 @@ export class RoomManager implements AsyncDisposable {
       targetRoom.compiledProfile,
     );
     const room = this.commitJoinRoom(playerInfo, roomId);
-    await this.deps.coordinator.trackActiveRoom(roomId, room.config);
+    await this.trackRoomIfPlaying(room);
   }
 
   async joinRoomFromGuest(roomId: RoomId, params: GuestJoinRoomParams) {
@@ -400,19 +407,33 @@ export class RoomManager implements AsyncDisposable {
       targetRoom.compiledProfile,
     );
     const room = this.commitJoinRoom(guest.playerInfo, roomId);
-    await this.deps.coordinator.trackActiveRoom(roomId, room.config);
+    await this.trackRoomIfPlaying(room);
     return { accessToken: guest.accessToken, playerId: guest.playerId };
+  }
+
+  private async trackRoomIfPlaying(room: Room) {
+    if (room.status !== "playing") {
+      return;
+    }
+    await this.deps.coordinator.trackActiveRoom(room.id, room.config);
+    if (room.status !== "playing") {
+      await this.deps.coordinator.untrackActiveRoom(room.id);
+    }
   }
 
   // Synchronous critical section: re-check room/seat invariants and start immediately.
   private commitJoinRoom(playerInfo: PlayerInfo, roomId: RoomId): Room {
     const room = this.preflightJoin(playerInfo.isGuest, playerInfo.id, roomId);
-    room.joinAndStart(new PlayerSession(playerInfo), (error) => {
-      this.deps.archiver.sendDebugLog("gameErrorLog", {
-        em: inspect(error),
-        ...room.getStateLog(),
-      });
-    });
+    room.joinAndStart(
+      new PlayerSession(playerInfo),
+      (error) => {
+        this.deps.archiver.sendDebugLog("gameErrorLog", {
+          em: inspect(error),
+          ...room.getStateLog(),
+        });
+      },
+      this.deps.tasks,
+    );
     this.activePlayerRooms.set(playerInfo.id, room);
     return room;
   }

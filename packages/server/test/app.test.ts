@@ -14,107 +14,89 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
+import {
+  DEFAULT_ASSETS_MANAGER,
+  type CharacterRawData,
+  type EntityRawData,
+} from "@gi-tcg/assets-manager";
+import { CURRENT_VERSION } from "@gi-tcg/core";
+import getData from "@gi-tcg/data";
 import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { Hono } from "hono";
-import { createApp } from "../src/app.ts";
+import { hc } from "hono/client";
+import { renderSchemas, SCHEMA_DIR } from "../scripts/generate-schemas.ts";
+import { type ApiApp, createApiApp, createApp } from "../src/app.ts";
+import type { ApiErrorBody } from "../src/contract.ts";
 import { loadEnv } from "../src/env.ts";
 import { asUserId } from "../src/ids.ts";
-import { ProfileRegistry } from "../src/profiles/index.ts";
 import { loadReference } from "../src/profiles/reference.ts";
 import { presetSchema } from "../src/profiles/schema.ts";
-import type { ServerRuntime } from "../src/runtime.ts";
-import { TaskScope } from "../src/tasks.ts";
+import { createRuntime } from "../src/runtime.ts";
 
-async function createTestApp() {
-  const env = loadEnv({ JWT_SECRET: "test-secret" });
-  const profiles = await ProfileRegistry.load();
-
-  const runtime = {
-    env,
-    db: {} as ServerRuntime["db"],
-    tasks: new TaskScope(),
-    coordinator: {
-      isDeploying: async () => false,
-      trackActiveRoom: async () => {},
-      untrackActiveRoom: async () => {},
-      probeHealthz: async () => ({ ok: true as const }),
-    },
-    github: {
-      exchangeCode: async () => ({ id: asUserId(1), ghToken: "token" }),
-      fetchUser: async () => null,
-    },
-    profiles,
-    users: {
-      findById: async () => null,
-      upsertUser: async () => {},
-      updateUserInfo: async () => {},
-    },
-    decks: {
-      deckToCode: async () => {
-        throw new Error("unused");
-      },
-      createDeck: async () => {
-        throw new Error("unused");
-      },
-      getAllDecks: async () => ({ data: [], count: 0 }),
-      getDeck: async () => null,
-      updateDeck: async () => {
-        throw new Error("unused");
-      },
-      deleteDeck: async () => {},
-    },
-    games: {
-      addGame: async () => {
-        throw new Error("unused");
-      },
-      getAllGames: async () => ({ data: [], count: 0 }),
-      getGame: async () => null,
-      getGamesForUser: async () => ({ data: [], count: 0 }),
-    },
-    rooms: {
-      getAllRooms: () => [],
-      currentRoom: () => null,
-      getRoom: () => {
-        throw new Error("unused");
-      },
-      getRoomGameLog: () => {
-        throw new Error("unused");
-      },
-      getRoomGameLogJson: () => {
-        throw new Error("unused");
-      },
-      deleteRoom: () => {},
-      createRoomFromUser: async () => {
-        throw new Error("unused");
-      },
-      createRoomFromGuest: async () => {
-        throw new Error("unused");
-      },
-      joinRoomFromUser: async () => {},
-      joinRoomFromGuest: async () => {
-        throw new Error("unused");
-      },
-      prepareNotification: () => {
-        throw new Error("unused");
-      },
-      receivePlayerResponse: () => {},
-      receivePlayerGiveUp: () => {},
-    } as unknown as ServerRuntime["rooms"],
-    disposeStack: new AsyncDisposableStack(),
-  } satisfies ServerRuntime;
-
-  return createApp(
-    runtime,
-    new Hono().get("*", (c) => c.html("SPA")),
-  );
+async function findValidDeck() {
+  DEFAULT_ASSETS_MANAGER.prepareForSync();
+  const data = getData(CURRENT_VERSION);
+  const characters: number[] = [];
+  for (const id of data.characters.keys()) {
+    const raw = (await DEFAULT_ASSETS_MANAGER.getData(id)) as
+      | CharacterRawData
+      | undefined;
+    if (raw && typeof raw.shareId === "number") {
+      characters.push(id);
+    }
+    if (characters.length === 3) {
+      break;
+    }
+  }
+  const cards: number[] = [];
+  for (const id of data.entities.keys()) {
+    const raw = (await DEFAULT_ASSETS_MANAGER.getData(id)) as
+      | EntityRawData
+      | undefined;
+    if (
+      raw &&
+      typeof raw.shareId === "number" &&
+      raw.relatedCharacterId === null &&
+      raw.relatedCharacterTags.length === 0 &&
+      raw.tags.length === 0
+    ) {
+      cards.push(id, id);
+    }
+    if (cards.length === 30) {
+      break;
+    }
+  }
+  assert.equal(characters.length, 3);
+  assert.equal(cards.length, 30);
+  return { characters, cards };
 }
 
-describe("Hono v5 app", () => {
+describe("Hono v5 app & PGlite integration", () => {
   it("handles API routing, 405 Method Not Allowed, 404 JSON, validation errors, CORS, and profile ETags", async () => {
-    const app = await createTestApp();
+    const runtime = await createRuntime(
+      loadEnv({
+        JWT_SECRET: "test-secret",
+        PGLITE_DATA_DIR: "memory://",
+        NODE_TEST_CONTEXT: "1",
+      }),
+    );
+    await using stack = runtime.disposeStack;
+    stack.use(runtime.rooms);
+
+    const app = createApp(
+      {
+        ...runtime,
+        github: {
+          exchangeCode: async () => ({ id: asUserId(1), ghToken: "token" }),
+          fetchUser: async () => null,
+        },
+      },
+      new Hono().get("*", (c) => c.html("SPA")),
+    );
     const apiBase = `${WEB_CLIENT_BASE_PATH}api`;
 
     const hello = await app.request(`${apiBase}/hello`);
@@ -144,8 +126,10 @@ describe("Hono v5 app", () => {
       body: JSON.stringify({ name: "x", characters: [], cards: [] }),
     });
     assert.equal(invalidDeck.status, 400);
-    const invalidJson = (await invalidDeck.json()) as { error?: unknown };
+    const invalidJson = (await invalidDeck.json()) as ApiErrorBody;
+    assert.equal(invalidJson.code, "validation_error");
     assert.equal(typeof invalidJson.error, "string");
+    assert.ok(Array.isArray(invalidJson.issues) && invalidJson.issues.length > 0);
 
     const malformedJson = await app.request(`${apiBase}/decks/version`, {
       method: "POST",
@@ -209,9 +193,154 @@ describe("Hono v5 app", () => {
     });
     assert.equal(profilesNotModified.status, 304);
   });
+
+  it("supports typed hc<ApiApp>() end-to-end flows with real PGlite persistence", async () => {
+    const runtime = await createRuntime(
+      loadEnv({
+        JWT_SECRET: "test-secret",
+        PGLITE_DATA_DIR: "memory://",
+        NODE_TEST_CONTEXT: "1",
+      }),
+    );
+    await using stack = runtime.disposeStack;
+    stack.use(runtime.rooms);
+
+    const apiApp = createApiApp(runtime);
+    const client = hc<ApiApp>("http://localhost", {
+      fetch: (input: string | URL | Request, init?: RequestInit) =>
+        apiApp.request(input, init),
+    });
+
+    const loginRes = await client.auth["dev-login"].$post({
+      json: { id: 42, name: "Tester" },
+    });
+    assert.equal(loginRes.status, 200);
+    const { accessToken, userId } = await loginRes.json();
+    assert.equal(userId, 42);
+    const authHeaders = { Authorization: `Bearer ${accessToken}` };
+
+    const meRes = await client.users.me.$get(undefined, {
+      headers: authHeaders,
+    });
+    assert.equal(meRes.status, 200);
+    const me = await meRes.json();
+    assert.equal(me?.id, 42);
+    assert.equal(me?.name, "Tester");
+
+    const patchUserRes = await client.users.me.$patch(
+      { json: { chessboardColor: "#112233", name: "UpdatedTester" } },
+      { headers: authHeaders },
+    );
+    assert.equal(patchUserRes.status, 200);
+
+    const userByIdRes = await client.users[":id"].$get(
+      { param: { id: "42" } },
+      { headers: authHeaders },
+    );
+    assert.equal(userByIdRes.status, 200);
+    assert.equal((await userByIdRes.json()).chessboardColor, "#112233");
+
+    const validDeck = await findValidDeck();
+    const badDeckRes = await client.decks.$post(
+      {
+        json: {
+          name: "Bad",
+          characters: [9999991, 9999992, 9999993],
+          cards: validDeck.cards,
+        },
+      },
+      { headers: authHeaders },
+    );
+    assert.equal(badDeckRes.status, 400);
+    const badDeckBody = (await badDeckRes.json()) as unknown as ApiErrorBody;
+    assert.equal(badDeckBody.code, "NotFoundError");
+
+    const createDeckRes = await client.decks.$post(
+      { json: { name: "Starter", ...validDeck } },
+      { headers: authHeaders },
+    );
+    assert.equal(createDeckRes.status, 201);
+    const createdDeck = await createDeckRes.json();
+    assert.ok(createdDeck.code.length > 0);
+
+    const filteredDecksRes = await client.decks.$get(
+      {
+        query: {
+          profileId: runtime.profiles.defaultProfileId,
+          take: "100",
+        },
+      },
+      { headers: authHeaders },
+    );
+    assert.equal(filteredDecksRes.status, 200);
+    const filteredDecks = await filteredDecksRes.json();
+    assert.equal(filteredDecks.count, 1);
+    assert.equal(filteredDecks.data[0]?.id, createdDeck.id);
+
+    const patchDeckRes = await client.decks[":deckId"].$patch(
+      {
+        param: { deckId: String(createdDeck.id) },
+        json: { name: "RenamedStarter" },
+      },
+      { headers: authHeaders },
+    );
+    assert.equal(patchDeckRes.status, 200);
+    assert.equal((await patchDeckRes.json()).name, "RenamedStarter");
+
+    const createSecondDeckRes = await client.decks.$post(
+      { json: { name: "Temporary", ...validDeck } },
+      { headers: authHeaders },
+    );
+    assert.equal(createSecondDeckRes.status, 201);
+    const secondDeck = await createSecondDeckRes.json();
+    const deleteDeckRes = await client.decks[":deckId"].$delete(
+      { param: { deckId: String(secondDeck.id) } },
+      { headers: authHeaders },
+    );
+    assert.equal(deleteDeckRes.status, 200);
+
+    const createRoomRes = await client.rooms.$post(
+      { json: { hostDeckId: createdDeck.id, allowGuest: true } },
+      { headers: authHeaders },
+    );
+    assert.equal(createRoomRes.status, 201);
+    const { room } = await createRoomRes.json();
+    assert.equal(room.status, "waiting");
+
+    const guestJoinRes = await client.rooms[":roomId"].players.$post({
+      param: { roomId: String(room.id) },
+      json: { name: "GuestTwo", deck: validDeck },
+    });
+    assert.equal(guestJoinRes.status, 201);
+    const guestJoin = await guestJoinRes.json();
+    assert.ok(guestJoin && "accessToken" in guestJoin);
+  });
+
+  it("blocks /auth/dev-login when isProduction is true", async () => {
+    const runtime = await createRuntime(
+      loadEnv({
+        JWT_SECRET: "test-secret",
+        PGLITE_DATA_DIR: "memory://",
+        NODE_TEST_CONTEXT: "1",
+      }),
+    );
+    await using stack = runtime.disposeStack;
+    stack.use(runtime.rooms);
+
+    const prodApi = createApiApp({
+      ...runtime,
+      env: { ...runtime.env, isProduction: true },
+    });
+    const res = await prodApi.request("/auth/dev-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: 1, name: "Blocked" }),
+    });
+    assert.equal(res.status, 404);
+  });
 });
 
-describe("Profile presets", () => {
+describe("Profile presets & generated JSON Schemas", () => {
   it("validates bundled preset manifests with ArkType schemas", async () => {
     for (const rel of [
       "lianyu/live/preset.yml",
@@ -227,6 +356,14 @@ describe("Profile presets", () => {
         presetSchema,
       );
       assert.ok(loaded.value.id.includes("/"));
+    }
+  });
+
+  it("keeps checked-in JSON Schemas in sync with ArkType definitions", async () => {
+    const rendered = renderSchemas();
+    for (const [filename, expected] of Object.entries(rendered)) {
+      const actual = await readFile(path.resolve(SCHEMA_DIR, filename), "utf8");
+      assert.equal(actual, expected, `${filename} is out of date`);
     }
   });
 });

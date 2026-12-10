@@ -17,7 +17,7 @@ import { Accessor, createMemo, createSignal, createStore } from "solid-js";
 import { makePersisted } from "@solid-primitives/storage";
 import type { DeckInfo } from "./pages/Decks";
 import type { Deck } from "@gi-tcg/typings";
-import axios from "axios";
+import { api, readJson } from "./api";
 import pLimit from "p-limit";
 
 export interface GuestInfo {
@@ -56,12 +56,10 @@ const [guestDeck, setGuestDeck] = makePersisted(createStore<DeckInfo[]>([]), {
   storage: localStorage,
 });
 
-type VersionResponse = Omit<DeckInfo, "id">;
-
 export const useGuestDecks = (): GuestDeck => {
   const addGuestDeck = async (deck: DeckWithName) => {
     const id = Date.now();
-    const { data } = await axios.post<VersionResponse>("decks/version", deck);
+    const data = await readJson(api.decks.version.$post({ json: deck }));
     const deckInfo: DeckInfo = { ...data, id };
     setGuestDeck((decks) => [...decks, deckInfo]);
     return deckInfo;
@@ -76,10 +74,14 @@ export const useGuestDecks = (): GuestDeck => {
       throw new Error("Deck not found");
     }
     const oldDeck = guestDeck[index];
-    const { data } = await axios.post<VersionResponse>("decks/version", {
-      ...oldDeck,
-      ...newDeck,
-    });
+    const data = await readJson(
+      api.decks.version.$post({
+        json: {
+          ...oldDeck,
+          ...newDeck,
+        },
+      }),
+    );
     const result: DeckInfo = { ...data, id };
     setGuestDeck((decks) => {
       decks.splice(index, 1);

@@ -18,6 +18,7 @@ import path from "node:path";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import type { PgliteDatabase } from "drizzle-orm/pglite";
 import pg from "pg";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
@@ -31,6 +32,19 @@ export interface DatabaseTarget {
   readonly databaseConnectionLimit?: number;
   readonly isProduction: boolean;
   readonly pgliteDataDir?: string;
+}
+
+const DEFAULT_MIGRATIONS_FOLDER = path.resolve(
+  import.meta.dirname,
+  "../../drizzle",
+);
+
+async function migratePglite(
+  db: PgliteDatabase,
+  migrationsFolder = DEFAULT_MIGRATIONS_FOLDER,
+): Promise<void> {
+  const { migrate } = await import("drizzle-orm/pglite/migrator");
+  await migrate(db, { migrationsFolder });
 }
 
 export async function connectDatabase(
@@ -51,7 +65,7 @@ export async function connectDatabase(
 
 export async function runMigrations(
   target: DatabaseTarget,
-  migrationsFolder = path.resolve(import.meta.dirname, "../../drizzle"),
+  migrationsFolder = DEFAULT_MIGRATIONS_FOLDER,
 ): Promise<void> {
   if (target.databaseUrl) {
     const { migrate } = await import("drizzle-orm/node-postgres/migrator");
@@ -62,9 +76,8 @@ export async function runMigrations(
     return;
   }
   if (!target.isProduction) {
-    const { migrate } = await import("drizzle-orm/pglite/migrator");
     await using handle = await openPglite(target.pgliteDataDir);
-    await migrate(handle.db, { migrationsFolder });
+    await migratePglite(handle.db, migrationsFolder);
     return;
   }
   throw new Error(
@@ -75,9 +88,12 @@ export async function runMigrations(
 async function openPglite(pgliteDataDir?: string) {
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
-  const client = new PGlite(
-    pgliteDataDir ?? path.resolve(import.meta.dirname, "../../.pglite"),
-  );
+  const client =
+    pgliteDataDir === "memory://"
+      ? new PGlite()
+      : new PGlite(
+          pgliteDataDir ?? path.resolve(import.meta.dirname, "../../.pglite"),
+        );
   return {
     db: drizzle({ client }),
     close: () => client.close(),
@@ -106,6 +122,12 @@ async function openConnection(
   }
   if (!env.isProduction) {
     const handle = await openPglite(env.pgliteDataDir);
+    try {
+      await migratePglite(handle.db);
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
     return {
       db: handle.db,
       close: handle.close,
