@@ -8,17 +8,13 @@
    pnpm build server...
    ```
 
-2. 在 `packages/server/.env` 中设置 `JWT_SECRET=任意字符串`：
-
-   ```env
-   JWT_SECRET=your-local-secret
-   ```
+2. 可选：参考 `packages/server/.env.example` 创建 `packages/server/.env`（开发环境下未设置 `JWT_SECRET` 时将使用不安全的开发回退密钥，未设置 `DATABASE_URL` 时自动初始化并迁移本地 PGlite）。
 
    可选：设置 `GH_CLIENT_ID` 和 `GH_CLIENT_SECRET` 启用 GitHub OAuth。
 
 3. 在 `packages/server` 目录执行 `pnpm dev`（或 `pnpm debug` 开启 `127.0.0.1:9229` 调试端口）。
 
-未设置 `DATABASE_URL` 时，本地数据默认保存于 `packages/server/.pglite`（PGlite）；设置 `DATABASE_URL` 时使用指定的 PostgreSQL 数据库。
+未设置 `DATABASE_URL` 时，本地数据默认保存于 `packages/server/.pglite`（PGlite）并在启动时自动执行迁移；设置 `DATABASE_URL` 时使用指定的 PostgreSQL 数据库。
 
 ## ORM 迁移
 
@@ -33,7 +29,7 @@ pnpm db:migrate
 
 | 变量名 | 必填 | 说明 |
 | --- | --- | --- |
-| `JWT_SECRET` | 是 | 用户与访客 JWT 签名密钥。 |
+| `JWT_SECRET` | 生产环境必填 | 用户与访客 JWT 签名密钥；开发环境下未设置时回退到不安全的开发密钥。 |
 | `PORT` | 否 | HTTP 监听端口（默认 `3000`）。 |
 | `DATABASE_URL` | 生产环境必填 | PostgreSQL 连接串；开发环境下未设置时自动回退到本地 PGlite。 |
 | `DATABASE_CONNECTION_LIMIT` | 否 | PostgreSQL 连接池最大连接数。 |

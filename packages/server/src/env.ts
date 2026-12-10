@@ -13,7 +13,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import console from "node:console";
 import { type } from "arktype";
+
+const DEV_FALLBACK_JWT_SECRET = "dev-insecure-jwt-secret";
 
 const portSchema = type("string.integer.parse")
   .to("1 <= number.integer <= 65535")
@@ -54,7 +57,8 @@ const rawEnvSchema = type({
   RAILWAY_GIT_AUTHOR: type.string.default("unknown"),
   RAILWAY_GIT_BRANCH: type.string.default(""),
 }).pipe((env, ctx) => {
-  if (!env.JWT_SECRET) {
+  const isProduction = env.NODE_ENV === "production";
+  if (isProduction && !env.JWT_SECRET) {
     ctx.error({
       path: ["JWT_SECRET"],
       message: "JWT_SECRET environment variable is not set.",
@@ -76,7 +80,8 @@ const rawEnvSchema = type({
   }
   return {
     ...env,
-    JWT_SECRET: env.JWT_SECRET ?? "",
+    JWT_SECRET: env.JWT_SECRET ?? DEV_FALLBACK_JWT_SECRET,
+    usedDevJwtFallback: !isProduction && !env.JWT_SECRET,
   };
 });
 
@@ -106,8 +111,8 @@ export interface RailwayMetadata {
 }
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
-  // Omit empty env vars instead of mapping to undefined: with exactOptionalPropertyTypes,
-  // ArkType rejects explicit `undefined` rather than applying `.default(...)`.
+  // Omit empty env vars instead of mapping to undefined: ArkType enables exactOptionalPropertyTypes
+  // by default and rejects explicit `undefined` rather than applying `.default(...)`.
   const normalized = Object.fromEntries(
     Object.entries(source).filter(
       (entry): entry is [string, string] =>
@@ -115,6 +120,17 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     ),
   );
   const parsed = rawEnvSchema.assert(normalized);
+  if (
+    parsed.usedDevJwtFallback &&
+    !source.VITEST &&
+    !source.NODE_TEST_CONTEXT &&
+    !process.env.VITEST &&
+    !process.env.NODE_TEST_CONTEXT
+  ) {
+    console.warn(
+      "JWT_SECRET is not set; using an insecure development fallback secret.",
+    );
+  }
 
   const github: GitHubOAuthConfig = {
     clientId: parsed.GH_CLIENT_ID,

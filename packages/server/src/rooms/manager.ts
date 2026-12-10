@@ -61,6 +61,7 @@ export interface RoomManagerDeps {
   readonly archiver: RoomArchiver;
   readonly tasks: TaskScope;
   readonly jwtSecret: string;
+  readonly drainOnShutdown?: boolean;
 }
 
 function toShuffled<T>(array: readonly T[]): T[] {
@@ -125,9 +126,10 @@ export class RoomManager implements AsyncDisposable {
       resolve,
     };
     stopController.abort();
-    // Waiting rooms have no active game to preserve; stop them immediately so shutdown doesn't block on idle timeout.
+    const drainOnShutdown = this.deps.drainOnShutdown ?? true;
+    // Waiting rooms have no active game to preserve; in dev (!drainOnShutdown) stop all rooms immediately.
     for (const room of [...this.rooms.values()]) {
-      if (room.status === "waiting") {
+      if (!drainOnShutdown || room.status === "waiting") {
         room.stop();
       }
     }

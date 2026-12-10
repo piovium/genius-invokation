@@ -149,6 +149,18 @@ export function createGitHubClient(config: GitHubOAuthConfig) {
 
     async fetchUser(ghToken: string): Promise<GitHubUser | null> {
       const { response, parsed } = await fetchRawUser(ghToken);
+      if (response.status >= 500 || response.status === 429) {
+        console.error(
+          "GitHub API unavailable",
+          response.status,
+          parsed.ok ? parsed.data : parsed.raw,
+        );
+        throw new DomainError(
+          "service_unavailable",
+          "GitHub API is temporarily unavailable",
+          { code: "github_unavailable" },
+        );
+      }
       if (response.status !== 200 || !parsed.ok) {
         console.error(
           "Get User detail failure",

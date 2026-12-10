@@ -22,12 +22,22 @@ import { readdirSync } from "node:fs";
 
 const AVATARS_BASE_PATH = "public/avatars";
 const AVATARS = [...readdirSync(AVATARS_BASE_PATH)];
+const BACKEND_URL =
+  process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 3000}`;
 
 export default defineConfig({
   esbuild: {
     target: "ES2020",
   },
   base: WEB_CLIENT_BASE_PATH,
+  server: {
+    proxy: {
+      [`${WEB_CLIENT_BASE_PATH}api`]: {
+        target: BACKEND_URL,
+        changeOrigin: true,
+      },
+    },
+  },
   plugins: [
     unoCss(),
     solid(),

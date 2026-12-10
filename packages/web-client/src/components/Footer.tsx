@@ -20,13 +20,11 @@ import localize from "dayjs/plugin/localizedFormat";
 import "dayjs/locale/zh-cn";
 import "dayjs/locale/en";
 import { useI18n } from "../i18n";
-import axios from "axios";
+import { api, readJson } from "../api";
 
 dayjs.extend(localize);
 
-const versionInfo = createMemo(() =>
-  axios.get("version").then(({ data }) => data),
-);
+const versionInfo = createMemo(() => readJson(api.version.$get()));
 
 export function Footer() {
   const { t, locale } = useI18n();

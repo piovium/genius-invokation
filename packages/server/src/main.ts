@@ -50,7 +50,13 @@ export async function startServer() {
   disposeStack.use(server);
   disposeStack.use(runtime.rooms);
 
-  console.log(`Server listening at http://[${address}]:${port}`);
+  const host =
+    address === "::" || address === "0.0.0.0"
+      ? "localhost"
+      : address.includes(":")
+        ? `[${address}]`
+        : address;
+  console.log(`Server listening at http://${host}:${port}`);
   return disposeStack.move();
 }
 

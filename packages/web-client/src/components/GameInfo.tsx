@@ -16,7 +16,7 @@
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import { onSettled, Show } from "solid-js";
-import axios from "axios";
+import { api, readJson } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { getErrorMessage } from "../utils";
@@ -38,8 +38,15 @@ export function GameInfo(props: GameInfoProps) {
 
   const downloadLog = async () => {
     try {
-      const { data } = await axios.get(`games/${props.gameId}`);
-      const blob = new Blob([data.data], { type: "application/json" });
+      const game = await readJson(
+        api.games[":gameId"].$get({ param: { gameId: String(props.gameId) } }),
+      );
+      if (!game) {
+        return;
+      }
+      const blob = new Blob([JSON.stringify(game.data)], {
+        type: "application/json",
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

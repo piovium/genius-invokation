@@ -987,6 +987,52 @@ describe("RoomManager lifecycle", () => {
 
     await manager.waitForShutdown();
   });
+
+  it("stops playing rooms immediately on shutdown when drainOnShutdown is false", async () => {
+    await using tasks = new TaskScope();
+    const untracked: number[] = [];
+    const manager = new RoomManager({
+      profiles: { get: () => profile },
+      users: {
+        findById: async (id) => ({
+          id,
+          login: `user-${id}`,
+          name: `User ${id}`,
+          avatarUrl: "",
+        }),
+      },
+      decks: {
+        getDeck: async () => dummyDeckModel,
+      },
+      coordinator: {
+        isDeploying: async () => false,
+        trackActiveRoom: async () => {},
+        untrackActiveRoom: async (id) => {
+          untracked.push(id);
+        },
+        probeHealthz: async () => ({ ok: true }),
+      },
+      archiver: {
+        sendDebugLog: () => {},
+        archiveFinishedRoom: () => {},
+      },
+      tasks,
+      jwtSecret: "test-secret",
+      drainOnShutdown: false,
+    });
+
+    const created = await manager.createRoomFromUser(asUserId(1), {
+      hostDeckId: asDeckId(1),
+    });
+    await manager.joinRoomFromUser(asUserId(2), created.room.id, asDeckId(1));
+    expect(manager.getRoom(created.room.id).status).toBe("playing");
+
+    await manager.waitForShutdown();
+    await tasks.drain();
+
+    expect(untracked).toEqual([created.room.id]);
+    expect(() => manager.getRoom(created.room.id)).toThrow(/not found/i);
+  });
 });
 
 describe("DeployCoordinator", () => {

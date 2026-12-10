@@ -13,30 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { Deck } from "@gi-tcg/typings";
+import type { PlayerInfo } from "./api";
 import type { Translator } from "./i18n";
-import { isAxiosError } from "axios";
+
+export type { PlayerInfo };
 
 export function getErrorMessage(error: unknown): string {
-  if (isAxiosError<{ error?: { message?: unknown } }>(error)) {
-    const errorField = error.response?.data?.error;
-    if (errorField) {
-      if (typeof errorField === "string") {
-        return errorField;
-      } else {
-        return JSON.stringify(errorField);
-      }
-    }
-  }
   return error instanceof Error ? error.message : String(error);
-}
-
-export interface PlayerInfo {
-  isGuest: boolean;
-  id: number | string;
-  name: string;
-  avatarUrl?: string | null;
-  deck: Deck;
 }
 
 export function getGithubAvatarUrl(userId: number) {

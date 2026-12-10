@@ -31,7 +31,7 @@ import {
 } from "solid-js";
 import { Layout } from "../layouts/Layout";
 import { useNavigate } from "@solidjs/router";
-import axios, { AxiosError } from "axios";
+import { api, ApiError, readJson } from "../api";
 import { DeckBriefInfo } from "../components/DeckBriefInfo";
 import { RoomDialog } from "../components/RoomDialog";
 import { getErrorMessage, roomCodeToId } from "../utils";
@@ -56,14 +56,9 @@ export default function Home() {
   >();
 
   const currentRoom = createMemo(() =>
-    axios
-      .get<RoomInfo | null>("rooms/current")
-      .then((r) => r.data)
-      .catch(() => null),
+    readJson(api.rooms.current.$get()).catch(() => null),
   );
-  const rooms = createMemo(() =>
-    axios.get<RoomInfo[]>("rooms").then((r) => r.data),
-  );
+  const rooms = createMemo(() => readJson(api.rooms.$get()));
   const allRooms = createMemo(() =>
     rooms().filter((room) => room.id !== currentRoom()?.id),
   );
@@ -132,11 +127,13 @@ export default function Home() {
     }
     const roomId = roomCodeToId(roomCode);
     try {
-      const { data } = await axios.get(`rooms/${roomId}`);
+      const data = await readJson(
+        api.rooms[":roomId"].$get({ param: { roomId: String(roomId) } }),
+      );
       setJoiningRoomInfo(data);
       joinRoomDialogEl.showModal();
     } catch (e) {
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e));
       }
       console.error(e);

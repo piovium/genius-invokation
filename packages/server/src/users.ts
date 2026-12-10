@@ -46,8 +46,9 @@ const userParamSchema = type({ id: userIdParam });
 export function createUsersService(deps: {
   db: Database;
   github: GitHubClient;
+  allowDevTokens?: boolean;
 }) {
-  const { db, github } = deps;
+  const { db, github, allowDevTokens = false } = deps;
   const ghUserCache = new LRUCache<UserId, GitHubUser, string>({
     max: GITHUB_USER_CACHE_MAX_ENTRIES,
     ttl: GITHUB_USER_CACHE_TTL_MS,
@@ -64,6 +65,15 @@ export function createUsersService(deps: {
     if (!row || !row.ghToken) {
       return null;
     }
+    if (allowDevTokens && row.ghToken === "dev") {
+      return {
+        id: asUserId(row.id),
+        login: row.name ?? `dev-${row.id}`,
+        name: row.name ?? `Dev ${row.id}`,
+        avatarUrl: "",
+        chessboardColor: row.chessboardColor ?? null,
+      };
+    }
     const ghUser = await ghUserCache.fetch(id, { context: row.ghToken });
     if (!ghUser) {
       return null;
@@ -77,12 +87,13 @@ export function createUsersService(deps: {
     };
   }
 
-  async function upsertUser(id: UserId, ghToken: string) {
+  async function upsertUser(id: UserId, ghToken: string, name?: string) {
     ghUserCache.delete(id);
+    const patch = typeof name === "string" ? { ghToken, name } : { ghToken };
     await db
       .insert(users)
-      .values({ id, ghToken })
-      .onConflictDoUpdate({ target: users.id, set: { ghToken } });
+      .values({ id, ...patch })
+      .onConflictDoUpdate({ target: users.id, set: patch });
   }
 
   async function updateUserInfo(

@@ -16,8 +16,8 @@
 import { useParams } from "@solidjs/router";
 import { createMemo, Loading, Errored, Show } from "solid-js";
 import { Layout } from "../layouts/Layout";
-import axios from "axios";
-import { useAuth, UserInfo as UserInfoT } from "../auth";
+import { api, readJson } from "../api";
+import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { UserInfo } from "../components/UserInfo";
 import { getErrorMessage, getGithubAvatarUrl } from "../utils";
@@ -27,7 +27,11 @@ export default function User() {
   const params = useParams<{ id: string }>();
   const { status: mine, avatarUrl: myAvatarUrl } = useAuth();
 
-  const userInfo = createMemo(() => {
+  const userInfo = createMemo<{
+    id: number;
+    name: string;
+    login: string;
+  }>(() => {
     const id = params.id;
     if (id.trim() === "" || !Number.isFinite(+id)) {
       throw new Error(`User ID is incorrect: ${id}`);
@@ -36,7 +40,10 @@ export default function User() {
     if (current.type === "user" && current.id === +id) {
       return current;
     }
-    return axios.get<UserInfoT>(`users/${id}`).then(({ data }) => data);
+    return readJson(api.users[":id"].$get({ param: { id } })).then((user) => ({
+      ...user,
+      name: user.name ?? user.login,
+    }));
   });
   const guestMode = () => params.id === "guest";
 

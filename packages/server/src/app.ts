@@ -23,6 +23,7 @@ import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import { logger } from "hono/logger";
 import { methodNotAllowed } from "hono/method-not-allowed";
 import { timeout } from "hono/timeout";
 import { createAuthMiddleware, createAuthRoutes } from "./auth.ts";
@@ -102,7 +103,7 @@ async function readGitRevision(
   };
 }
 
-export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
+export function createApiApp(runtime: ServerRuntime) {
   const {
     env,
     coordinator,
@@ -131,7 +132,8 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
   };
 
   const api = apiFactory.createApp();
-  const apiRoutes = api
+  const routes = api
+    .onError(handleError)
     .use(
       methodNotAllowed({
         app: api,
@@ -181,24 +183,37 @@ export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
     .route("/profiles", createProfilesRoutes(profiles))
     .route("/games", createGamesRoutes({ games, auth }))
     .route("/decks", createDecksRoutes({ decks, profiles, auth }))
-    .route("/rooms", createRoomsRoutes({ rooms, auth }))
-    // Return 404 directly (without setting c.error) so methodNotAllowed still upgrades 404 to 405
-    // and unknown /api/* paths do not fall through to the frontend SPA fallback.
-    .all("*", (c) => c.json({ error: "Not Found" }, 404));
+    .route("/rooms", createRoomsRoutes({ rooms, auth }));
 
-  return new Hono()
-    .onError(handleError)
+  // Return 404 directly (without setting c.error) so methodNotAllowed still upgrades 404 to 405
+  // and unknown /api/* paths do not fall through to the frontend SPA fallback.
+  routes.all("*", (c) => c.json({ error: "Not Found" }, 404));
+  return routes;
+}
+
+export type ApiApp = ReturnType<typeof createApiApp>;
+
+export function createApp(runtime: ServerRuntime, frontendApp: Hono) {
+  const app = new Hono().onError(handleError);
+  if (
+    !runtime.env.isProduction &&
+    !process.env.VITEST &&
+    !process.env.NODE_TEST_CONTEXT
+  ) {
+    app.use(logger());
+  }
+  return app
     .use(bodyLimit({ maxSize: 1024 * 1024 }))
     .use(
       except(
-        () => env.isProduction,
+        () => runtime.env.isProduction,
         cors({
           origin: "*",
           allowMethods: ["HEAD", "GET", "POST", "PUT", "PATCH", "DELETE"],
         }),
       ),
     )
-    .route(`${WEB_CLIENT_BASE_PATH}api`, apiRoutes)
+    .route(`${WEB_CLIENT_BASE_PATH}api`, createApiApp(runtime))
     .route("/", frontendApp);
 }
 

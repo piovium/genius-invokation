@@ -5,7 +5,7 @@ WORKDIR /app
 ARG DEFAULT_STATIC_DATA_API_BASE_URL
 COPY . .
 RUN PUPPETEER_SKIP_DOWNLOAD=true pnpm install --frozen-lockfile && \
-    pnpm build:no-typing server... && \
+    pnpm build:no-typing "server...,web-client..." && \
     pnpm --filter @gi-tcg/server deploy --legacy --prod \
     --config.allowUnusedPatches=true --config.autoInstallPeers=false /deploy
 

@@ -244,7 +244,7 @@ export class Room implements Disposable {
       this.stop();
       throw new DomainError(
         "internal",
-        `Failed to create initial game state: ${error}; propably due to invalid decks`,
+        `Failed to create initial game state: ${error}; probably due to invalid decks`,
       );
     }
 

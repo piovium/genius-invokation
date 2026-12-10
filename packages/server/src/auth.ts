@@ -29,6 +29,7 @@ import {
   type AppEnv,
   type PlayerEnv,
   type Principal,
+  unicodeLength,
   type UserEnv,
   validate,
 } from "./http.ts";
@@ -146,6 +147,11 @@ const githubCallbackQuery = type({
   state: "string >= 1",
 });
 
+const devLoginSchema = type({
+  id: "number.integer & number.safe & number > 0",
+  "name?": unicodeLength(1, 64),
+});
+
 function resolveRequestOrigin(c: Context) {
   const reqUrl = new URL(c.req.url);
   const proto = (
@@ -182,7 +188,9 @@ function statesEqual(expected: string, actual: string): boolean {
 export function createAuthRoutes(deps: {
   env: ServerEnv;
   github: GitHubClient;
-  users: Pick<UsersService, "upsertUser">;
+  users: {
+    upsertUser: (id: UserId, ghToken: string, name?: string) => Promise<void>;
+  };
 }) {
   const { env, github, users } = deps;
 
@@ -273,6 +281,22 @@ export function createAuthRoutes(deps: {
     document.body.textContent = "Login completed. Please close this tab and return to the app.";
   }
 </script>`;
+        },
+      ),
+    )
+    .post(
+      "/dev-login",
+      apiFactory.defineHandler({ json: validate(devLoginSchema) })(
+        async (_c, { json }) => {
+          if (env.isProduction) {
+            throw new DomainError("not_found");
+          }
+          const userId = asUserId(json.id);
+          await users.upsertUser(userId, "dev", json.name);
+          return {
+            accessToken: await signUserToken(userId, env.jwtSecret),
+            userId,
+          };
         },
       ),
     );

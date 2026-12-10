@@ -15,7 +15,7 @@
 
 import { paths } from "../router";
 import { createMemo, Loading, Errored, For, Show } from "solid-js";
-import axios from "axios";
+import { api, readJson } from "../api";
 import { GameInfo } from "./GameInfo";
 import { ChessboardColor } from "./ChessboardColor";
 import { useI18n } from "../i18n";
@@ -36,7 +36,7 @@ export interface UserInfoProps {
 export function UserInfo(props: UserInfoProps) {
   const { t } = useI18n();
   const games = createMemo(() =>
-    axios.get<{ data: any[] }>(`games/mine`).then((res) => res.data),
+    readJson(api.games.mine.$get({ query: {} })),
   );
 
   let avatarSelectorEl: HTMLDialogElement | undefined;

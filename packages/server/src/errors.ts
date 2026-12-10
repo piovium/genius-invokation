@@ -22,12 +22,22 @@ export type DomainErrorKind =
   | "service_unavailable"
   | "internal";
 
+export interface DomainErrorOptions extends ErrorOptions {
+  readonly code?: string;
+}
+
 export class DomainError extends Error {
   readonly kind: DomainErrorKind;
+  readonly code?: string;
 
-  constructor(kind: DomainErrorKind, message?: string, options?: ErrorOptions) {
+  constructor(
+    kind: DomainErrorKind,
+    message?: string,
+    options?: DomainErrorOptions,
+  ) {
     super(message, options);
     this.kind = kind;
+    this.code = options?.code;
     this.name = new.target.name;
   }
 }

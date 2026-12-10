@@ -25,7 +25,7 @@ import { DomainError } from "../errors.ts";
 import {
   apiFactory,
   deckIdParam,
-  paginationQuery,
+  intParam,
   unicodeLength,
   validate,
 } from "../http.ts";
@@ -65,7 +65,9 @@ export const updateDeckSchema = createDeckSchema
     return true;
   });
 
-const queryDeckSchema = paginationQuery.merge({
+const queryDeckSchema = type({
+  "skip?": intParam.to("0 <= number.integer <= 2147483647"),
+  "take?": intParam.to("1 <= number.integer <= 100"),
   "profileId?": "string",
 });
 

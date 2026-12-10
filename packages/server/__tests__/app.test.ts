@@ -16,16 +16,19 @@
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import { hc } from "hono/client";
 import { describe, expect, it } from "vitest";
+import { renderSchemas, SCHEMA_DIR } from "../scripts/generate-schemas.ts";
 import { signUserToken } from "../src/auth.ts";
-import { createApp } from "../src/app.ts";
+import { type ApiApp, createApiApp, createApp } from "../src/app.ts";
+import type { ApiErrorBody } from "../src/contract.ts";
 import { runMigrations } from "../src/db/client.ts";
 import { loadEnv } from "../src/env.ts";
-import { DomainError } from "../src/errors.ts";
 import { createFrontendApp } from "../src/frontend.ts";
 import { asUserId } from "../src/ids.ts";
 import { loadReference } from "../src/profiles/reference.ts";
@@ -100,8 +103,11 @@ describe("Hono v5 app", () => {
         body: JSON.stringify({ name: "x", characters: [], cards: [] }),
       });
       expect(invalidDeck.status).toBe(400);
-      const invalidJson = (await invalidDeck.json()) as { error?: unknown };
+      const invalidJson = (await invalidDeck.json()) as ApiErrorBody;
       expect(typeof invalidJson.error).toBe("string");
+      expect(invalidJson.code).toBe("validation_error");
+      expect(Array.isArray(invalidJson.issues)).toBe(true);
+      expect(invalidJson.issues!.length).toBeGreaterThan(0);
 
       const malformedJson = await app.request(`${apiBase}/decks/version`, {
         method: "POST",
@@ -263,9 +269,155 @@ describe("Hono v5 app", () => {
       rmSync(pgliteDataDir, { recursive: true, force: true });
     }
   }, 20_000);
+
+  it("supports typed hc<ApiApp>() end-to-end flows with in-memory PGlite", async () => {
+    const runtime = await createRuntime(
+      loadEnv({
+        JWT_SECRET: "test-secret",
+        PGLITE_DATA_DIR: "memory://",
+      }),
+    );
+    await using stack = runtime.disposeStack;
+    stack.use(runtime.rooms);
+
+    const apiApp = createApiApp(runtime);
+    const client = hc<ApiApp>("http://localhost", {
+      fetch: (input: string | URL | Request, init?: RequestInit) =>
+        apiApp.request(input, init),
+    });
+
+    const loginRes = await client.auth["dev-login"].$post({
+      json: { id: 42, name: "Tester" },
+    });
+    expect(loginRes.status).toBe(200);
+    const { accessToken, userId } = await loginRes.json();
+    expect(userId).toBe(42);
+    const authHeaders = { Authorization: `Bearer ${accessToken}` };
+
+    const meRes = await client.users.me.$get(undefined, {
+      headers: authHeaders,
+    });
+    expect(meRes.status).toBe(200);
+    const me = await meRes.json();
+    expect(me?.id).toBe(42);
+    expect(me?.name).toBe("Tester");
+
+    const patchUserRes = await client.users.me.$patch(
+      { json: { chessboardColor: "#112233", name: "UpdatedTester" } },
+      { headers: authHeaders },
+    );
+    expect(patchUserRes.status).toBe(200);
+
+    const userByIdRes = await client.users[":id"].$get(
+      { param: { id: "42" } },
+      { headers: authHeaders },
+    );
+    expect(userByIdRes.status).toBe(200);
+    expect((await userByIdRes.json()).chessboardColor).toBe("#112233");
+
+    const validDeck = {
+      characters: [1208, 2504, 1511],
+      cards: sampleCards,
+    };
+    const badDeckRes = await client.decks.$post(
+      {
+        json: {
+          name: "Bad",
+          characters: [9999991, 9999992, 9999993],
+          cards: validDeck.cards,
+        },
+      },
+      { headers: authHeaders },
+    );
+    expect(badDeckRes.status).toBe(400);
+    const badDeckBody = (await badDeckRes.json()) as unknown as ApiErrorBody;
+    expect(badDeckBody.code).toBe("NotFoundError");
+
+    const createDeckRes = await client.decks.$post(
+      { json: { name: "Starter", ...validDeck } },
+      { headers: authHeaders },
+    );
+    expect(createDeckRes.status).toBe(201);
+    const createdDeck = await createDeckRes.json();
+    expect(createdDeck.code.length).toBeGreaterThan(0);
+
+    const filteredDecksRes = await client.decks.$get(
+      {
+        query: {
+          profileId: runtime.profiles.defaultProfileId,
+          take: "100",
+        },
+      },
+      { headers: authHeaders },
+    );
+    expect(filteredDecksRes.status).toBe(200);
+    const filteredDecks = await filteredDecksRes.json();
+    expect(filteredDecks.count).toBe(1);
+    expect(filteredDecks.data[0]?.id).toBe(createdDeck.id);
+
+    const patchDeckRes = await client.decks[":deckId"].$patch(
+      {
+        param: { deckId: String(createdDeck.id) },
+        json: { name: "RenamedStarter" },
+      },
+      { headers: authHeaders },
+    );
+    expect(patchDeckRes.status).toBe(200);
+    expect((await patchDeckRes.json()).name).toBe("RenamedStarter");
+
+    const createSecondDeckRes = await client.decks.$post(
+      { json: { name: "Temporary", ...validDeck } },
+      { headers: authHeaders },
+    );
+    expect(createSecondDeckRes.status).toBe(201);
+    const secondDeck = await createSecondDeckRes.json();
+    const deleteDeckRes = await client.decks[":deckId"].$delete(
+      { param: { deckId: String(secondDeck.id) } },
+      { headers: authHeaders },
+    );
+    expect(deleteDeckRes.status).toBe(200);
+
+    const createRoomRes = await client.rooms.$post(
+      { json: { hostDeckId: createdDeck.id, allowGuest: true } },
+      { headers: authHeaders },
+    );
+    expect(createRoomRes.status).toBe(201);
+    const { room } = await createRoomRes.json();
+    expect(room.status).toBe("waiting");
+
+    const guestJoinRes = await client.rooms[":roomId"].players.$post({
+      param: { roomId: String(room.id) },
+      json: { name: "GuestTwo", deck: validDeck },
+    });
+    expect(guestJoinRes.status).toBe(201);
+    const guestJoin = await guestJoinRes.json();
+    expect(guestJoin && "accessToken" in guestJoin).toBe(true);
+  }, 20_000);
+
+  it("blocks /auth/dev-login when isProduction is true", async () => {
+    const runtime = await createRuntime(
+      loadEnv({
+        JWT_SECRET: "test-secret",
+        PGLITE_DATA_DIR: "memory://",
+      }),
+    );
+    await using stack = runtime.disposeStack;
+    stack.use(runtime.rooms);
+
+    const prodApi = createApiApp({
+      ...runtime,
+      env: { ...runtime.env, isProduction: true },
+    });
+    const res = await prodApi.request("/auth/dev-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: 1, name: "Blocked" }),
+    });
+    expect(res.status).toBe(404);
+  }, 20_000);
 });
 
-describe("Profile presets", () => {
+describe("Profile presets & generated JSON Schemas", () => {
   it("validates bundled preset manifests with ArkType schemas", async () => {
     for (const rel of [
       "lianyu/live/preset.yml",
@@ -281,6 +433,14 @@ describe("Profile presets", () => {
         presetSchema,
       );
       expect(loaded.value.id).toContain("/");
+    }
+  });
+
+  it("keeps checked-in JSON Schemas in sync with ArkType definitions", async () => {
+    const rendered = renderSchemas();
+    for (const [filename, expected] of Object.entries(rendered)) {
+      const actual = await readFile(path.resolve(SCHEMA_DIR, filename), "utf8");
+      expect(actual).toBe(expected);
     }
   });
 });

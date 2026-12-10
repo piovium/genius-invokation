@@ -111,8 +111,15 @@ describe("loadEnv", () => {
     expect(invalidLimit.databaseConnectionLimit).toBeUndefined();
   });
 
-  it("enforces JWT_SECRET and S3 cross-field requirements", () => {
-    expect(() => loadEnv({ JWT_SECRET: "" })).toThrow(
+  it("allows dev JWT fallback outside production and enforces JWT_SECRET in production", () => {
+    const devFallback = loadEnv({});
+    expect(devFallback.jwtSecret.length).toBeGreaterThan(0);
+    expect(devFallback.isProduction).toBe(false);
+
+    expect(() => loadEnv({ NODE_ENV: "production", JWT_SECRET: "" })).toThrow(
+      /JWT_SECRET environment variable is not set\./,
+    );
+    expect(() => loadEnv({ NODE_ENV: "production" })).toThrow(
       /JWT_SECRET environment variable is not set\./,
     );
     expect(() => loadEnv({ JWT_SECRET: "secret", PORT: "99999" })).toThrow();

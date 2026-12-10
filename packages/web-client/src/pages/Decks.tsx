@@ -16,7 +16,7 @@
 import { paths } from "../router";
 import { action, affects, refresh, createMemo, Loading, Errored, For } from "solid-js";
 import { Layout } from "../layouts/Layout";
-import axios, { AxiosError } from "axios";
+import { api, ApiError, assertOk, readJson } from "../api";
 import { DeckBriefInfo } from "../components/DeckBriefInfo";
 import type { Deck } from "@gi-tcg/typings";
 import { useGuestDecks } from "../guest";
@@ -42,7 +42,7 @@ export function useDecks() {
   return createMemo<DecksResponse>(() => {
     const { type } = status();
     if (type === "user") {
-      return axios.get<DecksResponse>("decks").then(({ data }) => data);
+      return readJson(api.decks.$get({ query: {} }));
     }
     const data = type === "guest" ? guestDecks() : [];
     return { count: data.length, data };
@@ -63,11 +63,16 @@ export default function Decks() {
       } else if (type === "user") {
         affects(decks);
         // Updating the deck bumps updatedAt and puts it first in the list.
-        yield axios.patch(`decks/${deck.id}`, { name: deck.name });
+        yield assertOk(
+          api.decks[":deckId"].$patch({
+            param: { deckId: String(deck.id) },
+            json: { name: deck.name },
+          }),
+        );
         yield refresh(decks);
       }
     } catch (e) {
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e) || t("pinFailed"));
       }
       console.error(e);
@@ -81,11 +86,13 @@ export default function Decks() {
         yield removeGuestDeck(id);
       } else if (type === "user") {
         affects(decks);
-        yield axios.delete(`decks/${id}`);
+        yield assertOk(
+          api.decks[":deckId"].$delete({ param: { deckId: String(id) } }),
+        );
         yield refresh(decks);
       }
     } catch (e) {
-      if (e instanceof AxiosError) {
+      if (e instanceof ApiError) {
         alert(getErrorMessage(e));
       }
       console.error(e);
