@@ -22,6 +22,7 @@ import {
   type EntityDefinition,
   type EntityState,
   type GameState,
+  type PlayerState,
 } from "@gi-tcg/core";
 import { Aura } from "@gi-tcg/typings";
 import { DICE_OPTIONS, type EditableDiceType } from "./constants";
@@ -137,6 +138,19 @@ export function replaceCharacter(
   }
 }
 
+/**
+ * Replace `player.roundSkillLog` with a fresh Map instance so Solid 2.0 store
+ * tracks key/value changes without needing deep Map-mutation hacks.
+ */
+export function updateRoundSkillLog(
+  player: MutableDraft<PlayerState>,
+  mutator: (next: Map<number, number[]>) => void,
+): void {
+  const next = new Map(player.roundSkillLog);
+  mutator(next);
+  player.roundSkillLog = next;
+}
+
 export function transformCharacterDefinition(
   draft: MutableDraft<GameState>,
   who: PlayerIndex,
@@ -156,10 +170,12 @@ export function transformCharacterDefinition(
     }
   });
   if (previousDefId !== definition.id && player.roundSkillLog.has(previousDefId)) {
-    const previousSkills = player.roundSkillLog.get(previousDefId) ?? [];
-    player.roundSkillLog.delete(previousDefId);
-    const existing = player.roundSkillLog.get(definition.id) ?? [];
-    player.roundSkillLog.set(definition.id, [...existing, ...previousSkills]);
+    updateRoundSkillLog(player, (next) => {
+      const previousSkills = next.get(previousDefId) ?? [];
+      next.delete(previousDefId);
+      const existing = next.get(definition.id) ?? [];
+      next.set(definition.id, [...existing, ...previousSkills]);
+    });
   }
 }
 
@@ -565,6 +581,14 @@ export function syncPileFromInitialPile(
   player.pile = player.initialPile.map(
     (def) => createEntityState(def, allocateNextId(draft)) as MutableDraft<EntityState>,
   );
+}
+
+export function syncInitialPileFromPile(
+  draft: MutableDraft<GameState>,
+  who: PlayerIndex,
+): void {
+  const player = draft.players[who];
+  player.initialPile = player.pile.map((entity) => entity.definition);
 }
 
 export function prepareNewRound(draft: MutableDraft<GameState>): void {

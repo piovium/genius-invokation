@@ -20,7 +20,7 @@ import { DiceType } from "@gi-tcg/typings";
 import { createTranslator } from "../src/i18n";
 import enDict from "../src/i18n/locales/en";
 import zhCnDict from "../src/i18n/locales/zh-CN";
-import { getSafeName } from "../src/state/assets";
+import { getSafeName, matchesSearch } from "../src/state/assets";
 import { buildEditorCatalog } from "../src/state/catalog";
 import { getPhaseLabel, getPhaseShortLabel } from "../src/state/constants";
 import {
@@ -28,7 +28,7 @@ import {
   createDefaultGameState,
   createEntityState,
 } from "../src/state/factory";
-import { addEntity, transformCharacterDefinition } from "../src/state/mutations";
+import { addEntity, removeCharacter, transformCharacterDefinition } from "../src/state/mutations";
 import { parseEditableSchema, validateEditableSchemaValue } from "../src/state/schema";
 import {
   formatSectionLabel,
@@ -340,5 +340,61 @@ describe("state-editor validator, catalog, and i18n", () => {
         tEn,
       ),
     ).toContain("1");
+  });
+
+  test("matchesSearch supports multi-token & tag queries and validateGameState emits localized conflict names and targets", () => {
+    const base = createDefaultGameState();
+    const catalogEn = buildEditorCatalog(base, "en");
+    const tEn = createTranslator("en");
+
+    const dilucOption = catalogEn.characters.find((c) => c.id === 1301)!;
+    expect(matchesSearch(dilucOption, "pyro claymore")).toBe(true);
+    expect(matchesSearch(dilucOption, "diluc 1301")).toBe(true);
+    expect(matchesSearch(dilucOption, "hydro 1301")).toBe(false);
+
+    const sheerCold = base.data.entities.get(121022)!;
+    const blazingHeat = base.data.entities.get(163011)!;
+    const boundedDef = Array.from(base.data.entities.values()).find(
+      (def) =>
+        def.type === "support" &&
+        Object.values(def.varConfigs).some((cfg) =>
+          Number.isFinite(cfg.upperBound),
+        ),
+    )!;
+    const [boundedKey, boundedCfg] = Object.entries(boundedDef.varConfigs).find(
+      ([, cfg]) => Number.isFinite(cfg.upperBound),
+    )!;
+    const broken = mutate(base, (draft) => {
+      removeCharacter(draft, 0, 2);
+      const charTarget = {
+        kind: "characterEntities",
+        characterId: draft.players[0].characters[0]!.id,
+      } as const;
+      addEntity(draft, charTarget, sheerCold);
+      addEntity(draft, charTarget, blazingHeat);
+      addEntity(draft, { kind: "area", who: 0, area: "supports" }, boundedDef);
+      const support = draft.players[0].supports[0]!;
+      support.variables[boundedKey] = boundedCfg.upperBound + 10;
+    });
+
+    const issues = validateGameState(broken, catalogEn, tEn, "en");
+    const missingCharIssue = issues.find((i) =>
+      i.message.includes("must have 3 characters"),
+    );
+    expect(missingCharIssue?.section).toEqual({
+      kind: "character",
+      who: 0,
+      characterIndex: 2,
+    });
+
+    const conflictIssue = issues.find((i) =>
+      i.message.includes("mutually exclusive"),
+    );
+    expect(conflictIssue?.message).toContain(getSafeName(sheerCold.id, "en"));
+
+    const varBoundsIssue = issues.find((i) =>
+      i.message.includes("out of bounds"),
+    );
+    expect(varBoundsIssue?.target?.kind).toBe("entity");
   });
 });

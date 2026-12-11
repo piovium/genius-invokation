@@ -20,23 +20,25 @@ import type {
   GameState,
 } from "@gi-tcg/core";
 import { Aura } from "@gi-tcg/typings";
-import type { I18nKey, Translator } from "../i18n";
+import type { I18nKey, Locale, Translator } from "../i18n";
 import {
   DICE_OPTIONS,
   EDITABLE_AURA_SET,
   EDITABLE_PHASE_SET,
 } from "./constants";
 import { getSafeName } from "./assets";
-import { getCharacter, walkEntityTree, walkGameStates } from "./lookup";
-import { allocateNextId } from "./mutations";
+import { getCharacter, walkGameStates } from "./lookup";
+import { allocateNextId, updateRoundSkillLog } from "./mutations";
 import { parseEditableSchema, validateEditableSchemaValue } from "./schema";
 import type {
   CapacityArea,
   EditorCatalog,
   EditorSection,
+  EntityListTarget,
   MutableDraft,
   PlayerIndex,
   ValidationIssue,
+  ValidationIssueTarget,
 } from "./types";
 
 const CAPACITY_AREA_KEYS = {
@@ -53,11 +55,13 @@ function validateSafeInteger(
   issues: ValidationIssue[],
   section: EditorSection,
   t: Translator,
+  target?: ValidationIssueTarget,
 ) {
   if (!Number.isSafeInteger(value)) {
     issues.push({
       message: t("val.notSafeInteger", { label }),
       section,
+      ...(target ? { target } : {}),
     });
   }
 }
@@ -106,10 +110,11 @@ function validateVarBounds(
   issues: ValidationIssue[],
   section: EditorSection,
   t: Translator,
+  target?: ValidationIssueTarget,
 ) {
   Object.entries(variables).forEach(([key, value]) => {
     const label = formatLabel(key);
-    validateSafeInteger(value, label, issues, section, t);
+    validateSafeInteger(value, label, issues, section, t, target);
     const config = varConfigs[key];
     if (
       config &&
@@ -128,6 +133,7 @@ function validateVarBounds(
           max: config.upperBound,
         }),
         section,
+        ...(target ? { target } : {}),
         repair: (draft) => applyClamp(draft, key, clamped),
       });
     }
@@ -142,6 +148,7 @@ function validateConflictEntities(
   removeIds: (draft: MutableDraft<GameState>, ids: ReadonlySet<number>) => void,
   issues: ValidationIssue[],
   t: Translator,
+  locale: Locale,
 ) {
   const conflictIds = new Set<number>();
   entities.forEach((entity) => {
@@ -158,7 +165,7 @@ function validateConflictEntities(
       issues.push({
         message: t("val.conflictStatus", {
           who,
-          name: getSafeName(entity.definition.id),
+          name: getSafeName(entity.definition.id, locale),
         }),
         section,
         repair: (draft) => {
@@ -239,15 +246,38 @@ function validateGlobalState(
   }
 }
 
+function formatNamedId(id: number, locale: Locale): string {
+  return `${getSafeName(id, locale)} (#${id})`;
+}
+
 function validateEntityVariables(
   entity: EntityState,
+  listTarget: EntityListTarget,
   who: PlayerIndex,
   charContext: { readonly defId: number; readonly id: number } | null,
   issues: ValidationIssue[],
   section: EditorSection,
   t: Translator,
+  locale: Locale,
 ) {
-  walkEntityTree(entity).forEach((item: EntityState | AttachmentState) => {
+  const items: readonly (readonly [
+    EntityState | AttachmentState,
+    ValidationIssueTarget,
+  ])[] = [
+    [entity, { kind: "entity", listTarget, entityId: entity.id }],
+    ...entity.attachments.map(
+      (attachment): readonly [AttachmentState, ValidationIssueTarget] => [
+        attachment,
+        {
+          kind: "attachment",
+          entityId: entity.id,
+          attachmentId: attachment.id,
+        },
+      ],
+    ),
+  ];
+
+  items.forEach(([item, target]) => {
     validateVarBounds(
       item.variables,
       item.definition.varConfigs,
@@ -255,28 +285,28 @@ function validateEntityVariables(
         charContext
           ? t("val.charEntityVarLabel", {
               who,
-              charDefId: charContext.defId,
+              charDefId: formatNamedId(charContext.defId, locale),
               charId: charContext.id,
-              defId: item.definition.id,
+              defId: formatNamedId(item.definition.id, locale),
               id: item.id,
               key,
             })
           : t("val.entityVarLabel", {
               who,
-              defId: item.definition.id,
+              defId: formatNamedId(item.definition.id, locale),
               id: item.id,
               key,
             }),
       (draft, key, clamped) => {
-        const target = walkGameStates(draft)
-          .find((node) => node.id === item.id);
-        if (target) {
-          (target.variables as Record<string, number>)[key] = clamped;
+        const node = walkGameStates(draft).find((candidate) => candidate.id === item.id);
+        if (node) {
+          (node.variables as Record<string, number>)[key] = clamped;
         }
       },
       issues,
       section,
       t,
+      target,
     );
   });
 }
@@ -289,6 +319,7 @@ function validatePlayerState(
   validCharacterDefinitionIds: ReadonlySet<number>,
   issues: ValidationIssue[],
   t: Translator,
+  locale: Locale,
 ) {
   const player = state.players[playerIndex];
   const infoSection: EditorSection = { kind: "playerInfo", who: playerIndex };
@@ -312,9 +343,16 @@ function validatePlayerState(
   }
 
   if (player.characters.length !== 3 || player.characters.some((c) => !c)) {
+    const missingIndex = player.characters.findIndex((c) => !c);
+    const targetSlot =
+      missingIndex >= 0 ? missingIndex : Math.min(2, player.characters.length);
     issues.push({
       message: t("val.characterCountInvalid", { who: playerIndex }),
-      section: charSection0,
+      section: {
+        kind: "character",
+        who: playerIndex,
+        characterIndex: targetSlot,
+      },
     });
   }
 
@@ -322,9 +360,36 @@ function validatePlayerState(
     state.phase === "initHands" || state.phase === "initActives";
   const aliveChars = characters.filter((ch) => ch.variables.alive !== 0);
   if (characters.length > 0 && aliveChars.length === 0 && state.winner === null) {
+    const firstSlotIndex = Math.max(
+      0,
+      player.characters.findIndex((ch) => Boolean(ch)),
+    );
+    const firstChar = characters[0];
     issues.push({
       message: t("val.zeroAliveCharacters", { who: playerIndex }),
-      section: charSection0,
+      section: {
+        kind: "character",
+        who: playerIndex,
+        characterIndex: firstSlotIndex,
+      },
+      repair: (draft) => {
+        const target = getCharacter(draft, firstChar.id);
+        if (!target) {
+          return;
+        }
+        target.variables.health = Math.max(1, target.variables.health);
+        target.variables.alive = 1;
+        if (
+          !draft.players[playerIndex].characters.some(
+            (ch) =>
+              ch &&
+              ch.id === draft.players[playerIndex].activeCharacterId &&
+              ch.variables.alive !== 0,
+          )
+        ) {
+          draft.players[playerIndex].activeCharacterId = target.id;
+        }
+      },
     });
   }
 
@@ -417,7 +482,9 @@ function validatePlayerState(
           message: t("val.invalidRoundSkillChar", { who: playerIndex }),
           section: infoSection,
           repair: (draft) => {
-            draft.players[playerIndex].roundSkillLog.delete(definitionId);
+            updateRoundSkillLog(draft.players[playerIndex], (next) => {
+              next.delete(definitionId);
+            });
           },
         });
       }
@@ -426,17 +493,16 @@ function validatePlayerState(
           message: t("val.invalidRoundSkill", { who: playerIndex }),
           section: infoSection,
           repair: (draft) => {
-            const filtered = (
-              draft.players[playerIndex].roundSkillLog.get(definitionId) ?? []
-            ).filter((skillId) => validSkillIds.has(skillId));
-            if (filtered.length > 0) {
-              draft.players[playerIndex].roundSkillLog.set(
-                definitionId,
-                filtered,
+            updateRoundSkillLog(draft.players[playerIndex], (next) => {
+              const filtered = (next.get(definitionId) ?? []).filter((skillId) =>
+                validSkillIds.has(skillId),
               );
-            } else {
-              draft.players[playerIndex].roundSkillLog.delete(definitionId);
-            }
+              if (filtered.length > 0) {
+                next.set(definitionId, filtered);
+              } else {
+                next.delete(definitionId);
+              }
+            });
           },
         });
       }
@@ -454,6 +520,7 @@ function validatePlayerState(
       who: playerIndex,
       characterIndex,
     };
+    const charLabel = formatNamedId(character.definition.id, locale);
 
     validateVarBounds(
       character.variables,
@@ -461,7 +528,7 @@ function validatePlayerState(
       (key) =>
         t("val.charVarLabel", {
           who: playerIndex,
-          defId: character.definition.id,
+          defId: charLabel,
           id: character.id,
           key,
         }),
@@ -480,7 +547,7 @@ function validatePlayerState(
       issues.push({
         message: t("val.invalidAura", {
           who: playerIndex,
-          defId: character.definition.id,
+          defId: charLabel,
         }),
         section: charSection,
         repair: (draft) => {
@@ -496,7 +563,7 @@ function validatePlayerState(
       issues.push({
         message: t("val.invalidAliveFlag", {
           who: playerIndex,
-          defId: character.definition.id,
+          defId: charLabel,
         }),
         section: charSection,
         repair: (draft) => repairAliveFlag(draft, playerIndex, character.id),
@@ -508,7 +575,7 @@ function validatePlayerState(
       issues.push({
         message: t("val.hpAliveMismatch", {
           who: playerIndex,
-          defId: character.definition.id,
+          defId: charLabel,
         }),
         section: charSection,
         repair: (draft) => repairAliveFlag(draft, playerIndex, character.id),
@@ -531,16 +598,23 @@ function validatePlayerState(
       },
       issues,
       t,
+      locale,
     );
 
+    const charListTarget: EntityListTarget = {
+      kind: "characterEntities",
+      characterId: character.id,
+    };
     character.entities.forEach((entity) => {
       validateEntityVariables(
         entity,
+        charListTarget,
         playerIndex,
         { defId: character.definition.id, id: character.id },
         issues,
         charSection,
         t,
+        locale,
       );
     });
   });
@@ -548,15 +622,41 @@ function validatePlayerState(
   const playerAreas: readonly (readonly [
     "combatStatuses" | "supports" | "summons" | "hands" | "pile",
     EditorSection,
+    EntityListTarget,
     readonly EntityState[],
   ])[] = [
-    ["combatStatuses", { kind: "combatStatuses", who: playerIndex }, player.combatStatuses],
-    ["supports", { kind: "supports", who: playerIndex }, player.supports],
-    ["summons", { kind: "summons", who: playerIndex }, player.summons],
-    ["hands", { kind: "hands", who: playerIndex }, player.hands],
-    ["pile", { kind: "pile", who: playerIndex }, player.pile],
+    [
+      "combatStatuses",
+      { kind: "combatStatuses", who: playerIndex },
+      { kind: "area", who: playerIndex, area: "combatStatuses" },
+      player.combatStatuses,
+    ],
+    [
+      "supports",
+      { kind: "supports", who: playerIndex },
+      { kind: "area", who: playerIndex, area: "supports" },
+      player.supports,
+    ],
+    [
+      "summons",
+      { kind: "summons", who: playerIndex },
+      { kind: "area", who: playerIndex, area: "summons" },
+      player.summons,
+    ],
+    [
+      "hands",
+      { kind: "hands", who: playerIndex },
+      { kind: "collection", who: playerIndex, area: "hands" },
+      player.hands,
+    ],
+    [
+      "pile",
+      { kind: "pile", who: playerIndex },
+      { kind: "collection", who: playerIndex, area: "pile" },
+      player.pile,
+    ],
   ];
-  playerAreas.forEach(([areaKey, section, entities]) => {
+  playerAreas.forEach(([areaKey, section, listTarget, entities]) => {
     if (areaKey === "combatStatuses" || areaKey === "supports" || areaKey === "summons") {
       validateConflictEntities(
         entities,
@@ -570,10 +670,20 @@ function validatePlayerState(
         },
         issues,
         t,
+        locale,
       );
     }
     entities.forEach((entity) => {
-      validateEntityVariables(entity, playerIndex, null, issues, section, t);
+      validateEntityVariables(
+        entity,
+        listTarget,
+        playerIndex,
+        null,
+        issues,
+        section,
+        t,
+        locale,
+      );
     });
   });
 }
@@ -582,6 +692,7 @@ export function validateGameState(
   state: GameState,
   catalog: EditorCatalog,
   t: Translator,
+  locale: Locale = "zh-CN",
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const validDiceTypes = new Set<number>(DICE_OPTIONS);
@@ -603,6 +714,7 @@ export function validateGameState(
       validCharacterDefinitionIds,
       issues,
       t,
+      locale,
     );
   });
 

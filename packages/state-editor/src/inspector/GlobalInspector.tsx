@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { GameConfig, PhaseType, VersionBehavior } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import {
@@ -37,6 +37,7 @@ import {
   Switch,
 } from "../ui/Controls";
 import { EntityRow } from "../ui/EntityRow";
+import { ConfirmModal } from "../ui/Modal";
 import {
   DisclosureSection,
   GroupedSection,
@@ -66,6 +67,14 @@ const NUMERIC_CONFIG_FIELDS: readonly {
 export function GlobalInspector(props: { hasInitialValue: boolean }) {
   const { gameState, updateState, openModal, notify, t } =
     useStateEditorContext();
+  const [scenarioTarget, setScenarioTarget] = createSignal<"both" | 0 | 1>(
+    "both",
+  );
+  const scenarioTargetOptions = createMemo(() => [
+    { value: "both" as const, label: t("targetBoth") },
+    { value: 0 as const, label: t("targetPlayer0") },
+    { value: 1 as const, label: t("targetPlayer1") },
+  ]);
 
   const phaseOptions = createMemo(() =>
     EDITABLE_PHASES.map((phase) => ({
@@ -296,13 +305,25 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         </FormRow>
       </DisclosureSection>
 
-      <GroupedSection title={t("scenarioToolsTitle")}>
+      <GroupedSection
+        title={t("scenarioToolsTitle")}
+        headerRight={
+          <SegmentedControl
+            size="sm"
+            value={scenarioTarget()}
+            options={scenarioTargetOptions()}
+            onChange={setScenarioTarget}
+          />
+        }
+      >
         <div class="py-2 flex flex-wrap gap-1.5">
           <Button
             size="sm"
             class="flex-1 min-w-[5.5rem]"
             onClick={() => {
-              updateState((draft) => healAllCharacters(draft));
+              const target = scenarioTarget();
+              const who = target === "both" ? undefined : target;
+              updateState((draft) => healAllCharacters(draft, who));
               notify(t("toast.healedAll"));
             }}
           >
@@ -312,7 +333,9 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             size="sm"
             class="flex-1 min-w-[5.5rem]"
             onClick={() => {
-              updateState((draft) => fillAllEnergy(draft));
+              const target = scenarioTarget();
+              const who = target === "both" ? undefined : target;
+              updateState((draft) => fillAllEnergy(draft, who));
               notify(t("toast.filledEnergy"));
             }}
           >
@@ -323,8 +346,19 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
             variant="danger"
             class="flex-1 min-w-[5.5rem]"
             onClick={() => {
-              updateState((draft) => clearBattlefield(draft));
-              notify(t("toast.clearedBattlefield"));
+              const target = scenarioTarget();
+              const who = target === "both" ? undefined : target;
+              openModal(() => (
+                <ConfirmModal
+                  title={t("clearBattlefieldConfirmTitle")}
+                  message={t("clearBattlefieldConfirmMessage")}
+                  confirmText={t("clearBattlefield")}
+                  onConfirm={() => {
+                    updateState((draft) => clearBattlefield(draft, who));
+                    notify(t("toast.clearedBattlefield"));
+                  }}
+                />
+              ));
             }}
           >
             {t("clearBattlefield")}

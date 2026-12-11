@@ -25,7 +25,31 @@ export function isRelatedTargetInside(event: DragEvent): boolean {
 }
 
 export function isNoDragTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest("[data-no-drag]"));
+  return (
+    target instanceof Element &&
+    Boolean(
+      target.closest(
+        "[data-no-drag], button, input, select, textarea, a, [role='menuitem']",
+      ),
+    )
+  );
+}
+
+export function computeDropPositionFromRect(
+  rect: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  },
+  clientX: number,
+  clientY: number,
+  axis: "horizontal" | "vertical" = "horizontal",
+): "before" | "after" {
+  if (axis === "vertical") {
+    return clientY < rect.top + rect.height / 2 ? "before" : "after";
+  }
+  return clientX < rect.left + rect.width / 2 ? "before" : "after";
 }
 
 const BOARD_SIZE_VARS = [
@@ -108,11 +132,9 @@ export function createZoneDropHandlers(options: {
   readonly onDrop: (item: EditorDragItem) => void;
 }) {
   const [isOver, setIsOver] = createSignal(false);
-  let dragDepth = 0;
 
   createEffect(options.dragItem, (active) => {
     if (!active) {
-      dragDepth = 0;
       setIsOver(false);
     }
   });
@@ -138,7 +160,6 @@ export function createZoneDropHandlers(options: {
         return;
       }
       event.preventDefault();
-      dragDepth += 1;
       setIsOver(true);
     },
     onDragOver: (event: DragEvent) => {
@@ -157,13 +178,9 @@ export function createZoneDropHandlers(options: {
       if (isRelatedTargetInside(event)) {
         return;
       }
-      dragDepth = Math.max(0, dragDepth - 1);
-      if (dragDepth === 0) {
-        setIsOver(false);
-      }
+      setIsOver(false);
     },
     onDrop: (event: DragEvent) => {
-      dragDepth = 0;
       setIsOver(false);
       const active = options.dragItem();
       if (!active || !options.canAccept(active)) {
@@ -186,11 +203,11 @@ export function createInlineReorderHandlers(options: {
   const [dropPosition, setDropPosition] = createSignal<"before" | "after" | null>(
     null,
   );
-  let dragDepth = 0;
+  let cachedRect: DOMRect | null = null;
 
   createEffect(options.dragItem, (active) => {
     if (!active) {
-      dragDepth = 0;
+      cachedRect = null;
       setDropPosition(null);
     }
   });
@@ -201,12 +218,14 @@ export function createInlineReorderHandlers(options: {
   });
 
   const computePosition = (event: DragEvent): "before" | "after" => {
-    const el = event.currentTarget as HTMLElement;
-    const rect = el.getBoundingClientRect();
-    if (options.axis === "vertical") {
-      return event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-    }
-    return event.clientX < rect.left + rect.width / 2 ? "before" : "after";
+    const rect =
+      cachedRect ?? (event.currentTarget as HTMLElement).getBoundingClientRect();
+    return computeDropPositionFromRect(
+      rect,
+      event.clientX,
+      event.clientY,
+      options.axis ?? "horizontal",
+    );
   };
 
   return {
@@ -230,7 +249,7 @@ export function createInlineReorderHandlers(options: {
       }
       event.preventDefault();
       event.stopPropagation();
-      dragDepth += 1;
+      cachedRect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     },
     onDragOver: (event: DragEvent) => {
       if (!canDrop()) {
@@ -247,13 +266,12 @@ export function createInlineReorderHandlers(options: {
       if (isRelatedTargetInside(event)) {
         return;
       }
-      dragDepth = Math.max(0, dragDepth - 1);
-      if (dragDepth === 0) {
-        setDropPosition(null);
-      }
+      cachedRect = null;
+      setDropPosition(null);
     },
     onDrop: (event: DragEvent) => {
-      dragDepth = 0;
+      const position = computePosition(event);
+      cachedRect = null;
       setDropPosition(null);
       const active = options.dragItem();
       if (!active || !options.canAccept(active)) {
@@ -261,7 +279,6 @@ export function createInlineReorderHandlers(options: {
       }
       event.preventDefault();
       event.stopPropagation();
-      const position = computePosition(event);
       options.setDragItem(null);
       options.onDrop(active, position);
     },

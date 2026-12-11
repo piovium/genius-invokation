@@ -17,6 +17,7 @@ import {
   Show,
   children,
   createContext,
+  createUniqueId,
   onSettled,
   useContext,
 } from "solid-js";
@@ -27,6 +28,7 @@ import { CloseIcon } from "./Icons";
 
 export interface ModalContextValue {
   removeSelf: () => void;
+  close?: () => void;
 }
 
 const ModalContext = createContext<ModalContextValue>({
@@ -35,24 +37,36 @@ const ModalContext = createContext<ModalContextValue>({
 
 export const ModalContextProvider = ModalContext;
 
+export function useModalContext(): ModalContextValue {
+  return useContext(ModalContext);
+}
+
 export interface ModalProps {
   ref?: HTMLDialogElement | ((el: HTMLDialogElement) => void);
   title: string;
   description?: string;
   size?: "sm" | "md" | "lg";
   dismissOnBackdrop?: boolean;
+  allowUndo?: boolean;
   footer?: JSX.Element;
   children: JSX.Element;
   onClose?: () => void;
 }
 
 export function Modal(props: ModalProps) {
-  const { removeSelf } = useContext(ModalContext);
+  const parentCtx = useContext(ModalContext);
   const t = useEditorTranslator();
+  const titleId = createUniqueId();
+  const descId = createUniqueId();
   let dialogRef!: HTMLDialogElement;
   let pointerDownOnBackdrop = false;
 
   const resolvedFooter = children(() => props.footer);
+  const closeDialog = () => {
+    if (dialogRef?.open) {
+      dialogRef.close();
+    }
+  };
 
   const sizeClass = () => {
     switch (props.size) {
@@ -67,7 +81,7 @@ export function Modal(props: ModalProps) {
 
   const handleClose = () => {
     props.onClose?.();
-    removeSelf();
+    parentCtx.removeSelf();
   };
 
   const handlePointerDown = (event: PointerEvent) => {
@@ -108,18 +122,27 @@ export function Modal(props: ModalProps) {
           props.ref(el);
         }
       }}
-      class={["gi-editor-sheet gi-editor-scroll", sizeClass()]}
+      aria-labelledby={titleId}
+      aria-describedby={props.description ? descId : undefined}
+      data-allow-undo={props.allowUndo ? "true" : undefined}
+      class={["gi-editor-sheet", sizeClass()]}
       onPointerDown={handlePointerDown}
       onClick={handleClick}
       onClose={handleClose}
     >
-      <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-3 sm:px-5 sm:py-3.5 backdrop-blur-md">
+      <div class="shrink-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-3 sm:px-5 sm:py-3.5 backdrop-blur-md">
         <div class="min-w-0">
-          <h2 class="text-[16px] font-semibold text-[var(--gi-editor-text)] truncate">
+          <h2
+            id={titleId}
+            class="text-[16px] font-semibold text-[var(--gi-editor-text)] truncate"
+          >
             {props.title}
           </h2>
           <Show when={props.description}>
-            <p class="mt-0.5 text-[12px] text-[var(--gi-editor-text-secondary)]">
+            <p
+              id={descId}
+              class="mt-0.5 text-[12px] text-[var(--gi-editor-text-secondary)]"
+            >
               {props.description}
             </p>
           </Show>
@@ -135,11 +158,20 @@ export function Modal(props: ModalProps) {
         </button>
       </div>
 
-      <div class="p-4 sm:p-5">{props.children}</div>
+      <ModalContextProvider
+        value={{
+          removeSelf: parentCtx.removeSelf,
+          close: closeDialog,
+        }}
+      >
+        <div class="flex-1 min-h-0 overflow-y-auto gi-editor-scroll p-4 sm:p-5">
+          {props.children}
+        </div>
+      </ModalContextProvider>
 
       <Show when={resolvedFooter()}>
         {(footer) => (
-          <div class="sticky bottom-0 z-10 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-2.5 sm:px-5 sm:py-3 backdrop-blur-md">
+          <div class="shrink-0 z-10 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] px-4 py-2.5 sm:px-5 sm:py-3 backdrop-blur-md">
             {footer()}
           </div>
         )}
@@ -161,6 +193,8 @@ export function ConfirmModal(props: {
   const t = useEditorTranslator();
 
   let confirmed = false;
+  const focusConfirm = () =>
+    props.showCancel === false || props.tone === "primary";
 
   return (
     <Modal
@@ -176,7 +210,7 @@ export function ConfirmModal(props: {
         <div class="flex justify-end gap-2">
           <Show when={props.showCancel !== false}>
             <Button
-              autofocus={props.tone !== "primary" ? true : undefined}
+              autofocus={!focusConfirm() ? true : undefined}
               data-close-dialog
             >
               {props.cancelText ?? t("cancel")}
@@ -184,6 +218,7 @@ export function ConfirmModal(props: {
           </Show>
           <Button
             variant={props.tone === "primary" ? "primary" : "danger"}
+            autofocus={focusConfirm() ? true : undefined}
             data-close-dialog
             onClick={() => {
               confirmed = true;

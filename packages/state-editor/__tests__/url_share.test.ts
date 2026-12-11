@@ -33,6 +33,7 @@ import {
   createEntityState,
   decodeStateUrlToken,
   encodeStateUrlToken,
+  encodeStateUrlWithMeta,
   extractStateTokenFromInput,
   readStateHashParam,
   removeCharacter,
@@ -348,5 +349,26 @@ describe("compact shareable URL state encoding", () => {
 
     const bombResult = await decodeStateUrlToken(bombToken, data);
     expect(bombResult.ok).toBe(false);
+  });
+
+  test("encodeStateUrlWithMeta reports format and v0 fallback reason", async () => {
+    const base = createDefaultGameState();
+    const v1Meta = await encodeStateUrlWithMeta(base, CURRENT_VERSION);
+    expect(v1Meta.format).toBe("v1");
+    expect(v1Meta.fallbackReason).toBeUndefined();
+    expect(v1Meta.length).toBe(v1Meta.token.length);
+
+    const withLog = mutate(base, (draft) => {
+      draft.players[0].phaseDamageLog.push({
+        source: base.players[0].characters[0]!,
+        target: base.players[1].characters[0]!,
+        damage: 2,
+        element: 0,
+        bySkill: false,
+      });
+    });
+    const v0Meta = await encodeStateUrlWithMeta(withLog, CURRENT_VERSION);
+    expect(v0Meta.format).toBe("v0");
+    expect(v0Meta.fallbackReason).toBe("phaseLogs");
   });
 });

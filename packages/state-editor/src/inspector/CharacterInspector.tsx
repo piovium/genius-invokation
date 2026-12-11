@@ -14,22 +14,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createMemo } from "solid-js";
-import type { EntityDefinition, EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
 import { getImageUrl } from "../state/assets";
-import {
-  getDefinitionName,
-  getEntityVisibleVarBadges,
-} from "../state/catalog";
-import {
-  AURA_META,
-  AURA_OPTIONS,
-  CHARACTER_ENTITY_FILTER_TAGS,
-  EQUIPMENT_CATEGORY_KEYS,
-  getAuraLabel,
-} from "../state/constants";
-import { createEntityState } from "../state/factory";
+import { getDefinitionName } from "../state/catalog";
+import { AURA_META, AURA_OPTIONS, getAuraLabel } from "../state/constants";
 import {
   CORE_CHARACTER_VARIABLE_KEYS,
   getCharacter,
@@ -37,53 +26,38 @@ import {
   getExtraCharacterVariables,
 } from "../state/lookup";
 import {
-  addEntity,
-  allocateNextId,
-  cloneEntity,
   defeatCharacter,
-  moveEntity,
-  removeEntity,
+  removeCharacter,
   reviveCharacter,
-  swapCharacters,
 } from "../state/mutations";
-import {
-  computeReorderDelta,
-  findDuplicateDefinitionIndex,
-  findExistingCategoryConflict,
-  getCharacterTransformFormIds,
-  getEquipmentCategory,
-  getEquipmentInvalidity,
-  isConflictEquipmentCategory,
-} from "../state/rules";
+import { getCharacterTransformFormIds } from "../state/rules";
 import type { EditorSection, PlayerIndex } from "../state/types";
 import {
+  ActionMenu,
   AddRowButton,
   Badge,
   Button,
-  EmptyState,
   FormRow,
   NumberStepper,
 } from "../ui/Controls";
-import { EntityRow } from "../ui/EntityRow";
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "../ui/Icons";
-import { createZoneDropHandlers } from "../ui/dnd";
+import { TrashIcon } from "../ui/Icons";
 import { ConfirmModal } from "../ui/Modal";
 import {
   DisclosureSection,
   GroupedSection,
   InspectorHeader,
 } from "../ui/Surface";
+import { CharacterEntitiesSection } from "./CharacterEntitiesSection";
+import { CharacterSlotTabs } from "./CharacterSlotTabs";
 import { VariableGrid } from "./VariableGrid";
 import { openCharacterPickerModal } from "./actions";
-import { EntityDetailModal } from "./modals/EntityDetailModal";
-import { EntityPickerModal } from "./modals/EntityPickerModal";
 
 export function CharacterInspector(props: {
   who: PlayerIndex;
   characterIndex: number;
   onSelectSection: (section: EditorSection) => void;
 }) {
-  const { gameState, updateState, dragItem, setDragItem, openModal, locale, t } =
+  const { gameState, updateState, openModal, locale, t } =
     useStateEditorContext();
   const player = () => gameState().players[props.who];
   const character = () => player().characters[props.characterIndex] ?? null;
@@ -98,114 +72,18 @@ export function CharacterInspector(props: {
 
   return (
     <div class="space-y-4">
-      <div
-        role="tablist"
-        aria-label={t("charSlotSwitcherAria", { who: props.who })}
-        class="grid grid-cols-3 gap-1.5"
-      >
-        <For each={[0, 1, 2]} keyed={(slot) => slot}>
-          {(slotIndex) => {
-            const slotChar = () => player().characters[slotIndex()] ?? null;
-            const slotName = () => {
-              const ch = slotChar();
-              return ch
-                ? getDefinitionName(ch.definition, locale())
-                : t("unselected");
-            };
-            const isSelectedSlot = () => props.characterIndex === slotIndex();
-            const isActiveSlot = () => {
-              const ch = slotChar();
-              return Boolean(ch && player().activeCharacterId === ch.id);
-            };
-            const isDefeatedSlot = () => {
-              const ch = slotChar();
-              return Boolean(ch && ch.variables.alive === 0);
-            };
-            const drop = createZoneDropHandlers({
-              dragItem,
-              setDragItem,
-              canAccept: (item) =>
-                item.kind === "character" &&
-                item.who === props.who &&
-                item.index !== slotIndex(),
-              onDrop: (item) => {
-                if (item.kind !== "character") {
-                  return;
-                }
-                const who = props.who;
-                const toIndex = slotIndex();
-                updateState((draft) =>
-                  swapCharacters(draft, who, item.index, toIndex),
-                );
-                props.onSelectSection({
-                  kind: "character",
-                  who,
-                  characterIndex: toIndex,
-                });
-              },
-            });
-            return (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={isSelectedSlot() ? "true" : "false"}
-                title={slotName()}
-                draggable={slotChar() ? "true" : "false"}
-                onDragStart={(event) => {
-                  const ch = slotChar();
-                  if (!ch) {
-                    event.preventDefault();
-                    return;
-                  }
-                  if (event.dataTransfer) {
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", String(ch.id));
-                  }
-                  setDragItem({
-                    kind: "character",
-                    who: props.who,
-                    index: slotIndex(),
-                  });
-                }}
-                onDragEnd={() => setDragItem(null)}
-                onDragEnter={drop.onDragEnter}
-                onDragOver={drop.onDragOver}
-                onDragLeave={drop.onDragLeave}
-                onDrop={drop.onDrop}
-                onClick={() =>
-                  props.onSelectSection({
-                    kind: "character",
-                    who: props.who,
-                    characterIndex: slotIndex(),
-                  })
-                }
-                class={[
-                  "flex items-center justify-center gap-1.5 rounded-[8px] border px-2 py-1.5 text-[12px] font-medium transition cursor-pointer min-w-0",
-                  isSelectedSlot()
-                    ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
-                    : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] hover:border-[var(--gi-editor-border-strong)]",
-                  drop.dropClass(),
-                ]}
-              >
-                <span class="shrink-0 gi-tabular">{slotIndex() + 1}</span>
-                <span class="truncate text-[11px]">{slotName()}</span>
-                <Show when={isDefeatedSlot()}>
-                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-danger)] shrink-0" />
-                </Show>
-                <Show when={!isDefeatedSlot() && isActiveSlot()}>
-                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-success)] shrink-0" />
-                </Show>
-              </button>
-            );
-          }}
-        </For>
-      </div>
+      <CharacterSlotTabs
+        who={props.who}
+        characterIndex={props.characterIndex}
+        onSelectSection={props.onSelectSection}
+      />
 
       <Show
         when={character()}
         fallback={
           <div class="space-y-4">
             <InspectorHeader
+              flushTop={false}
               title={t("characterUnselectedTitle", {
                 index: props.characterIndex + 1,
               })}
@@ -254,12 +132,19 @@ export function CharacterInspector(props: {
 
           const setCharacterVar = (key: string, value: number) => {
             const targetId = current().id;
-            updateState((draft) => {
-              const target = getCharacter(draft, targetId);
-              if (target) {
+            updateState(
+              (draft) => {
+                const target = getCharacter(draft, targetId);
+                if (!target) {
+                  return false;
+                }
+                if (target.variables[key] === value) {
+                  return false;
+                }
                 target.variables[key] = value;
-              }
-            });
+              },
+              { coalesceKey: `char:${targetId}:var:${key}` },
+            );
           };
 
           const openDefeatConfirm = () => {
@@ -286,6 +171,7 @@ export function CharacterInspector(props: {
           return (
             <div class="space-y-5">
               <InspectorHeader
+                flushTop={false}
                 title={t("characterTitle", {
                   index: props.characterIndex + 1,
                   name: characterName(),
@@ -295,14 +181,37 @@ export function CharacterInspector(props: {
                   side: t(props.who === 0 ? "selfSide" : "opponentSide"),
                 })} · #${current().id} · Def ${current().definition.id}`}
                 actions={
-                  <Show when={canTransform()}>
-                    <Button
-                      size="sm"
-                      onClick={() => openCharacterPicker("transform")}
-                    >
-                      {t("transformForm")}
-                    </Button>
-                  </Show>
+                  <div class="flex items-center gap-1">
+                    <Show when={canTransform()}>
+                      <Button
+                        size="sm"
+                        onClick={() => openCharacterPicker("transform")}
+                      >
+                        {t("transformForm")}
+                      </Button>
+                    </Show>
+                    <ActionMenu
+                      items={[
+                        {
+                          label: t("changeCharacter"),
+                          onClick: () => openCharacterPicker("replace"),
+                        },
+                        {
+                          label: t("removeCharacter"),
+                          icon: <TrashIcon class="w-3.5 h-3.5" />,
+                          tone: "danger",
+                          dividerBefore: true,
+                          onClick: () => {
+                            const who = props.who;
+                            const slotIndex = props.characterIndex;
+                            updateState((draft) =>
+                              removeCharacter(draft, who, slotIndex),
+                            );
+                          },
+                        },
+                      ]}
+                    />
+                  </div>
                 }
               />
 
@@ -402,7 +311,7 @@ export function CharacterInspector(props: {
                     <NumberStepper
                       ariaLabel={t("health")}
                       value={current().variables.health}
-                      min={0}
+                      min={defeated() ? 0 : 1}
                       disabled={defeated()}
                       onChange={(value) => setCharacterVar("health", value)}
                     />
@@ -597,7 +506,6 @@ export function CharacterInspector(props: {
               </Show>
 
               <CharacterEntitiesSection
-                who={props.who}
                 character={current()}
                 defeated={defeated()}
               />
@@ -606,351 +514,5 @@ export function CharacterInspector(props: {
         }}
       </Show>
     </div>
-  );
-}
-
-function CharacterEntitiesSection(props: {
-  who: PlayerIndex;
-  character: {
-    readonly id: number;
-    readonly entities: readonly EntityState[];
-    readonly definition: {
-      readonly id: number;
-      readonly tags: readonly string[];
-    };
-  };
-  defeated: boolean;
-}) {
-  const { updateState, openModal, locale, t } = useStateEditorContext();
-
-  const handleSelectDefinition = (
-    definition: EntityDefinition,
-    closePicker: () => void,
-  ) => {
-    const chId = props.character.id;
-    const currentLocale = locale();
-    const invalidity = getEquipmentInvalidity(
-      definition,
-      props.character.definition,
-    );
-    if (invalidity) {
-      const entityName = getDefinitionName(definition, currentLocale);
-      const message =
-        invalidity === "weapon"
-          ? t("invalidWeaponMessage", { name: entityName })
-          : t("invalidTalentMessage", { name: entityName });
-      openModal(() => (
-        <ConfirmModal
-          title={t("invalidEntityTitle")}
-          message={message}
-          confirmText={t("gotIt")}
-          tone="primary"
-          showCancel={false}
-        />
-      ));
-      return;
-    }
-
-    const duplicateIndex = findDuplicateDefinitionIndex(
-      props.character.entities,
-      definition.id,
-    );
-    if (duplicateIndex !== -1) {
-      openModal(() => (
-        <ConfirmModal
-          title={t("duplicateEntityTitle")}
-          message={t("duplicateCharacterEntityMessage", {
-            name: getDefinitionName(definition, currentLocale),
-          })}
-          confirmText={t("confirmOverride")}
-          onConfirm={() => {
-            updateState((draft) => {
-              const targetChar = getCharacter(draft, chId);
-              if (!targetChar) {
-                return;
-              }
-              const liveIndex = findDuplicateDefinitionIndex(
-                targetChar.entities,
-                definition.id,
-              );
-              if (liveIndex !== -1) {
-                targetChar.entities.splice(
-                  liveIndex,
-                  1,
-                  createEntityState(definition, allocateNextId(draft)),
-                );
-              } else {
-                addEntity(
-                  draft,
-                  { kind: "characterEntities", characterId: chId },
-                  definition,
-                );
-              }
-            });
-            closePicker();
-          }}
-        />
-      ));
-      return;
-    }
-
-    const conflict = findExistingCategoryConflict(
-      props.character.entities,
-      definition,
-    );
-    if (conflict) {
-      const existingEntity = props.character.entities[conflict.index];
-      const categoryLabel = t(EQUIPMENT_CATEGORY_KEYS[conflict.category]);
-      openModal(() => (
-        <ConfirmModal
-          title={t("existingCategoryTitle", { category: categoryLabel })}
-          message={t("replaceCategoryMessage", {
-            category: categoryLabel,
-            existing: existingEntity
-              ? getDefinitionName(existingEntity.definition, currentLocale)
-              : "",
-            incoming: getDefinitionName(definition, currentLocale),
-          })}
-          confirmText={t("confirmReplace")}
-          onConfirm={() => {
-            updateState((draft) => {
-              const targetChar = getCharacter(draft, chId);
-              if (!targetChar) {
-                return;
-              }
-              const liveConflict = findExistingCategoryConflict(
-                targetChar.entities,
-                definition,
-              );
-              if (liveConflict) {
-                targetChar.entities.splice(
-                  liveConflict.index,
-                  1,
-                  createEntityState(definition, allocateNextId(draft)),
-                );
-              } else {
-                addEntity(
-                  draft,
-                  { kind: "characterEntities", characterId: chId },
-                  definition,
-                );
-              }
-            });
-            closePicker();
-          }}
-        />
-      ));
-      return;
-    }
-
-    updateState((draft) => {
-      addEntity(
-        draft,
-        { kind: "characterEntities", characterId: chId },
-        definition,
-      );
-    });
-    closePicker();
-  };
-
-  const openAddEntityModal = () => {
-    openModal(() => {
-      let dialogRef!: HTMLDialogElement;
-      return (
-        <EntityPickerModal
-          ref={(el) => {
-            dialogRef = el;
-          }}
-          type="characterEntities"
-          showTypeFilter
-          showTagFilter
-          availableTags={CHARACTER_ENTITY_FILTER_TAGS}
-          maxResults={60}
-          onSelect={(definition) =>
-            handleSelectDefinition(definition, () => dialogRef.close())
-          }
-        />
-      );
-    });
-  };
-
-  return (
-    <GroupedSection title={t("characterEntitiesTitle")}>
-      <Show
-        when={props.character.entities.length > 0}
-        fallback={<EmptyState title={t("noCharacterEntities")} />}
-      >
-        <div>
-          <For each={props.character.entities} keyed={(entity) => entity.id}>
-            {(entity, index) => {
-              const mode = () =>
-                entity().definition.type === "status" ? "icon" : "card";
-              const target = () =>
-                ({
-                  kind: "characterEntities",
-                  characterId: props.character.id,
-                }) as const;
-              return (
-                <EntityRow
-                  imageSrc={getImageUrl(entity().definition, mode())}
-                  imageMode={mode()}
-                  title={getDefinitionName(entity().definition, locale())}
-                  runtimeId={entity().id}
-                  definition={entity().definition}
-                  tags={getEntityVisibleVarBadges(entity())}
-                  onInspect={() => {
-                    const entityId = entity().id;
-                    openModal(() => (
-                      <EntityDetailModal
-                        area="characterEntities"
-                        entityId={entityId}
-                      />
-                    ));
-                  }}
-                  dragItem={
-                    props.defeated
-                      ? undefined
-                      : {
-                          kind: "entity",
-                          target: target(),
-                          index: index(),
-                          entityId: entity().id,
-                        }
-                  }
-                  canAcceptReorder={(item) =>
-                    !props.defeated &&
-                    item.kind === "entity" &&
-                    item.target.kind === "characterEntities" &&
-                    item.target.characterId === props.character.id &&
-                    item.index !== index()
-                  }
-                  onReorderDrop={(item, position) => {
-                    if (item.kind !== "entity") {
-                      return;
-                    }
-                    const delta = computeReorderDelta(
-                      item.index,
-                      index(),
-                      position,
-                    );
-                    if (delta !== 0) {
-                      const listTarget = target();
-                      const toIndex = item.index + delta;
-                      updateState((draft) => {
-                        moveEntity(draft, listTarget, item.index, listTarget, toIndex);
-                      });
-                    }
-                  }}
-                  actions={[
-                    {
-                      label: t("remove"),
-                      icon: <TrashIcon class="w-3.5 h-3.5" />,
-                      tone: "danger",
-                      disabled: props.defeated,
-                      onClick: () => {
-                        const listTarget = target();
-                        const fromIndex = index();
-                        updateState((draft) => {
-                          removeEntity(draft, listTarget, fromIndex);
-                        });
-                      },
-                    },
-                  ]}
-                  menuActions={[
-                    {
-                      label: t("detail"),
-                      tone: "accent",
-                      onClick: () => {
-                        const entityId = entity().id;
-                        openModal(() => (
-                          <EntityDetailModal
-                            area="characterEntities"
-                            entityId={entityId}
-                          />
-                        ));
-                      },
-                    },
-                    {
-                      label: t("duplicateWithState"),
-                      icon: <CopyIcon class="w-3.5 h-3.5" />,
-                      disabled:
-                        props.defeated ||
-                        isConflictEquipmentCategory(
-                          getEquipmentCategory(entity().definition),
-                        ),
-                      onClick: () => {
-                        const listTarget = target();
-                        const fromIndex = index();
-                        updateState((draft) => {
-                          const targetChar = getCharacter(
-                            draft,
-                            listTarget.characterId,
-                          );
-                          const currentEntity = targetChar?.entities[fromIndex];
-                          if (
-                            !currentEntity ||
-                            isConflictEquipmentCategory(
-                              getEquipmentCategory(currentEntity.definition),
-                            )
-                          ) {
-                            return false;
-                          }
-                          cloneEntity(draft, listTarget, fromIndex);
-                        });
-                      },
-                    },
-                    {
-                      label: t("moveUpTitle"),
-                      icon: <ArrowUpIcon class="w-3.5 h-3.5" />,
-                      disabled: props.defeated || index() === 0,
-                      onClick: () => {
-                        const listTarget = target();
-                        const fromIndex = index();
-                        updateState((draft) => {
-                          moveEntity(
-                            draft,
-                            listTarget,
-                            fromIndex,
-                            listTarget,
-                            fromIndex - 1,
-                          );
-                        });
-                      },
-                    },
-                    {
-                      label: t("moveDownTitle"),
-                      icon: <ArrowDownIcon class="w-3.5 h-3.5" />,
-                      disabled:
-                        props.defeated ||
-                        index() >= props.character.entities.length - 1,
-                      onClick: () => {
-                        const listTarget = target();
-                        const fromIndex = index();
-                        updateState((draft) => {
-                          moveEntity(
-                            draft,
-                            listTarget,
-                            fromIndex,
-                            listTarget,
-                            fromIndex + 1,
-                          );
-                        });
-                      },
-                    },
-                  ]}
-                />
-              );
-            }}
-          </For>
-        </div>
-      </Show>
-
-      <AddRowButton
-        variant="row"
-        label={t("appendEntity")}
-        disabled={props.defeated}
-        onClick={openAddEntityModal}
-      />
-    </GroupedSection>
   );
 }

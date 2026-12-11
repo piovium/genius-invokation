@@ -25,20 +25,24 @@ import { type GameState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { getDefinitionName } from "../../state/catalog";
 import { getPhaseLabel } from "../../state/constants";
+import { cloneGameState } from "../../state/factory";
 import {
   parseStateSnapshot,
   serializeStateSnapshot,
   type SnapshotParseResult,
 } from "../../state/snapshot";
+import type { PlayerIndex } from "../../state/types";
 import {
   decodeStateUrlToken,
+  encodeStateUrlWithMeta,
   extractStateTokenFromInput,
 } from "../../state/url";
-import type { PlayerIndex } from "../../state/types";
 import { Button, SegmentedControl } from "../../ui/Controls";
 import { CopyIcon, DownloadIcon, LinkIcon, UploadIcon } from "../../ui/Icons";
-import { Modal } from "../../ui/Modal";
+import { Modal, useModalContext } from "../../ui/Modal";
 import { GroupedSection } from "../../ui/Surface";
+
+const LONG_SHARE_URL_THRESHOLD = 8000;
 
 function summarizePlayers(
   state: GameState,
@@ -60,19 +64,27 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     t,
     notify,
     replaceState,
+    shareUrlBuilder,
     copyShareLink,
   } = useStateEditorContext();
-  let dialogRef!: HTMLDialogElement;
+  const modalCtx = useModalContext();
   let fileInputRef!: HTMLInputElement;
   let decodeSeq = 0;
+  let shareSeq = 0;
 
   const [tab, setTab] = createSignal<"export" | "import">(
     untrack(() => props.initialTab ?? "export"),
   );
   const [importText, setImportText] = createSignal("");
   const [fileError, setFileError] = createSignal<string | null>(null);
+  const [isDecodingToken, setIsDecodingToken] = createSignal(false);
   const [tokenResult, setTokenResult] =
     createSignal<SnapshotParseResult | null>(null);
+  const [sharePreview, setSharePreview] = createSignal<{
+    readonly url: string;
+    readonly format: "v1" | "v0";
+    readonly length: number;
+  } | null>(null);
 
   const tabOptions = createMemo(() => [
     { value: "export" as const, label: t("snapshot.tabExport") },
@@ -83,6 +95,37 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     tab() === "export"
       ? serializeStateSnapshot(snapshot(gameState()), snapshotVersion())
       : "",
+  );
+
+  createEffect(
+    () => (tab() === "export" && shareUrlBuilder ? serializedJson() : ""),
+    (json) => {
+      shareSeq += 1;
+      const seq = shareSeq;
+      if (!json || !shareUrlBuilder) {
+        setSharePreview(null);
+        return;
+      }
+      const stateCopy = cloneGameState(untrack(() => snapshot(gameState())));
+      const version = untrack(() => snapshotVersion());
+      void encodeStateUrlWithMeta(stateCopy, version)
+        .then((encoded) => {
+          if (seq !== shareSeq) {
+            return;
+          }
+          const url = shareUrlBuilder(encoded.token);
+          setSharePreview({
+            url,
+            format: encoded.format,
+            length: url.length,
+          });
+        })
+        .catch(() => {
+          if (seq === shareSeq) {
+            setSharePreview(null);
+          }
+        });
+    },
   );
 
   const currentSummary = createMemo(() => {
@@ -104,13 +147,16 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     decodeSeq += 1;
     const seq = decodeSeq;
     if (!token) {
+      setIsDecodingToken(false);
       setTokenResult(null);
       return;
     }
+    setIsDecodingToken(true);
     setTokenResult(null);
     const fallbackData = untrack(() => gameState().data);
     void decodeStateUrlToken(token, fallbackData).then((result) => {
       if (seq === decodeSeq) {
+        setIsDecodingToken(false);
         setTokenResult(result);
       }
     });
@@ -176,20 +222,23 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const readImportedFile = async (file: File) => {
+    try {
+      setImportText(await file.text());
+      setFileError(null);
+    } catch {
+      setFileError(t("toast.fileReadFailed"));
+    }
+  };
+
   const handleFileChange = async (
     event: Event & { currentTarget: HTMLInputElement },
   ) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
-    if (!file) {
-      return;
-    }
-    try {
-      setImportText(await file.text());
-      setFileError(null);
-    } catch {
-      setFileError(t("toast.fileReadFailed"));
+    if (file) {
+      await readImportedFile(file);
     }
   };
 
@@ -203,14 +252,11 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
       !result.versionWarning && result.version ? result.version : undefined,
     );
     notify(t("toast.importedSnapshot"));
-    dialogRef.close();
+    modalCtx.close?.();
   };
 
   return (
     <Modal
-      ref={(el) => {
-        dialogRef = el;
-      }}
       size="md"
       title={t("snapshot.title")}
       footer={
@@ -219,10 +265,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
             when={tab() === "export"}
             fallback={
               <>
-                <Button
-                  size="sm"
-                  onClick={() => fileInputRef.click()}
-                >
+                <Button size="sm" onClick={() => fileInputRef.click()}>
                   <UploadIcon class="w-3.5 h-3.5" />
                   <span>{t("snapshot.uploadJson")}</span>
                 </Button>
@@ -290,11 +333,26 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
                 class="w-full min-h-[220px] rounded-[9px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-3 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y gi-editor-scroll"
                 value={importText()}
                 placeholder={t("snapshot.placeholder")}
+                onDragOver={(event) => {
+                  if (event.dataTransfer?.types.includes("Files")) {
+                    event.preventDefault();
+                  }
+                }}
+                onDrop={(event) => {
+                  const file = event.dataTransfer?.files?.[0];
+                  if (file) {
+                    event.preventDefault();
+                    void readImportedFile(file);
+                  }
+                }}
                 onInput={(event) => {
                   setImportText(event.currentTarget.value);
                   setFileError(null);
                 }}
               />
+              <div class="text-[11px] text-[var(--gi-editor-text-tertiary)]">
+                {t("snapshot.dropJsonHint")}
+              </div>
 
               <Show when={fileError()}>
                 {(err) => (
@@ -302,6 +360,12 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
                     {err()}
                   </div>
                 )}
+              </Show>
+
+              <Show when={isDecodingToken()}>
+                <div class="text-[12px] text-[var(--gi-editor-text-secondary)]">
+                  {t("snapshot.decodingToken")}
+                </div>
               </Show>
 
               <Show when={parsedPreview()}>
@@ -352,6 +416,42 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
                 {t("versionInfo")}: {snapshotVersion()}
               </span>
             </div>
+
+            <Show when={sharePreview()}>
+              {(preview) => (
+                <div class="rounded-[9px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] p-2.5 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <span class="font-semibold text-[var(--gi-editor-text-secondary)]">
+                      {t("snapshot.shareLinkTitle")}
+                    </span>
+                    <span class="text-[var(--gi-editor-text-tertiary)] gi-tabular">
+                      {preview().format} ·{" "}
+                      {t("snapshot.shareLinkChars", {
+                        length: preview().length,
+                      })}
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    readonly
+                    value={preview().url}
+                    onClick={(event) => event.currentTarget.select()}
+                    class="w-full h-[30px] rounded-[6px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] px-2 text-[11px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)]"
+                  />
+                  <Show when={preview().format === "v0"}>
+                    <div class="text-[11px] text-[var(--gi-editor-warning-text)]">
+                      {t("snapshot.v0FallbackWarning")}
+                    </div>
+                  </Show>
+                  <Show when={preview().length > LONG_SHARE_URL_THRESHOLD}>
+                    <div class="text-[11px] text-[var(--gi-editor-warning-text)]">
+                      {t("snapshot.longUrlWarning")}
+                    </div>
+                  </Show>
+                </div>
+              )}
+            </Show>
+
             <textarea
               readonly
               value={serializedJson()}

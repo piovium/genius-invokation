@@ -51,7 +51,7 @@ const BASE_CHARACTER_ID_MAP = new Map<number, number>([
   [6606, 1317], // Durin (Black) -> Durin (White)
 ]);
 
-const CHARACTER_FORM_GROUPS: readonly (readonly number[])[] = [
+export const CHARACTER_FORM_GROUPS: readonly (readonly number[])[] = [
   [1211, 1212],
   [2102, 6301],
   [2602, 6601, 6602, 6603, 6604],

@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type { Translator } from "../i18n";
-import type { ValidationIssue } from "./types";
+import type { ValidationIssue, ValidationIssueTarget } from "./types";
 
 export type EditableSchema =
   | { readonly kind: "string" }
@@ -142,9 +142,11 @@ export function validateEditableSchemaValue(
   path: string,
   issues: ValidationIssue[],
   t: Translator,
+  target?: ValidationIssueTarget,
 ): void {
   const label = formatExtensionLabel(extensionId, path, t);
   const globalSection = { kind: "global" } as const;
+  const issueTarget = target ?? { kind: "extension", extensionId };
 
   switch (schema.kind) {
     case "string": {
@@ -152,6 +154,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeString", { label }),
           section: globalSection,
+          target: issueTarget,
         });
       }
       return;
@@ -161,6 +164,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeEnum", { label }),
           section: globalSection,
+          target: issueTarget,
         });
       }
       return;
@@ -171,6 +175,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeNumber", { label }),
           section: globalSection,
+          target: issueTarget,
         });
         return;
       }
@@ -178,6 +183,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeInteger", { label }),
           section: globalSection,
+          target: issueTarget,
         });
         return;
       }
@@ -188,6 +194,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extOutOfRange", { label }),
           section: globalSection,
+          target: issueTarget,
         });
       }
       return;
@@ -197,6 +204,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeBoolean", { label }),
           section: globalSection,
+          target: issueTarget,
         });
       }
       return;
@@ -206,6 +214,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeObject", { label }),
           section: globalSection,
+          target: issueTarget,
         });
         return;
       }
@@ -217,6 +226,7 @@ export function validateEditableSchemaValue(
           path ? `${path}.${key}` : key,
           issues,
           t,
+          issueTarget,
         );
       });
       return;
@@ -226,6 +236,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeArray", { label }),
           section: globalSection,
+          target: issueTarget,
         });
         return;
       }
@@ -237,6 +248,7 @@ export function validateEditableSchemaValue(
             actual: value.length,
           }),
           section: globalSection,
+          target: issueTarget,
         });
       }
       schema.items.forEach((childSchema, index) => {
@@ -247,6 +259,7 @@ export function validateEditableSchemaValue(
           `${path}[${index}]`,
           issues,
           t,
+          issueTarget,
         );
       });
       return;
@@ -256,6 +269,7 @@ export function validateEditableSchemaValue(
         issues.push({
           message: t("val.extMustBeArray", { label }),
           section: globalSection,
+          target: issueTarget,
         });
         return;
       }
@@ -267,6 +281,7 @@ export function validateEditableSchemaValue(
           `${path}[${index}]`,
           issues,
           t,
+          issueTarget,
         );
       });
       return;

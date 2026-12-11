@@ -42,7 +42,7 @@ export function AttachmentDetailModal(props: { attachmentId: number }) {
   });
 
   return (
-    <Modal size="md" title={modalTitle()}>
+    <Modal size="md" title={modalTitle()} allowUndo>
       <Show
         when={attachment()}
         fallback={<EmptyState title={t("attachmentNotFound")} />}

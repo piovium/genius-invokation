@@ -15,15 +15,13 @@
 
 import {
   CURRENT_VERSION,
-  VERSIONS,
   deserializeGameStateLog,
   serializeGameStateLog,
   type GameData,
   type GameState,
-  type Version,
 } from "@gi-tcg/core";
-import getData from "@gi-tcg/data";
 import { isRecord } from "./schema";
+import { resolveSnapshotGameData } from "./version";
 
 export type SnapshotParseResult =
   | {
@@ -79,17 +77,12 @@ export function parseStateSnapshot(
   }
 
   const rawVersion =
-    "gv" in root && typeof root.gv === "string"
-      ? root.gv.replace(/^official\//, "")
-      : undefined;
-  const isSupportedVersion =
-    typeof rawVersion === "string" &&
-    (VERSIONS as readonly string[]).includes(rawVersion);
-  const resolvedData = isSupportedVersion
-    ? getData(rawVersion as Version)
-    : fallbackData;
-  const versionWarning =
-    rawVersion && !isSupportedVersion ? rawVersion : undefined;
+    "gv" in root && typeof root.gv === "string" ? root.gv : undefined;
+  const {
+    version,
+    versionWarning,
+    data: resolvedData,
+  } = resolveSnapshotGameData(rawVersion, fallbackData);
 
   try {
     const entries = deserializeGameStateLog(resolvedData, {
@@ -108,7 +101,7 @@ export function parseStateSnapshot(
     return {
       ok: true,
       value: latest.state,
-      ...(rawVersion ? { version: rawVersion } : {}),
+      ...(version ? { version } : {}),
       ...(versionWarning ? { versionWarning } : {}),
     };
   } catch (error) {

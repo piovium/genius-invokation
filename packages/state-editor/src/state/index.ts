@@ -89,8 +89,10 @@ export {
   setDicePreset,
   swapCharacters,
   swapPlayers,
+  syncInitialPileFromPile,
   syncPileFromInitialPile,
   transformCharacterDefinition,
+  updateRoundSkillLog,
 } from "./mutations";
 export {
   canDropDragItem,
@@ -127,9 +129,16 @@ export {
   buildStateShareUrl,
   decodeStateUrlToken,
   encodeStateUrlToken,
+  encodeStateUrlWithMeta,
   extractStateTokenFromInput,
   readStateHashParam,
+  type EncodedStateUrlResult,
 } from "./url";
+export {
+  normalizeGameVersion,
+  resolveSnapshotGameData,
+  type ResolvedSnapshotVersion,
+} from "./version";
 export {
   formatSectionLabel,
   isSameSection,
@@ -155,4 +164,5 @@ export type {
   PlayerIndex,
   UpdateGameState,
   ValidationIssue,
+  ValidationIssueTarget,
 } from "./types";

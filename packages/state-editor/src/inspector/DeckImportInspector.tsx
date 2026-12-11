@@ -125,6 +125,20 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       .filter((def): def is EntityDefinition => Boolean(def));
   });
 
+  const unknownCount = createMemo(() => {
+    const deck = parsedDeck();
+    if (!deck) {
+      return 0;
+    }
+    const missingChars = deck.characters.filter(
+      (id) => !gameState().data.characters.has(id),
+    ).length;
+    const missingCards = deck.cards.filter(
+      (id) => !gameState().data.entities.has(id),
+    ).length;
+    return missingChars + missingCards;
+  });
+
   const handleImport = () => {
     if (!importCharacters() && !importInitialPile() && !importPile()) {
       return;
@@ -198,6 +212,12 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
                     );
                   }}
                 </For>
+              </div>
+            </Show>
+
+            <Show when={unknownCount() > 0}>
+              <div class="rounded-[8px] border border-[var(--gi-editor-warning)]/35 bg-[var(--gi-editor-warning-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--gi-editor-warning-text)]">
+                {t("deckPreviewUnknownIds", { count: unknownCount() })}
               </div>
             </Show>
 

@@ -18,8 +18,9 @@ import { useStateEditorContext } from "../../context";
 import { parseEditableSchema } from "../../state/schema";
 import { Button, EmptyState, FormRow } from "../../ui/Controls";
 import { Modal } from "../../ui/Modal";
+import { RawJsonEditor } from "../../ui/RawJsonEditor";
 import { GroupedSection } from "../../ui/Surface";
-import { JsonSchemaEditor, RawJsonValueEditor } from "../JsonSchemaEditor";
+import { JsonSchemaEditor } from "../JsonSchemaEditor";
 
 export function ExtensionModal(props: { extensionId: number }) {
   const { gameState, updateState, t } = useStateEditorContext();
@@ -30,7 +31,7 @@ export function ExtensionModal(props: { extensionId: number }) {
     );
 
   return (
-    <Modal size="md" title={t("extensionDetailTitle")}>
+    <Modal size="md" title={t("extensionDetailTitle")} allowUndo>
       <Show
         when={extension()}
         fallback={<EmptyState title={t("extensionNotFound")} />}
@@ -83,9 +84,9 @@ export function ExtensionModal(props: { extensionId: number }) {
                 when={!rawMode()}
                 fallback={
                   <GroupedSection title={t("rawJson")} surface="subtle">
-                    <RawJsonValueEditor
+                    <RawJsonEditor
                       value={current().state}
-                      onChange={updateExtensionState}
+                      onCommit={updateExtensionState}
                     />
                   </GroupedSection>
                 }

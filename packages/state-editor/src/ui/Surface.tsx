@@ -21,11 +21,17 @@ export function InspectorHeader(props: {
   title: string;
   subtitle?: string;
   actions?: JSX.Element;
+  flushTop?: boolean;
 }) {
   const resolvedActions = children(() => props.actions);
 
   return (
-    <div class="gi-inspector-header sticky top-0 z-10 py-2.5 bg-[var(--gi-editor-inspector-bg)]/90 backdrop-blur-md border-b border-[var(--gi-editor-separator)]/60 flex items-start justify-between gap-3">
+    <div
+      class={[
+        "gi-inspector-header sticky top-0 z-10 py-2.5 bg-[var(--gi-editor-inspector-bg)]/90 backdrop-blur-md border-b border-[var(--gi-editor-separator)]/60 flex items-start justify-between gap-3",
+        props.flushTop !== false ? "gi-inspector-header-flush" : "",
+      ]}
+    >
       <div class="min-w-0">
         <h2 class="gi-inspector-title text-[17px] font-semibold leading-snug text-[var(--gi-editor-text)] truncate">
           {props.title}

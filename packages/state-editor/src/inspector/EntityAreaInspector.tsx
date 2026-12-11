@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, type Accessor } from "solid-js";
-import type { EntityDefinition, EntityState, EntityTag } from "@gi-tcg/core";
+import type { EntityState, EntityTag } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
 import {
@@ -26,25 +26,18 @@ import {
   SUPPORT_FILTER_TAGS,
   SUMMON_FILTER_TAGS,
 } from "../state/constants";
-import { createEntityState } from "../state/factory";
 import { getEntityListLimit } from "../state/lookup";
-import {
-  addEntity,
-  allocateNextId,
-  cloneEntity,
-  moveEntity,
-  removeEntity,
-} from "../state/mutations";
-import {
-  computeReorderDelta,
-  findDuplicateDefinitionIndex,
-} from "../state/rules";
+import { cloneEntity, moveEntity, removeEntity } from "../state/mutations";
+import { computeReorderDelta } from "../state/rules";
 import type { PlayerEntityArea, PlayerIndex } from "../state/types";
 import { AddRowButton, Button, EmptyState } from "../ui/Controls";
 import { EntityRow, type EntityRowAction } from "../ui/EntityRow";
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "../ui/Icons";
-import { ConfirmModal } from "../ui/Modal";
 import { GroupedSection, InspectorHeader } from "../ui/Surface";
+import {
+  addEntityWithConfirm,
+  moveEntityToAreaWithConfirm,
+} from "./actions";
 import { EntityDetailModal } from "./modals/EntityDetailModal";
 import { EntityPickerModal } from "./modals/EntityPickerModal";
 
@@ -100,87 +93,33 @@ export function EntityAreaInspector(props: {
     return typeof max === "number" && items().length >= max;
   };
 
-  const handleSelectDefinition = (
-    definition: EntityDefinition,
-    closePicker: () => void,
-  ) => {
-    const who = props.who;
-    const area = props.area;
-    const target = { kind: "area", who, area } as const;
-    const currentLocale = locale();
-    if (area === "supports") {
-      updateState((draft) => {
-        addEntity(draft, target, definition);
-      });
-      return;
-    }
-
-    const duplicateIndex = findDuplicateDefinitionIndex(items(), definition.id);
-    if (duplicateIndex !== -1) {
-      openModal(() => (
-        <ConfirmModal
-          title={t("duplicateEntityTitle")}
-          message={t("duplicateAreaEntityMessage", {
-            name: getDefinitionName(definition, currentLocale),
-          })}
-          confirmText={t("confirmOverride")}
-          onConfirm={() => {
-            updateState((draft) => {
-              const liveList = draft.players[who][area];
-              const liveIndex = findDuplicateDefinitionIndex(
-                liveList,
-                definition.id,
-              );
-              if (liveIndex !== -1) {
-                liveList.splice(
-                  liveIndex,
-                  1,
-                  createEntityState(definition, allocateNextId(draft)),
-                );
-              } else {
-                addEntity(draft, target, definition);
-              }
-            });
-            closePicker();
-          }}
-        />
-      ));
-      return;
-    }
-
-    updateState((draft) => {
-      addEntity(draft, target, definition);
-    });
-    closePicker();
-  };
-
   const openAddModal = () => {
     const isSupports = props.area === "supports";
-    openModal(() => {
-      let dialogRef!: HTMLDialogElement;
-      return (
-        <EntityPickerModal
-          ref={(el) => {
-            dialogRef = el;
-          }}
-          multiSelect={isSupports}
-          statusText={
-            typeof limit() === "number"
-              ? `${items().length} / ${limit() ?? 0}`
-              : undefined
-          }
-          isAtLimit={atLimit()}
-          type={meta().entityType}
-          showTypeFilter={false}
-          availableTags={meta().tags}
-          showTagFilter={meta().tags.length > 0}
-          maxResults={200}
-          onSelect={(definition) =>
-            handleSelectDefinition(definition, () => dialogRef.close())
-          }
-        />
-      );
-    });
+    const who = props.who;
+    const area = props.area;
+    openModal(() => (
+      <EntityPickerModal
+        multiSelect={isSupports}
+        statusText={
+          typeof limit() === "number"
+            ? `${items().length} / ${limit() ?? 0}`
+            : undefined
+        }
+        isAtLimit={atLimit()}
+        type={meta().entityType}
+        showTypeFilter={false}
+        availableTags={meta().tags}
+        showTagFilter={meta().tags.length > 0}
+        maxResults={200}
+        onSelect={(definition) =>
+          addEntityWithConfirm(
+            { gameState, updateState, openModal, locale, t },
+            { kind: "area", who, area },
+            definition,
+          )
+        }
+      />
+    ));
   };
 
   return (
@@ -291,11 +230,6 @@ function AreaEntityRow(props: {
     const who = props.who;
     const area = props.area;
     const target = { kind: "area", who, area } as const;
-    const opponentTarget = {
-      kind: "area",
-      who: opponent(),
-      area,
-    } as const;
     const index = props.index();
     const list: EntityRowAction[] = [
       {
@@ -311,55 +245,15 @@ function AreaEntityRow(props: {
       {
         label: t("moveToOpponent"),
         disabled: atOpponentLimit(),
-        onClick: () => {
-          const movingEntity = props.entity;
-          const oppWho = opponent();
-          if (area !== "supports") {
-            const oppList = gameState().players[oppWho][area];
-            const dupIndex = findDuplicateDefinitionIndex(
-              oppList,
-              movingEntity.definition.id,
-            );
-            if (dupIndex !== -1) {
-              const currentLocale = locale();
-              openModal(() => (
-                <ConfirmModal
-                  title={t("duplicateEntityTitle")}
-                  message={t("duplicateAreaEntityMessage", {
-                    name: getDefinitionName(
-                      movingEntity.definition,
-                      currentLocale,
-                    ),
-                  })}
-                  confirmText={t("confirmOverride")}
-                  onConfirm={() => {
-                    updateState((draft) => {
-                      const liveFromIndex = draft.players[who][area].findIndex(
-                        (item) => item.id === movingEntity.id,
-                      );
-                      if (liveFromIndex === -1) {
-                        return false;
-                      }
-                      const liveOppList = draft.players[oppWho][area];
-                      const liveDupIndex = findDuplicateDefinitionIndex(
-                        liveOppList,
-                        movingEntity.definition.id,
-                      );
-                      if (liveDupIndex !== -1) {
-                        liveOppList.splice(liveDupIndex, 1);
-                      }
-                      moveEntity(draft, target, liveFromIndex, opponentTarget);
-                    });
-                  }}
-                />
-              ));
-              return;
-            }
-          }
-          updateState((draft) => {
-            moveEntity(draft, target, index, opponentTarget);
-          });
-        },
+        onClick: () =>
+          moveEntityToAreaWithConfirm(
+            { gameState, updateState, openModal, locale, t },
+            who,
+            opponent(),
+            area,
+            props.entity,
+            index,
+          ),
       },
       {
         label: t("moveUpTitle"),

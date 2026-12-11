@@ -33,6 +33,7 @@ import {
   drawTopCard,
   moveEntity,
   removeEntity,
+  syncInitialPileFromPile,
   syncPileFromInitialPile,
 } from "../state/mutations";
 import {
@@ -179,6 +180,16 @@ export function CardCollectionInspector(props: {
             notify(t("toast.syncedInitialPile"));
           },
         },
+        {
+          label: t("overwriteInitialPileFromPile"),
+          disabled: player().initialPile.length === 0 && items().length === 0,
+          onClick: () => {
+            updateState((draft) => {
+              syncInitialPileFromPile(draft, who);
+            });
+            notify(t("toast.overwroteInitialPile"));
+          },
+        },
       );
     }
     itemsList.push(
@@ -228,6 +239,28 @@ export function CardCollectionInspector(props: {
               }}
             >
               {isPile() ? t("drawTopCard") : t("drawFromPile")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={!canDraw()}
+              onClick={() => {
+                const who = props.who;
+                const before = player().hands.length;
+                const space = Math.max(
+                  0,
+                  gameState().config.maxHandsCount - before,
+                );
+                const count = Math.min(5, player().pile.length, space);
+                if (count <= 0) {
+                  return;
+                }
+                updateState((draft) => {
+                  drawTopCard(draft, who, 5);
+                });
+                notify(t("toast.drewCards", { who, count }));
+              }}
+            >
+              {t("drawFiveCards")}
             </Button>
             <ActionMenu items={headerMenuItems()} />
           </div>

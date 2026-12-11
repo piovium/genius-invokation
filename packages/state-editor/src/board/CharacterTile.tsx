@@ -13,10 +13,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import type { CharacterState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
+import { EntityDetailModal } from "../inspector/modals/EntityDetailModal";
 import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
 import {
@@ -38,6 +39,32 @@ import {
   isNoDragTarget,
 } from "../ui/dnd";
 
+export function createWheelStepper(
+  onStep: (delta: -1 | 1) => void,
+  threshold = 40,
+) {
+  let acc = 0;
+  let lastTime = 0;
+  return (event: WheelEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const now = Date.now();
+    if (
+      now - lastTime > 250 ||
+      (acc !== 0 && Math.sign(event.deltaY) !== Math.sign(acc))
+    ) {
+      acc = 0;
+    }
+    lastTime = now;
+    acc += event.deltaY;
+    if (Math.abs(acc) >= threshold) {
+      const dir = acc < 0 ? 1 : -1;
+      acc = 0;
+      onStep(dir);
+    }
+  };
+}
+
 export function CharacterTile(props: {
   who: PlayerIndex;
   index: number;
@@ -51,7 +78,7 @@ export function CharacterTile(props: {
   canAcceptDrop?: (item: EditorDragItem) => boolean;
   onDropItem?: (item: EditorDragItem) => void;
 }) {
-  const { updateState, dragItem, setDragItem, locale, t } =
+  const { updateState, dragItem, setDragItem, openModal, locale, t } =
     useStateEditorContext();
   const drop = createZoneDropHandlers({
     dragItem,
@@ -90,9 +117,18 @@ export function CharacterTile(props: {
       ...formatCharacterEnergyLabels(info, t),
     };
   });
+  const energyMax = createMemo(() => energyInfo()?.max ?? 0);
+  const energyLevels = createMemo(() =>
+    Array.from({ length: energyMax() }, (_, idx) => energyMax() - idx),
+  );
 
   const [scrubPreviewHp, setScrubPreviewHp] = createSignal<number | null>(null);
   const [scrubbingHp, setScrubbingHp] = createSignal(false);
+  let activeScrubCleanup: (() => void) | undefined;
+
+  onCleanup(() => {
+    activeScrubCleanup?.();
+  });
 
   const defeated = () => {
     const preview = scrubPreviewHp();
@@ -207,7 +243,7 @@ export function CharacterTile(props: {
             title={tileTitle()}
             onClick={() => props.onClick()}
             onDblClick={() => props.onDoubleClick?.()}
-            class="gi-char-empty-slot w-full h-full flex flex-col items-center justify-between p-2 rounded-[10px] text-[11px] text-[var(--gi-editor-text-tertiary)] hover:text-[var(--gi-editor-text-secondary)] transition cursor-pointer"
+            class="gi-char-card-trigger gi-char-empty-slot w-full h-full flex flex-col items-center justify-between p-2 rounded-[10px] text-[11px] text-[var(--gi-editor-text-tertiary)] hover:text-[var(--gi-editor-text-secondary)] transition cursor-pointer"
           >
             <div class="w-full flex items-center justify-between gap-1">
               <span class="text-[10px] font-semibold opacity-75 gi-tabular">
@@ -226,27 +262,30 @@ export function CharacterTile(props: {
       >
         {(character) => {
           const name = () => getDefinitionName(character().definition, locale());
-          const adjustHp = (delta: number) => {
+          const adjustHp = (delta: number, coalesce = false) => {
             if (delta === 0) {
               return;
             }
             const charId = character().id;
-            updateState((draft) => {
-              const target = getCharacter(draft, charId);
-              if (!target) {
-                return false;
-              }
-              if (target.variables.alive === 0 && delta > 0) {
-                return reviveCharacter(draft, charId);
-              }
-              const nextHp = Math.max(0, target.variables.health + delta);
-              if (nextHp <= 0) {
-                return defeatCharacter(draft, charId);
-              }
-              target.variables.health = nextHp;
-            });
+            updateState(
+              (draft) => {
+                const target = getCharacter(draft, charId);
+                if (!target) {
+                  return false;
+                }
+                if (target.variables.alive === 0 && delta > 0) {
+                  return reviveCharacter(draft, charId);
+                }
+                const nextHp = Math.max(0, target.variables.health + delta);
+                if (nextHp <= 0) {
+                  return defeatCharacter(draft, charId);
+                }
+                target.variables.health = nextHp;
+              },
+              coalesce ? { coalesceKey: `char:${charId}:hp` } : undefined,
+            );
           };
-          const adjustEnergy = (delta: number) => {
+          const adjustEnergy = (delta: number, coalesce = false) => {
             if (delta === 0) {
               return;
             }
@@ -256,16 +295,19 @@ export function CharacterTile(props: {
             }
             const charId = character().id;
             const varName = info.variableName;
-            updateState((draft) => {
-              const target = getCharacter(draft, charId);
-              if (!target) {
-                return false;
-              }
-              target.variables[varName] = Math.max(
-                0,
-                (target.variables[varName] ?? 0) + delta,
-              );
-            });
+            updateState(
+              (draft) => {
+                const target = getCharacter(draft, charId);
+                if (!target) {
+                  return false;
+                }
+                target.variables[varName] = Math.max(
+                  0,
+                  (target.variables[varName] ?? 0) + delta,
+                );
+              },
+              coalesce ? { coalesceKey: `char:${charId}:energy` } : undefined,
+            );
           };
           const setEnergyLevel = (level: number) => {
             const info = energyInfo();
@@ -284,6 +326,11 @@ export function CharacterTile(props: {
             });
           };
 
+          const onHpWheel = createWheelStepper((delta) => adjustHp(delta, true));
+          const onEnergyWheel = createWheelStepper((delta) =>
+            adjustEnergy(delta, true),
+          );
+
           const handleHpPointerDown = (event: PointerEvent) => {
             if (
               event.button !== 0 ||
@@ -294,8 +341,10 @@ export function CharacterTile(props: {
             }
             event.preventDefault();
             event.stopPropagation();
+            activeScrubCleanup?.();
             const target = event.currentTarget as HTMLElement;
             target.setPointerCapture(event.pointerId);
+            const charId = character().id;
             const startX = event.clientX;
             const startHp =
               character().variables.alive === 0
@@ -313,7 +362,11 @@ export function CharacterTile(props: {
               target.removeEventListener("pointerup", onPointerEnd);
               target.removeEventListener("pointercancel", onPointerCancel);
               window.removeEventListener("keydown", onKeyDown);
+              if (activeScrubCleanup === cleanup) {
+                activeScrubCleanup = undefined;
+              }
             };
+            activeScrubCleanup = cleanup;
 
             const onPointerMove = (moveEvent: PointerEvent) => {
               const step = Math.trunc((moveEvent.clientX - startX) / 10);
@@ -324,7 +377,6 @@ export function CharacterTile(props: {
               const finalHp = scrubPreviewHp();
               cleanup();
               if (finalHp !== null && finalHp !== startHp) {
-                const charId = character().id;
                 updateState((draft) => {
                   const targetChar = getCharacter(draft, charId);
                   if (!targetChar) {
@@ -393,87 +445,86 @@ export function CharacterTile(props: {
                 />
               </button>
 
-              {/* Top-left: GI-TCG Crimson HP Pill (wheel + drag-scrub + hover steps) */}
-              <div
-                data-no-drag
-                draggable="false"
-                title={t("board.hpScrubHint")}
-                onClick={(event) => event.stopPropagation()}
-                onPointerDown={handleHpPointerDown}
-                onWheel={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  adjustHp(event.deltaY < 0 ? 1 : -1);
-                }}
-                onDblClick={(event) => event.stopPropagation()}
-                class={[
-                  "gi-char-hud-pill gi-char-hp-badge absolute top-1.5 left-1.5 z-20 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold shadow-sm gi-tabular cursor-ew-resize transition-transform duration-100",
-                  defeated()
-                    ? "bg-black/65 border border-white/20 text-white/75"
-                    : "text-white",
-                  scrubbingHp() ? "scale-110 ring-2 ring-white/50" : "",
-                ]}
-              >
-                <Show when={!defeated()}>
+              {/* Top-left stack: HP Pill + Elemental Aura Icons */}
+              <div class="absolute top-1.5 left-1.5 z-20 flex flex-col items-start gap-1 pointer-events-none">
+                <div
+                  data-no-drag
+                  draggable="false"
+                  title={t("board.hpScrubHint")}
+                  onClick={(event) => event.stopPropagation()}
+                  onPointerDown={handleHpPointerDown}
+                  onWheel={onHpWheel}
+                  onDblClick={(event) => event.stopPropagation()}
+                  class={[
+                    "gi-char-hud-pill gi-char-hp-badge pointer-events-auto inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold shadow-sm gi-tabular cursor-ew-resize transition-transform duration-100",
+                    defeated()
+                      ? "bg-black/65 border border-white/20 text-white/75"
+                      : "text-white",
+                    scrubbingHp() ? "scale-110 ring-2 ring-white/50" : "",
+                  ]}
+                >
+                  <Show when={!defeated()}>
+                    <button
+                      type="button"
+                      tabindex={-1}
+                      aria-label={t("board.hpDecAria", { name: name() })}
+                      disabled={character().variables.health <= 0}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        adjustHp(-1);
+                      }}
+                      class="gi-char-quick-step"
+                    >
+                      −
+                    </button>
+                  </Show>
+                  <span class="px-0.5 leading-none select-none">
+                    {displayedHp()}
+                    <Show
+                      when={
+                        !defeated() &&
+                        displayedHp() !== character().variables.maxHealth
+                      }
+                    >
+                      <span class="gi-char-hp-max opacity-75 font-medium">
+                        /{character().variables.maxHealth}
+                      </span>
+                    </Show>
+                  </span>
                   <button
                     type="button"
-                    aria-label={t("board.hpDecAria", { name: name() })}
-                    disabled={character().variables.health <= 0}
+                    tabindex={-1}
+                    aria-label={
+                      defeated()
+                        ? t("board.reviveAria", { name: name() })
+                        : t("board.hpIncAria", { name: name() })
+                    }
                     onClick={(event) => {
                       event.stopPropagation();
-                      adjustHp(-1);
+                      adjustHp(1);
                     }}
                     class="gi-char-quick-step"
                   >
-                    −
+                    +
                   </button>
-                </Show>
-                <span class="px-0.5 leading-none select-none">
-                  {displayedHp()}
-                  <Show
-                    when={
-                      !defeated() &&
-                      displayedHp() !== character().variables.maxHealth
-                    }
-                  >
-                    <span class="opacity-75 font-medium">
-                      /{character().variables.maxHealth}
-                    </span>
-                  </Show>
-                </span>
-                <button
-                  type="button"
-                  aria-label={
-                    defeated()
-                      ? t("board.reviveAria", { name: name() })
-                      : t("board.hpIncAria", { name: name() })
-                  }
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    adjustHp(1);
-                  }}
-                  class="gi-char-quick-step"
-                >
-                  +
-                </button>
-              </div>
-
-              {/* Upper-left below HP pill: Elemental Aura Icons */}
-              <Show when={auraIcons().length > 0}>
-                <div class="gi-char-hud-pill absolute top-7 left-1.5 z-10 flex items-center gap-0.5 rounded-full bg-black/65 border border-white/15 px-1 py-0.5 pointer-events-none">
-                  <For each={auraIcons()}>
-                    {(id) => (
-                      <img
-                        src={getImageUrl({ id }, "icon")}
-                        alt=""
-                        draggable="false"
-                        class="gi-aura-icon rounded-full object-cover object-center block"
-                        loading="lazy"
-                      />
-                    )}
-                  </For>
                 </div>
-              </Show>
+
+                <Show when={auraIcons().length > 0}>
+                  <div class="gi-char-hud-pill flex items-center gap-0.5 rounded-full bg-black/65 border border-white/15 px-1 py-0.5">
+                    <For each={auraIcons()}>
+                      {(id) => (
+                        <img
+                          src={getImageUrl({ id }, "icon")}
+                          alt=""
+                          draggable="false"
+                          class="gi-aura-icon rounded-full object-cover object-center block"
+                          loading="lazy"
+                        />
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </div>
 
               {/* Right-edge: GI-TCG Vertical Energy Pips (click + wheel) */}
               <Show
@@ -494,9 +545,7 @@ export function CharacterTile(props: {
                           if (defeated()) {
                             return;
                           }
-                          event.preventDefault();
-                          event.stopPropagation();
-                          adjustEnergy(event.deltaY < 0 ? 1 : -1);
+                          onEnergyWheel(event);
                         }}
                         class={[
                           "gi-char-hud-pill absolute top-1.5 right-1.5 z-10 inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm gi-tabular",
@@ -520,50 +569,45 @@ export function CharacterTile(props: {
                         if (defeated()) {
                           return;
                         }
-                        event.preventDefault();
-                        event.stopPropagation();
-                        adjustEnergy(event.deltaY < 0 ? 1 : -1);
+                        onEnergyWheel(event);
                       }}
                       class="gi-char-hud-pill gi-char-energy-rail absolute top-1.5 right-1.5 z-10 flex flex-col items-center gap-1 rounded-full bg-black/50 border border-white/15 px-1 py-1.5"
                       title={`${info().label} ${info().current}/${info().max} · ${t("board.energyScrollHint")}`}
                     >
-                      <For
-                        each={Array.from(
-                          { length: info().max },
-                          (_, idx) => info().max - idx,
-                        )}
-                        keyed={(level) => level}
-                      >
-                        {(level) => {
-                          const filled = () => info().current >= level();
-                          return (
-                            <button
-                              type="button"
-                              disabled={defeated()}
-                              aria-label={t("energyPipAria", {
-                                label: info().label,
-                                value: level(),
-                              })}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setEnergyLevel(level());
-                              }}
-                              onDblClick={(event) => event.stopPropagation()}
-                              class={[
-                                "gi-char-energy-pip",
-                                defeated()
-                                  ? "cursor-default"
-                                  : "cursor-pointer hover:scale-125",
-                                filled()
-                                  ? info().isSpecial
-                                    ? "gi-char-energy-pip-special"
-                                    : "gi-char-energy-pip-filled"
-                                  : "gi-char-energy-pip-empty",
-                              ]}
-                            />
-                          );
-                        }}
-                      </For>
+                      <div class="gi-char-energy-pips flex flex-col items-center gap-1">
+                        <For each={energyLevels()} keyed={(level) => level}>
+                          {(level) => {
+                            const filled = () => info().current >= level();
+                            return (
+                              <button
+                                type="button"
+                                tabindex={-1}
+                                disabled={defeated()}
+                                aria-label={t("energyPipAria", {
+                                  label: info().label,
+                                  value: level(),
+                                })}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setEnergyLevel(level());
+                                }}
+                                onDblClick={(event) => event.stopPropagation()}
+                                class={[
+                                  "gi-char-energy-pip",
+                                  defeated()
+                                    ? "cursor-default"
+                                    : "cursor-pointer hover:scale-125",
+                                  filled()
+                                    ? info().isSpecial
+                                      ? "gi-char-energy-pip-special"
+                                      : "gi-char-energy-pip-filled"
+                                    : "gi-char-energy-pip-empty",
+                                ]}
+                              />
+                            );
+                          }}
+                        </For>
+                      </div>
                     </div>
                   </Show>
                 )}
@@ -591,7 +635,27 @@ export function CharacterTile(props: {
                           getDefinitionName(entity().definition, locale());
                         const badgeCount = () => getEntityCounterValue(entity());
                         return (
-                          <div class="relative shrink-0">
+                          <div
+                            data-no-drag
+                            title={t("board.dblClickInspect", {
+                              name: entityName(),
+                            })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              props.onClick();
+                            }}
+                            onDblClick={(event) => {
+                              event.stopPropagation();
+                              const entityId = entity().id;
+                              openModal(() => (
+                                <EntityDetailModal
+                                  area="characterEntities"
+                                  entityId={entityId}
+                                />
+                              ));
+                            }}
+                            class="pointer-events-auto relative shrink-0 cursor-pointer hover:scale-110 transition-transform"
+                          >
                             <img
                               src={getImageUrl(entity().definition, "icon")}
                               alt={entityName()}
@@ -623,7 +687,7 @@ export function CharacterTile(props: {
                   <Show when={!defeated() && props.isActive}>
                     <Badge
                       tone="success"
-                      class="!px-1 !py-0 text-[9px] shrink-0 bg-emerald-500/85 text-white border border-emerald-200/35"
+                      class="!px-1 !py-0 text-[9px] shrink-0 !bg-[var(--gi-editor-success)]/90 !text-white border border-white/30"
                     >
                       {t("active")}
                     </Badge>

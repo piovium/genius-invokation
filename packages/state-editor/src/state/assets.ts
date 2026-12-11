@@ -54,7 +54,8 @@ export function matchesSearch(
   if (!normalized) {
     return true;
   }
-  return option.search.includes(normalized);
+  const tokens = normalized.split(/\s+/);
+  return tokens.every((token) => option.search.includes(token));
 }
 
 export function getImageUrl(

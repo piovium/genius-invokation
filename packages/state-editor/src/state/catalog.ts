@@ -28,6 +28,7 @@ import {
   createTranslator,
   formatCharacterTagLabel,
   formatEntityTypeLabel,
+  formatTagLabel,
   type Locale,
   type Translator,
 } from "../i18n";
@@ -161,10 +162,13 @@ export function buildBaseEditorCatalog(
   const characters = sortOptions(
     Array.from(data.characters.values(), (definition) => {
       const name = getSafeName(definition.id, locale);
+      const tagLabels = definition.tags
+        .map((tag) => formatCharacterTagLabel(tag, t))
+        .join(" ");
       return {
         id: definition.id,
         name,
-        search: buildSearch(name, definition.id),
+        search: buildSearch(`${name} ${tagLabels}`, definition.id),
         definition,
       };
     }),
@@ -186,11 +190,14 @@ export function buildBaseEditorCatalog(
 
   const entityOptions = Array.from(data.entities.values(), (definition) => {
     const name = getSafeName(definition.id, locale);
+    const tagLabels = definition.tags
+      .map((tag) => formatTagLabel(tag, t))
+      .join(" ");
     return {
       id: definition.id,
       name,
       search: buildSearch(
-        `${name} ${formatEntityTypeLabel(definition.type, t)}`,
+        `${name} ${formatEntityTypeLabel(definition.type, t)} ${tagLabels}`,
         definition.id,
       ),
       definition,

@@ -64,6 +64,7 @@ export function App() {
   const [mode, setMode] = createSignal<GameMode>(GameMode.NotStarted);
   const [logs, setLogs] = createSignal<GameStateLogEntry[]>();
   const [editorState, setEditorState] = createSignal<GameState>();
+  const [editorSessionKey, setEditorSessionKey] = createSignal(0);
   const [editorDirty, setEditorDirty] = createSignal(false);
   const [deck0, setDeck0] = createSignal(INIT_DECK0);
   const [deck1, setDeck1] = createSignal(INIT_DECK1);
@@ -163,6 +164,7 @@ export function App() {
   const openEditorWithState = (state: GameState) => {
     setEditorDirty(false);
     setEditorState(state);
+    setEditorSessionKey((prev) => prev + 1);
     setMode(GameMode.Editor);
   };
   const onEditorSubmit = (state: GameState) => {
@@ -410,32 +412,38 @@ export function App() {
           />
         </Match>
         <Match when={mode() === GameMode.Editor}>
-          <GameStateEditor
-            initialValue={editorState()}
-            onSubmit={onEditorSubmit}
-            onDirtyChange={setEditorDirty}
-            shareUrlBuilder={(token) =>
-              buildStateShareUrl(window.location.href, token, "editor")
-            }
-          >
-            <button
-              class="editor-back-button"
-              type="button"
-              onClick={() => {
-                if (
-                  editorDirty() &&
-                  !window.confirm("当前有未提交的修改，确定要放弃并返回首页吗？")
-                ) {
-                  return;
+          <For each={[editorSessionKey()]}>
+            {() => (
+              <GameStateEditor
+                initialValue={editorState()}
+                onSubmit={onEditorSubmit}
+                onDirtyChange={setEditorDirty}
+                shareUrlBuilder={(token) =>
+                  buildStateShareUrl(window.location.href, token, "editor")
                 }
-                setEditorDirty(false);
-                clearStateHash();
-                setMode(GameMode.NotStarted);
-              }}
-            >
-              返回首页
-            </button>
-          </GameStateEditor>
+              >
+                <button
+                  class="editor-back-button"
+                  type="button"
+                  onClick={() => {
+                    if (
+                      editorDirty() &&
+                      !window.confirm(
+                        "当前有未提交的修改，确定要放弃并返回首页吗？",
+                      )
+                    ) {
+                      return;
+                    }
+                    setEditorDirty(false);
+                    clearStateHash();
+                    setMode(GameMode.NotStarted);
+                  }}
+                >
+                  返回首页
+                </button>
+              </GameStateEditor>
+            )}
+          </For>
         </Match>
       </Switch>
       <dialog ref={deckBuilderDialog!} class="deck-builder-dialog">

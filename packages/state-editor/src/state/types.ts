@@ -177,11 +177,29 @@ export type EditorDragItem =
 
 export type UpdateGameState = (
   updater: (draft: MutableDraft<GameState>) => boolean | void,
+  options?: { readonly coalesceKey?: string },
 ) => void;
+
+export type ValidationIssueTarget =
+  | {
+      readonly kind: "entity";
+      readonly listTarget: EntityListTarget;
+      readonly entityId: number;
+    }
+  | {
+      readonly kind: "attachment";
+      readonly entityId: number;
+      readonly attachmentId: number;
+    }
+  | {
+      readonly kind: "extension";
+      readonly extensionId: number;
+    };
 
 export interface ValidationIssue {
   readonly message: string;
   readonly section?: EditorSection;
+  readonly target?: ValidationIssueTarget;
   readonly repair?: (draft: MutableDraft<GameState>) => void;
 }
 

@@ -13,16 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  untrack,
-} from "solid-js";
+import { For, Match, Show, Switch, createMemo } from "solid-js";
 import { useStateEditorContext } from "../context";
 import {
   createSchemaDefault,
@@ -38,6 +29,7 @@ import {
   Switch as ToggleSwitch,
 } from "../ui/Controls";
 import { TrashIcon } from "../ui/Icons";
+import { RawJsonEditor } from "../ui/RawJsonEditor";
 import { GroupedSection } from "../ui/Surface";
 
 interface JsonSchemaEditorProps {
@@ -110,74 +102,6 @@ function groupObjectProperties(
   return segments;
 }
 
-export function RawJsonValueEditor(props: {
-  value: unknown;
-  label?: string;
-  onChange: (value: unknown) => void;
-}) {
-  const { t } = useStateEditorContext();
-  let textareaRef!: HTMLTextAreaElement;
-  const formatJson = (val: unknown) => JSON.stringify(val ?? null, null, 2);
-  const [text, setText] = createSignal(untrack(() => formatJson(props.value)));
-  const [parseError, setParseError] = createSignal<string | null>(null);
-
-  createEffect(
-    () => formatJson(props.value),
-    (nextText) => {
-      const isFocused =
-        typeof document !== "undefined" &&
-        document.activeElement === textareaRef;
-      if (!isFocused) {
-        setText(nextText);
-        setParseError(null);
-      }
-    },
-  );
-
-  const handleInput = (raw: string) => {
-    setText(raw);
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      setParseError(null);
-      props.onChange(parsed);
-    } catch (error) {
-      setParseError(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  const handleBlur = () => {
-    if (parseError() !== null) {
-      setText(formatJson(props.value));
-      setParseError(null);
-    }
-  };
-
-  return (
-    <div class="space-y-1.5">
-      <Show when={props.label}>
-        <div class="text-[12px] font-semibold text-[var(--gi-editor-text-secondary)]">
-          {props.label}
-        </div>
-      </Show>
-      <textarea
-        ref={textareaRef}
-        value={text()}
-        onInput={(event) => handleInput(event.currentTarget.value)}
-        onBlur={handleBlur}
-        placeholder={t("rawJson")}
-        class="w-full min-h-[120px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-2.5 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y gi-editor-scroll"
-      />
-      <Show when={parseError()}>
-        {(err) => (
-          <div class="text-[11px] text-[var(--gi-editor-danger-text)]">
-            {err()}
-          </div>
-        )}
-      </Show>
-    </div>
-  );
-}
-
 export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
   const { t } = useStateEditorContext();
 
@@ -215,10 +139,10 @@ export function JsonSchemaEditor(props: JsonSchemaEditorProps) {
   return (
     <Switch
       fallback={
-        <RawJsonValueEditor
-          value={props.value}
+        <RawJsonEditor
+          value={props.value ?? null}
           label={props.label}
-          onChange={props.onChange}
+          onCommit={props.onChange}
         />
       }
     >

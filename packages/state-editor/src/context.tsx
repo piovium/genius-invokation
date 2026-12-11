@@ -24,6 +24,10 @@ import type {
   UpdateGameState,
 } from "./state/types";
 
+export interface SelectSectionOptions {
+  readonly openInspector?: boolean;
+}
+
 export interface StateEditorContextValue {
   readonly gameState: Accessor<GameState>;
   readonly updateState: UpdateGameState;
@@ -31,7 +35,10 @@ export interface StateEditorContextValue {
   readonly snapshotVersion: Accessor<string>;
   readonly catalog: Accessor<EditorCatalog>;
   readonly selectedSection: Accessor<EditorSection>;
-  readonly selectSection: (section: EditorSection) => void;
+  readonly selectSection: (
+    section: EditorSection,
+    options?: SelectSectionOptions,
+  ) => void;
   readonly dragItem: Accessor<EditorDragItem | null>;
   readonly setDragItem: (item: EditorDragItem | null) => void;
   readonly openModal: (modalCode: () => JSX.Element) => void;
@@ -45,6 +52,7 @@ export interface StateEditorContextValue {
   readonly isDirty: Accessor<boolean>;
   readonly resetToInitial: () => void;
   readonly notify: (message: string) => void;
+  readonly shareUrlBuilder?: (token: string) => string;
   readonly copyShareLink?: () => Promise<void>;
 }
 

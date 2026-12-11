@@ -21,11 +21,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  createStore,
   omit,
   onSettled,
-  reconcile,
-  snapshot,
   untrack,
 } from "solid-js";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -33,7 +30,13 @@ import { makePersisted } from "@solid-primitives/storage";
 import { CURRENT_VERSION, type GameState } from "@gi-tcg/core";
 import { EditorToolbar } from "./EditorToolbar";
 import { BoardCanvas } from "./board/BoardCanvas";
-import { StateEditorContext } from "./context";
+import {
+  StateEditorContext,
+  type SelectSectionOptions,
+} from "./context";
+import { createEditorHistory } from "./hooks/createEditorHistory";
+import { attachEditorShortcuts } from "./hooks/createEditorShortcuts";
+import { createInspectorResizer } from "./hooks/createInspectorResizer";
 import { createEditorTranslator, type Locale } from "./i18n";
 import { CardCollectionInspector } from "./inspector/CardCollectionInspector";
 import { CharacterInspector } from "./inspector/CharacterInspector";
@@ -42,16 +45,17 @@ import { DiceInspector } from "./inspector/DiceInspector";
 import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
+import { ShortcutsModal } from "./inspector/modals/ShortcutsModal";
 import { buildBaseEditorCatalog, prioritizeEditorCatalog } from "./state/catalog";
 import { cloneGameState, createDefaultGameState } from "./state/factory";
 import { prepareNewRound, swapPlayers } from "./state/mutations";
 import { formatSectionLabel, sectionKey } from "./state/section";
-import { encodeStateUrlToken } from "./state/url";
+import { encodeStateUrlWithMeta } from "./state/url";
 import type {
   EditorDragItem,
   EditorSection,
   EditorThemeMode,
-  MutableDraft,
+  PlayerIndex,
   UpdateGameState,
 } from "./state/types";
 import { validateGameState } from "./state/validator";
@@ -75,9 +79,8 @@ export interface GameStateEditorProps
 
 const THEME_STORAGE_KEY = "gi-tcg-state-editor-theme";
 const LOCALE_STORAGE_KEY = "gi-tcg-state-editor-locale";
-const MAX_HISTORY_SIZE = 50;
 const TOAST_DURATION_MS = 3500;
-const MIN_INSPECTOR_WIDTH = 320;
+const LONG_SHARE_URL_THRESHOLD = 8000;
 
 function getDefaultLocale(): Locale {
   if (typeof navigator !== "undefined") {
@@ -98,27 +101,6 @@ function sectionOfKind<K extends EditorSection["kind"]>(
     : undefined;
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    tag === "SELECT" ||
-    target.isContentEditable
-  );
-}
-
-function skillLogSignature(
-  log: ReadonlyMap<number, readonly number[]>,
-): string {
-  return Array.from(log.entries(), ([key, skills]) =>
-    `${key}:${skills.join(",")}`,
-  ).join(";");
-}
-
 export function GameStateEditor(props: GameStateEditorProps) {
   const rest = omit(
     props,
@@ -130,23 +112,11 @@ export function GameStateEditor(props: GameStateEditorProps) {
     "children",
     "class",
   );
+  // Uncontrolled session seed: read initialValue once on mount so external hosts remount via key.
   const hasInitialValue = untrack(() => Boolean(props.initialValue));
   const initialState = cloneGameState(
     untrack(() => props.initialValue) ?? createDefaultGameState(),
   );
-
-  const [state, setState] = createStore<GameState>(
-    cloneGameState(initialState),
-  );
-  const gameState = () => state;
-
-  const [undoStack, setUndoStack] = createSignal<readonly GameState[]>([]);
-  const [redoStack, setRedoStack] = createSignal<readonly GameState[]>([]);
-  const [cleanAtUndoDepth, setCleanAtUndoDepth] = createSignal<number | null>(
-    0,
-  );
-  const [snapshotVersion, setSnapshotVersion] =
-    createSignal<string>(CURRENT_VERSION);
 
   const defaultLocale = getDefaultLocale();
   const [internalLocale, setInternalLocale] = makePersisted(
@@ -173,11 +143,76 @@ export function GameStateEditor(props: GameStateEditorProps) {
     },
   );
 
+  const [selectedSection, setSelectedSection] = createSignal<EditorSection>({
+    kind: "global",
+  });
+  const [mobilePane, setMobilePane] = createSignal<"board" | "inspector">(
+    "board",
+  );
+  const [dragItem, setDragItem] = createSignal<EditorDragItem | null>(null);
+  const [modalStack, setModalStack] = createSignal<(() => JSX.Element)[]>([]);
+  const [showIssuesPopover, setShowIssuesPopover] = createSignal(false);
+  const [toast, setToast] = createSignal<{
+    readonly id: number;
+    readonly message: string;
+  } | null>(null);
+  const [formValid, setFormValid] = createSignal(true);
+
+  let formRef!: HTMLFormElement;
+  let splitRef!: HTMLDivElement;
+  let inspectorRef!: HTMLElement;
+  let toastSeq = 0;
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const refreshFormValidity = () => {
+    if (formRef) {
+      setFormValid(formRef.checkValidity());
+    }
+  };
+
+  const ensureValidSelection = (nextState: GameState) => {
+    const current = selectedSection();
+    if (
+      current.kind === "character" &&
+      !nextState.players[current.who].characters[current.characterIndex]
+    ) {
+      setSelectedSection({ kind: "global" });
+    }
+  };
+
+  const history = createEditorHistory({
+    initialState,
+    initialVersion: CURRENT_VERSION,
+    onSnapshotApplied: (nextState) => {
+      ensureValidSelection(nextState);
+      queueMicrotask(refreshFormValidity);
+    },
+  });
+
+  const gameState = () => history.state;
+
+  const updateState: UpdateGameState = (updater, options) => {
+    history.updateState(updater, options);
+    queueMicrotask(refreshFormValidity);
+  };
+
+  const replaceState = (nextState: GameState, version?: string) => {
+    history.replaceState(nextState, version);
+  };
+
+  const undo = () => {
+    history.undo();
+  };
+
+  const redo = () => {
+    history.redo();
+  };
+
   const baseCatalog = createMemo(() =>
-    buildBaseEditorCatalog(state.data, locale()),
+    buildBaseEditorCatalog(history.state.data, locale()),
   );
   const activeCharacterDefKey = createMemo(() =>
-    state.players
+    history.state.players
       .flatMap((player) =>
         player.characters.map((character) => character?.definition.id ?? -1),
       )
@@ -193,45 +228,13 @@ export function GameStateEditor(props: GameStateEditorProps) {
     return prioritizeEditorCatalog(baseCatalog(), ids, locale());
   });
 
-  const [selectedSection, setSelectedSection] = createSignal<EditorSection>({
-    kind: "global",
-  });
-  const [mobilePane, setMobilePane] = createSignal<"board" | "inspector">(
-    "board",
+  const issues = createMemo(() =>
+    validateGameState(history.state, catalog(), t, locale()),
   );
-  const [dragItem, setDragItem] = createSignal<EditorDragItem | null>(null);
-  const [modalStack, setModalStack] = createSignal<(() => JSX.Element)[]>([]);
-  const [showIssuesPopover, setShowIssuesPopover] = createSignal(false);
-  const [inspectorWidth, setInspectorWidth] = createSignal<number | null>(null);
-  const [isResizing, setIsResizing] = createSignal(false);
-  const [toast, setToast] = createSignal<{
-    readonly id: number;
-    readonly message: string;
-  } | null>(null);
 
-  const issues = createMemo(() => validateGameState(state, catalog(), t));
-  const canUndo = () => undoStack().length > 0;
-  const canRedo = () => redoStack().length > 0;
-  const isDirty = createMemo(
-    () => undoStack().length !== cleanAtUndoDepth(),
-  );
-  const [formValid, setFormValid] = createSignal(true);
-
-  let formRef!: HTMLFormElement;
-  let splitRef!: HTMLDivElement;
-  let inspectorRef!: HTMLElement;
-  let toastSeq = 0;
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
-
-  createEffect(isDirty, (dirty) => {
+  createEffect(history.isDirty, (dirty) => {
     props.onDirtyChange?.(dirty);
   });
-
-  const refreshFormValidity = () => {
-    if (formRef) {
-      setFormValid(formRef.checkValidity());
-    }
-  };
 
   onSettled(() => queueMicrotask(refreshFormValidity));
 
@@ -247,146 +250,25 @@ export function GameStateEditor(props: GameStateEditorProps) {
     }, TOAST_DURATION_MS);
   };
 
-  const selectSection = (section: EditorSection) => {
+  const selectSection = (
+    section: EditorSection,
+    options?: SelectSectionOptions,
+  ) => {
     setShowIssuesPopover(false);
     setSelectedSection(section);
-    setMobilePane("inspector");
+    if (options?.openInspector !== false) {
+      setMobilePane("inspector");
+    }
     if (inspectorRef) {
       inspectorRef.scrollTop = 0;
     }
     queueMicrotask(refreshFormValidity);
   };
 
-  const ensureValidSelection = (nextState: GameState) => {
-    const current = selectedSection();
-    if (
-      current.kind === "character" &&
-      !nextState.players[current.who].characters[current.characterIndex]
-    ) {
-      setSelectedSection({ kind: "global" });
-    }
-  };
-
-  const applySnapshotToStore = (nextState: GameState) => {
-    const cloned = cloneGameState(nextState);
-    setState(reconcile(cloned));
-    setState((draft) => {
-      const mutable = draft as MutableDraft<GameState>;
-      mutable.players[0].roundSkillLog = new Map(
-        cloned.players[0].roundSkillLog,
-      );
-      mutable.players[1].roundSkillLog = new Map(
-        cloned.players[1].roundSkillLog,
-      );
-    });
-  };
-
-  const pushUndoSnapshot = (entry: GameState) => {
-    const prevDepth = undoStack().length;
-    setCleanAtUndoDepth((depth) => {
-      if (depth === null || prevDepth < depth) {
-        return null;
-      }
-      if (prevDepth + 1 > MAX_HISTORY_SIZE) {
-        return depth > 0 ? depth - 1 : null;
-      }
-      return depth;
-    });
-    setUndoStack((prev) => {
-      const next = [...prev, entry];
-      return next.length > MAX_HISTORY_SIZE
-        ? next.slice(next.length - MAX_HISTORY_SIZE)
-        : next;
-    });
-    setRedoStack([]);
-  };
-
-  const updateState: UpdateGameState = (updater) => {
-    const before = cloneGameState(snapshot(state));
-    let mutated = true;
-    setState((draft) => {
-      const mutable = draft as MutableDraft<GameState>;
-      const prevLog0 = mutable.players[0].roundSkillLog;
-      const prevLog1 = mutable.players[1].roundSkillLog;
-      const sig0 = skillLogSignature(prevLog0);
-      const sig1 = skillLogSignature(prevLog1);
-      if (updater(mutable) === false) {
-        mutated = false;
-        return;
-      }
-      if (
-        mutable.players[0].roundSkillLog === prevLog0 &&
-        skillLogSignature(mutable.players[0].roundSkillLog) !== sig0
-      ) {
-        mutable.players[0].roundSkillLog = new Map(
-          mutable.players[0].roundSkillLog,
-        );
-      }
-      if (
-        mutable.players[1].roundSkillLog === prevLog1 &&
-        skillLogSignature(mutable.players[1].roundSkillLog) !== sig1
-      ) {
-        mutable.players[1].roundSkillLog = new Map(
-          mutable.players[1].roundSkillLog,
-        );
-      }
-    });
-    if (!mutated) {
-      return;
-    }
-    pushUndoSnapshot(before);
-    queueMicrotask(refreshFormValidity);
-  };
-
-  const replaceState = (nextState: GameState, version?: string) => {
-    pushUndoSnapshot(cloneGameState(snapshot(state)));
-    if (version) {
-      setSnapshotVersion(version);
-    }
-    applySnapshotToStore(nextState);
-    ensureValidSelection(nextState);
-    queueMicrotask(refreshFormValidity);
-  };
-
-  const undo = () => {
-    const stack = undoStack();
-    if (stack.length === 0) {
-      return;
-    }
-    const previous = stack[stack.length - 1];
-    setRedoStack((prev) => [
-      ...prev.slice(-(MAX_HISTORY_SIZE - 1)),
-      cloneGameState(snapshot(state)),
-    ]);
-    setUndoStack(stack.slice(0, -1));
-    applySnapshotToStore(previous);
-    ensureValidSelection(previous);
-    queueMicrotask(refreshFormValidity);
-  };
-
-  const redo = () => {
-    const stack = redoStack();
-    if (stack.length === 0) {
-      return;
-    }
-    const next = stack[stack.length - 1];
-    setUndoStack((prev) => [
-      ...prev.slice(-(MAX_HISTORY_SIZE - 1)),
-      cloneGameState(snapshot(state)),
-    ]);
-    setRedoStack(stack.slice(0, -1));
-    applySnapshotToStore(next);
-    ensureValidSelection(next);
-    queueMicrotask(refreshFormValidity);
-  };
-
   const resetToInitial = () => {
-    if (!isDirty()) {
-      return;
+    if (history.resetToInitial()) {
+      notify(t("toast.resetInitial"));
     }
-    replaceState(initialState, CURRENT_VERSION);
-    setCleanAtUndoDepth(undoStack().length);
-    notify(t("toast.resetInitial"));
   };
 
   const handleSwapPlayers = () => {
@@ -416,15 +298,17 @@ export function GameStateEditor(props: GameStateEditorProps) {
       return;
     }
     let urlLength = 0;
+    let usedV0 = false;
     let buildFailed = false;
     const resolveUrl = async () => {
       try {
-        const token = await encodeStateUrlToken(
-          cloneGameState(snapshot(state)),
-          snapshotVersion(),
+        const result = await encodeStateUrlWithMeta(
+          history.snapshotState(),
+          history.snapshotVersion(),
         );
-        const url = builder(token);
+        const url = builder(result.token);
         urlLength = url.length;
+        usedV0 = result.format === "v0";
         return url;
       } catch (error) {
         buildFailed = true;
@@ -445,7 +329,13 @@ export function GameStateEditor(props: GameStateEditorProps) {
       } else {
         await navigator.clipboard.writeText(await resolveUrl());
       }
-      notify(t("toast.copiedShareLink", { length: urlLength }));
+      if (urlLength > LONG_SHARE_URL_THRESHOLD) {
+        notify(t("toast.copiedShareLinkLong", { length: urlLength }));
+      } else if (usedV0) {
+        notify(t("toast.copiedShareLinkV0", { length: urlLength }));
+      } else {
+        notify(t("toast.copiedShareLink", { length: urlLength }));
+      }
     } catch {
       notify(t(buildFailed ? "toast.shareLinkFailed" : "toast.clipboardFailed"));
     }
@@ -486,99 +376,33 @@ export function GameStateEditor(props: GameStateEditorProps) {
       setShowIssuesPopover(true);
       return;
     }
-    props.onSubmit(cloneGameState(snapshot(state)));
+    props.onSubmit(history.snapshotState());
   };
 
-  const handleResizerPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || !splitRef || !inspectorRef) {
-      return;
-    }
-    event.preventDefault();
-    const target = event.currentTarget as HTMLElement;
-    target.setPointerCapture(event.pointerId);
-    const startX = event.clientX;
-    const startWidth = inspectorRef.getBoundingClientRect().width;
-    const maxWidth = Math.max(
-      MIN_INSPECTOR_WIDTH,
-      Math.round(splitRef.getBoundingClientRect().width * 0.52),
-    );
-    setIsResizing(true);
+  const resizer = createInspectorResizer({
+    getSplitEl: () => splitRef,
+    getInspectorEl: () => inspectorRef,
+  });
 
-    const onPointerMove = (moveEvent: PointerEvent) => {
-      const nextWidth = Math.min(
-        maxWidth,
-        Math.max(MIN_INSPECTOR_WIDTH, Math.round(startWidth + (startX - moveEvent.clientX))),
-      );
-      setInspectorWidth(nextWidth);
-    };
-
-    const stopResize = () => {
-      setIsResizing(false);
-      target.removeEventListener("pointermove", onPointerMove);
-      target.removeEventListener("pointerup", stopResize);
-      target.removeEventListener("pointercancel", stopResize);
-    };
-
-    target.addEventListener("pointermove", onPointerMove);
-    target.addEventListener("pointerup", stopResize);
-    target.addEventListener("pointercancel", stopResize);
-  };
+  attachEditorShortcuts({
+    hasOpenModals: () => modalStack().length > 0,
+    getContextPlayer: (): PlayerIndex => {
+      const current = selectedSection();
+      return "who" in current ? current.who : history.state.currentTurn;
+    },
+    onSubmit: submit,
+    onUndo: undo,
+    onRedo: redo,
+    onSelectSection: selectSection,
+    onOpenShortcutsHelp: () => openModal(() => <ShortcutsModal />),
+  });
 
   onSettled(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        modalStack().length > 0 ||
-        document.querySelector("dialog[open]") ||
-        event.isComposing ||
-        event.keyCode === 229
-      ) {
-        return;
-      }
-      const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && !event.altKey) {
-        if (key === "s" && !event.shiftKey) {
-          event.preventDefault();
-          submit();
-          return;
-        }
-        if (isEditableTarget(event.target)) {
-          return;
-        }
-        if (key === "z" && !event.shiftKey) {
-          event.preventDefault();
-          undo();
-        } else if (
-          (key === "z" && event.shiftKey) ||
-          (key === "y" && !event.shiftKey)
-        ) {
-          event.preventDefault();
-          redo();
-        }
-        return;
-      }
-      if (isEditableTarget(event.target) || event.altKey) {
-        return;
-      }
-      if (key === "g" && !event.shiftKey) {
-        event.preventDefault();
-        selectSection({ kind: "global" });
-      } else if (!event.shiftKey && event.key >= "1" && event.key <= "6") {
-        event.preventDefault();
-        const slotNum = Number(event.key) - 1;
-        selectSection({
-          kind: "character",
-          who: slotNum < 3 ? 0 : 1,
-          characterIndex: slotNum % 3,
-        });
-      }
-    };
     const onDragEnd = () => {
       setDragItem(null);
     };
-    window.addEventListener("keydown", onKeyDown);
     window.addEventListener("dragend", onDragEnd);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("dragend", onDragEnd);
       if (typeof toastTimer !== "undefined") {
         clearTimeout(toastTimer);
@@ -592,7 +416,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   ]);
 
   const selectedSectionLabel = createMemo(() =>
-    formatSectionLabel(selectedSection(), state, locale(), t),
+    formatSectionLabel(selectedSection(), history.state, locale(), t),
   );
 
   return (
@@ -601,10 +425,10 @@ export function GameStateEditor(props: GameStateEditorProps) {
       data-theme={theme()}
       data-dragging={dragItem() ? "true" : "false"}
       data-drag-kind={dragItem()?.kind ?? ""}
-      data-resizing={isResizing() ? "true" : "false"}
+      data-resizing={resizer.isResizing() ? "true" : "false"}
       style={
-        inspectorWidth() !== null
-          ? { "--gi-inspector-custom-w": `${inspectorWidth()}px` }
+        resizer.inspectorWidth() !== null
+          ? { "--gi-inspector-custom-w": `${resizer.inspectorWidth()}px` }
           : undefined
       }
       class={["gi-state-editor", props.class]}
@@ -614,7 +438,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
           gameState,
           updateState,
           replaceState,
-          snapshotVersion,
+          snapshotVersion: history.snapshotVersion,
           catalog,
           selectedSection,
           selectSection,
@@ -626,11 +450,12 @@ export function GameStateEditor(props: GameStateEditorProps) {
           t,
           undo,
           redo,
-          canUndo,
-          canRedo,
-          isDirty,
+          canUndo: history.canUndo,
+          canRedo: history.canRedo,
+          isDirty: history.isDirty,
           resetToInitial,
           notify,
+          shareUrlBuilder: props.shareUrlBuilder,
           copyShareLink: props.shareUrlBuilder ? copyShareLink : undefined,
         }}
       >
@@ -689,31 +514,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
               aria-orientation="vertical"
               aria-label={t("board.resizerAria")}
               tabindex={0}
-              onPointerDown={handleResizerPointerDown}
-              onDblClick={() => setInspectorWidth(null)}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                  event.preventDefault();
-                  const current =
-                    inspectorWidth() ??
-                    (inspectorRef
-                      ? Math.round(inspectorRef.getBoundingClientRect().width)
-                      : 400);
-                  const delta = event.key === "ArrowLeft" ? 24 : -24;
-                  const maxWidth = splitRef
-                    ? Math.max(
-                        MIN_INSPECTOR_WIDTH,
-                        Math.round(splitRef.getBoundingClientRect().width * 0.52),
-                      )
-                    : 840;
-                  setInspectorWidth(
-                    Math.min(
-                      maxWidth,
-                      Math.max(MIN_INSPECTOR_WIDTH, current + delta),
-                    ),
-                  );
-                }
-              }}
+              onPointerDown={resizer.handlePointerDown}
+              onDblClick={resizer.resetWidth}
+              onKeyDown={resizer.handleKeyDown}
               class="gi-editor-resizer"
             />
 

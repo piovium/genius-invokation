@@ -36,7 +36,7 @@ import type {
   ValidationIssue,
 } from "../state/types";
 import { Badge, IssueBadge } from "../ui/Controls";
-import { CharacterTile } from "./CharacterTile";
+import { CharacterTile, createWheelStepper } from "./CharacterTile";
 import {
   CombatStatusZoneCard,
   DiceRailCard,
@@ -99,6 +99,9 @@ function PlayerEdgeDock(props: {
             event.stopPropagation();
             const who = props.who;
             updateState((draft) => {
+              if (draft.currentTurn === who) {
+                return false;
+              }
               draft.currentTurn = who;
             });
           }}
@@ -120,7 +123,7 @@ function PlayerEdgeDock(props: {
           aria-pressed={playerInfoSelected() ? "true" : "false"}
           title={t("board.playerPillHint")}
           onClick={() => selectSection({ kind: "playerInfo", who: props.who })}
-          class="inline-flex items-center gap-1.5 min-w-0 cursor-pointer text-left"
+          class="gi-player-identity-btn inline-flex items-center gap-1.5 min-w-0 cursor-pointer text-left"
         >
           <span class="gi-board-player-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
             {t("playerLabel", { who: props.who })}
@@ -333,13 +336,16 @@ function PlayerBattlefield(props: {
                 who: props.who,
                 characterIndex,
               })}
-              onClick={() =>
-                selectSection({
+              onClick={() => {
+                const section = {
                   kind: "character",
                   who: props.who,
                   characterIndex,
-                })
-              }
+                } as const;
+                selectSection(section, {
+                  openInspector: isSameSection(selectedSection(), section),
+                });
+              }}
               onDoubleClick={() => {
                 const current = character();
                 const who = props.who;
@@ -502,24 +508,32 @@ export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
       : 1;
   const maxRound = () => Math.max(1, gameState().config.maxRoundsCount - 1);
 
-  const adjustRound = (delta: number) => {
+  const adjustRound = (delta: number, coalesce = false) => {
     const floor = minRound();
     const ceiling = maxRound();
-    updateState((draft) => {
-      const next = Math.min(ceiling, Math.max(floor, draft.roundNumber + delta));
-      if (next === draft.roundNumber) {
-        return false;
-      }
-      draft.roundNumber = next;
-    });
+    updateState(
+      (draft) => {
+        const next = Math.min(ceiling, Math.max(floor, draft.roundNumber + delta));
+        if (next === draft.roundNumber) {
+          return false;
+        }
+        draft.roundNumber = next;
+      },
+      coalesce ? { coalesceKey: "global:round" } : undefined,
+    );
   };
 
-  const cyclePhase = () => {
+  const onRoundWheel = createWheelStepper((delta) => adjustRound(delta, true));
+
+  const cyclePhase = (reverse = false) => {
     const current = gameState().phase;
     const idx = EDITABLE_PHASE_SET.has(current)
       ? EDITABLE_PHASES.indexOf(current as EditablePhase)
       : -1;
-    const nextPhase = EDITABLE_PHASES[(idx + 1) % EDITABLE_PHASES.length];
+    const nextIndex = reverse
+      ? (idx <= 0 ? EDITABLE_PHASES.length - 1 : idx - 1)
+      : (idx + 1) % EDITABLE_PHASES.length;
+    const nextPhase = EDITABLE_PHASES[nextIndex];
     updateState((draft) => {
       draft.phase = nextPhase;
     });
@@ -557,10 +571,7 @@ export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
 
           <div
             title={t("board.roundScrollHint")}
-            onWheel={(event) => {
-              event.preventDefault();
-              adjustRound(event.deltaY < 0 ? 1 : -1);
-            }}
+            onWheel={onRoundWheel}
             class="gi-round-capsule inline-flex items-center rounded-full px-1 py-0.5 hover:bg-[var(--gi-editor-zone-hover)] transition-colors gi-tabular"
           >
             <button
@@ -598,7 +609,7 @@ export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
           <button
             type="button"
             title={t("board.cyclePhaseTitle")}
-            onClick={cyclePhase}
+            onClick={(event) => cyclePhase(event.shiftKey)}
             class="px-2 py-1 rounded-full text-[11px] font-medium text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-zone-hover)] hover:text-[var(--gi-editor-text)] cursor-pointer transition-colors"
           >
             {getPhaseLabel(gameState().phase, t)}

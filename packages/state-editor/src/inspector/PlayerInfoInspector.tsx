@@ -18,6 +18,7 @@ import { useStateEditorContext } from "../context";
 import { getImageUrl } from "../state/assets";
 import { getDefinitionName } from "../state/catalog";
 import { getPlungingStatusOptions } from "../state/constants";
+import { updateRoundSkillLog } from "../state/mutations";
 import type { PlayerBooleanFlag, PlayerIndex } from "../state/types";
 import {
   AddRowButton,
@@ -75,9 +76,9 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
         )}
         onSubmit={(characterId, skillIds) => {
           updateState((draft) => {
-            const next = new Map(draft.players[who].roundSkillLog);
-            next.set(characterId, [...skillIds]);
-            draft.players[who].roundSkillLog = next;
+            updateRoundSkillLog(draft.players[who], (next) => {
+              next.set(characterId, [...skillIds]);
+            });
           });
         }}
       />

@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { CharacterDefinition, CharacterTag } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { formatCharacterTagLabel } from "../../i18n";
@@ -21,8 +21,8 @@ import { getImageUrl, matchesSearch } from "../../state/assets";
 import { getCharacterTagSummary } from "../../state/catalog";
 import { CHARACTER_TAG_CATEGORIES } from "../../state/constants";
 import { Button, EmptyState, SearchInput } from "../../ui/Controls";
-import { Modal } from "../../ui/Modal";
-import { resolveGridArrowIndex } from "./pickerNavigation";
+import { Modal, useModalContext } from "../../ui/Modal";
+import { createPickerGridNavigation } from "./pickerNavigation";
 
 function TagFilterRow<const T extends CharacterTag>(props: {
   title: string;
@@ -62,17 +62,23 @@ function TagFilterRow<const T extends CharacterTag>(props: {
 export function CharacterPickerModal(props: {
   excludedDefinitionIds: ReadonlySet<number>;
   currentDefinitionId?: number;
+  allowedDefinitionIds?: readonly number[];
   onSelect: (definition: CharacterDefinition) => void;
 }) {
   const { catalog, t } = useStateEditorContext();
-  let dialogRef!: HTMLDialogElement;
-  let gridContainerRef!: HTMLDivElement;
+  const modalCtx = useModalContext();
+  let searchInputRef: HTMLInputElement | undefined;
   const [query, setQuery] = createSignal("");
   const [selectedTags, setSelectedTags] = createSignal<ReadonlySet<CharacterTag>>(
     new Set(),
   );
-  const [highlightedIndex, setHighlightedIndex] = createSignal(0);
-  let highlightFromKeyboard = false;
+  const [showAllCharacters, setShowAllCharacters] = createSignal(false);
+
+  const hasFormScope = () =>
+    Boolean(props.allowedDefinitionIds && props.allowedDefinitionIds.length > 0);
+  const allowedSet = createMemo(() =>
+    props.allowedDefinitionIds ? new Set(props.allowedDefinitionIds) : null,
+  );
 
   const toggleTag = (tag: CharacterTag) => {
     setSelectedTags((prev) => {
@@ -84,13 +90,20 @@ export function CharacterPickerModal(props: {
       }
       return next;
     });
+    searchInputRef?.focus();
   };
 
   const filteredCharacters = createMemo(() => {
     const q = query();
     const tags = selectedTags();
+    const restricted =
+      hasFormScope() && !showAllCharacters() ? allowedSet() : null;
     return catalog().characters.filter((char) => {
-      if (
+      if (restricted) {
+        if (!restricted.has(char.definition.id)) {
+          return false;
+        }
+      } else if (
         props.excludedDefinitionIds.has(char.definition.id) &&
         char.definition.id !== props.currentDefinitionId
       ) {
@@ -108,130 +121,106 @@ export function CharacterPickerModal(props: {
     });
   });
 
+  const nav = createPickerGridNavigation({
+    itemCount: () => filteredCharacters().length,
+    filterKey: () => [query(), selectedTags(), showAllCharacters()] as const,
+    allowHorizontal: () => query().length === 0,
+  });
+
   const handleEnter = () => {
     const target =
-      filteredCharacters()[highlightedIndex()] ?? filteredCharacters()[0];
+      filteredCharacters()[nav.highlightedIndex()] ?? filteredCharacters()[0];
     if (target) {
       props.onSelect(target.definition);
-      dialogRef.close();
-    }
-  };
-
-  createEffect(
-    () => [query(), selectedTags()] as const,
-    () => {
-      setHighlightedIndex(0);
-      if (gridContainerRef) {
-        gridContainerRef.scrollTop = 0;
-      }
-    },
-  );
-
-  createEffect(
-    () => filteredCharacters().length,
-    (len) => {
-      if (len === 0) {
-        setHighlightedIndex(0);
-      } else if (highlightedIndex() >= len) {
-        setHighlightedIndex(len - 1);
-      }
-    },
-  );
-
-  createEffect(
-    () => highlightedIndex(),
-    (idx) => {
-      if (!highlightFromKeyboard) {
-        return;
-      }
-      highlightFromKeyboard = false;
-      const el = gridContainerRef?.querySelector(`[data-picker-index="${idx}"]`);
-      if (el instanceof HTMLElement) {
-        el.scrollIntoView({ block: "nearest" });
-      }
-    },
-  );
-
-  const handleSearchKeyDown = (event: KeyboardEvent) => {
-    const next = resolveGridArrowIndex({
-      container: gridContainerRef,
-      current: highlightedIndex(),
-      key: event.key,
-      total: filteredCharacters().length,
-      allowHorizontal: query().length === 0,
-    });
-    if (next !== null) {
-      event.preventDefault();
-      highlightFromKeyboard = true;
-      setHighlightedIndex(next);
+      modalCtx.close?.();
     }
   };
 
   return (
     <Modal
-      ref={(el) => {
-        dialogRef = el;
-      }}
       size="lg"
       title={t("characterPickerTitle")}
       footer={
-        <div class="text-[11px] text-[var(--gi-editor-text-tertiary)]">
-          {t("pickerKeyboardHint")}
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] text-[var(--gi-editor-text-tertiary)]">
+            {t("pickerKeyboardHint")}
+          </span>
+          <Show when={hasFormScope()}>
+            <Button
+              size="sm"
+              variant={showAllCharacters() ? "accentSoft" : "default"}
+              onClick={() => {
+                setShowAllCharacters((prev) => !prev);
+                searchInputRef?.focus();
+              }}
+            >
+              {showAllCharacters()
+                ? t("transformFormsOnly")
+                : t("showAllCharacters")}
+            </Button>
+          </Show>
         </div>
       }
     >
-      <div class="space-y-4">
+      <div class="space-y-4" onKeyDown={nav.handleKeyDown}>
         <SearchInput
+          ref={(el) => {
+            searchInputRef = el;
+          }}
           autofocus
           value={query()}
           onInput={setQuery}
           onEnter={handleEnter}
-          onKeyDown={handleSearchKeyDown}
           placeholder={t("characterSearchPlaceholder")}
         />
 
-        <div class="space-y-2 rounded-[12px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] p-3">
-          <TagFilterRow
-            title={t("filterElement")}
-            tags={CHARACTER_TAG_CATEGORIES.element}
-            selectedTags={selectedTags()}
-            onToggle={toggleTag}
-          />
-          <TagFilterRow
-            title={t("filterWeapon")}
-            tags={CHARACTER_TAG_CATEGORIES.weapon}
-            selectedTags={selectedTags()}
-            onToggle={toggleTag}
-          />
-          <TagFilterRow
-            title={t("filterNation")}
-            tags={CHARACTER_TAG_CATEGORIES.nation}
-            selectedTags={selectedTags()}
-            onToggle={toggleTag}
-          />
+        <Show when={!hasFormScope() || showAllCharacters()}>
+          <div class="space-y-2 rounded-[12px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] p-3">
+            <TagFilterRow
+              title={t("filterElement")}
+              tags={CHARACTER_TAG_CATEGORIES.element}
+              selectedTags={selectedTags()}
+              onToggle={toggleTag}
+            />
+            <TagFilterRow
+              title={t("filterWeapon")}
+              tags={CHARACTER_TAG_CATEGORIES.weapon}
+              selectedTags={selectedTags()}
+              onToggle={toggleTag}
+            />
+            <TagFilterRow
+              title={t("filterNation")}
+              tags={CHARACTER_TAG_CATEGORIES.nation}
+              selectedTags={selectedTags()}
+              onToggle={toggleTag}
+            />
 
-          <Show when={selectedTags().size > 0}>
-            <div class="flex items-center justify-between pt-2 border-t border-[var(--gi-editor-separator)]">
-              <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
-                {t("selectedTagsCount", { count: selectedTags().size })}
-              </span>
-              <Button
-                size="sm"
-                variant="subtle"
-                onClick={() => setSelectedTags(new Set<CharacterTag>())}
-              >
-                {t("clearFilters")}
-              </Button>
-            </div>
-          </Show>
-        </div>
+            <Show when={selectedTags().size > 0}>
+              <div class="flex items-center justify-between pt-2 border-t border-[var(--gi-editor-separator)]">
+                <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+                  {t("selectedTagsCount", { count: selectedTags().size })}
+                </span>
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  onClick={() => {
+                    setSelectedTags(new Set<CharacterTag>());
+                    searchInputRef?.focus();
+                  }}
+                >
+                  {t("clearFilters")}
+                </Button>
+              </div>
+            </Show>
+          </div>
+        </Show>
 
         <div class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
           {t("foundCharactersCount", { count: filteredCharacters().length })}
         </div>
 
         <div
-          ref={gridContainerRef}
+          ref={nav.setGridRef}
           class="h-[clamp(260px,48dvh,760px)] overflow-y-auto pr-1 gi-editor-scroll"
         >
           <Show
@@ -254,16 +243,13 @@ export function CharacterPickerModal(props: {
                 {(char, index) => {
                   const tagSummary = () =>
                     getCharacterTagSummary(char.definition, t);
-                  const isHighlighted = () => highlightedIndex() === index();
+                  const isHighlighted = () => nav.highlightedIndex() === index();
                   return (
                     <button
                       type="button"
                       data-picker-index={index()}
                       data-close-dialog
-                      onMouseEnter={() => {
-                        highlightFromKeyboard = false;
-                        setHighlightedIndex(index());
-                      }}
+                      onMouseEnter={() => nav.onItemHover(index())}
                       onClick={() => props.onSelect(char.definition)}
                       class={[
                         "group flex flex-col items-center gap-1.5 p-2.5 rounded-[11px] border text-center transition cursor-pointer",

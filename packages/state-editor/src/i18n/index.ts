@@ -150,7 +150,7 @@ export function formatCharacterTagLabel(
   return key ? t(key) : tag;
 }
 
-const SPECIAL_ENERGY_KEYS: Readonly<
+export const SPECIAL_ENERGY_KEYS: Readonly<
   Record<string, "energy.fightingSpirit" | "energy.serpentsSubtlety" | undefined>
 > = {
   fightingSpirit: "energy.fightingSpirit",

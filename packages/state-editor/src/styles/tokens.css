@@ -1,0 +1,144 @@
+/* Copyright (C) 2026 Piovium Labs
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+.gi-state-editor {
+  color-scheme: light dark;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+    sans-serif;
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --gi-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --gi-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --gi-editor-bg: light-dark(#ffffff, #18191e);
+  --gi-editor-bg-canvas: light-dark(#ebedf4, #101115);
+  --gi-editor-table-bg: light-dark(
+    radial-gradient(ellipse at 50% 48%, #f8f9fd 0%, #eaedf4 100%),
+    radial-gradient(ellipse at 50% 48%, #191c24 0%, #101115 100%)
+  );
+  --gi-editor-inspector-bg: light-dark(#f5f5f7, #16171c);
+  --gi-editor-surface: light-dark(#ffffff, #1e2026);
+  --gi-editor-surface-elevated: light-dark(#ffffff, #252830);
+  --gi-editor-surface-subtle: light-dark(rgba(120, 120, 128, 0.08), rgba(255, 255, 255, 0.045));
+  --gi-editor-zone-bg: light-dark(rgba(60, 60, 67, 0.045), rgba(255, 255, 255, 0.04));
+  --gi-editor-zone-hover: light-dark(rgba(60, 60, 67, 0.08), rgba(255, 255, 255, 0.075));
+  --gi-editor-toolbar: light-dark(rgba(249, 249, 251, 0.86), rgba(28, 30, 36, 0.84));
+  --gi-editor-control-bg: light-dark(rgba(120, 120, 128, 0.11), rgba(255, 255, 255, 0.08));
+  --gi-editor-control-hover: light-dark(rgba(120, 120, 128, 0.18), rgba(255, 255, 255, 0.14));
+  --gi-editor-switch-off: light-dark(rgba(120, 120, 128, 0.28), rgba(255, 255, 255, 0.2));
+  --gi-editor-input-bg: light-dark(#ffffff, rgba(15, 16, 20, 0.72));
+  --gi-editor-border: light-dark(rgba(60, 60, 67, 0.12), rgba(255, 255, 255, 0.09));
+  --gi-editor-border-strong: light-dark(rgba(60, 60, 67, 0.22), rgba(255, 255, 255, 0.18));
+  --gi-editor-separator: light-dark(rgba(60, 60, 67, 0.1), rgba(255, 255, 255, 0.08));
+  --gi-editor-backdrop: light-dark(rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.56));
+  --gi-editor-text: light-dark(#1c1c1e, #f5f5f7);
+  --gi-editor-text-secondary: light-dark(rgba(60, 60, 67, 0.72), rgba(235, 235, 245, 0.68));
+  --gi-editor-text-tertiary: light-dark(rgba(60, 60, 67, 0.6), rgba(235, 235, 245, 0.55));
+
+  --gi-editor-accent: light-dark(#007aff, #0a84ff);
+  --gi-editor-accent-hover: light-dark(#0066d6, #2994ff);
+  --gi-editor-accent-soft: light-dark(rgba(0, 122, 255, 0.12), rgba(10, 132, 255, 0.18));
+  --gi-editor-accent-ring: light-dark(rgba(0, 122, 255, 0.28), rgba(10, 132, 255, 0.36));
+  --gi-editor-accent-text: light-dark(#0062cc, #64b5ff);
+
+  --gi-editor-success: light-dark(#28cd41, #30d158);
+  --gi-editor-success-text: light-dark(#1b7f32, #5de37d);
+  --gi-editor-success-soft: light-dark(rgba(40, 205, 65, 0.14), rgba(48, 209, 88, 0.16));
+
+  --gi-editor-warning: light-dark(#ff9500, #ff9f0a);
+  --gi-editor-warning-text: light-dark(#b25e00, #ffb84d);
+  --gi-editor-warning-soft: light-dark(rgba(255, 149, 0, 0.14), rgba(255, 159, 10, 0.16));
+
+  --gi-editor-danger: light-dark(#ff3b30, #ff453a);
+  --gi-editor-danger-ring: light-dark(rgba(255, 59, 48, 0.25), rgba(255, 69, 58, 0.32));
+  --gi-editor-danger-text: light-dark(#c9251e, #ff7b72);
+  --gi-editor-danger-soft: light-dark(rgba(255, 59, 48, 0.12), rgba(255, 69, 58, 0.16));
+
+  --gi-editor-hp-text: light-dark(#c9251e, #ff8a80);
+  --gi-editor-hp-soft: light-dark(rgba(255, 59, 48, 0.12), rgba(255, 69, 58, 0.18));
+  --gi-editor-energy-text: light-dark(#0071a4, #64d2ff);
+  --gi-editor-energy-soft: light-dark(rgba(50, 173, 230, 0.16), rgba(100, 210, 255, 0.16));
+  --gi-editor-special-text: light-dark(#9a5b00, #ffd60a);
+  --gi-editor-special-soft: light-dark(rgba(255, 159, 10, 0.16), rgba(255, 214, 10, 0.16));
+
+  --gi-editor-input-shadow:
+    inset 0 0.5px 1px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.32)),
+    0 0.5px 0 light-dark(rgba(255, 255, 255, 0.65), transparent);
+  --gi-editor-control-shadow: 0 0.5px 1px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.35));
+  --gi-editor-shadow: 0 2px 6px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.28));
+  --gi-editor-active-card-shadow:
+    0 10px 26px light-dark(rgba(40, 205, 65, 0.22), rgba(48, 209, 88, 0.24)),
+    0 3px 10px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.42));
+  --gi-editor-selected-card-shadow:
+    0 10px 26px light-dark(rgba(0, 122, 255, 0.22), rgba(10, 132, 255, 0.28)),
+    0 3px 10px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.36));
+  --gi-editor-sheet-shadow:
+    0 24px 64px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.56)),
+    0 0 0 1px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+  --gi-editor-scroll-thumb: light-dark(rgba(60, 60, 67, 0.22), rgba(255, 255, 255, 0.22));
+  --gi-editor-scroll-thumb-hover: light-dark(rgba(60, 60, 67, 0.38), rgba(255, 255, 255, 0.38));
+
+  color: var(--gi-editor-text);
+  background: var(--gi-editor-bg);
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+:where(.gi-state-editor) {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.gi-state-editor[data-theme="light"] {
+  color-scheme: light;
+}
+
+.gi-state-editor[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+.gi-state-editor .gi-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.gi-state-editor .gi-editor-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gi-editor-scroll-thumb) transparent;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--gi-editor-scroll-thumb);
+  border-radius: 9999px;
+}
+
+.gi-state-editor .gi-editor-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--gi-editor-scroll-thumb-hover);
+}

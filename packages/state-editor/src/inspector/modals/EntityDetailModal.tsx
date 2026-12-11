@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { AttachmentDefinition, EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../../context";
 import { getImageUrl, matchesSearch } from "../../state/assets";
@@ -22,26 +22,19 @@ import {
   getDefinitionTypeLabel,
   getEntityVisibleVarBadges,
 } from "../../state/catalog";
-import { createAttachmentState } from "../../state/factory";
 import { getEntity } from "../../state/lookup";
-import {
-  addAttachment,
-  allocateNextId,
-  removeAttachment,
-  reorderAttachment,
-} from "../../state/mutations";
-import {
-  computeReorderDelta,
-  findDuplicateDefinitionIndex,
-} from "../../state/rules";
+import { removeAttachment, reorderAttachment } from "../../state/mutations";
+import { computeReorderDelta } from "../../state/rules";
 import { isRecord } from "../../state/schema";
 import type { EditorEntityArea } from "../../state/types";
 import { Badge, Button, EmptyState, SearchInput } from "../../ui/Controls";
 import { EntityRow } from "../../ui/EntityRow";
 import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "../../ui/Icons";
-import { ConfirmModal, Modal } from "../../ui/Modal";
+import { Modal } from "../../ui/Modal";
+import { RawJsonEditor } from "../../ui/RawJsonEditor";
 import { GroupedSection } from "../../ui/Surface";
 import { VariableGrid } from "../VariableGrid";
+import { addAttachmentWithConfirm } from "../actions";
 import { AttachmentDetailModal } from "./AttachmentDetailModal";
 
 export function EntityDetailModal(props: {
@@ -65,47 +58,31 @@ export function EntityDetailModal(props: {
     current: EntityState,
     definition: AttachmentDefinition,
   ) => {
-    const currentLocale = locale();
-    const duplicateIndex = findDuplicateDefinitionIndex(
-      current.attachments,
-      definition.id,
+    addAttachmentWithConfirm(
+      { gameState, updateState, openModal, locale, t },
+      current.id,
+      definition,
     );
-    if (duplicateIndex !== -1) {
-      openModal(() => (
-        <ConfirmModal
-          title={t("duplicateAttachmentTitle")}
-          message={t("duplicateAttachmentMessage", {
-            name: getDefinitionName(definition, currentLocale),
-          })}
-          confirmText={t("confirmOverride")}
-          onConfirm={() => {
-            updateState((draft) => {
-              const liveEntity = getEntity(draft, current.id);
-              if (!liveEntity) {
-                return;
-              }
-              const liveDuplicateIndex = findDuplicateDefinitionIndex(
-                liveEntity.attachments,
-                definition.id,
-              );
-              if (liveDuplicateIndex !== -1) {
-                liveEntity.attachments.splice(
-                  liveDuplicateIndex,
-                  1,
-                  createAttachmentState(definition, allocateNextId(draft)),
-                );
-              } else {
-                addAttachment(draft, current.id, definition);
-              }
-            });
-          }}
-        />
-      ));
-      return;
+  };
+
+  const parseRawVariables = (
+    parsed: unknown,
+  ):
+    | { readonly ok: true; readonly value: Record<string, number> }
+    | { readonly ok: false; readonly error: string } => {
+    if (!isRecord(parsed)) {
+      return { ok: false, error: t("rawVarsMustBeObject") };
     }
-    updateState((draft) => {
-      addAttachment(draft, current.id, definition);
-    });
+    const invalidEntry = Object.entries(parsed).find(
+      ([, val]) => typeof val !== "number" || !Number.isFinite(val),
+    );
+    if (invalidEntry) {
+      return {
+        ok: false,
+        error: t("rawVarsMustBeFiniteNumber", { key: invalidEntry[0] }),
+      };
+    }
+    return { ok: true, value: parsed as Record<string, number> };
   };
 
   const modalTitle = createMemo(() => {
@@ -118,7 +95,7 @@ export function EntityDetailModal(props: {
   });
 
   return (
-    <Modal size="lg" title={modalTitle()}>
+    <Modal size="lg" title={modalTitle()} allowUndo>
       <Show
         when={entity()}
         fallback={<EmptyState title={t("entityNotFound")} />}
@@ -188,9 +165,10 @@ export function EntityDetailModal(props: {
                     <Show
                       when={!rawMode()}
                       fallback={
-                        <EntityVariablesRawEditor
-                          variables={current().variables}
-                          onApply={(nextVars) => {
+                        <RawJsonEditor
+                          value={current().variables}
+                          parse={parseRawVariables}
+                          onCommit={(nextVars) => {
                             const targetId = current().id;
                             updateState((draft) => {
                               const target = getEntity(draft, targetId);
@@ -432,78 +410,5 @@ export function EntityDetailModal(props: {
         }}
       </Show>
     </Modal>
-  );
-}
-
-function EntityVariablesRawEditor(props: {
-  variables: Readonly<Record<string, number | undefined>>;
-  onApply: (next: Record<string, number>) => void;
-}) {
-  const { t } = useStateEditorContext();
-  let textareaRef!: HTMLTextAreaElement;
-  const format = (vars: Readonly<Record<string, number | undefined>>) =>
-    JSON.stringify(vars, null, 2);
-  const [text, setText] = createSignal(untrack(() => format(props.variables)));
-  const [error, setError] = createSignal<string | null>(null);
-
-  createEffect(
-    () => format(props.variables),
-    (nextText) => {
-      const isFocused =
-        typeof document !== "undefined" &&
-        document.activeElement === textareaRef;
-      if (!isFocused) {
-        setText(nextText);
-        setError(null);
-      }
-    },
-  );
-
-  const handleInput = (raw: string) => {
-    setText(raw);
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (!isRecord(parsed)) {
-        setError(t("rawVarsMustBeObject"));
-        return;
-      }
-      const invalidEntry = Object.entries(parsed).find(
-        ([, val]) => typeof val !== "number" || !Number.isFinite(val),
-      );
-      if (invalidEntry) {
-        setError(t("rawVarsMustBeFiniteNumber", { key: invalidEntry[0] }));
-        return;
-      }
-      setError(null);
-      props.onApply(parsed as Record<string, number>);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleBlur = () => {
-    if (error() !== null) {
-      setText(format(props.variables));
-      setError(null);
-    }
-  };
-
-  return (
-    <div class="py-1.5 space-y-1.5">
-      <textarea
-        ref={textareaRef}
-        value={text()}
-        onInput={(event) => handleInput(event.currentTarget.value)}
-        onBlur={handleBlur}
-        class="w-full min-h-[140px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-2.5 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y gi-editor-scroll"
-      />
-      <Show when={error()}>
-        {(err) => (
-          <div class="text-[11px] text-[var(--gi-editor-danger-text)]">
-            {err()}
-          </div>
-        )}
-      </Show>
-    </div>
   );
 }

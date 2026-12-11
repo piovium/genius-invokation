@@ -25,11 +25,17 @@ import type { JSX } from "@solidjs/web";
 import { useStateEditorContext } from "./context";
 import type { Locale } from "./i18n";
 import { SnapshotModal } from "./inspector/modals/SnapshotModal";
+import { AttachmentDetailModal } from "./inspector/modals/AttachmentDetailModal";
+import { EntityDetailModal } from "./inspector/modals/EntityDetailModal";
+import { ExtensionModal } from "./inspector/modals/ExtensionModal";
+import { ShortcutsModal } from "./inspector/modals/ShortcutsModal";
 import type {
+  EditorEntityArea,
   EditorThemeMode,
-  MutableDraft,
   ValidationIssue,
+  ValidationIssueTarget,
 } from "./state/types";
+import { validateGameState } from "./state/validator";
 import {
   ActionMenu,
   Button,
@@ -61,6 +67,7 @@ export interface EditorToolbarProps {
 
 export function EditorToolbar(props: EditorToolbarProps) {
   const {
+    catalog,
     updateState,
     openModal,
     locale,
@@ -95,39 +102,85 @@ export function EditorToolbar(props: EditorToolbarProps) {
       };
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
           props.setShowIssuesPopover(false);
         }
       };
       window.addEventListener("pointerdown", onPointerDown);
-      window.addEventListener("keydown", onKeyDown);
+      window.addEventListener("keydown", onKeyDown, true);
       return () => {
         window.removeEventListener("pointerdown", onPointerDown);
-        window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("keydown", onKeyDown, true);
       };
     },
   );
+
+  type IssueRepair = NonNullable<ValidationIssue["repair"]>;
 
   const repairableRepairs = createMemo(() =>
     props
       .issues()
       .map((issue) => issue.repair)
       .filter(
-        (
-          repair,
-        ): repair is (
-          draft: MutableDraft<Parameters<Parameters<typeof updateState>[0]>[0]>,
-        ) => void => typeof repair === "function",
+        (repair): repair is IssueRepair => typeof repair === "function",
       ),
   );
 
   const fixAllIssues = () => {
-    const repairs = repairableRepairs();
-    if (repairs.length === 0) {
+    if (repairableRepairs().length === 0) {
       return;
     }
+    const activeCatalog = catalog();
+    const activeLocale = locale();
     updateState((draft) => {
-      repairs.forEach((repair) => repair(draft));
+      let appliedAny = false;
+      for (let pass = 0; pass < 8; pass += 1) {
+        const repairs = validateGameState(
+          draft,
+          activeCatalog,
+          t,
+          activeLocale,
+        )
+          .map((issue) => issue.repair)
+          .filter(
+            (repair): repair is IssueRepair => typeof repair === "function",
+          );
+        if (repairs.length === 0) {
+          break;
+        }
+        repairs.forEach((repair) => {
+          repair(draft);
+          appliedAny = true;
+        });
+      }
+      if (!appliedAny) {
+        return false;
+      }
     });
+  };
+
+  const openIssueTarget = (target: ValidationIssueTarget) => {
+    switch (target.kind) {
+      case "entity": {
+        const area: EditorEntityArea =
+          target.listTarget.kind === "characterEntities"
+            ? "characterEntities"
+            : target.listTarget.area;
+        openModal(() => (
+          <EntityDetailModal area={area} entityId={target.entityId} />
+        ));
+        return;
+      }
+      case "attachment":
+        openModal(() => (
+          <AttachmentDetailModal attachmentId={target.attachmentId} />
+        ));
+        return;
+      case "extension":
+        openModal(() => <ExtensionModal extensionId={target.extensionId} />);
+        return;
+    }
   };
 
   const themeOptions = createMemo(() => [
@@ -167,6 +220,10 @@ export function EditorToolbar(props: EditorToolbarProps) {
       label: t("openSnapshotModal"),
       icon: <CodeIcon class="w-3.5 h-3.5" />,
       onClick: () => openModal(() => <SnapshotModal />),
+    },
+    {
+      label: t("openShortcutsModal"),
+      onClick: () => openModal(() => <ShortcutsModal />),
     },
     {
       label: t("resetToInitial"),
@@ -282,6 +339,9 @@ export function EditorToolbar(props: EditorToolbarProps) {
                               selectSection(issue.section);
                             }
                             props.setShowIssuesPopover(false);
+                            if (issue.target) {
+                              openIssueTarget(issue.target);
+                            }
                           }}
                           class="flex-1 min-w-0 text-left px-2.5 py-1.5 text-[12px] text-[var(--gi-editor-danger-text)] cursor-pointer"
                         >

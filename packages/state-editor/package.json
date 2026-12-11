@@ -15,10 +15,12 @@
   ],
   "scripts": {
     "dev": "vite",
+    "dev:watch": "NO_TYPING=1 vite build --watch",
     "build": "vite build",
     "check": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src",
-    "test": "vitest"
+    "test": "vitest",
+    "verify": "pnpm check && eslint --max-warnings=0 src && vitest run"
   },
   "dependencies": {
     "@gi-tcg/assets-manager": "workspace:*",

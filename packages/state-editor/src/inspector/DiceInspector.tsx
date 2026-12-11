@@ -95,19 +95,23 @@ export function DiceInspector(props: { who: PlayerIndex }) {
 
   const fillDice = (type: EditableDiceType) => {
     const who = props.who;
-    updateState((draft) => {
-      const space = Math.max(
-        0,
-        draft.config.maxDiceCount - draft.players[who].dice.length,
-      );
-      if (space > 0) {
+    updateState(
+      (draft) => {
+        const space = Math.max(
+          0,
+          draft.config.maxDiceCount - draft.players[who].dice.length,
+        );
+        if (space <= 0) {
+          return false;
+        }
         addDice(
           draft,
           who,
           Array.from({ length: space }, () => type),
         );
-      }
-    });
+      },
+      { coalesceKey: `dice:${who}` },
+    );
   };
 
   return (
@@ -223,9 +227,12 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                       const who = props.who;
                       const type = diceType();
                       const nextCount = count() + 1;
-                      updateState((draft) => {
-                        setDiceCount(draft, who, type, nextCount);
-                      });
+                      updateState(
+                        (draft) => {
+                          setDiceCount(draft, who, type, nextCount);
+                        },
+                        { coalesceKey: `dice:${who}` },
+                      );
                     }}
                     onDblClick={() => fillDice(diceType())}
                     class="flex items-center gap-2.5 min-w-0 rounded-[7px] px-1.5 py-1 -mx-1.5 hover:bg-[var(--gi-editor-zone-bg)] transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
