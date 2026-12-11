@@ -226,6 +226,8 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         <FormRow label={t("randomSeed")}>
           <div class="flex items-center gap-1.5">
             <NumberStepper
+              hideSteppers
+              widthClass="w-36"
               value={gameState().config.randomSeed}
               onChange={(seed) => updateConfig("randomSeed", seed)}
             />
@@ -451,6 +453,8 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         </FormRow>
         <FormRow label={t("randomIterator")}>
           <NumberStepper
+            hideSteppers
+            widthClass="w-28"
             min={0}
             value={gameState().iterators.random}
             onChange={(value) =>

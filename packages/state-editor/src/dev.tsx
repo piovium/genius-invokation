@@ -257,10 +257,10 @@ function App() {
           }
         >
           <div class="flex items-center gap-1">
-            <Button size="sm" variant="primary" onClick={loadSample}>
+            <Button size="sm" variant="accentSoft" onClick={loadSample}>
               示例对局
             </Button>
-            <Button size="sm" variant="ghost" onClick={resetBlank}>
+            <Button size="sm" variant="subtle" onClick={resetBlank}>
               空白
             </Button>
           </div>

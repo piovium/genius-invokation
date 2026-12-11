@@ -57,7 +57,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
           <div class="flex items-center gap-1">
             <Button
               size="sm"
-              variant="primary"
+              variant="accentSoft"
               disabled={maxDice() <= 0}
               onClick={() => {
                 const who = props.who;
@@ -147,7 +147,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                       }
                     });
                   }}
-                  class="p-1 rounded-[7px] hover:bg-[var(--gi-editor-danger-soft)] transition cursor-pointer"
+                  class="p-1 rounded-[7px] hover:bg-[var(--gi-editor-danger-soft)] hover:scale-105 active:scale-95 transition cursor-pointer"
                 >
                   <DiceIcon type={diceType} class="w-6 h-6" />
                 </button>
@@ -158,36 +158,38 @@ export function DiceInspector(props: { who: PlayerIndex }) {
       </GroupedSection>
 
       <GroupedSection title={t("diceAdjustTitle")}>
-        <For each={DICE_OPTIONS}>
-          {(diceType) => {
-            const count = () => diceCounts().get(diceType)?.length ?? 0;
-            const remaining = () =>
-              Math.max(0, maxDice() - player().dice.length);
-            return (
-              <FormRow
-                label={
-                  <span class="inline-flex items-center gap-2">
-                    <DiceIcon type={diceType} class="w-5 h-5" />
-                    <span>{getDiceLabel(diceType, t)}</span>
-                  </span>
-                }
-              >
-                <NumberStepper
-                  value={count()}
-                  min={0}
-                  max={count() + remaining()}
-                  onChange={(val) => {
-                    const who = props.who;
-                    updateState(
-                      (draft) => setDiceCount(draft, who, diceType, val),
-                      { coalesceKey: `dice:${who}:${diceType}` },
-                    );
-                  }}
-                />
-              </FormRow>
-            );
-          }}
-        </For>
+        <div class="gi-dice-adjust-grid">
+          <For each={DICE_OPTIONS}>
+            {(diceType) => {
+              const count = () => diceCounts().get(diceType)?.length ?? 0;
+              const remaining = () =>
+                Math.max(0, maxDice() - player().dice.length);
+              return (
+                <FormRow
+                  label={
+                    <span class="inline-flex items-center gap-2">
+                      <DiceIcon type={diceType} class="w-5 h-5" />
+                      <span>{getDiceLabel(diceType, t)}</span>
+                    </span>
+                  }
+                >
+                  <NumberStepper
+                    value={count()}
+                    min={0}
+                    max={count() + remaining()}
+                    onChange={(val) => {
+                      const who = props.who;
+                      updateState(
+                        (draft) => setDiceCount(draft, who, diceType, val),
+                        { coalesceKey: `dice:${who}:${diceType}` },
+                      );
+                    }}
+                  />
+                </FormRow>
+              );
+            }}
+          </For>
+        </div>
       </GroupedSection>
     </div>
   );

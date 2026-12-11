@@ -105,8 +105,9 @@ export function CharacterInspector(props: {
                 class={[
                   "px-2.5 py-2 rounded-[10px] border text-left transition flex items-center gap-2 cursor-pointer",
                   selected()
-                    ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+                    ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] shadow-[var(--gi-editor-control-shadow)]"
                     : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-border-strong)]",
+                  slotChar()?.variables.health === 0 ? "opacity-55" : "",
                 ]}
               >
                 <Show
@@ -134,10 +135,17 @@ export function CharacterInspector(props: {
                         : t("characterSlotShort", { index: slot + 1 });
                     })()}
                   </div>
-                  <Show when={isActive()}>
-                    <div class="text-[10px] text-[var(--gi-editor-success-text)] font-medium">
-                      {t("board.activeCharacter")}
-                    </div>
+                  <Show when={slotChar()}>
+                    {(ch) => (
+                      <div class="flex items-center gap-1 text-[10px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+                        <Show when={isActive()}>
+                          <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-success)] shrink-0" />
+                        </Show>
+                        <span>
+                          {ch().variables.health}/{ch().variables.maxHealth}
+                        </span>
+                      </div>
+                    )}
                   </Show>
                 </div>
               </button>
@@ -227,6 +235,7 @@ export function CharacterInspector(props: {
                     <Show when={canTransform()}>
                       <Button
                         size="sm"
+                        variant="accentSoft"
                         onClick={() => openCharacterPicker("transform")}
                       >
                         {t("transformForm")}
@@ -302,7 +311,7 @@ export function CharacterInspector(props: {
                     <Show when={!isActive() && !defeated()}>
                       <Button
                         size="sm"
-                        variant="primary"
+                        variant="accentSoft"
                         onClick={() => {
                           const who = props.who;
                           const id = current().id;
@@ -344,7 +353,7 @@ export function CharacterInspector(props: {
                     >
                       <Button
                         size="sm"
-                        variant="primary"
+                        variant="accentSoft"
                         onClick={() => {
                           const targetId = current().id;
                           updateState((draft) => {
@@ -400,8 +409,16 @@ export function CharacterInspector(props: {
                   </FormRow>
                 </Show>
 
-                <FormRow label={t("auraLabel")}>
-                  <div class="flex flex-wrap justify-end gap-1">
+                <div class="px-3.5 py-2.5 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[13px] font-medium text-[var(--gi-editor-text)]">
+                      {t("auraLabel")}
+                    </span>
+                    <span class="text-[11px] text-[var(--gi-editor-text-secondary)]">
+                      {getAuraLabel(current().variables.aura, t)}
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
                     <For each={AURA_OPTIONS}>
                       {(aura) => {
                         const selected = () => current().variables.aura === aura;
@@ -413,10 +430,10 @@ export function CharacterInspector(props: {
                             title={getAuraLabel(aura, t)}
                             onClick={() => setCharVar("aura", aura)}
                             class={[
-                              "px-2 py-1 rounded-[7px] border text-[11px] font-medium flex items-center gap-1 cursor-pointer transition disabled:opacity-45",
+                              "px-2.5 py-1 rounded-[8px] border text-[11px] font-medium flex items-center gap-1.5 cursor-pointer transition disabled:opacity-45",
                               selected()
-                                ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
-                                : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]",
+                                ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] shadow-[var(--gi-editor-control-shadow)]"
+                                : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] hover:border-[var(--gi-editor-border-strong)]",
                             ]}
                           >
                             <For each={icons}>
@@ -434,7 +451,7 @@ export function CharacterInspector(props: {
                       }}
                     </For>
                   </div>
-                </FormRow>
+                </div>
               </GroupedSection>
 
               <Show when={extraVariables().length > 0 || missingExtraVars().length > 0}>

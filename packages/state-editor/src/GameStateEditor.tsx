@@ -387,7 +387,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
           onInput={refreshFormValidity}
           onChange={refreshFormValidity}
         >
-          <header class="gi-editor-toolbar relative z-20 flex-none min-h-[44px] border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-3 py-1.5 sm:px-4 flex items-center justify-between gap-2">
+          <header class="gi-editor-toolbar relative z-20 flex-none min-h-[44px] border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-xl px-3 py-1.5 sm:px-4 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <Show when={props.children}>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -404,7 +404,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
               <div class="h-4 w-px bg-[var(--gi-editor-separator)]" />
               <Button
                 size="sm"
-                variant="ghost"
+                variant="subtle"
                 disabled={!history.canUndo()}
                 onClick={history.undo}
                 aria-label={t("undo")}
@@ -415,7 +415,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
+                variant="subtle"
                 disabled={!history.canRedo()}
                 onClick={history.redo}
                 aria-label={t("redo")}
@@ -428,7 +428,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
             <div class="flex items-center gap-1.5 shrink-0">
               <Show when={issues().length > 0 || !formValid()}>
-                <div ref={validationAnchorRef} class="relative">
+                <div ref={validationAnchorRef} class="gi-editor-validation-anchor">
                   <button
                     type="button"
                     aria-expanded={showIssuesPopover() ? "true" : "false"}
@@ -440,7 +440,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                       : t("validationFormIncomplete")}
                   </button>
                   <Show when={showIssuesPopover()}>
-                    <div class="absolute right-0 top-full mt-2 w-[min(22rem,calc(100vw-1.5rem))] max-h-[20rem] overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-xl p-2 space-y-1 z-30 gi-editor-scroll">
+                    <div class="gi-editor-validation-popover gi-popover-enter max-h-[min(20rem,calc(100dvh-5rem))] overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/95 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
                       <div class="flex items-center justify-between gap-2 px-2 py-1">
                         <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
                           {t("validationPopoverTitle")}
@@ -610,64 +610,66 @@ export function GameStateEditor(props: GameStateEditorProps) {
             >
               <For each={[sectionKey(selectedSection())]}>
                 {() => (
-                  <Switch>
-                    <Match when={sectionOfKind(selectedSection(), "global")}>
-                      <GlobalInspector hasInitialValue={hasInitialValue} />
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "pile")}>
-                      {(sec) => (
-                        <EntityListPanel
-                          target={{ kind: "collection", who: sec().who, area: "pile" }}
-                        />
-                      )}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "hands")}>
-                      {(sec) => (
-                        <EntityListPanel
-                          target={{ kind: "collection", who: sec().who, area: "hands" }}
-                        />
-                      )}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "character")}>
-                      {(sec) => (
-                        <CharacterInspector
-                          who={sec().who}
-                          characterIndex={sec().characterIndex}
-                          onSelectSection={selectSection}
-                        />
-                      )}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "supports")}>
-                      {(sec) => (
-                        <EntityListPanel
-                          target={{ kind: "area", who: sec().who, area: "supports" }}
-                        />
-                      )}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "summons")}>
-                      {(sec) => (
-                        <EntityListPanel
-                          target={{ kind: "area", who: sec().who, area: "summons" }}
-                        />
-                      )}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "combatStatuses")}>
-                      {(sec) => (
-                        <EntityListPanel
-                          target={{ kind: "area", who: sec().who, area: "combatStatuses" }}
-                        />
-                      )}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "dice")}>
-                      {(sec) => <DiceInspector who={sec().who} />}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "playerInfo")}>
-                      {(sec) => <PlayerInfoInspector who={sec().who} />}
-                    </Match>
-                    <Match when={sectionOfKind(selectedSection(), "deckImport")}>
-                      {(sec) => <DeckImportInspector who={sec().who} />}
-                    </Match>
-                  </Switch>
+                  <div class="gi-inspector-enter">
+                    <Switch>
+                      <Match when={sectionOfKind(selectedSection(), "global")}>
+                        <GlobalInspector hasInitialValue={hasInitialValue} />
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "pile")}>
+                        {(sec) => (
+                          <EntityListPanel
+                            target={{ kind: "collection", who: sec().who, area: "pile" }}
+                          />
+                        )}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "hands")}>
+                        {(sec) => (
+                          <EntityListPanel
+                            target={{ kind: "collection", who: sec().who, area: "hands" }}
+                          />
+                        )}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "character")}>
+                        {(sec) => (
+                          <CharacterInspector
+                            who={sec().who}
+                            characterIndex={sec().characterIndex}
+                            onSelectSection={selectSection}
+                          />
+                        )}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "supports")}>
+                        {(sec) => (
+                          <EntityListPanel
+                            target={{ kind: "area", who: sec().who, area: "supports" }}
+                          />
+                        )}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "summons")}>
+                        {(sec) => (
+                          <EntityListPanel
+                            target={{ kind: "area", who: sec().who, area: "summons" }}
+                          />
+                        )}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "combatStatuses")}>
+                        {(sec) => (
+                          <EntityListPanel
+                            target={{ kind: "area", who: sec().who, area: "combatStatuses" }}
+                          />
+                        )}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "dice")}>
+                        {(sec) => <DiceInspector who={sec().who} />}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "playerInfo")}>
+                        {(sec) => <PlayerInfoInspector who={sec().who} />}
+                      </Match>
+                      <Match when={sectionOfKind(selectedSection(), "deckImport")}>
+                        {(sec) => <DeckImportInspector who={sec().who} />}
+                      </Match>
+                    </Switch>
+                  </div>
                 )}
               </For>
             </aside>
@@ -682,7 +684,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
               role="status"
               aria-live="polite"
               onClick={() => setToast(null)}
-              class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-lg px-3.5 py-1.5 text-[12px] font-medium cursor-pointer"
+              class="gi-editor-toast flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] px-3.5 py-1.5 text-[12px] font-medium cursor-pointer"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0" />
               <span class="truncate">{current().message}</span>

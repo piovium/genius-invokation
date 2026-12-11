@@ -16,7 +16,7 @@
 import { For, Show, createMemo } from "solid-js";
 import type { CharacterState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
-import { getImageUrl, getDefinitionName } from "../state/catalog";
+import { getDefinitionName, getImageUrl } from "../state/catalog";
 import {
   AURA_META,
   EDITABLE_AURA_SET,
@@ -71,10 +71,12 @@ export function CharacterTile(props: {
           type="button"
           onClick={() => props.onClick()}
           class={[
-            "gi-char-tile aspect-[7/12] rounded-[12px] border border-dashed border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)] flex flex-col items-center justify-center gap-1 p-2 cursor-pointer transition relative",
-            props.isSelected
-              ? "ring-2 ring-[var(--gi-editor-accent)] border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
-              : "hover:border-[var(--gi-editor-accent)]",
+            "gi-char-tile gi-zone-empty-slot aspect-[7/12] rounded-[12px] flex flex-col items-center justify-center gap-1.5 p-2 cursor-pointer transition relative",
+            {
+              "ring-2 ring-[var(--gi-editor-accent)] !border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]":
+                props.isSelected,
+              "hover:border-[var(--gi-editor-accent)]": !props.isSelected,
+            },
           ]}
         >
           <Show when={(props.issueCount ?? 0) > 0}>
@@ -82,7 +84,7 @@ export function CharacterTile(props: {
               <IssueBadge count={props.issueCount ?? 0} />
             </div>
           </Show>
-          <span class="w-7 h-7 rounded-full border border-dashed border-[var(--gi-editor-border-strong)] flex items-center justify-center text-[15px] text-[var(--gi-editor-text-secondary)]">
+          <span class="w-6 h-6 rounded-full border border-dashed border-[var(--gi-editor-border-strong)] flex items-center justify-center text-[13px] text-[var(--gi-editor-text-tertiary)]">
             +
           </span>
           <span class="text-[11px] font-medium text-[var(--gi-editor-text-secondary)]">
@@ -115,7 +117,7 @@ export function CharacterTile(props: {
           ]}
         >
           <Show when={auraIcons().length > 0}>
-            <div class="absolute -top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--gi-editor-surface-elevated)] border border-[var(--gi-editor-border)] shadow-sm">
+            <div class="absolute -top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--gi-editor-surface-elevated)]/92 backdrop-blur-md border border-[var(--gi-editor-border-strong)] shadow-sm pointer-events-none">
               <For each={auraIcons()}>
                 {(iconId) => (
                   <img
@@ -137,13 +139,13 @@ export function CharacterTile(props: {
 
           <div
             class={[
-              "relative aspect-[7/12] rounded-[12px] overflow-hidden border transition-all bg-[var(--gi-editor-surface-elevated)]",
+              "gi-board-card relative aspect-[7/12] rounded-[12px] overflow-hidden border transition-all bg-[var(--gi-editor-surface-elevated)]",
               { "opacity-60 grayscale-[0.65]": isDefeated() },
               props.isSelected
                 ? "border-[var(--gi-editor-accent)] ring-2 ring-[var(--gi-editor-accent)] shadow-[var(--gi-editor-selected-card-shadow)]"
                 : props.isActive
                   ? "border-[var(--gi-editor-success)] ring-2 ring-[var(--gi-editor-success)] shadow-[var(--gi-editor-active-card-shadow)]"
-                  : "border-[var(--gi-editor-border)] shadow-sm hover:border-[var(--gi-editor-border-strong)]",
+                  : "border-[var(--gi-editor-border-strong)] shadow-[var(--gi-editor-shadow)]",
             ]}
           >
             <img
@@ -154,7 +156,7 @@ export function CharacterTile(props: {
             />
             <div
               aria-hidden="true"
-              class="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none"
+              class="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/82 via-black/38 to-transparent pointer-events-none"
             />
 
             <Show when={isDefeated()}>
@@ -166,8 +168,8 @@ export function CharacterTile(props: {
             <div class="absolute top-1.5 left-1.5 right-1.5 flex items-start justify-between gap-1 pointer-events-none">
               <span
                 class={[
-                  "px-1.5 py-0.5 rounded-full text-[11px] font-bold text-white gi-tabular border border-white/25 backdrop-blur-sm",
-                  isDefeated() ? "bg-black/65" : "bg-[#c42424]/90",
+                  "px-1.5 py-0.5 rounded-full text-[11px] font-bold text-white gi-tabular border border-white/25 backdrop-blur-md",
+                  isDefeated() ? "bg-black/65" : "bg-[#c42424]/88",
                 ]}
               >
                 {char().variables.health}
@@ -177,7 +179,7 @@ export function CharacterTile(props: {
               </span>
 
               <Show when={(energyInfo()?.max ?? 0) > 0}>
-                <div class="flex flex-col items-end gap-0.5 px-1 py-1 rounded-full bg-black/50 border border-white/15 backdrop-blur-sm">
+                <div class="flex flex-col items-end gap-0.5 px-1 py-1 rounded-full bg-black/52 border border-white/18 backdrop-blur-md">
                   <For each={energyLevels()}>
                     {(level) => {
                       const filled = () => (energyInfo()?.current ?? 0) >= level;
@@ -185,12 +187,12 @@ export function CharacterTile(props: {
                       return (
                         <span
                           class={[
-                            "w-2 h-2 rounded-full border",
+                            "gi-char-energy-pip",
                             filled()
                               ? special()
-                                ? "bg-purple-400 border-purple-100"
-                                : "bg-amber-300 border-amber-50"
-                              : "bg-slate-900/60 border-white/40",
+                                ? "gi-char-energy-pip-special"
+                                : "gi-char-energy-pip-filled"
+                              : "gi-char-energy-pip-empty",
                           ]}
                         />
                       );
@@ -207,7 +209,7 @@ export function CharacterTile(props: {
                     {(entity) => {
                       const counter = () => getEntityCounterValue(entity);
                       return (
-                        <div class="relative gi-char-entity-icon rounded-[4px] bg-black/60 border border-white/25 overflow-hidden">
+                        <div class="relative gi-char-entity-icon rounded-[4px] bg-black/65 border border-white/25 overflow-hidden">
                           <img
                             src={getImageUrl(entity.definition, "icon")}
                             alt=""
@@ -215,7 +217,7 @@ export function CharacterTile(props: {
                             class="w-full h-full object-contain"
                           />
                           <Show when={typeof counter() === "number"}>
-                            <span class="absolute right-0 bottom-0 px-0.5 bg-black/85 text-white text-[8px] font-bold leading-none rounded-tl-[3px] gi-tabular">
+                            <span class="absolute right-0 bottom-0 px-0.5 bg-black/88 text-white text-[8px] font-bold leading-none rounded-tl-[3px] gi-tabular">
                               {counter()}
                             </span>
                           </Show>
@@ -230,7 +232,7 @@ export function CharacterTile(props: {
                   </Show>
                 </div>
               </Show>
-              <div class="text-[11px] font-medium text-white truncate drop-shadow-sm">
+              <div class="gi-char-name text-[11px] font-medium text-white truncate drop-shadow-sm">
                 {charName()}
               </div>
             </div>

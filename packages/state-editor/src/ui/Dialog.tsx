@@ -107,9 +107,9 @@ export function Modal(props: {
       aria-describedby={props.subtitle ? subtitleId : undefined}
       class={["gi-editor-sheet", sizeClass()]}
     >
-      <div class="flex items-start justify-between gap-4 px-5 py-3.5 border-b border-[var(--gi-editor-separator)] shrink-0">
+      <div class="flex items-start justify-between gap-4 px-5 py-3.5 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-xl shrink-0">
         <div class="min-w-0">
-          <h2 id={titleId} class="text-[16px] font-semibold leading-6 tracking-tight">
+          <h2 id={titleId} class="text-[15px] font-semibold leading-snug tracking-[-0.01em]">
             {props.title}
           </h2>
           <Show when={props.subtitle}>
@@ -120,7 +120,7 @@ export function Modal(props: {
         </div>
         <Button
           size="sm"
-          variant="ghost"
+          variant="subtle"
           onClick={close}
           aria-label={t("close")}
           title={t("close")}

@@ -26,14 +26,24 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { useEditorTranslator } from "../context";
 import { ChevronDownIcon, CloseIcon, MinusIcon, MoreHorizontalIcon, PlusIcon, SearchIcon } from "./Icons";
 
-export type ButtonVariant = "default" | "primary" | "danger" | "ghost";
+export type ButtonVariant =
+  | "default"
+  | "primary"
+  | "accentSoft"
+  | "subtle"
+  | "danger"
+  | "ghost";
 export type ButtonSize = "sm" | "md";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   default:
-    "bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text)] border border-[var(--gi-editor-border)] hover:bg-[var(--gi-editor-control-hover)] shadow-sm",
+    "bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text)] border border-[var(--gi-editor-border-strong)] hover:bg-[var(--gi-editor-control-hover)] shadow-[var(--gi-editor-control-shadow)]",
   primary:
-    "bg-[var(--gi-editor-accent)] text-white border border-transparent hover:bg-[var(--gi-editor-accent-hover)] shadow-sm",
+    "bg-[var(--gi-editor-accent)] text-white border border-transparent hover:bg-[var(--gi-editor-accent-hover)] shadow-[var(--gi-editor-control-shadow)]",
+  accentSoft:
+    "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] border border-[var(--gi-editor-accent)]/25 hover:opacity-90",
+  subtle:
+    "bg-[var(--gi-editor-control-bg)] text-[var(--gi-editor-text)] border border-transparent hover:bg-[var(--gi-editor-control-hover)]",
   danger:
     "bg-[var(--gi-editor-danger-soft)] text-[var(--gi-editor-danger-text)] border border-[var(--gi-editor-danger-ring)] hover:opacity-90",
   ghost:
@@ -165,6 +175,8 @@ export function NumberStepper(props: {
   max?: number;
   step?: number;
   disabled?: boolean;
+  hideSteppers?: boolean;
+  widthClass?: string;
 }) {
   const t = useEditorTranslator();
   const [draft, setDraft] = createSignal<string | null>(null);
@@ -213,19 +225,21 @@ export function NumberStepper(props: {
   };
 
   return (
-    <div class="inline-flex items-center rounded-[8px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] overflow-hidden">
-      <button
-        type="button"
-        disabled={
-          props.disabled ||
-          (typeof props.min === "number" && (props.value ?? 0) <= props.min)
-        }
-        onClick={(e) => bump(-1, e.shiftKey)}
-        aria-label={t("stepper.decrease")}
-        class="w-7 h-7 flex items-center justify-center text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition"
-      >
-        <MinusIcon class="w-3 h-3" />
-      </button>
+    <div class="inline-flex items-center rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] overflow-hidden focus-within:border-[var(--gi-editor-accent)] focus-within:ring-[3px] focus-within:ring-[var(--gi-editor-accent-ring)] transition">
+      <Show when={!props.hideSteppers}>
+        <button
+          type="button"
+          disabled={
+            props.disabled ||
+            (typeof props.min === "number" && (props.value ?? 0) <= props.min)
+          }
+          onClick={(e) => bump(-1, e.shiftKey)}
+          aria-label={t("stepper.decrease")}
+          class="w-[30px] h-[30px] flex items-center justify-center text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition"
+        >
+          <MinusIcon class="w-3 h-3" />
+        </button>
+      </Show>
       <input
         ref={inputRef}
         id={props.id}
@@ -254,20 +268,28 @@ export function NumberStepper(props: {
             bump(-1, e.shiftKey);
           }
         }}
-        class="w-14 h-7 px-1 text-center text-[13px] font-medium bg-transparent border-x border-[var(--gi-editor-separator)] gi-tabular focus:outline-none"
+        class={[
+          "h-[30px] px-2 text-center text-[13px] font-medium bg-transparent gi-tabular focus:outline-none",
+          props.widthClass ?? "w-14",
+          {
+            "border-x border-[var(--gi-editor-separator)]": !props.hideSteppers,
+          },
+        ]}
       />
-      <button
-        type="button"
-        disabled={
-          props.disabled ||
-          (typeof props.max === "number" && (props.value ?? 0) >= props.max)
-        }
-        onClick={(e) => bump(1, e.shiftKey)}
-        aria-label={t("stepper.increase")}
-        class="w-7 h-7 flex items-center justify-center text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition"
-      >
-        <PlusIcon class="w-3 h-3" />
-      </button>
+      <Show when={!props.hideSteppers}>
+        <button
+          type="button"
+          disabled={
+            props.disabled ||
+            (typeof props.max === "number" && (props.value ?? 0) >= props.max)
+          }
+          onClick={(e) => bump(1, e.shiftKey)}
+          aria-label={t("stepper.increase")}
+          class="w-[30px] h-[30px] flex items-center justify-center text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition"
+        >
+          <PlusIcon class="w-3 h-3" />
+        </button>
+      </Show>
     </div>
   );
 }
@@ -354,7 +376,7 @@ export function SelectField(props: ComponentProps<"select">) {
     <select
       {...others}
       class={[
-        "gi-editor-control h-8 px-2.5 text-[13px] rounded-[8px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] text-[var(--gi-editor-text)]",
+        "gi-editor-control h-[30px] px-2.5 text-[13px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] text-[var(--gi-editor-text)] shadow-[var(--gi-editor-input-shadow)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition",
         props.class,
       ]}
     />
@@ -398,7 +420,7 @@ export function SearchInput(props: {
             props.onInput("");
           }
         }}
-        class="gi-editor-control w-full h-8 pl-8 pr-7 text-[13px] rounded-[8px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)]"
+        class="gi-editor-control w-full h-[32px] pl-8 pr-7 text-[13px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition"
       />
       <Show when={props.value}>
         <button
@@ -449,13 +471,13 @@ export function InspectorHeader(props: {
   return (
     <div
       class={[
-        "gi-inspector-header sticky top-0 z-10 py-3 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md flex items-center justify-between gap-3",
+        "gi-inspector-header sticky top-0 z-10 py-3 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-xl flex items-center justify-between gap-3",
         { "gi-inspector-header-flush": props.flushTop !== false },
       ]}
     >
       <div class="min-w-0">
         <div class="flex items-center gap-2 min-w-0">
-          <h2 class="text-[16px] font-semibold leading-tight truncate">
+          <h2 class="text-[15px] font-semibold tracking-[-0.01em] leading-tight truncate">
             {props.title}
           </h2>
           {props.badge}
@@ -529,7 +551,10 @@ export function DisclosureSection(props: {
         />
       </button>
       <Show when={open()}>
-        <div id={panelId} class="border-t border-[var(--gi-editor-separator)] divide-y divide-[var(--gi-editor-separator)]">
+        <div
+          id={panelId}
+          class="gi-disclosure-enter border-t border-[var(--gi-editor-separator)] divide-y divide-[var(--gi-editor-separator)]"
+        >
           {props.children}
         </div>
       </Show>
@@ -540,8 +565,9 @@ export function DisclosureSection(props: {
 export interface ActionMenuItem {
   readonly label: string;
   readonly icon?: JSX.Element;
-  readonly tone?: "default" | "danger";
+  readonly tone?: "default" | "accent" | "danger";
   readonly disabled?: boolean;
+  readonly dividerBefore?: boolean;
   readonly onClick: () => void;
 }
 
@@ -550,6 +576,8 @@ export function DropdownMenu(props: {
   footer?: JSX.Element;
   ariaLabel?: string;
   size?: "sm" | "md";
+  triggerVariant?: ButtonVariant;
+  triggerClass?: string;
 }) {
   const t = useEditorTranslator();
   const [open, setOpen] = createSignal(false);
@@ -581,41 +609,49 @@ export function DropdownMenu(props: {
     <div ref={rootRef} class="relative inline-flex">
       <Button
         size={props.size ?? "sm"}
+        variant={props.triggerVariant ?? "default"}
         aria-haspopup="menu"
         aria-expanded={open() ? "true" : "false"}
         aria-label={props.ariaLabel ?? t("moreActions")}
         onClick={() => setOpen((v) => !v)}
-        class="!px-2"
+        class={["!px-2", props.triggerClass]}
       >
         <MoreHorizontalIcon class="w-3.5 h-3.5" />
       </Button>
       <Show when={open()}>
         <div
           role="menu"
-          class="absolute right-0 top-full mt-1.5 min-w-[180px] z-30 p-1 rounded-[10px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-lg"
+          class="gi-popover-enter absolute right-0 top-full mt-1.5 min-w-[192px] max-h-[min(22rem,70dvh)] overflow-y-auto gi-editor-scroll z-30 p-1 rounded-[11px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/95 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)]"
         >
           <For each={props.items}>
             {(item) => (
-              <button
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  item.onClick();
-                }}
-                class={[
-                  "w-full px-2.5 py-1.5 rounded-[7px] text-left text-[12px] font-medium flex items-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
-                  item.tone === "danger"
-                    ? "text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)]"
-                    : "text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-control-bg)]",
-                ]}
-              >
-                <Show when={item.icon}>
-                  <span class="shrink-0">{item.icon}</span>
+              <>
+                <Show when={item.dividerBefore}>
+                  <div class="my-1 border-t border-[var(--gi-editor-separator)]" />
                 </Show>
-                <span class="truncate">{item.label}</span>
-              </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => {
+                    setOpen(false);
+                    item.onClick();
+                  }}
+                  class={[
+                    "w-full px-2.5 py-1.5 rounded-[7px] text-left text-[12px] font-medium flex items-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
+                    item.tone === "danger"
+                      ? "text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)]"
+                      : item.tone === "accent"
+                        ? "text-[var(--gi-editor-accent-text)] hover:bg-[var(--gi-editor-accent-soft)]"
+                        : "text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-control-bg)]",
+                  ]}
+                >
+                  <Show when={item.icon}>
+                    <span class="shrink-0">{item.icon}</span>
+                  </Show>
+                  <span class="truncate">{item.label}</span>
+                </button>
+              </>
             )}
           </For>
           <Show when={props.footer}>

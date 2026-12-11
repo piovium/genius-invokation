@@ -61,6 +61,7 @@ import { ConfirmModal } from "../ui/Dialog";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  ChevronRightIcon,
   CopyIcon,
   TrashIcon,
 } from "../ui/Icons";
@@ -471,7 +472,7 @@ export function EntityListPanel(props: {
               <div class="flex items-center gap-1">
                 <Button
                   size="sm"
-                  variant="primary"
+                  variant="accentSoft"
                   disabled={!canDraw()}
                   onClick={() => {
                     if (props.target.kind === "collection") {
@@ -534,8 +535,114 @@ export function EntityListPanel(props: {
                   entity.definition.type === "status" ? "icon" : "card";
                 const canEquip =
                   isHands() && entity.definition.type === "equipment";
+                const rowMenuItems = (): ActionMenuItem[] => [
+                  {
+                    label: t("detail"),
+                    tone: "accent",
+                    onClick: () =>
+                      openModal(() => (
+                        <DetailModal kind="entity" entityId={entity.id} />
+                      )),
+                  },
+                  ...(canEquip
+                    ? [
+                        {
+                          label: t("equipAction"),
+                          onClick: () => equipFromHand(entity, originalIndex),
+                        },
+                      ]
+                    : []),
+                  ...(isArea()
+                    ? [
+                        {
+                          label: t("moveToOpponent"),
+                          disabled: props.disabled,
+                          onClick: () => {
+                            const source = props.target;
+                            if (source.kind === "area") {
+                              const opp: PlayerIndex = source.who === 0 ? 1 : 0;
+                              const dest = {
+                                kind: "area" as const,
+                                who: opp,
+                                area: source.area,
+                              };
+                              updateState((draft) => {
+                                moveEntity(draft, source, originalIndex, dest);
+                              });
+                            }
+                          },
+                        },
+                      ]
+                    : []),
+                  {
+                    label: t("moveUpTitle"),
+                    icon: <ArrowUpIcon />,
+                    dividerBefore: true,
+                    disabled: props.disabled || originalIndex === 0,
+                    onClick: () => {
+                      const target = props.target;
+                      updateState((draft) => {
+                        moveEntity(
+                          draft,
+                          target,
+                          originalIndex,
+                          target,
+                          originalIndex - 1,
+                        );
+                      });
+                    },
+                  },
+                  {
+                    label: t("moveDownTitle"),
+                    icon: <ArrowDownIcon />,
+                    disabled:
+                      props.disabled || originalIndex >= items().length - 1,
+                    onClick: () => {
+                      const target = props.target;
+                      updateState((draft) => {
+                        moveEntity(
+                          draft,
+                          target,
+                          originalIndex,
+                          target,
+                          originalIndex + 1,
+                        );
+                      });
+                    },
+                  },
+                  {
+                    label: t("duplicateWithState"),
+                    icon: <CopyIcon />,
+                    disabled:
+                      props.disabled ||
+                      atLimit() ||
+                      (isCharEntities() &&
+                        isConflictEquipmentCategory(
+                          getEquipmentCategory(entity.definition),
+                        )),
+                    onClick: () => {
+                      const target = props.target;
+                      updateState((draft) => {
+                        cloneEntity(draft, target, originalIndex);
+                      });
+                    },
+                  },
+                  {
+                    label: t("remove"),
+                    icon: <TrashIcon />,
+                    tone: "danger",
+                    dividerBefore: true,
+                    disabled: props.disabled,
+                    onClick: () => {
+                      const target = props.target;
+                      updateState((draft) => {
+                        removeEntity(draft, target, originalIndex);
+                      });
+                    },
+                  },
+                ];
                 return (
-                  <div class="px-3 py-2 flex items-center justify-between gap-2 hover:bg-[var(--gi-editor-control-bg)]/40 transition">
+                  <div class="gi-entity-row px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-[var(--gi-editor-control-bg)]/45 transition">
                     <button
                       type="button"
                       onClick={() =>
@@ -550,8 +657,8 @@ export function EntityListPanel(props: {
                         alt=""
                         class={
                           mode === "icon"
-                            ? "w-8 h-8 rounded-[6px] object-contain bg-black/15 shrink-0"
-                            : "w-8 aspect-[7/10] rounded-[4px] object-cover border border-[var(--gi-editor-border)] shrink-0"
+                            ? "w-8 h-8 rounded-[7px] object-contain bg-black/15 shrink-0"
+                            : "w-8 aspect-[7/10] rounded-[5px] object-cover border border-[var(--gi-editor-border)] shrink-0"
                         }
                       />
                       <div class="min-w-0 flex-1">
@@ -576,116 +683,30 @@ export function EntityListPanel(props: {
                       </div>
                     </button>
 
-                    <div class="flex items-center gap-0.5 shrink-0">
-                      <Show when={canEquip}>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => equipFromHand(entity, originalIndex)}
-                        >
-                          {t("equipAction")}
-                        </Button>
-                      </Show>
-                      <Show when={isArea()}>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <div class="gi-row-hover-actions flex items-center gap-0.5">
                         <Button
                           size="sm"
                           variant="ghost"
                           disabled={props.disabled}
+                          aria-label={t("remove")}
+                          title={t("remove")}
                           onClick={() => {
-                            const source = props.target;
-                            if (source.kind === "area") {
-                              const opp: PlayerIndex = source.who === 0 ? 1 : 0;
-                              const dest = {
-                                kind: "area" as const,
-                                who: opp,
-                                area: source.area,
-                              };
-                              updateState((draft) => {
-                                moveEntity(draft, source, originalIndex, dest);
-                              });
-                            }
+                            const target = props.target;
+                            updateState((draft) => {
+                              removeEntity(draft, target, originalIndex);
+                            });
                           }}
                         >
-                          {t("moveToOpponent")}
+                          <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
                         </Button>
-                      </Show>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={props.disabled || originalIndex === 0}
-                        aria-label={t("moveUpTitle")}
-                        onClick={() => {
-                          const target = props.target;
-                          updateState((draft) => {
-                            moveEntity(
-                              draft,
-                              target,
-                              originalIndex,
-                              target,
-                              originalIndex - 1,
-                            );
-                          });
-                        }}
-                      >
-                        <ArrowUpIcon />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={
-                          props.disabled || originalIndex >= items().length - 1
-                        }
-                        aria-label={t("moveDownTitle")}
-                        onClick={() => {
-                          const target = props.target;
-                          updateState((draft) => {
-                            moveEntity(
-                              draft,
-                              target,
-                              originalIndex,
-                              target,
-                              originalIndex + 1,
-                            );
-                          });
-                        }}
-                      >
-                        <ArrowDownIcon />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={
-                          props.disabled ||
-                          atLimit() ||
-                          (isCharEntities() &&
-                            isConflictEquipmentCategory(
-                              getEquipmentCategory(entity.definition),
-                            ))
-                        }
-                        aria-label={t("duplicateWithState")}
-                        onClick={() => {
-                          const target = props.target;
-                          updateState((draft) => {
-                            cloneEntity(draft, target, originalIndex);
-                          });
-                        }}
-                      >
-                        <CopyIcon />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={props.disabled}
-                        aria-label={t("remove")}
-                        onClick={() => {
-                          const target = props.target;
-                          updateState((draft) => {
-                            removeEntity(draft, target, originalIndex);
-                          });
-                        }}
-                      >
-                        <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
-                      </Button>
+                      </div>
+                      <DropdownMenu
+                        triggerVariant="ghost"
+                        triggerClass="gi-row-menu-btn"
+                        items={rowMenuItems()}
+                      />
+                      <ChevronRightIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-tertiary)] shrink-0 pointer-events-none" />
                     </div>
                   </div>
                 );
@@ -739,23 +760,26 @@ export function EntityListPanel(props: {
               >
                 <For each={initialPile()}>
                   {(def, index) => (
-                    <div class="px-3.5 py-2 flex items-center justify-between gap-2">
+                    <div class="gi-entity-row px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-[var(--gi-editor-control-bg)]/45 transition">
                       <span class="text-[13px] truncate">
                         {getDefinitionName(def, locale())}
                       </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t("remove")}
-                        onClick={() => {
-                          const idx = index();
-                          updateState((draft) => {
-                            draft.players[who].initialPile.splice(idx, 1);
-                          });
-                        }}
-                      >
-                        <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
-                      </Button>
+                      <div class="gi-row-hover-actions flex items-center shrink-0">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t("remove")}
+                          title={t("remove")}
+                          onClick={() => {
+                            const idx = index();
+                            updateState((draft) => {
+                              draft.players[who].initialPile.splice(idx, 1);
+                            });
+                          }}
+                        >
+                          <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </For>
