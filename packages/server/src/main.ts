@@ -63,8 +63,9 @@ export async function startServer() {
       ? "on"
       : "off (dev-login enabled)";
     const s3Mode = runtime.env.s3 ? "on" : "off";
+    const redisMode = runtime.env.redisUrl ? "on" : "off";
     console.log(
-      `[dev] DB: ${dbMode} | GitHub OAuth: ${githubMode} | S3: ${s3Mode}`,
+      `[dev] DB: ${dbMode} | GitHub OAuth: ${githubMode} | S3: ${s3Mode} | Redis: ${redisMode}`,
     );
   }
   return disposeStack.move();

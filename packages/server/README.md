@@ -34,6 +34,8 @@ pnpm db:migrate
 | `DATABASE_URL` | 生产环境必填 | PostgreSQL 连接串；开发环境下未设置时自动回退到本地 PGlite。 |
 | `DATABASE_CONNECTION_LIMIT` | 否 | PostgreSQL 连接池最大连接数。 |
 | `PGLITE_DATA_DIR` | 否 | 本地 PGlite 数据目录（默认 `packages/server/.pglite`）。 |
+| `REDIS_URL` | 否 | Redis 连接串，用于在 Railway 滚动发布期间跟踪活跃房间并协调优雅停机。 |
+| `HEALTHZ_HOST` | 否 | 部署健康检查探测域名（如 `healthcheck.railway.app`）；匹配 `Host` 且仍有活跃房间时 `/api/healthz` 返回 `503`。 |
 | `GH_CLIENT_ID` / `GH_CLIENT_SECRET` | 否 | GitHub OAuth 应用凭证。 |
 | `GH_CODE_EXCHANGE_URL` / `GH_GET_USER_API_URL` | 否 | 自定义 GitHub OAuth token 交换与用户信息接口地址（可用于代理或测试）。 |
 | `S3_ENDPOINT` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | 否 | S3 兼容对象存储，用于归档对局回放日志（配置 `S3_ENDPOINT` 时后三项均为必填）。 |

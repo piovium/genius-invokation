@@ -400,6 +400,36 @@ describe("Hono v5 app", () => {
     expect(guestJoin && "accessToken" in guestJoin).toBe(true);
   }, 20_000);
 
+  it("gates /healthz on HEALTHZ_HOST when active rooms remain", async () => {
+    const runtime = await createRuntime(
+      loadEnv({
+        JWT_SECRET: "test-secret",
+        PGLITE_DATA_DIR: "memory://",
+        HEALTHZ_HOST: "healthcheck.railway.app",
+      }),
+    );
+    await using stack = runtime.disposeStack;
+    stack.use(runtime.rooms);
+
+    const api = createApiApp({
+      ...runtime,
+      coordinator: {
+        ...runtime.coordinator,
+        probeHealthz: async () => ({ ok: false, activeRooms: 2 }),
+      },
+    });
+
+    const otherHost = await api.request("/healthz", {
+      headers: { Host: "example.com" },
+    });
+    expect(otherHost.status).toBe(200);
+
+    const probeHost = await api.request("/healthz", {
+      headers: { Host: "healthcheck.railway.app" },
+    });
+    expect(probeHost.status).toBe(503);
+  }, 20_000);
+
   it("blocks /auth/dev-login when isProduction is true", async () => {
     const runtime = await createRuntime(
       loadEnv({

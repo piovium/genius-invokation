@@ -123,6 +123,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     databaseUrl: str("DATABASE_URL") ?? null,
     databaseConnectionLimit: parsePositiveInt(str("DATABASE_CONNECTION_LIMIT")),
     pgliteDataDir: str("PGLITE_DATA_DIR"),
+    redisUrl: str("REDIS_URL") ?? null,
+    healthzHost: str("HEALTHZ_HOST") ?? null,
     debugLogReceiveUrl: str("DEBUG_LOG_RECEIVE_URL") ?? null,
     github: {
       clientId: str("GH_CLIENT_ID"),

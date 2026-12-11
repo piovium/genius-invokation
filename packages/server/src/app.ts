@@ -46,8 +46,9 @@ import { connectDatabase } from "./db.ts";
 import { createDecksRoutes, getDeck } from "./decks/index.ts";
 import { loadEnv, type RailwayMetadata, type ServerEnv } from "./env.ts";
 import { createGamesRoutes } from "./games.ts";
-import { apiFactory, handleError, TaskScope } from "./http.ts";
+import { apiFactory, DomainError, handleError, TaskScope } from "./http.ts";
 import { createProfilesRoutes, ProfileRegistry } from "./profiles/index.ts";
+import { connectDeployCoordinator } from "./redis.ts";
 import { createRoomArchiver } from "./rooms/archive.ts";
 import { RoomManager } from "./rooms/manager.ts";
 import { createRoomsRoutes } from "./rooms/routes.ts";
@@ -66,6 +67,7 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     ProfileRegistry.load(),
   ]);
 
+  const coordinator = stack.use(connectDeployCoordinator(env.redisUrl));
   const tasks = stack.use(new TaskScope());
   const github = createGitHubClient(env.github);
   const users = createUsersService({
@@ -78,6 +80,7 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     profiles,
     users,
     getDeck: (userId, deckId) => getDeck(dbHandle.db, userId, deckId),
+    coordinator,
     archiver,
     tasks,
     jwtSecret: env.jwtSecret,
@@ -88,6 +91,7 @@ export async function createRuntime(env: ServerEnv = loadEnv()) {
     env,
     db: dbHandle.db,
     tasks,
+    coordinator,
     github,
     profiles,
     users,
@@ -205,7 +209,7 @@ export async function createFrontendApp(isProduction: boolean) {
 }
 
 export function createApiApp(runtime: ServerRuntime) {
-  const { env, db, github, profiles, users, rooms } = runtime;
+  const { env, db, coordinator, github, profiles, users, rooms } = runtime;
   const auth = createAuthMiddleware(env.jwtSecret);
   let cachedGitRevision:
     | Promise<ReturnType<typeof fallbackGitRevision>>
@@ -250,7 +254,18 @@ export function createApiApp(runtime: ServerRuntime) {
       throw new HTTPException(418, { message: "I'm a teapot~" });
     })
     .get("/hello", (c) => c.text("Hello World!"))
-    .get("/healthz", (c) => c.body(null, 200))
+    .get("/healthz", async (c) => {
+      if (env.healthzHost && c.req.header("host") === env.healthzHost) {
+        const probe = await coordinator.probeHealthz();
+        if (!probe.ok) {
+          throw new DomainError(
+            "service_unavailable",
+            `There are still ${probe.activeRooms} active rooms.`,
+          );
+        }
+      }
+      return c.body(null, 200);
+    })
     .route("/auth", createAuthRoutes({ env, github, users }))
     .route("/users", createUsersRoutes({ users, auth }))
     .route("/profiles", createProfilesRoutes(profiles))
