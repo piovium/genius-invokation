@@ -114,7 +114,7 @@ function getTalentCard(id: number, name: string): SourceInfo[] {
     const methodName = card.type === "GCG_CARD_MODIFY" ? "talent" : "eventTalent";
     const { code } = getCardCode(
       card,
-      `\n  ${methodName} ${identifier(name)} {\n    ${TODO_LINE}  }`,
+      `\n  ${methodName} ${identifier(name)};\n  ${TODO_LINE}`,
     );
     if (!code) {
       return [];

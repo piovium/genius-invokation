@@ -68,24 +68,22 @@ define skill {
  * 投掷阶段：总是投出2个冰元素骰和2个草元素骰。
  * 结束阶段：对敌方附着有冰元素的角色造成2点穿透伤害，然后移除其冰元素附着。
  */
-define card {
+define support {
   id 303081 as private RimegrassBlessingThornFrost;
   until "v7.1.0";
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on endPhase {
-      const targets = :oppPlayer.characters.filter((ch) =>
-        ([Aura.Cryo, Aura.CryoDendro] as Aura[]).includes(ch.aura),
-      );
-      for (const target of targets) {
-        :damage(DamageType.Piercing, 2, target);
-        :cleanAura(Aura.Cryo, target);
-      }
-    };
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on endPhase {
+    const targets = :oppPlayer.characters.filter((ch) =>
+      ([Aura.Cryo, Aura.CryoDendro] as Aura[]).includes(ch.aura),
+    );
+    for (const target of targets) {
+      :damage(DamageType.Piercing, 2, target);
+      :cleanAura(Aura.Cryo, target);
+    }
   };
 };
 
@@ -96,27 +94,25 @@ define card {
  * 投掷阶段：总是投出2个冰元素骰和2个草元素骰。
  * 我方使用技能后，如果敌方出战角色附着草元素：抓1张牌，治疗我方受伤最多的角色1点，然后移除敌方出战角色草元素附着。（每回合2次）
  */
-define card {
+define support {
   id 303082 as private RimegrassBlessingColdVine;
   until "v7.1.0";
   cost DiceType.Dendro, 1;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on useSkill {
-      when :(
-        ([Aura.Dendro, Aura.CryoDendro] as (Aura | undefined)[]).includes(
-          :query($.opp.active)?.aura,
-        )
-      );
-      usage perRound, 2;
-      :drawCards(1);
-      :heal(1, $.macros.myMostInjured);
-      :cleanAura(Aura.Dendro, $.opp.active);
-    };
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on useSkill {
+    when :(
+      ([Aura.Dendro, Aura.CryoDendro] as (Aura | undefined)[]).includes(
+        :query($.opp.active)?.aura,
+      )
+    );
+    usage perRound, 2;
+    :drawCards(1);
+    :heal(1, $.macros.myMostInjured);
+    :cleanAura(Aura.Dendro, $.opp.active);
   };
 };
 
@@ -127,27 +123,25 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个火元素骰。
  * 敌方每切换一次角色后：对敌方出战角色造成1点穿透伤害，然后本回合此牌造成的穿透伤害+1（最多3）。
  */
-define card {
+define support {
   id 303122 as private ThunderbombBlessingElectro;
   until "v7.1.0";
   cost DiceType.Electro, 2;
   undiscoverable;
-  support {
-    variable damageValue, 1 { range 3; };
-    hint DamageType.Physical, ((st, self) => self.variables.damageValue);
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-      :e.fixDice(DiceType.Pyro, 2);
-    };
-    on switchActive {
-      listenTo all;
-      when :( !:e.switchInfo.to.isMine() );
-      :damage(DamageType.Piercing, :variables.damageValue);
-      :variables.damageValue += 1;
-    };
-    // 官方 bug：宿灵球出伤比重置还早
-    on actionPhase {
-      :variables.damageValue = 1;
-    };
+  variable damageValue, 1 { range 3; };
+  hint DamageType.Physical, ((st, self) => self.variables.damageValue);
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
+    :e.fixDice(DiceType.Pyro, 2);
+  };
+  on switchActive {
+    listenTo all;
+    when :( !:e.switchInfo.to.isMine() );
+    :damage(DamageType.Piercing, :variables.damageValue);
+    :variables.damageValue += 1;
+  };
+  // 官方 bug：宿灵球出伤比重置还早
+  on actionPhase {
+    :variables.damageValue = 1;
   };
 };

@@ -156,14 +156,13 @@ define character {
  * 装备有此牌的白术在场，无郤气护盾触发治疗效果时：生成1个出战角色类型的元素骰。
  * （牌组中包含白术，才能加入牌组）
  */
-define card {
+define equipment {
   id 217051 as AllThingsAreOfTheEarth;
   since "v4.2.0";
   cost DiceType.Dendro, 4;
   cost DiceType.Energy, 2;
-  talent Baizhu {
-    on staged {
-      :useSkill(HolisticRevivification);
-    };
+  talent Baizhu;
+  on staged {
+    :useSkill(HolisticRevivification);
   };
 };

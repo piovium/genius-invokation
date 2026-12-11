@@ -1,10 +1,10 @@
 # 定义行动牌
 
-行动牌使用 `define card`。未指定子类型时为事件牌；`cost`、`tags`、`legend`、`addTarget` 和 `filter` 等语句定义打出条件与效果。需要从 `@gi-tcg/core/data` 导入 `DamageType`、`DiceType` 等运行时常量。
+行动牌按类型使用 `define eventCard`、`define support` 或 `define equipment`。`cost`、`tags`、`legend`、`addTarget` 和 `filter` 等语句定义打出条件与效果。需要从 `@gi-tcg/core/data` 导入 `DamageType`、`DiceType` 等运行时常量。
 
 ```gts
 /** 下落斩 */
-define card {
+define eventCard {
   id 332017 as PlungingStrike;
   cost DiceType.Aligned, 3;
   tags action;
@@ -18,10 +18,10 @@ define card {
 
 ## 事件牌
 
-普通事件牌直接在块内写效果。`on selfHandCardInserted, only` 描述牌进入手牌时立即结算的效果；`only` 会使该牌只在自身进入手牌时触发并自动弃置。
+普通事件牌直接在块内写效果，也可以用 `variable` 声明变量，在打出效果和手牌区监听中通过 `:variables` 访问。`on selfHandCardInserted, only` 描述牌进入手牌时立即结算的效果；`only` 会使该牌只在自身进入手牌时触发并自动弃置。
 
 ```gts
-define card {
+define eventCard {
   id 112133 as SmallBolsteringBubblebalm;
   undiscoverable;
   on selfHandCardInserted, only {
@@ -38,7 +38,7 @@ define card {
 `food` 自动添加料理标签、选择未饱腹的我方角色，并在结算后附着饱腹状态。可在块内给出选项：
 
 ```gts
-define card {
+define eventCard {
   id 333006 as MondstadtHashBrown;
   cost DiceType.Aligned, 1;
   food { injuredOnly; };
@@ -50,39 +50,37 @@ define card {
 
 ## 装备牌与支援牌
 
-`weapon`、`artifact`、`talent`、`technique` 和 `support` 都接收一个嵌套定义块。嵌套块描述装备或支援实体本身；打出、装备、移动到支援区和默认目标由关键字处理。
+在装备和支援定义中直接写变量和场上的事件监听。需要在手牌区监听事件时使用 `onInHand`。
 
 ```gts
-define card {
+define equipment {
   id 212091 as TurnControl;
   cost DiceType.Hydro, 3;
-  talent Yelan {
-    on staged {
-      :useSkill(LingeringLifeline);
-    };
-    on roll {
-      :e.fixDice(DiceType.Omni, 1);
-    };
+  talent Yelan;
+  on staged {
+    :useSkill(LingeringLifeline);
+  };
+  on roll {
+    :e.fixDice(DiceType.Omni, 1);
   };
 };
 
-define card {
+define support {
   id 321006 as FavoniusCathedral;
-  support place {
-    on endPhase {
-      usage 2;
-      :heal(2, $.my.active);
-    };
+  tags place;
+  on endPhase {
+    usage 2;
+    :heal(2, $.my.active);
   };
 };
 ```
 
 支援和装备的打出时效果使用 `on staged { ... };`。该操作会在牌移动到支援区或装备到角色后立即执行，并可通过 `:e` 访问本次出牌的目标。它只随打出该牌执行；通过其他效果直接创建支援或装备时不会执行。支援和装备不能定义 `on selfEnter`，其他实体仍可使用 `on selfEnter` 响应入场事件。
 
-- `weapon <武器标签> { ... }`：装备给对应武器类型的角色；
-- `artifact { ... }`：装备给我方角色；
-- `talent <角色>[, action | actionSkill | none] { ... }`：装备给指定角色；
-- `technique { skill { ... }; ... }`：定义特技装备及其可使用的特技；
-- `support <ally | item | place> { ... }`：打出后进入支援区。
+- `weapon <武器标签>;`：装备给对应武器类型的角色；
+- `artifact;`：装备给我方角色；
+- `talent <角色>[, action | actionSkill | none];`：装备给指定角色；
+- `technique; skill { ... };`：定义特技装备及其可使用的特技；
+- `define support { tags <ally | item | place>; ... }`：打出后进入支援区。
 
-嵌套实体中的事件、变量和操作与独立 `status`、`summon` 定义相同，见[实体](./entity.md)。
+这些实体中的事件、变量和操作与独立 `status`、`summon` 定义相同，见[实体](./entity.md)。

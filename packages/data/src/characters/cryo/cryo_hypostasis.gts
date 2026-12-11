@@ -178,13 +178,12 @@ define character {
  * 装备有此牌的无相之冰触发冰晶核心后：对敌方出战角色附属严寒。
  * （牌组中包含无相之冰，才能加入牌组）
  */
-define card {
+define equipment {
   id 221031 as SternfrostPrism;
   since "v4.4.0";
   cost DiceType.Cryo, 1;
-  talent CryoHypostasis, active {
-    on staged {
-      :characterStatus(CryoCrystalCore, :e.targets[0]);
-    };
+  talent CryoHypostasis, active;
+  on staged {
+    :characterStatus(CryoCrystalCore, :e.targets[0]);
   };
 };

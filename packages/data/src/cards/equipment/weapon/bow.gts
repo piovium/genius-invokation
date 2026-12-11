@@ -23,14 +23,13 @@ import { $, DiceType } from "@gi-tcg/core/data";
  * 角色造成的伤害+1。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311201 as RavenBow;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  weapon bow {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
+  weapon bow;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
   };
 };
 
@@ -43,19 +42,18 @@ define card {
  * 角色使用「元素战技」后：生成1个此角色类型的元素骰。（每回合1次）
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311202 as SacrificialBow;
   since "v3.3.0";
   cost DiceType.Aligned, 3;
-  weapon bow {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :e.isSkillType("elemental") );
-      usage perRound, 1;
-      :generateDice(:self.master.element(), 1);
-    };
+  weapon bow;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :e.isSkillType("elemental") );
+    usage perRound, 1;
+    :generateDice(:self.master.element(), 1);
   };
 };
 
@@ -68,19 +66,18 @@ define card {
  * 每回合1次：角色使用「普通攻击」造成的伤害额外+1。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311203 as SkywardHarp;
   since "v3.3.0";
   cost DiceType.Aligned, 3;
-  weapon bow {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on increaseSkillDamage {
-      when :( :e.viaSkillType("normal") );
-      usage perRound, 1;
-      :e.increaseDamage(1);
-    };
+  weapon bow;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on increaseSkillDamage {
+    when :( :e.viaSkillType("normal") );
+    usage perRound, 1;
+    :e.increaseDamage(1);
   };
 };
 
@@ -93,21 +90,20 @@ define card {
  * 角色使用原本元素骰费用+充能费用至少为5的技能时，伤害额外+2。（每回合1次）
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311204 as AmosBow;
   since "v3.7.0";
   cost DiceType.Aligned, 3;
-  weapon bow {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on increaseSkillDamage {
-      when :(
-        (:e.via.definition.initiativeSkillConfig?.computed$costSize ?? 0) >= 5
-      );
-      usage perRound, 1;
-      :e.increaseDamage(2);
-    };
+  weapon bow;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on increaseSkillDamage {
+    when :(
+      (:e.via.definition.initiativeSkillConfig?.computed$costSize ?? 0) >= 5
+    );
+    usage perRound, 1;
+    :e.increaseDamage(2);
   };
 };
 
@@ -135,18 +131,17 @@ define combatStatus {
  * 角色使用「元素爆发」后：生成「千年的大乐章·别离之歌」。（我方角色造成的伤害+1，持续回合：2）
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311205 as ElegyForTheEnd;
   since "v3.7.0";
   cost DiceType.Aligned, 3;
-  weapon bow {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :e.isSkillType("burst") );
-      :combatStatus(MillennialMovementFarewellSong);
-    };
+  weapon bow;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :e.isSkillType("burst") );
+    :combatStatus(MillennialMovementFarewellSong);
   };
 };
 
@@ -174,17 +169,16 @@ define status {
  * 入场时：在本回合中，下次对角色打出「天赋」或角色使用「元素战技」时，少花费2个元素骰。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311206 as KingsSquire;
   since "v4.0.0";
   cost DiceType.Aligned, 3;
-  weapon bow {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on staged {
-      :characterStatus(KingsSquireStatus, :e.targets[0]);
-    };
+  weapon bow;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on staged {
+    :characterStatus(KingsSquireStatus, :e.targets[0]);
   };
 };
 
@@ -197,29 +191,28 @@ define card {
  * 角色使用技能时：如果此牌已有「渔猎」，则消耗所有「渔猎」，使此技能伤害+1，并且每消耗1点「渔猎」就抓1张牌。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311207 as EndOfTheLine;
   since "v4.7.0";
   cost DiceType.Aligned, 2;
-  weapon bow {
-    variable fishing, 0 { range 2; };
-    on playCard {
-      when :( !:isInInitialPile(:e.card) && :variables.fishing < 2 );
-      usage perRound, 2 {
-        visible false;
-      };
-      :variables.fishing += 1;
+  weapon bow;
+  variable fishing, 0 { range 2; };
+  on playCard {
+    when :( !:isInInitialPile(:e.card) && :variables.fishing < 2 );
+    usage perRound, 2 {
+      visible false;
     };
-    on increaseSkillDamage {
-      when :( :variables.fishing );
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :variables.fishing );
-      const fishing = :variables.fishing;
-      :drawCards(fishing);
-      :variables.fishing = 0;
-    };
+    :variables.fishing += 1;
+  };
+  on increaseSkillDamage {
+    when :( :variables.fishing );
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :variables.fishing );
+    const fishing = :variables.fishing;
+    :drawCards(fishing);
+    :variables.fishing = 0;
   };
 };
 
@@ -231,7 +224,7 @@ define card {
  * 入场时：在本回合中，下次对角色打出「天赋」或角色使用「元素战技」时，少花费2个元素骰。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 133092 as KingsValet;
   reserved;
 };
@@ -244,7 +237,7 @@ define card {
  * 角色使用原本元素骰费用+充能费用至少为5的技能时，伤害额外+2。（每回合1次）
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 133093 as AsmosBow; // 骗骗花
   reserved;
 };
@@ -258,18 +251,17 @@ define card {
  * 入场时：所附属角色获得1点最大生命值。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311208 as AquaSimulacra;
   since "v6.0.0";
   cost DiceType.Aligned, 2;
-  weapon bow {
-    on increaseSkillDamage {
-      when :( :self.master.health >= 11 );
-      :e.increaseDamage(2);
-    };
-    on staged {
-      :increaseMaxHealth(1, :e.targets[0]);
-    };
+  weapon bow;
+  on increaseSkillDamage {
+    when :( :self.master.health >= 11 );
+    :e.increaseDamage(2);
+  };
+  on staged {
+    :increaseMaxHealth(1, :e.targets[0]);
   };
 };
 
@@ -282,26 +274,25 @@ define card {
  * 我方引发元素反应时：累计1层矫捷无影，当矫捷无影不低于2层时，消耗2层矫捷无影使所附属角色获得1点充能。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311209 as SnareHook;
   since "v6.5.0";
   cost DiceType.Void, 2;
-  weapon bow {
-    variable agile, 0;
-    on increaseSkillDamage {
-      when :( :e.viaSkillType("burst") );
-      :e.increaseDamage(2);
-    };
-    on dealReaction {
-      listenTo samePlayer;
-      :variables.agile += 1;
-      if (
-        :variables.agile >= 2 &&
-        :self.master.energy < :self.master.maxEnergy
-      ) {
-        :variables.agile -= 2;
-        :gainEnergy(1, :self.master);
-      }
-    };
+  weapon bow;
+  variable agile, 0;
+  on increaseSkillDamage {
+    when :( :e.viaSkillType("burst") );
+    :e.increaseDamage(2);
+  };
+  on dealReaction {
+    listenTo samePlayer;
+    :variables.agile += 1;
+    if (
+      :variables.agile >= 2 &&
+      :self.master.energy < :self.master.maxEnergy
+    ) {
+      :variables.agile -= 2;
+      :gainEnergy(1, :self.master);
+    }
   };
 };

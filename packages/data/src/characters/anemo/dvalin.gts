@@ -212,21 +212,20 @@ define character {
  * 装备有此牌的特瓦林在场时，敌方角色所附属的坍毁状态被移除后：对下一个敌方后台角色附属坍毁。（每回合1次）
  * （牌组中包含特瓦林，才能加入牌组）
  */
-define card {
+define equipment {
   id 225021 as RendingVortex;
   since "v4.3.0";
   cost DiceType.Anemo, 3;
-  talent Dvalin {
-    on staged {
-      :useSkill(TempestuousBarrage);
-    };
-    on entityDispose {
-      when :(
-        :e.entity.definition.id === TotalCollapse && !:e.entity.isMine()
-      );
-      listenTo all;
-      usage perRound, 1;
-      :characterStatus(TotalCollapse, $.opp.next);
-    };
+  talent Dvalin;
+  on staged {
+    :useSkill(TempestuousBarrage);
+  };
+  on entityDispose {
+    when :(
+      :e.entity.definition.id === TotalCollapse && !:e.entity.isMine()
+    );
+    listenTo all;
+    usage perRound, 1;
+    :characterStatus(TotalCollapse, $.opp.next);
   };
 };

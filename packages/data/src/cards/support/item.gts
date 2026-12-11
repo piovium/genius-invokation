@@ -23,24 +23,23 @@ import { AgileSwitch, EfficientSwitch } from "../../commons.gts";
  * @description
  * 双方角色使用技能后：如果造成了元素伤害，此牌累积1个「质变进度」。如果此牌已累积3个「质变进度」，则弃置此牌并生成3个不同的基础元素骰。
  */
-define card {
+define support {
   id 323001 as ParametricTransformer;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  support item {
-    variable progress, 0;
-    on useSkill {
-      when :(
-        :hasPhaseDamage("all", (e) => e.hasElementalType())
-      );
-      listenTo all;
-      :variables.progress += 1;
-      if (:variables.progress >= 3) {
-        :generateDice("randomElement", 3);
-        :dispose();
-        return;
-      }
-    };
+  tags item;
+  variable progress, 0;
+  on useSkill {
+    when :(
+      :hasPhaseDamage("all", (e) => e.hasElementalType())
+    );
+    listenTo all;
+    :variables.progress += 1;
+    if (:variables.progress >= 3) {
+      :generateDice("randomElement", 3);
+      :dispose();
+      return;
+    }
   };
 };
 
@@ -52,19 +51,18 @@ define card {
  * 入场时：从牌组中随机抽取1张「料理」事件。
  * 我方打出「料理」事件牌时：从牌组中随机抽取1张「料理」事件牌。（每回合1次）
  */
-define card {
+define support {
   id 323002 as Nre;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
-  support item {
-    on staged {
-      :drawCards(1, { withTag: "food" });
-    };
-    on playCard {
-      when :( :e.hasCardTag("food") );
-      usage perRound, 1;
-      :drawCards(1, { withTag: "food" });
-    };
+  tags item;
+  on staged {
+    :drawCards(1, { withTag: "food" });
+  };
+  on playCard {
+    when :( :e.hasCardTag("food") );
+    usage perRound, 1;
+    :drawCards(1, { withTag: "food" });
   };
 };
 
@@ -101,16 +99,15 @@ define combatStatus {
  * @description
  * 我方切换角色后：我方获得1层高效切换和敏捷切换。（每回合1次）
  */
-define card {
+define support {
   id 323003 as RedFeatherFan;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
-  support item {
-    on switchActive {
-      usage perRound, 1;
-      :combatStatus(EfficientSwitch);
-      :combatStatus(AgileSwitch);
-    };
+  tags item;
+  on switchActive {
+    usage perRound, 1;
+    :combatStatus(EfficientSwitch);
+    :combatStatus(AgileSwitch);
   };
 };
 
@@ -121,19 +118,18 @@ define card {
  * @description
  * 我方角色使用技能后：此牌累积1个「寻宝线索」。如果此牌已累积3个「寻宝线索」，则弃置此牌并抓3张牌。
  */
-define card {
+define support {
   id 323004 as TreasureseekingSeelie;
   since "v3.7.0";
   cost DiceType.Aligned, 1;
-  support item {
-    variable clue, 0;
-    on useSkill {
-      :variables.clue += 1;
-      if (:variables.clue >= 3) {
-        :drawCards(3);
-        :dispose();
-      }
-    };
+  tags item;
+  variable clue, 0;
+  on useSkill {
+    :variables.clue += 1;
+    if (:variables.clue >= 3) {
+      :drawCards(3);
+      :dispose();
+    }
   };
 };
 
@@ -145,19 +141,18 @@ define card {
  * 我方打出当前元素骰费用至少为2的支援牌时：少花费1个元素骰。（每回合1次）
  * 可用次数：2
  */
-define card {
+define support {
   id 323005 as SeedDispensary;
   since "v4.3.0";
-  support item {
-    on deductOmniDiceCard {
-      when :(
-        :e.currentDiceCostSize() >= 2 &&
-          :e.action.skill.caller.definition.type === "support"
-      );
-      usage perRound, 1;
-      usage 2;
-      :e.deductOmniCost(1);
-    };
+  tags item;
+  on deductOmniDiceCard {
+    when :(
+      :e.currentDiceCostSize() >= 2 &&
+        :e.action.skill.caller.definition.type === "support"
+    );
+    usage perRound, 1;
+    usage 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -185,29 +180,28 @@ define extension {
  * 我方打出「武器」/「圣遗物」/「场地」/「伙伴」手牌时：如果本场对局中我方曾经打出过所打出牌的同名卡牌，则少花费2个元素骰。（每回合1次）
  * 可用次数：2
  */
-define card {
+define support {
   id 323006 as MementoLens;
   since "v4.3.0";
   cost DiceType.Aligned, 1;
-  support item {
-    associateExtension CardPlayedExtension;
-    variable totalUsage, 2;
-    on deductOmniDiceCard {
-      when :{
-        if (!:e.hasOneOfCardTag("weapon", "artifact", "place", "ally")) {
-          return false;
-        }
-        return :getExtensionState().played[:self.who].includes(
-          :e.action.skill.caller.definition.id,
-        );
-      };
-      usage perRound, 1;
-      :e.deductOmniCost(2);
-      :variables.totalUsage -= 1;
-      if (:variables.totalUsage <= 0) {
-        :dispose();
+  tags item;
+  associateExtension CardPlayedExtension;
+  variable totalUsage, 2;
+  on deductOmniDiceCard {
+    when :{
+      if (!:e.hasOneOfCardTag("weapon", "artifact", "place", "ally")) {
+        return false;
       }
+      return :getExtensionState().played[:self.who].includes(
+        :e.action.skill.caller.definition.id,
+      );
     };
+    usage perRound, 1;
+    :e.deductOmniCost(2);
+    :variables.totalUsage -= 1;
+    if (:variables.totalUsage <= 0) {
+      :dispose();
+    }
   };
 };
 
@@ -220,30 +214,29 @@ define card {
  * 可用次数：3
  * 【此卡含描述变量】
  */
-define card {
+define support {
   id 323007 as LumenstoneAdjuvant;
   since "v4.5.0";
   cost DiceType.Void, 3;
-  support item {
-    variable playedCard, 0 {
-      visible false;
-    };
-    replaceDescription "[GCG_TOKEN_COUNTER]",
-      ((st, self) => self.variables.playedCard);
-    on playCard {
-      when :( :e.card.id !== :self.id );
-      :variables.playedCard += 1;
-    };
-    on playCard {
-      when :( :variables.playedCard === 3 );
-      usage perRound, 1;
-      usage 3;
-      :drawCards(1);
-      :generateDice(DiceType.Omni, 1);
-    };
-    on actionPhase {
-      :variables.playedCard = 0;
-    };
+  tags item;
+  variable playedCard, 0 {
+    visible false;
+  };
+  replaceDescription "[GCG_TOKEN_COUNTER]",
+    ((st, self) => self.variables.playedCard);
+  on playCard {
+    when :( :e.card.id !== :self.id );
+    :variables.playedCard += 1;
+  };
+  on playCard {
+    when :( :variables.playedCard === 3 );
+    usage perRound, 1;
+    usage 3;
+    :drawCards(1);
+    :generateDice(DiceType.Omni, 1);
+  };
+  on actionPhase {
+    :variables.playedCard = 0;
   };
 };
 
@@ -255,32 +248,31 @@ define card {
  * 行动阶段开始时：舍弃最多2张当前元素骰费用最高的手牌，每舍弃1张，此牌就累积1点「记忆和梦」。（最多2点）
  * 我方角色使用技能时：如果我方本回合未打出过行动牌，则消耗1点「记忆和梦」，以使此技能少花费1个元素骰。
  */
-define card {
+define support {
   id 323008 as Kusava;
   since "v4.7.0";
   cost DiceType.Aligned, 1;
-  support item {
-    variable memory, 0 { range 2; };
-    variable cardPlayed, 0 {
-      visible false;
-    };
-    on actionPhase {
-      const memory = :variables.memory;
-      if (memory < 2) {
-        const disposed = :discardMaxCostHands(2 - memory);
-        const count = disposed.length;
-        :variables.memory += count;
-      }
-      :variables.cardPlayed = 0;
-    };
-    on playCard {
-      :variables.cardPlayed = 1;
-    };
-    on deductOmniDiceSkill {
-      when :( !:variables.cardPlayed && :variables.memory > 0 );
-      :e.deductOmniCost(1);
-      :variables.memory -= 1;
-    };
+  tags item;
+  variable memory, 0 { range 2; };
+  variable cardPlayed, 0 {
+    visible false;
+  };
+  on actionPhase {
+    const memory = :variables.memory;
+    if (memory < 2) {
+      const disposed = :discardMaxCostHands(2 - memory);
+      const count = disposed.length;
+      :variables.memory += count;
+    }
+    :variables.cardPlayed = 0;
+  };
+  on playCard {
+    :variables.cardPlayed = 1;
+  };
+  on deductOmniDiceSkill {
+    when :( !:variables.cardPlayed && :variables.memory > 0 );
+    :e.deductOmniCost(1);
+    :variables.memory -= 1;
   };
 };
 
@@ -292,7 +284,7 @@ define card {
  * 可用次数：3
  * 【此卡含描述变量】
  */
-define card {
+define support {
   id 133096 as Lumenarystone; // 骗骗花
   reserved;
 };

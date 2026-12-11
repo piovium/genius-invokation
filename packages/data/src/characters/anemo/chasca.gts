@@ -38,22 +38,21 @@ define status {
  * [1151121: 多重瞄准] (2*Anemo) 消耗1点「夜魂值」，造成1点风元素伤害，然后随机舍弃3张当前元素骰费用最高的手牌。
  * [1151122: ] ()
  */
-define card {
+define equipment {
   id 115112 as SoulsniperRitualStaff;
   since "v5.7.0";
-  technique {
-    nightsoul;
-    skill {
-      id 1151121 as MultitargetFire;
-      cost DiceType.Anemo, 2;
-      filter :(
-        :self.master.hasNightsoulsBlessing()?.variables.nightsoul &&
-          :player.hands.length >= 3
-      );
-      :consumeNightsoul(:self.master, 1);
-      :damage(DamageType.Anemo, 1);
-      :discardMaxCostHands(3, { allowPreview: true });
-    };
+  technique;
+  nightsoul;
+  skill {
+    id 1151121 as MultitargetFire;
+    cost DiceType.Anemo, 2;
+    filter :(
+      :self.master.hasNightsoulsBlessing()?.variables.nightsoul &&
+        :player.hands.length >= 3
+    );
+    :consumeNightsoul(:self.master, 1);
+    :damage(DamageType.Anemo, 1);
+    :discardMaxCostHands(3, { allowPreview: true });
   };
 };
 
@@ -65,7 +64,7 @@ define card {
  * 加入手牌时：若我方出战角色为火/水/雷/冰，则将此牌转化为对应元素。
  * 打出或从手牌中舍弃此牌时：优先对敌方出战角色造成1点风元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115113 as ShadowhuntShell;
   since "v5.7.0";
   undiscoverable;
@@ -97,7 +96,7 @@ define card {
  * @description
  * 打出或从手牌中舍弃此牌时：优先对敌方出战角色造成1点火元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115114 as ShiningShadowhuntShellPyro;
   since "v5.7.0";
   undiscoverable;
@@ -117,7 +116,7 @@ define card {
  * @description
  * 打出或从手牌中舍弃此牌时：优先对敌方出战角色造成1点水元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115115 as ShiningShadowhuntShellHydro;
   since "v5.7.0";
   undiscoverable;
@@ -137,7 +136,7 @@ define card {
  * @description
  * 打出或从手牌中舍弃此牌时：：优先对敌方出战角色造成1点雷元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115116 as ShiningShadowhuntShellElectro;
   since "v5.7.0";
   undiscoverable;
@@ -157,7 +156,7 @@ define card {
  * @description
  * 打出或从手牌中舍弃此牌时：优先对敌方出战角色造成1点冰元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115117 as ShiningShadowhuntShellCryo;
   since "v5.7.0";
   undiscoverable;
@@ -285,7 +284,7 @@ define character {
  * 快速行动：我方恰斯卡在场时，对该角色打出。将一张追影弹加入手牌。
  * （牌组中包含恰斯卡，才能加入牌组）
  */
-define card {
+define eventCard {
   id 215111 as BulletTrick;
   since "v5.7.0";
   cost DiceType.Anemo, 1;

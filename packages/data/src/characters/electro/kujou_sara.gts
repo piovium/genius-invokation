@@ -141,13 +141,12 @@ define character {
  * 装备有此牌的九条裟罗在场时，我方附属有鸣煌护持的角色，元素战技和元素爆发造成的伤害额外+1。
  * （牌组中包含九条裟罗，才能加入牌组）
  */
-define card {
+define equipment {
   id 214061 as SinOfPride;
   since "v3.5.0";
   cost DiceType.Electro, 3;
-  talent KujouSara {
-    on staged {
-      :useSkill(TenguStormcall);
-    };
+  talent KujouSara;
+  on staged {
+    :useSkill(TenguStormcall);
   };
 };

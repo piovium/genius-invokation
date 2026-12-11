@@ -141,18 +141,17 @@ define character {
  * 装备有此牌的烟绯进行重击时：对生命值不多于6的敌人造成的伤害+1；如果触发了丹火印，则在技能结算后抓1张牌。
  * （牌组中包含烟绯，才能加入牌组）
  */
-define card {
+define equipment {
   id 213081 as RightOfFinalInterpretation;
   since "v3.8.0";
   cost DiceType.Pyro, 1;
   cost DiceType.Void, 2;
-  talent Yanfei {
-    on staged {
-      :useSkill(SealOfApproval);
-    };
-    on increaseSkillDamage {
-      when :( :isUsingChargedSkill(:e.via) && :e.target.health <= 6 );
-      :e.increaseDamage(1);
-    };
+  talent Yanfei;
+  on staged {
+    :useSkill(SealOfApproval);
+  };
+  on increaseSkillDamage {
+    when :( :isUsingChargedSkill(:e.via) && :e.target.health <= 6 );
+    :e.increaseDamage(1);
   };
 };

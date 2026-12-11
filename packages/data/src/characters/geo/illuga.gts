@@ -22,7 +22,7 @@ import { DiceType, DamageType, $ } from "@gi-tcg/core/data";
  * @description
  * 战斗行动：选一个敌方角色，对其造成1点岩元素伤害。
  */
-define card {
+define eventCard {
   id 116121 as Aedon;
   since "v7.1.0";
   cost DiceType.Aligned, 2;
@@ -155,23 +155,22 @@ define character {
  * 装备有此牌的叶洛亚在场时：每消耗2层夜莺之歌，生成1张手牌阿咚。
  * （牌组中包含叶洛亚，才能加入牌组）
  */
-define card {
+define equipment {
   id 216121 as ElkWithFangedAntlers;
   since "v7.1.0";
   cost DiceType.Geo, 1;
-  talent Illuga, active {
-    variable consumedNightingales, 0;
-    on staged {
-      :combatStatus(NightingalesSong);
-    };
-    on consumeUsage {
-      listenTo samePlayer;
-      when :( :e.entity.definition.id === NightingalesSong );
-      :variables.consumedNightingales -= :e.info.diffValue;
-      while (:variables.consumedNightingales >= 2) {
-        :createHandCard(Aedon);
-        :variables.consumedNightingales -= 2;
-      }
-    };
+  talent Illuga, active;
+  variable consumedNightingales, 0;
+  on staged {
+    :combatStatus(NightingalesSong);
+  };
+  on consumeUsage {
+    listenTo samePlayer;
+    when :( :e.entity.definition.id === NightingalesSong );
+    :variables.consumedNightingales -= :e.info.diffValue;
+    while (:variables.consumedNightingales >= 2) {
+      :createHandCard(Aedon);
+      :variables.consumedNightingales -= 2;
+    }
   };
 };

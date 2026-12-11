@@ -104,18 +104,17 @@ define character {
  * 装备有此牌的芭芭拉在场时，歌声之环会使我方执行「切换角色」行动时少花费1个元素骰。（每回合1次）
  * （牌组中包含芭芭拉，才能加入牌组）
  */
-define card {
+define equipment {
   id 212011 as GloriousSeason;
   since "v3.3.0";
   cost DiceType.Hydro, 3;
-  talent Barbara {
-    on staged {
-      :useSkill(LetTheShowBegin);
-    };
-    on deductOmniDiceSwitch {
-      when :( :query($.my.summon.def(MelodyLoop)) );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  talent Barbara;
+  on staged {
+    :useSkill(LetTheShowBegin);
+  };
+  on deductOmniDiceSwitch {
+    when :( :query($.my.summon.def(MelodyLoop)) );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };

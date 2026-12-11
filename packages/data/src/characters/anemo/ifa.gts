@@ -109,18 +109,17 @@ define status {
  * [1151522: ] ()
  * [1151523: ] ()
  */
-define card {
+define equipment {
   id 115152 as Cacucu;
   since "v6.1.0";
-  technique {
-    nightsoul;
-    skill {
-      id 1151521 as SupportingFire;
-      cost DiceType.Void, 2;
-      :consumeNightsoul(:self.master, 1);
-      :damage(DamageType.Anemo, 1, $.opp.prev.orElse($.opp.active));
-      :heal(2, $.macros.myMostInjured);
-    };
+  technique;
+  nightsoul;
+  skill {
+    id 1151521 as SupportingFire;
+    cost DiceType.Void, 2;
+    :consumeNightsoul(:self.master, 1);
+    :damage(DamageType.Anemo, 1, $.opp.prev.orElse($.opp.active));
+    :heal(2, $.macros.myMostInjured);
   };
 };
 
@@ -222,27 +221,26 @@ define character {
  * 装备有此牌的伊法在场时，我方触发风元素相关反应、感电或月感电反应后，治疗我方受伤最多的角色1点。（每回合2次）
  * （牌组中包含伊法，才能加入牌组）
  */
-define card {
+define equipment {
   id 215151 as TacticalWarmCompressBandaging;
   since "v6.1.0";
   cost DiceType.Anemo, 1;
-  talent Ifa, none {
-    on staged {
-      :heal(1, $.macros.myMostInjured);
-    };
-    on dealReaction {
-      when :(
-        :e.relatedTo(DamageType.Anemo) ||
-          (
-            [
-              Reaction.ElectroCharged,
-              Reaction.LunarElectroCharged,
-            ] as Reaction[]
-          ).includes(:e.type)
-      );
-      listenTo samePlayer;
-      usage perRound, 2;
-      :heal(1, $.macros.myMostInjured);
-    };
+  talent Ifa, none;
+  on staged {
+    :heal(1, $.macros.myMostInjured);
+  };
+  on dealReaction {
+    when :(
+      :e.relatedTo(DamageType.Anemo) ||
+        (
+          [
+            Reaction.ElectroCharged,
+            Reaction.LunarElectroCharged,
+          ] as Reaction[]
+        ).includes(:e.type)
+    );
+    listenTo samePlayer;
+    usage perRound, 2;
+    :heal(1, $.macros.myMostInjured);
   };
 };

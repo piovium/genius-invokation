@@ -204,16 +204,15 @@ define character {
  * 装备有此牌的阿蕾奇诺受到伤害时：如果阿蕾奇诺附属了生命之契，则消耗1层生命之契，抵消1点伤害。
  * （牌组中包含阿蕾奇诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 213141 as AllReprisalsAndArrearsMineToBear;
   since "v5.4.0";
   cost DiceType.Pyro, 1;
-  talent Arlecchino, action {
-    on staged {
-      :characterStatus(BondOfLife, :e.targets[0], {
-        overrideVariables: { usage: 3 },
-      });
-      // 消耗生命之契增伤的部分在被动技能 13147 里
-    };
+  talent Arlecchino, action;
+  on staged {
+    :characterStatus(BondOfLife, :e.targets[0], {
+      overrideVariables: { usage: 3 },
+    });
+    // 消耗生命之契增伤的部分在被动技能 13147 里
   };
 };

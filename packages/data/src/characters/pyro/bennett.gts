@@ -137,14 +137,13 @@ define character {
  * 装备有此牌的班尼特生成的鼓舞领域，其伤害提升效果改为总是生效，不再具有生命值限制。
  * （牌组中包含班尼特，才能加入牌组）
  */
-define card {
+define equipment {
   id 213031 as GrandExpectation;
   since "v3.3.0";
   cost DiceType.Pyro, 4;
   cost DiceType.Energy, 2;
-  talent Bennett {
-    on staged {
-      :useSkill(FantasticVoyage);
-    };
+  talent Bennett;
+  on staged {
+    :useSkill(FantasticVoyage);
   };
 };

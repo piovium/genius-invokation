@@ -276,14 +276,13 @@ define character {
  * 装备有此牌的凝光在场时，璇玑屏会使我方造成的岩元素伤害+1。
  * （牌组中包含凝光，才能加入牌组）
  */
-define card {
+define equipment {
   id 216011 as private StrategicReserve;
   until "v5.8.0";
   cost DiceType.Geo, 4;
-  talent Ningguang {
-    on staged {
-      :useSkill(JadeScreen);
-    };
+  talent Ningguang;
+  on staged {
+    :useSkill(JadeScreen);
   };
 };
 
@@ -296,19 +295,18 @@ define card {
  * 装备有此牌的凯亚使用霜袭后：治疗自身2点。（每回合1次）
  * （牌组中包含凯亚，才能加入牌组）
  */
-define card {
+define equipment {
   id 211031 as private ColdbloodedStrike;
   until "v5.8.0";
   cost DiceType.Cryo, 4;
-  talent Kaeya {
-    on staged {
-      :useSkill(Frostgnaw);
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === Frostgnaw );
-      usage perRound, 1;
-      :heal(2, :self.master);
-    };
+  talent Kaeya;
+  on staged {
+    :useSkill(Frostgnaw);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === Frostgnaw );
+    usage perRound, 1;
+    :heal(2, :self.master);
   };
 };
 
@@ -318,15 +316,14 @@ define card {
  * @description
  * 我方执行「切换角色」行动时：少花费1个元素骰。（每回合至多2次）
  */
-define card {
+define support {
   id 321004 as private DawnWinery;
   until "v5.8.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on deductOmniDiceSwitch {
-      usage perRound, 2;
-      :e.deductOmniCost(1);
-    };
+  tags place;
+  on deductOmniDiceSwitch {
+    usage perRound, 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -358,33 +355,32 @@ define skill {
  * （每回合至多生成2个）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312027 as private AmethystCrown;
   until "v5.8.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    variable generatedCount, 0 {
-      visible false;
-    };
-    variable crystal, 0;
-    on roundEnd {
-      :variables.generatedCount = 0;
-    };
-    on damaged {
-      when :(
-        !:e.target.isMine() &&
-          :e.types.includes(DamageType.Dendro) &&
-          :self.master.isActive()
-      );
-      listenTo all;
-      :variables.crystal += 1;
-      const crystal = :variables.crystal;
-      const hands = :player.hands.length;
-      if (crystal >= hands && :variables.generatedCount < 2) {
-        :generateDice("randomElement", 1);
-        :variables.generatedCount += 1;
-      }
-    };
+  artifact;
+  variable generatedCount, 0 {
+    visible false;
+  };
+  variable crystal, 0;
+  on roundEnd {
+    :variables.generatedCount = 0;
+  };
+  on damaged {
+    when :(
+      !:e.target.isMine() &&
+        :e.types.includes(DamageType.Dendro) &&
+        :self.master.isActive()
+    );
+    listenTo all;
+    :variables.crystal += 1;
+    const crystal = :variables.crystal;
+    const hands = :player.hands.length;
+    if (crystal >= hands && :variables.generatedCount < 2) {
+      :generateDice("randomElement", 1);
+      :variables.generatedCount += 1;
+    }
   };
 };
 
@@ -396,34 +392,33 @@ define card {
  * （每回合至多生成2个）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312028 as private FlowerOfParadiseLost;
   until "v5.8.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    variable crystal, 0;
-    variable generatedCount, 0 {
-      visible false;
-    };
-    on roundEnd {
-      :variables.generatedCount = 0;
-    };
-    on damaged {
-      when :(
-        :self.master.isActive() &&
-          !:e.target.isMine() &&
-          (:e.types.includes(DamageType.Dendro) ||
-            :e.hasReactionRelatedTo(DamageType.Dendro))
-      );
-      listenTo all;
-      :variables.crystal += 2;
-      const crystal = :variables.crystal;
-      const hands = :player.hands.length;
-      if (crystal >= hands && :variables.generatedCount < 2) {
-        :generateDice(DiceType.Omni, 1);
-        :variables.generatedCount += 1;
-      }
-    };
+  artifact;
+  variable crystal, 0;
+  variable generatedCount, 0 {
+    visible false;
+  };
+  on roundEnd {
+    :variables.generatedCount = 0;
+  };
+  on damaged {
+    when :(
+      :self.master.isActive() &&
+        !:e.target.isMine() &&
+        (:e.types.includes(DamageType.Dendro) ||
+          :e.hasReactionRelatedTo(DamageType.Dendro))
+    );
+    listenTo all;
+    :variables.crystal += 2;
+    const crystal = :variables.crystal;
+    const hands = :player.hands.length;
+    if (crystal >= hands && :variables.generatedCount < 2) {
+      :generateDice(DiceType.Omni, 1);
+      :variables.generatedCount += 1;
+    }
   };
 };
 
@@ -434,16 +429,15 @@ define card {
  * 行动阶段开始时：如果我方不是「先手牌手」，则生成1个出战角色类型的元素骰。
  * 可用次数：3
  */
-define card {
+define support {
   id 321012 as private ChinjuForest;
   until "v5.8.0";
   cost DiceType.Aligned, 1;
-  support place {
-    on actionPhase {
-      when :( !:isMyTurn() );
-      usage 3;
-      :generateDice(:query($.my.active)!.element(), 1);
-    };
+  tags place;
+  on actionPhase {
+    when :( !:isMyTurn() );
+    usage 3;
+    :generateDice(:query($.my.active)!.element(), 1);
   };
 };
 
@@ -454,17 +448,16 @@ define card {
  * 每回合自动触发1次：生成1个随机的基础元素骰。
  * 可用次数：3
  */
-define card {
+define support {
   id 321008 as private GrandNarukamiShrine;
   until "v5.8.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on staged {
-      :generateDice("randomElement", 1);
-    };
-    on actionPhase {
-      usage 2;
-      :generateDice("randomElement", 1);
-    };
+  tags place;
+  on staged {
+    :generateDice("randomElement", 1);
+  };
+  on actionPhase {
+    usage 2;
+    :generateDice("randomElement", 1);
   };
 };

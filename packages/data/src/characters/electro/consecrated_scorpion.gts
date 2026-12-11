@@ -133,19 +133,18 @@ define character {
  * 装备有此牌的圣骸毒蝎在场，我方打出噬骸能量块后：抓1张牌，然后生成1张噬骸能量块，随机置入我方牌库中。
  * （牌组中包含圣骸毒蝎，才能加入牌组）
  */
-define card {
+define equipment {
   id 224051 as FatalFulmination;
   since "v4.7.0";
   cost DiceType.Electro, 1;
-  talent ConsecratedScorpion, none {
-    on staged {
-      :createHandCard(BonecrunchersEnergyBlock);
-    };
-    on playCard {
-      when :( :e.card.definition.id === BonecrunchersEnergyBlock );
-      :drawCards(1);
-      :createPileCards(BonecrunchersEnergyBlock, 1, "random");
-    };
+  talent ConsecratedScorpion, none;
+  on staged {
+    :createHandCard(BonecrunchersEnergyBlock);
+  };
+  on playCard {
+    when :( :e.card.definition.id === BonecrunchersEnergyBlock );
+    :drawCards(1);
+    :createPileCards(BonecrunchersEnergyBlock, 1, "random");
   };
 };
 

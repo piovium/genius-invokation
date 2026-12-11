@@ -84,18 +84,17 @@ define combatStatus {
  * （角色最多装备1个「特技」）
  * [1151021: 仙力助推] (1*Aligned) 治疗所附属角色2点，并使其下次普通攻击视为下落攻击，伤害+1，并且技能结算后造成1点风元素伤害。
  */
-define card {
+define equipment {
   id 115102 as Starwicker;
   since "v5.0.0";
   undiscoverable;
-  technique {
-    skill {
-      id 1151021 as AdeptalAssistance;
-      cost DiceType.Aligned, 1;
-      usage 2;
-      :heal(2, :self.master);
-      :characterStatus(SoaringOnTheWind, :self.master);
-    };
+  technique;
+  skill {
+    id 1151021 as AdeptalAssistance;
+    cost DiceType.Aligned, 1;
+    usage 2;
+    :heal(2, :self.master);
+    :characterStatus(SoaringOnTheWind, :self.master);
   };
 };
 
@@ -176,25 +175,24 @@ define character {
  * 装备有此牌的闲云使用清风散花词时，消耗所有「风翎」，每消耗1层都使伤害+1。
  * （牌组中包含闲云，才能加入牌组）
  */
-define card {
+define equipment {
   id 215101 as TheyCallHerCloudRetainer;
   since "v5.0.0";
   cost DiceType.Anemo, 3;
-  talent Xianyun {
-    variable feather, 0;
-    on staged {
-      :useSkill(WhiteCloudsAtDawn);
-    };
-    on switchActive {
-      listenTo samePlayer;
-      usage perRound, 2;
-      :variables.feather += 1;
-    };
-    on increaseSkillDamage {
-      when :( :e.via.definition.id === WordOfWindAndFlower );
-      const feather = :variables.feather;
-      :e.increaseDamage(feather);
-      :variables.feather = 0;
-    };
+  talent Xianyun;
+  variable feather, 0;
+  on staged {
+    :useSkill(WhiteCloudsAtDawn);
+  };
+  on switchActive {
+    listenTo samePlayer;
+    usage perRound, 2;
+    :variables.feather += 1;
+  };
+  on increaseSkillDamage {
+    when :( :e.via.definition.id === WordOfWindAndFlower );
+    const feather = :variables.feather;
+    :e.increaseDamage(feather);
+    :variables.feather = 0;
   };
 };

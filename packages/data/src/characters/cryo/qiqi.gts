@@ -175,14 +175,13 @@ define character {
  * 装备有此牌的七七使用仙法·救苦度厄时：复苏我方所有倒下的角色，并治疗其2点。（整场牌局限制2次）
  * （牌组中包含七七，才能加入牌组）
  */
-define card {
+define equipment {
   id 211081 as RiteOfResurrection;
   since "v4.0.0";
   cost DiceType.Cryo, 4;
   cost DiceType.Energy, 3;
-  talent Qiqi {
-    on staged {
-      :useSkill(AdeptusArtPreserverOfFortune);
-    };
+  talent Qiqi;
+  on staged {
+    :useSkill(AdeptusArtPreserverOfFortune);
   };
 };

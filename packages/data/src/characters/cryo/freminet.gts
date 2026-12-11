@@ -175,17 +175,16 @@ define character {
  * 装备有此牌的菲米尼使用技能后，抓1张牌。（每回合至多触发2次）
  * （牌组中包含菲米尼，才能加入牌组）
  */
-define card {
+define equipment {
   id 211121 as MomentOfWakingAndResolve;
   since "v5.0.0";
   cost DiceType.Cryo, 3;
-  talent Freminet {
-    on staged {
-      :useSkill(PressurizedFloe);
-    };
-    on useSkill {
-      usage perRound, 2;
-      :drawCards(1);
-    };
+  talent Freminet;
+  on staged {
+    :useSkill(PressurizedFloe);
+  };
+  on useSkill {
+    usage perRound, 2;
+    :drawCards(1);
   };
 };

@@ -133,7 +133,7 @@ define status {
  * 或
  * 根据我方角色附属对应的元素附魔。然后进行2次「普通攻击」。
  */
-define card {
+define eventCard {
   id 115172 as WindboundExecution;
   since "v7.2.0";
   cost DiceType.Aligned, 2;
@@ -148,7 +148,7 @@ define card {
  * @description
  * 下个回合开始时，移除我方1个骰子，切换至法尔伽，并准备技能：四风将起
  */
-define card {
+define eventCard {
   id 115173 as FourWindsAscensionStatus;
   since "v7.2.0";
   undiscoverable;
@@ -164,7 +164,7 @@ define card {
  * @description
  * 下个回合开始时，移除我方1个骰子，切换至法尔伽，根据我方角色附属对应的元素附魔,并准备技能：2次苍噬
  */
-define card {
+define eventCard {
   id 115174 as AzureDevourStatus;
   since "v7.2.0";
   undiscoverable;
@@ -317,29 +317,28 @@ define character {
  * 装备有此牌的法尔伽为出战角色，我方触发扩散反应后，我方下一次造成的风元素伤害与被扩散元素造成的伤害+1。（每回合1次）
  * （牌组中包含法尔伽，才能加入牌组）
  */
-define card {
+define equipment {
   id 215171 as ForNoneMayTakeFromUsOurFreedomOfSong;
   since "v7.2.0";
   cost DiceType.Anemo, 3;
-  talent Varka {
-    on staged {
-      :useSkill(LieFengJiangZhui);
-    };
-    on dealReaction {
-      when :( :self.master.isActive() && :e.relatedTo(DamageType.Anemo) );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :combatStatus(AnemoDMGBonus);
-      if (:e.relatedTo(DamageType.Pyro)) {
-        :combatStatus(PyroDMGBonus);
-      } else if (:e.relatedTo(DamageType.Hydro)) {
-        :combatStatus(HydroDMGBonus);
-      } else if (:e.relatedTo(DamageType.Electro)) {
-        :combatStatus(ElectroDMGBonus);
-      } else if (:e.relatedTo(DamageType.Cryo)) {
-        :combatStatus(CryoDMGBonus);
-      }
-    };
+  talent Varka;
+  on staged {
+    :useSkill(LieFengJiangZhui);
+  };
+  on dealReaction {
+    when :( :self.master.isActive() && :e.relatedTo(DamageType.Anemo) );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :combatStatus(AnemoDMGBonus);
+    if (:e.relatedTo(DamageType.Pyro)) {
+      :combatStatus(PyroDMGBonus);
+    } else if (:e.relatedTo(DamageType.Hydro)) {
+      :combatStatus(HydroDMGBonus);
+    } else if (:e.relatedTo(DamageType.Electro)) {
+      :combatStatus(ElectroDMGBonus);
+    } else if (:e.relatedTo(DamageType.Cryo)) {
+      :combatStatus(CryoDMGBonus);
+    }
   };
 };
 
@@ -352,21 +351,20 @@ define card {
  * 我方法尔伽使用「普通攻击」后，赋予我方手牌中1张烈风终坠费用降低。
  * （牌组中包含法尔伽，才能加入牌组）
  */
-define card {
+define equipment {
   id 215172 as DawnsReturn;
   since "v7.2.0";
   cost DiceType.Anemo, 3;
   tags hexenzirkel;
-  talent Varka, none {
-    on staged {
-      :createHandCard(WindboundExecution);
-    };
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      const windboundExecution = :query($.my.hand.def(WindboundExecution));
-      if (windboundExecution) {
-        :attachCostReduction(windboundExecution);
-      }
-    };
+  talent Varka, none;
+  on staged {
+    :createHandCard(WindboundExecution);
+  };
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    const windboundExecution = :query($.my.hand.def(WindboundExecution));
+    if (windboundExecution) {
+      :attachCostReduction(windboundExecution);
+    }
   };
 };

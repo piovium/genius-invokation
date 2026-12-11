@@ -107,21 +107,20 @@ define character {
  * 装备有此牌的迪卢克每回合第2次与第3次使用逆焰之刃时：少花费1个火元素。
  * （牌组中包含迪卢克，才能加入牌组）
  */
-define card {
+define equipment {
   id 213011 as FlowingFlame;
   since "v3.3.0";
   cost DiceType.Pyro, 3;
-  talent Diluc {
-    on staged {
-      :useSkill(SearingOnslaught);
-    };
-    on deductElementDiceSkill {
-      when :(
-        :e.action.skill.definition.id === SearingOnslaught &&
-          [1, 2].includes(:countOfSkill(Diluc, SearingOnslaught)) &&
-          :e.canDeductCostOfType(DiceType.Pyro)
-      );
-      :e.deductCost(DiceType.Pyro, 1);
-    };
+  talent Diluc;
+  on staged {
+    :useSkill(SearingOnslaught);
+  };
+  on deductElementDiceSkill {
+    when :(
+      :e.action.skill.definition.id === SearingOnslaught &&
+        [1, 2].includes(:countOfSkill(Diluc, SearingOnslaught)) &&
+        :e.canDeductCostOfType(DiceType.Pyro)
+    );
+    :e.deductCost(DiceType.Pyro, 1);
   };
 };

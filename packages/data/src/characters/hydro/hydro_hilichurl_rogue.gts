@@ -64,40 +64,39 @@ define status {
  * [1220512: 水泡封锁] () 造成1点水元素伤害，敌方出战角色附属水泡围困。
  * [1220513: 水泡封锁] () 造成1点水元素伤害，敌方出战角色附属水泡围困。
  */
-define card {
+define equipment {
   id 122051 as MistBubbleSlime;
   since "v5.0.0";
   undiscoverable;
-  technique {
-    skill {
-      id 1220511 as BubbleBattleTactics;
-      cost DiceType.Aligned, 1;
-      usage 2 {
-        autoDispose false;
-      };
-      :characterStatus(MistBubbleLockdownPreparing, :self.master);
+  technique;
+  skill {
+    id 1220511 as BubbleBattleTactics;
+    cost DiceType.Aligned, 1;
+    usage 2 {
+      autoDispose false;
     };
-    skill {
-      id 1220512 as MistBubbleLockdown;
-      prepared;
-      :damage(DamageType.Hydro, 1);
-      :characterStatus(MistBubblePrison, $.opp.active);
-      if (:variables.usage === 0) {
-        :dispose();
-      }
-    };
-    // 切人导致准备中状态消失时，自己如果可用次数耗尽也消失
-    on switchActive {
-      when :<boolean>{
-        const ch = :self.master;
-        return (
-          ch.id === :e.switchInfo.from?.id &&
-          !!ch.hasStatus(MistBubbleLockdownPreparing) &&
-          :variables.usage === 0
-        );
-      };
+    :characterStatus(MistBubbleLockdownPreparing, :self.master);
+  };
+  skill {
+    id 1220512 as MistBubbleLockdown;
+    prepared;
+    :damage(DamageType.Hydro, 1);
+    :characterStatus(MistBubblePrison, $.opp.active);
+    if (:variables.usage === 0) {
       :dispose();
+    }
+  };
+  // 切人导致准备中状态消失时，自己如果可用次数耗尽也消失
+  on switchActive {
+    when :<boolean>{
+      const ch = :self.master;
+      return (
+        ch.id === :e.switchInfo.from?.id &&
+        !!ch.hasStatus(MistBubbleLockdownPreparing) &&
+        :variables.usage === 0
+      );
     };
+    :dispose();
   };
 };
 
@@ -208,18 +207,17 @@ define character {
  * 装备有此牌的丘丘水行游侠在场，我方使用「特技」时：少花费1个元素骰。（每回合1次）
  * （牌组中包含丘丘水行游侠，才能加入牌组）
  */
-define card {
+define equipment {
   id 222051 as FeatherweightFoam;
   since "v5.0.0";
   cost DiceType.Hydro, 3;
-  talent HydroHilichurlRogue {
-    on staged {
-      :useSkill(SlashOfSurgingTides);
-    };
-    on deductOmniDiceTechnique {
-      listenTo samePlayer;
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  talent HydroHilichurlRogue;
+  on staged {
+    :useSkill(SlashOfSurgingTides);
+  };
+  on deductOmniDiceTechnique {
+    listenTo samePlayer;
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };

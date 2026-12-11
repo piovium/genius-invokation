@@ -196,19 +196,18 @@ define character {
  * 装备有此牌的雷音权现在场，附属有雷鸣探知的敌方角色受到伤害时：我方抓1张牌。（每回合1次）
  * （牌组中包含雷音权现，才能加入牌组）
  */
-define card {
+define equipment {
   id 224021 as GrievingEcho;
   since "v4.3.0";
   cost DiceType.Electro, 3;
-  talent ThunderManifestation {
-    on staged {
-      :useSkill(StrifefulLightning);
-    };
-    on TalentShouldDrawCard {
-      when :( :e.arg !== :self.who );
-      listenTo all;
-      usage perRound, 1;
-      :drawCards(1);
-    };
+  talent ThunderManifestation;
+  on staged {
+    :useSkill(StrifefulLightning);
+  };
+  on TalentShouldDrawCard {
+    when :( :e.arg !== :self.who );
+    listenTo all;
+    usage perRound, 1;
+    :drawCards(1);
   };
 };

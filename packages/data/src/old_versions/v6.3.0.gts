@@ -159,15 +159,14 @@ define character {
  * 附属角色使用特技后：获得1点充能。（每回合1次)
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312032 as DemonwarriorsFeatherMask;
   until "v6.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on useTechnique {
-      usage perRound, 1;
-      :gainEnergy(1, :self.master);
-    };
+  artifact;
+  on useTechnique {
+    usage perRound, 1;
+    :gainEnergy(1, :self.master);
   };
 };
 
@@ -178,21 +177,20 @@ define card {
  * 我方出战角色受到伤害或治疗后：此牌累积1点「禁令」。（最多累积到4点）
  * 行动阶段开始时：如果此牌已有4点「禁令」，则消耗4点，在对方场上生成严格禁令。（本回合中打出的1张事件牌无效）
  */
-define card {
+define support {
   id 321018 as private FortressOfMeropide;
   until "v6.3.0";
   cost DiceType.Aligned, 1;
-  support place {
-    variable forbidden, 0 { range 4; };
-    on damagedOrHealed {
-      when :( :e.character.isActive() );
-      :variables.forbidden += 1;
-    };
-    on actionPhase {
-      when :( :variables.forbidden >= 4 );
-      :combatStatus(StrictProhibited, "opp");
-      :variables.forbidden -= 4;
-    };
+  tags place;
+  variable forbidden, 0 { range 4; };
+  on damagedOrHealed {
+    when :( :e.character.isActive() );
+    :variables.forbidden += 1;
+  };
+  on actionPhase {
+    when :( :variables.forbidden >= 4 );
+    :combatStatus(StrictProhibited, "opp");
+    :variables.forbidden -= 4;
   };
 };
 
@@ -221,7 +219,7 @@ define combatStatus {
  * 本回合中，对方牌手打出的3张事件牌无效。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330006 as private PassingOfJudgment;
   until "v6.3.0";
   cost DiceType.Aligned, 1;
@@ -235,7 +233,7 @@ define card {
  * @description
  * 选择一个敌方「召唤物」，使其「可用次数」-2。
  */
-define card {
+define eventCard {
   id 332013 as private SendOff;
   until "v6.3.0";
   cost DiceType.Aligned, 2;
@@ -250,7 +248,7 @@ define card {
  * 治疗目标角色1点，我方场上每有1个召唤物，则额外治疗1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333019 as private HotSpringOclock;
   until "v6.3.0";
   cost DiceType.Aligned, 1;

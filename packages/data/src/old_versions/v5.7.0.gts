@@ -36,21 +36,20 @@ import {
  * 敌方受到冻结或融化反应伤害后：我方下2次造成的水元素伤害和火元素伤害+1，并使茜特菈莉获得1点「夜魂值」。（每回合1次）
  * （牌组中包含茜特菈莉，才能加入牌组）
  */
-define card {
+define equipment {
   id 211141 as private MamaloacosFrigidRain;
   until "v5.7.0";
   cost DiceType.Cryo, 1;
-  talent Citlali, none {
-    on damaged {
-      when :(
-        (:e.hasReaction(Reaction.Frozen) ||
-          :e.hasReaction(Reaction.Melt)) &&
-          !:e.target.isMine()
-      );
-      listenTo all;
-      usage perRound, 1;
-      :combatStatus(MamaloacosFrigidRainInEffect);
-    };
+  talent Citlali, none;
+  on damaged {
+    when :(
+      (:e.hasReaction(Reaction.Frozen) ||
+        :e.hasReaction(Reaction.Melt)) &&
+        !:e.target.isMine()
+    );
+    listenTo all;
+    usage perRound, 1;
+    :combatStatus(MamaloacosFrigidRainInEffect);
   };
 };
 
@@ -80,16 +79,15 @@ define skill {
  * 我方冲天转转或冲天转转·脱离触发效果后，抓1张牌。（每回合2次）
  * （牌组中包含卡齐娜，才能加入牌组）
  */
-define card {
+define equipment {
   id 216101 as private NightRealmsGiftHeartOfUnity;
   until "v5.7.0";
   cost DiceType.Geo, 1;
-  talent Kachina, none {
-    on TurboTwirlyTriggered {
-      listenTo samePlayer;
-      usage perRound, 2;
-      :drawCards(1);
-    };
+  talent Kachina, none;
+  on TurboTwirlyTriggered {
+    listenTo samePlayer;
+    usage perRound, 2;
+    :drawCards(1);
   };
 };
 
@@ -132,31 +130,30 @@ define skill {
  * 装备有此牌的艾梅莉埃普通攻击后：我方最高等级的「柔灯之匣」立刻行动1次。（每回合1次）
  * （牌组中包含艾梅莉埃，才能加入牌组）
  */
-define card {
+define equipment {
   id 217101 as private MarcotteSillage;
   until "v5.7.0";
   cost DiceType.Dendro, 1;
-  talent Emilie, none {
-    on modifySkillDamageType {
-      when :( :e.type === DamageType.Physical );
-      :e.changeDamageType(DamageType.Dendro);
-    };
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      usage perRound, 1;
-      const lumidouceIds = [
-        LumidouceCaseLevel3,
-        LumidouceCaseLevel2,
-        LumidouceCaseLevel1,
-      ];
-      for (const id of lumidouceIds) {
-        const lumidouce = :query($.my.summon.def(id));
-        if (lumidouce) {
-          :triggerEndPhaseSkill(lumidouce);
-          break;
-        }
+  talent Emilie, none;
+  on modifySkillDamageType {
+    when :( :e.type === DamageType.Physical );
+    :e.changeDamageType(DamageType.Dendro);
+  };
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    usage perRound, 1;
+    const lumidouceIds = [
+      LumidouceCaseLevel3,
+      LumidouceCaseLevel2,
+      LumidouceCaseLevel1,
+    ];
+    for (const id of lumidouceIds) {
+      const lumidouce = :query($.my.summon.def(id));
+      if (lumidouce) {
+        :triggerEndPhaseSkill(lumidouce);
+        break;
       }
-    };
+    }
   };
 };
 
@@ -168,17 +165,16 @@ define card {
  * 装备有此牌的阿蕾奇诺受到伤害时，若可能，消耗1层生命之契，以抵消1点伤害。
  * （牌组中包含阿蕾奇诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 213141 as private AllReprisalsAndArrearsMineToBear;
   until "v5.7.0";
   cost DiceType.Pyro, 2;
-  talent Arlecchino {
-    on staged {
-      :characterStatus(BondOfLife, :e.targets[0], {
-        overrideVariables: { usage: 3 },
-      });
-      // 消耗生命之契增伤的部分在被动技能 13147 里
-    };
+  talent Arlecchino;
+  on staged {
+    :characterStatus(BondOfLife, :e.targets[0], {
+      overrideVariables: { usage: 3 },
+    });
+    // 消耗生命之契增伤的部分在被动技能 13147 里
   };
 };
 
@@ -232,7 +228,7 @@ define status {
  * 本回合中，目标角色免疫冻结、眩晕、石化等无法使用技能的效果，并且该角色为「出战角色」时不会因效果而切换。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330009 as private EdictOfAbsolution;
   until "v5.7.0";
   legend;

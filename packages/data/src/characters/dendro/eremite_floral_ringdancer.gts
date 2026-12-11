@@ -62,40 +62,39 @@ define combatStatus {
  * [1270321: 藤蔓锋鳞] (1*Aligned, 1*Energy) 造成1点草元素伤害。
  * [2270312: ] ()
  */
-define card {
+define equipment {
   id 127032 as SpiritOfOmenDendroSpiritserpent;
   since "v5.1.0";
   undiscoverable;
-  technique {
-    skill {
-      id 1270321 as VinyRazorscale;
-      cost DiceType.Aligned, 1;
-      cost DiceType.Energy, 1;
-      usage 2 {
-        autoDecrease false;
-      };
-      :damage(DamageType.Dendro, 1);
-      const blessing = :query($.my.combatStatus.def(SpiritserpentsBlessing));
-      if (blessing) {
-        if (blessing.variables.usage <= 0) {
-          blessing.dispose();
-        }
-      } else {
-        :consumeUsage(1);
+  technique;
+  skill {
+    id 1270321 as VinyRazorscale;
+    cost DiceType.Aligned, 1;
+    cost DiceType.Energy, 1;
+    usage 2 {
+      autoDecrease false;
+    };
+    :damage(DamageType.Dendro, 1);
+    const blessing = :query($.my.combatStatus.def(SpiritserpentsBlessing));
+    if (blessing) {
+      if (blessing.variables.usage <= 0) {
+        blessing.dispose();
       }
-    };
-    on switchActive {
-      when :<boolean>(
-        :e.switchInfo.to.id === :self.master.id &&
-          !!:query(
-            $.my.character
-              .def(EremiteFloralRingdancer)
-              .has($.equipped.def(SpiritSerpentsSwirl)),
-          )
-      );
-      usage perRound, 1;
-      :damage(DamageType.Dendro, 1);
-    };
+    } else {
+      :consumeUsage(1);
+    }
+  };
+  on switchActive {
+    when :<boolean>(
+      :e.switchInfo.to.id === :self.master.id &&
+        !!:query(
+          $.my.character
+            .def(EremiteFloralRingdancer)
+            .has($.equipped.def(SpiritSerpentsSwirl)),
+        )
+    );
+    usage perRound, 1;
+    :damage(DamageType.Dendro, 1);
   };
 };
 
@@ -204,13 +203,12 @@ define character {
  * 装备有此牌的镀金旅团·叶轮舞者在场，我方装备了厄灵·草之灵蛇的角色切换至出战时：造成1点草元素伤害。（每回合1次）
  * （牌组中包含镀金旅团·叶轮舞者，才能加入牌组）
  */
-define card {
+define equipment {
   id 227031 as SpiritSerpentsSwirl;
   since "v5.1.0";
   cost DiceType.Dendro, 3;
-  talent EremiteFloralRingdancer {
-    on staged {
-      :useSkill(SpiralingWhirl);
-    };
+  talent EremiteFloralRingdancer;
+  on staged {
+    :useSkill(SpiralingWhirl);
   };
 };

@@ -137,14 +137,13 @@ define character {
  * 装备有此牌的艾尔海森使用殊境·显象缚结时：如果消耗了持续回合至少为1的琢光镜，则总是附属持续回合为3的琢光镜，并且抓1张牌。
  * （牌组中包含艾尔海森，才能加入牌组）
  */
-define card {
+define equipment {
   id 217061 as Structuration;
   since "v4.3.0";
   cost DiceType.Dendro, 3;
   cost DiceType.Energy, 2;
-  talent Alhaitham {
-    on staged {
-      :useSkill(ParticularFieldFettersOfPhenomena);
-    };
+  talent Alhaitham;
+  on staged {
+    :useSkill(ParticularFieldFettersOfPhenomena);
   };
 };

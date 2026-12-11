@@ -221,16 +221,15 @@ define character {
  * 打出或行动阶段开始时：使黑蛇骑士·摧岩之钺附着岩元素。
  * （牌组中包含黑蛇骑士·摧岩之钺，才能加入牌组）
  */
-define card {
+define equipment {
   id 226041 as OnceStoodAgainstTheTideOfDarkWatersLikeBedrock;
   since "v6.2.0";
   cost DiceType.Geo, 1;
-  talent BlackSerpentKnightRockbreakerAx {
-    on staged {
-      :apply(DamageType.Geo, :e.targets[0]);
-    };
-    on actionPhase {
-      :apply(DamageType.Geo, :self.master);
-    };
+  talent BlackSerpentKnightRockbreakerAx;
+  on staged {
+    :apply(DamageType.Geo, :e.targets[0]);
+  };
+  on actionPhase {
+    :apply(DamageType.Geo, :self.master);
   };
 };

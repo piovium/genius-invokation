@@ -222,7 +222,7 @@ define character {
  * 战斗行动：我方出战角色为无相之雷时，治疗该角色3点，并附属雷晶核心。
  * （牌组中包含无相之雷，才能加入牌组）
  */
-define card {
+define eventCard {
   id 224011 as AbsorbingPrism;
   since "v3.7.0";
   cost DiceType.Electro, 2;

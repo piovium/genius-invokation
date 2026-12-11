@@ -13,7 +13,7 @@ import { BonecrunchersEnergyBlockCombatStatus } from "../cards/event/other.gts";
  * 加入手牌时：若我方出战角色为火/水/雷/冰，则将此牌转化为对应元素。
  * 打出或舍弃此牌时：造成1点风元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115113 as private ShadowhuntShell;
   until "v6.0.0";
   undiscoverable;
@@ -41,7 +41,7 @@ define card {
  * @description
  * 打出或舍弃此牌时：造成1点火元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115114 as private ShiningShadowhuntShellPyro;
   until "v6.0.0";
   undiscoverable;
@@ -57,7 +57,7 @@ define card {
  * @description
  * 打出或舍弃此牌时：造成1点水元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115115 as private ShiningShadowhuntShellHydro;
   until "v6.0.0";
   undiscoverable;
@@ -73,7 +73,7 @@ define card {
  * @description
  * 打出或舍弃此牌时：造成1点雷元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115116 as private ShiningShadowhuntShellElectro;
   until "v6.0.0";
   undiscoverable;
@@ -89,7 +89,7 @@ define card {
  * @description
  * 打出或舍弃此牌时：造成1点冰元素伤害，然后将一张追影弹随机放进牌库。
  */
-define card {
+define eventCard {
   id 115117 as private ShiningShadowhuntShellCryo;
   until "v6.0.0";
   undiscoverable;

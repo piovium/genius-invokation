@@ -328,7 +328,7 @@ define status {
  * @description
  * 召唤月笼协奏。若我方场上已有月笼协奏，则使其效果量+1。
  */
-define card {
+define eventCard {
   id 211 as LunarSymphony;
   cost DiceType.Geo, 2;
   const moondrift = :query($.my.summon.def(Moondrift));

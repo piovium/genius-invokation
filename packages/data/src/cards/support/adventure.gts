@@ -38,53 +38,52 @@ import {
  * 冒险经历达到4时：我方获得3层高效切换和敏捷切换。
  * 冒险经历达到8时：我方全体角色附着水元素，治疗我方受伤最多的角色10点，并使其获得2点最大生命值，然后弃置此牌。
  */
-define card {
+define support {
   id 321032 as ChenyuVale;
   since "v6.1.0";
   undiscoverable;
-  support place {
-    adventureSpot;
-    on adventure {
-      when :( :variables.exp >= 2 );
-      usage 1 {
-        name "stage1";
-        visible false;
-      };
-      :createHandCard(ChenyuBrew);
-      :createHandCard(ChenyuBrew);
+  tags place;
+  adventureSpot;
+  on adventure {
+    when :( :variables.exp >= 2 );
+    usage 1 {
+      name "stage1";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 4 );
-      usage 1 {
-        name "stage2";
-        visible false;
-      };
-      :combatStatus(EfficientSwitch, "my", {
-        overrideVariables: {
-          usage: 3,
-        },
-      });
-      :combatStatus(AgileSwitch, "my", {
-        overrideVariables: {
-          usage: 3,
-        },
-      });
+    :createHandCard(ChenyuBrew);
+    :createHandCard(ChenyuBrew);
+  };
+  on adventure {
+    when :( :variables.exp >= 4 );
+    usage 1 {
+      name "stage2";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 8 );
-      usage 1 {
-        name "stage3";
-        visible false;
-      };
-      :apply(DamageType.Hydro, $.my.character);
-      const targetCh = :query($.macros.myMostInjured);
-      if (!targetCh) {
-        return;
-      }
-      :increaseMaxHealth(2, targetCh);
-      :heal(10, targetCh);
-      :finishAdventure();
+    :combatStatus(EfficientSwitch, "my", {
+      overrideVariables: {
+        usage: 3,
+      },
+    });
+    :combatStatus(AgileSwitch, "my", {
+      overrideVariables: {
+        usage: 3,
+      },
+    });
+  };
+  on adventure {
+    when :( :variables.exp >= 8 );
+    usage 1 {
+      name "stage3";
+      visible false;
     };
+    :apply(DamageType.Hydro, $.my.character);
+    const targetCh = :query($.macros.myMostInjured);
+    if (!targetCh) {
+      return;
+    }
+    :increaseMaxHealth(2, targetCh);
+    :heal(10, targetCh);
+    :finishAdventure();
   };
 };
 
@@ -98,36 +97,35 @@ define card {
  * 冒险经历达到5时：生成手牌木质玩具剑。
  * 冒险经历达到12时：生成手牌重铸圣剑，然后弃置此牌。
  */
-define card {
+define support {
   id 321033 as TowerOfIpsissimus;
   since "v6.2.0";
   undiscoverable;
-  support place {
-    adventureSpot;
-    on staged {
-      :damage(DamageType.Piercing, 1, $.my.character);
+  tags place;
+  adventureSpot;
+  on staged {
+    :damage(DamageType.Piercing, 1, $.my.character);
+  };
+  on adventure {
+    when :( :variables.exp % 2 === 0 );
+    :generateDice("randomElement", 1);
+  };
+  on adventure {
+    when :( :variables.exp >= 5 );
+    usage 1 {
+      name "stage5";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp % 2 === 0 );
-      :generateDice("randomElement", 1);
+    :createHandCard(WoodenToySword);
+  };
+  on adventure {
+    when :( :variables.exp >= 12 );
+    usage 1 {
+      name "stage12";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 5 );
-      usage 1 {
-        name "stage5";
-        visible false;
-      };
-      :createHandCard(WoodenToySword);
-    };
-    on adventure {
-      when :( :variables.exp >= 12 );
-      usage 1 {
-        name "stage12";
-        visible false;
-      };
-      :createHandCard(ReforgeTheHolyBlade);
-      :finishAdventure();
-    };
+    :createHandCard(ReforgeTheHolyBlade);
+    :finishAdventure();
   };
 };
 
@@ -166,52 +164,51 @@ define summon {
  * 冒险经历达到4时：我方出战角色附属2层战斗计划。
  * 冒险经历达到6时：弃置敌方场上1个随机召唤物，召唤回天的圣主，然后弃置此牌。
  */
-define card {
+define support {
   id 321034 as Tonatiuh;
   since "v6.3.0";
   undiscoverable;
-  support place {
-    adventureSpot;
-    // 第一次冒险后实为打出效果
-    on staged {
-      :convertDice(DiceType.Omni, 1);
+  tags place;
+  adventureSpot;
+  // 第一次冒险后实为打出效果
+  on staged {
+    :convertDice(DiceType.Omni, 1);
+  };
+  on adventure {
+    when :( :variables.exp !== 1 );
+    :convertDice(DiceType.Omni, 1);
+  };
+  on adventure {
+    when :( :variables.exp >= 2 );
+    usage 1 {
+      name "stage1";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp !== 1 );
-      :convertDice(DiceType.Omni, 1);
+    :drawCards(1);
+  };
+  on adventure {
+    when :( :variables.exp >= 4 );
+    usage 1 {
+      name "stage2";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 2 );
-      usage 1 {
-        name "stage1";
-        visible false;
-      };
-      :drawCards(1);
+    :characterStatus(BattlePlan, $.my.active, {
+      overrideVariables: { usage: 2 },
+    });
+  };
+  on adventure {
+    when :( :variables.exp >= 6 );
+    usage 1 {
+      name "stage3";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 4 );
-      usage 1 {
-        name "stage2";
-        visible false;
-      };
-      :characterStatus(BattlePlan, $.my.active, {
-        overrideVariables: { usage: 2 },
-      });
-    };
-    on adventure {
-      when :( :variables.exp >= 6 );
-      usage 1 {
-        name "stage3";
-        visible false;
-      };
-      const summons = :queryAll($.opp.summon);
-      if (summons.length > 0) {
-        const summon = :random(summons);
-        :dispose(summon);
-      }
-      :summon(TideTurningSacredLord);
-      :finishAdventure();
-    };
+    const summons = :queryAll($.opp.summon);
+    if (summons.length > 0) {
+      const summon = :random(summons);
+      :dispose(summon);
+    }
+    :summon(TideTurningSacredLord);
+    :finishAdventure();
   };
 };
 
@@ -253,37 +250,36 @@ define combatStatus {
  * 冒险经历达到偶数次时：生成1个随机基础元素骰并抓1张牌。
  * 冒险经历达到10次，我方单回合内打出2张名称不存在于本局最初牌组的牌时：生成3个万能元素骰，然后弃置此卡牌。
  */
-define card {
+define support {
   id 321040 as TheChasm;
   since "v6.5.0";
   undiscoverable;
-  support place {
-    adventureSpot;
-    on staged {
-      const excludeTags = ["food", "legend"] as const;
-      const candidates = :allCardDefinitions(
-        (card) =>
-          card.type === "eventCard" &&
-          !excludeTags.some((tag) => card.tags.includes(tag)),
-      );
-      const cards = :randomSubset(candidates, 5);
-      for (const card of cards) {
-        :createPileCards(card.id as CardHandle, 1, "random");
-      }
+  tags place;
+  adventureSpot;
+  on staged {
+    const excludeTags = ["food", "legend"] as const;
+    const candidates = :allCardDefinitions(
+      (card) =>
+        card.type === "eventCard" &&
+        !excludeTags.some((tag) => card.tags.includes(tag)),
+    );
+    const cards = :randomSubset(candidates, 5);
+    for (const card of cards) {
+      :createPileCards(card.id as CardHandle, 1, "random");
+    }
+  };
+  on adventure {
+    when :( :variables.exp % 2 === 0 );
+    :generateDice("randomElement", 1);
+    :drawCards(1);
+  };
+  on adventure {
+    when :( :variables.exp >= 10 );
+    usage 1 {
+      name "stage3";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp % 2 === 0 );
-      :generateDice("randomElement", 1);
-      :drawCards(1);
-    };
-    on adventure {
-      when :( :variables.exp >= 10 );
-      usage 1 {
-        name "stage3";
-        visible false;
-      };
-      :combatStatus(TheChasmInEffect);
-    };
+    :combatStatus(TheChasmInEffect);
   };
 };
 
@@ -295,29 +291,28 @@ define card {
  * 入场时：生成1张随机藏品。
  * 结束阶段：收集至多2个我方未使用的元素骰，每收集1个，生成1张随机藏品。
  */
-define card {
+define support {
   id 321042 as HallOfAThousandPillars;
   since "v7.2.0";
   undiscoverable;
-  support place {
-    adventureSpot;
-    defineSnippet generateRandomCollectible {
-      const collectibles = [
-        CollectibleRuinGrader,
-        CollectibleFloatingDendroFungus,
-        CollectibleBlubberbeast,
-      ] as const;
-      const randomCard = :random(collectibles);
-      :createHandCard(randomCard as CardHandle);
-    };
-    on staged {
+  tags place;
+  adventureSpot;
+  defineSnippet generateRandomCollectible {
+    const collectibles = [
+      CollectibleRuinGrader,
+      CollectibleFloatingDendroFungus,
+      CollectibleBlubberbeast,
+    ] as const;
+    const randomCard = :random(collectibles);
+    :createHandCard(randomCard as CardHandle);
+  };
+  on staged {
+    :callSnippet.generateRandomCollectible();
+  };
+  on endPhase {
+    const absorbed = :absorbDice("seq", 2);
+    for (let i = 0; i < absorbed.length; i++) {
       :callSnippet.generateRandomCollectible();
-    };
-    on endPhase {
-      const absorbed = :absorbDice("seq", 2);
-      for (let i = 0; i < absorbed.length; i++) {
-        :callSnippet.generateRandomCollectible();
-      }
-    };
+    }
   };
 };

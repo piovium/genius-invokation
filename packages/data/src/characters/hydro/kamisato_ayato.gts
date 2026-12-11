@@ -152,26 +152,25 @@ define status {
  * 附属有泷廻鉴花的神里绫人「普通攻击」后：所附属角色本回合中下次「普通攻击」少花费2个无色元素。（该次普通攻击不会重复触发此卡牌的效果）
  * （牌组中包含神里绫人，才能加入牌组）
  */
-define card {
+define equipment {
   id 212061 as KyoukaFuushi;
   since "v3.6.0";
   cost DiceType.Hydro, 3;
-  talent KamisatoAyato {
-    variable deductEffectHasBeenTriggeredFromThisCard, 0;
-    variable skillIsUsedWithKanka, 0;
-    on staged {
-      :useSkill(KamisatoArtKyouka);
-    };
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      if (
-        :variables.skillIsUsedWithKanka &&
-        !:variables.deductEffectHasBeenTriggeredFromThisCard
-      ) {
-        :characterStatus(KyoukaFuushiInEffect, :self.master);
-      }
-      :variables.deductEffectHasBeenTriggeredFromThisCard = 0;
-      :variables.skillIsUsedWithKanka = 0;
-    };
+  talent KamisatoAyato;
+  variable deductEffectHasBeenTriggeredFromThisCard, 0;
+  variable skillIsUsedWithKanka, 0;
+  on staged {
+    :useSkill(KamisatoArtKyouka);
+  };
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    if (
+      :variables.skillIsUsedWithKanka &&
+      !:variables.deductEffectHasBeenTriggeredFromThisCard
+    ) {
+      :characterStatus(KyoukaFuushiInEffect, :self.master);
+    }
+    :variables.deductEffectHasBeenTriggeredFromThisCard = 0;
+    :variables.skillIsUsedWithKanka = 0;
   };
 };

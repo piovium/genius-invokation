@@ -185,21 +185,20 @@ define status {
  * [1161123: ] ()
  * [1161124: ] ()
  */
-define card {
+define equipment {
   id 116112 as CombatBladingGear;
   since "v5.6.0";
-  technique {
-    nightsoul;
-    on modifySkillDamageType {
-      when :( :e.type === DamageType.Physical );
-      :e.changeDamageType(DamageType.Geo);
-    };
-    skill {
-      id 1161121 as HighspeedLeap;
-      cost DiceType.Void, 2;
-      :consumeNightsoul(:self.master);
-      :drawCards(3);
-    };
+  technique;
+  nightsoul;
+  on modifySkillDamageType {
+    when :( :e.type === DamageType.Physical );
+    :e.changeDamageType(DamageType.Geo);
+  };
+  skill {
+    id 1161121 as HighspeedLeap;
+    cost DiceType.Void, 2;
+    :consumeNightsoul(:self.master);
+    :drawCards(3);
   };
 };
 
@@ -364,7 +363,7 @@ define character {
  * 装备有此牌的希诺宁在场时：切换至希诺宁或由希诺宁切换至其他角色时，若目标处于夜魂加持状态，则回复1点「夜魂值」。（每回合2次）
  * （牌组中包含希诺宁，才能加入牌组）
  */
-define card {
+define equipment {
   id 216111 as TourOfTepeilhuitl;
   since "v5.6.0";
   cost DiceType.Geo, 2;
@@ -372,14 +371,13 @@ define card {
     const ch = :query($.my.character.def(Xilonen));
     return ch && !ch.hasNightsoulsBlessing();
   };
-  talent Xilonen {
-    on staged {
-      :useSkill(YohualsScratch);
-    };
-    on switchActive {
-      when :( :e.switchInfo.to.hasNightsoulsBlessing() );
-      usage perRound, 2;
-      :gainNightsoul(:e.switchInfo.to, 1);
-    };
+  talent Xilonen;
+  on staged {
+    :useSkill(YohualsScratch);
+  };
+  on switchActive {
+    when :( :e.switchInfo.to.hasNightsoulsBlessing() );
+    usage perRound, 2;
+    :gainNightsoul(:e.switchInfo.to, 1);
   };
 };

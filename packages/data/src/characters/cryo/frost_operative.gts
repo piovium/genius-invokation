@@ -139,13 +139,12 @@ define character {
  * 装备有此牌的愚人众·霜役人触发血契掠影后：使敌方出战角色的生命之契层数翻倍。
  * （牌组中包含愚人众·霜役人，才能加入牌组）
  */
-define card {
+define equipment {
   id 221041 as RimeflowRapier;
   since "v4.8.0";
   cost DiceType.Cryo, 3;
-  talent FrostOperative {
-    on staged {
-      :useSkill(FrostyInterjection);
-    };
+  talent FrostOperative;
+  on staged {
+    :useSkill(FrostyInterjection);
   };
 };

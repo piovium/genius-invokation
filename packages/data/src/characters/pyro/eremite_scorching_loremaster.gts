@@ -52,26 +52,25 @@ define combatStatus {
  * [1230311: 炙烧攻势] (2*Aligned) 造成2点火元素伤害。
  * [1230312: ] ()
  */
-define card {
+define equipment {
   id 123031 as SpiritOfOmenPyroScorpion;
   since "v4.3.0";
   undiscoverable;
-  technique {
-    tags barrier;
-    variable barrierUsage, 0; // no io hint for now
-    on decreaseDamaged {
-      when :( :self.master.energy > 0 );
-      usage perRound, 2;
-      :self.master.loseEnergy(1);
-      :e.decreaseDamage(1);
-      :combatStatus(ScorpionBlessing);
-    };
-    skill {
-      id 1230311 as BurningAssault;
-      cost DiceType.Aligned, 2;
-      usage 1;
-      :damage(DamageType.Pyro, 2);
-    };
+  technique;
+  tags barrier;
+  variable barrierUsage, 0; // no io hint for now
+  on decreaseDamaged {
+    when :( :self.master.energy > 0 );
+    usage perRound, 2;
+    :self.master.loseEnergy(1);
+    :e.decreaseDamage(1);
+    :combatStatus(ScorpionBlessing);
+  };
+  skill {
+    id 1230311 as BurningAssault;
+    cost DiceType.Aligned, 2;
+    usage 1;
+    :damage(DamageType.Pyro, 2);
   };
 };
 
@@ -179,22 +178,21 @@ define character {
  * 回合结束时：生成1层魔蝎祝福。
  * （牌组中包含镀金旅团·炽沙叙事人，才能加入牌组）
  */
-define card {
+define equipment {
   id 223031 as Scorpocalypse;
   since "v4.3.0";
   cost DiceType.Pyro, 3;
-  talent EremiteScorchingLoremaster {
-    on staged {
-      :useSkill(BlazingStrike);
-    };
-    on defeated {
-      when :( !:e.target.isMine() && :e.damages[0].via.definition.id === 1230311 );
-      listenTo all;
-      :createHandCard(SpiritOfOmenPyroScorpion);
-    };
-    on roundEnd {
-      :combatStatus(ScorpionBlessing);
-    };
+  talent EremiteScorchingLoremaster;
+  on staged {
+    :useSkill(BlazingStrike);
+  };
+  on defeated {
+    when :( !:e.target.isMine() && :e.damages[0].via.definition.id === 1230311 );
+    listenTo all;
+    :createHandCard(SpiritOfOmenPyroScorpion);
+  };
+  on roundEnd {
+    :combatStatus(ScorpionBlessing);
   };
 };
 

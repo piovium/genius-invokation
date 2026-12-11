@@ -77,19 +77,18 @@ define combatStatus {
  * （角色最多装备1个「特技」）
  * [3130051: 灵性援护] (1*Aligned) 从我方牌库底展示卡牌，直到出现1张支援牌为止，将这张支援牌加入手牌，然后将你的牌库洗牌。治疗所附属角色1点。
  */
-define card {
+define equipment {
   id 313005 as Iktomisaurus;
   description "$[K58]：$[S3130051]\n<color=#FFFFFFFF>$[K3]：2</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 2;
-  technique {
-    skill {
-      id 3130051 as SpiritualSupport;
-      usage 2;
-      cost DiceType.Aligned, 1;
-      // 线上简化为抓1张支援牌
-      :drawCards(1, { withType: "support" });
-      :heal(1, :self.master);
-    };
+  technique;
+  skill {
+    id 3130051 as SpiritualSupport;
+    usage 2;
+    cost DiceType.Aligned, 1;
+    // 线上简化为抓1张支援牌
+    :drawCards(1, { withType: "support" });
+    :heal(1, :self.master);
   };
 };
 
@@ -100,21 +99,20 @@ define card {
  * @description
  * 我方出战角色受到伤害或治疗后：此牌累积1点「禁令」。（可叠加，最多叠加到6）如果此牌已有6点禁令，则消耗6点，舍弃对手随机一张牌。
  */
-define card {
+define support {
   id 321018 as FortressOfMeropide;
   description "<color=#FFFFFFFF>我方出战角色受到伤害或治疗后：</color>此牌累积1点<color=#FFFFFFFF>「禁令」</color>。（可叠加，最多叠加到6）如果此牌已有6点<color=#FFFFFFFF>禁令</color>，则消耗6点，$[K56]对手随机一张牌。";
   cost DiceType.Aligned, 1;
-  support place {
-    variable forbidden, 0 { range 6; };
-    on damagedOrHealed {
-      when :( :e.character.isActive() );
-      :variables.forbidden += 1;
-      :abortPreview();
-      if (:variables.forbidden >= 6 && :oppPlayer.hands.length > 0) {
-        :variables.forbidden -= 6;
-        :discard(:random(:oppPlayer.hands));
-      }
-    };
+  tags place;
+  variable forbidden, 0 { range 6; };
+  on damagedOrHealed {
+    when :( :e.character.isActive() );
+    :variables.forbidden += 1;
+    :abortPreview();
+    if (:variables.forbidden >= 6 && :oppPlayer.hands.length > 0) {
+      :variables.forbidden -= 6;
+      :discard(:random(:oppPlayer.hands));
+    }
   };
 };
 
@@ -126,16 +124,15 @@ define card {
  * 任意阵营的角色受到治疗后：该角色受到1点穿透伤害。
  * 可用次数：2
  */
-define card {
+define support {
   id 321019 as SeiraiIsland;
   description "<color=#FFFFFFFF>任意阵营的角色受到治疗后：</color>该角色受到1点$[K5]。\n<color=#FFFFFFFF>$[K3]：2</color>";
   cost DiceType.Aligned, 1;
-  support place {
-    on healed {
-      usage 2;
-      listenTo all;
-      :damage(DamageType.Piercing, 1, :e.target);
-    };
+  tags place;
+  on healed {
+    usage 2;
+    listenTo all;
+    :damage(DamageType.Piercing, 1, :e.target);
   };
 };
 
@@ -162,14 +159,13 @@ define status {
  * 行动阶段开始时：使我方出战角色下次造成的伤害+1。
  * 可用次数：2
  */
-define card {
+define support {
   id 322025 as TheWhiteGloveAndTheFisherman;
   description "<color=#FFFFFFFF>行动阶段开始时：</color>使我方出战角色下次造成的伤害+1。\n<color=#FFFFFFFF>$[K3]：2</color>";
-  support ally {
-    on actionPhase {
-      usage 2;
-      :characterStatus(CalledInForCleanupActive1, $.my.active);
-    };
+  tags ally;
+  on actionPhase {
+    usage 2;
+    :characterStatus(CalledInForCleanupActive1, $.my.active);
   };
 };
 
@@ -184,7 +180,7 @@ const PassingOfJudgmentInEffect = 300003 as CombatStatusHandle;
  * 本回合中，对方牌手打出的3张事件牌无效。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330006 as PassingOfJudgment;
   // 费用改动
   legend;
@@ -219,23 +215,22 @@ const ConductorsTopHatInEffect = 301204 as StatusHandle;
  * 我方切换到所附属角色后：舍弃1张手牌，将2个元素骰转换为万能元素骰，并使角色下次使用技能或打出「天赋」时少花费1个元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312030 as ConductorsTopHat;
   description "<color=#FFFFFFFF>我方切换到所附属角色后：</color>$[K56]1张手牌，将2个元素骰转换为$[K411]骰，并使角色下次使用技能或打出「{SPRITE_PRESET#3006}天赋」时少花费1个元素骰。（每回合1次）\n（角色最多装备1件「{SPRITE_PRESET#3004}圣遗物」）";
   cost DiceType.Aligned, 1;
-  artifact {
-    on switchActive {
-      when :(
-        :e.switchInfo.to.id === :self.master.id &&
-          :player.hands.length >
-            (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ??
-              0)
-      );
-      usage perRound, 1;
-      :combatStatus(PhysicalDiscard);
-      :convertDice(DiceType.Omni, 2);
-      :characterStatus(ConductorsTopHatInEffect, :self.master);
-    };
+  artifact;
+  on switchActive {
+    when :(
+      :e.switchInfo.to.id === :self.master.id &&
+        :player.hands.length >
+          (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ??
+            0)
+    );
+    usage perRound, 1;
+    :combatStatus(PhysicalDiscard);
+    :convertDice(DiceType.Omni, 2);
+    :characterStatus(ConductorsTopHatInEffect, :self.master);
   };
 };
 
@@ -250,26 +245,25 @@ define card {
  * [3130021: 钩物巧技] (2*Void) 造成1点物理伤害，随机舍弃一张对方手牌，然后对手抓1张牌。
  * 如果我方手牌数不多于2，此特技少花费1个元素骰。
  */
-define card {
+define equipment {
   id 313002 as Yumkasaurus;
   description "$[K58]：$[S3130021]\n<color=#FFFFFFFF>$[K3]：2</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 1;
-  technique {
-    on deductOmniDiceTechnique {
-      when :(
-        :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
-      );
-      :e.deductOmniCost(1);
-    };
-    skill {
-      id 3130021 as ArtfulGrapple;
-      cost DiceType.Aligned, 2;
-      usage 2;
-      :damage(DamageType.Physical, 1);
-      :abortPreview();
-      :discard(:random(:oppPlayer.hands));
-      :drawCards(1, { who: "opp" });
-    };
+  technique;
+  on deductOmniDiceTechnique {
+    when :(
+      :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
+    );
+    :e.deductOmniCost(1);
+  };
+  skill {
+    id 3130021 as ArtfulGrapple;
+    cost DiceType.Aligned, 2;
+    usage 2;
+    :damage(DamageType.Physical, 1);
+    :abortPreview();
+    :discard(:random(:oppPlayer.hands));
+    :drawCards(1, { who: "opp" });
   };
 };
 
@@ -300,26 +294,25 @@ define summon {
  * 行动阶段开始，且此卡牌计数达到2时：弃置此牌，召唤愤怒的太郎丸。
  * 将此牌视为配件牌放置于我方召唤物区。
  */
-define card {
+define support {
   id 322024 as Taroumaru;
   description "<color=#FFFFFFFF>我方进行元素调和后：</color>累计1点计数，生成1个$[K411]骰。（最多触发2次）\n<color=#FFFFFFFF>行动阶段开始，且此卡牌计数达到2时：</color>弃置此牌，召唤<color=#FFFFFFFF>$[C302201]</color>。";
   cost DiceType.Void, 2;
-  support ally {
-    variable count, 0;
-    on discardOrTuneCard {
-      when :( :e.isTuning() );
-      usage 2 {
-        visible false;
-        autoDispose false;
-      };
-      :variables.count += 1;
-      :generateDice(DiceType.Omni, 1);
+  tags ally;
+  variable count, 0;
+  on discardOrTuneCard {
+    when :( :e.isTuning() );
+    usage 2 {
+      visible false;
+      autoDispose false;
     };
-    on actionPhase {
-      when :( :variables.count >= 2 );
-      :summon(TaromaruEnraged);
-      :dispose();
-    };
+    :variables.count += 1;
+    :generateDice(DiceType.Omni, 1);
+  };
+  on actionPhase {
+    when :( :variables.count >= 2 );
+    :summon(TaromaruEnraged);
+    :dispose();
   };
 };
 
@@ -332,29 +325,28 @@ define card {
  * 角色使用技能时：如果此牌已有「渔猎」，则消耗所有「渔猎」，使此技能伤害+1，并且每消耗1点「渔猎」就抓1张牌。
  * （「弓」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311207 as EndOfTheLine;
   description "<color=#FFFFFFFF>我方打出支援牌后：</color>此牌累积1点<color=#FFFFFFFF>「渔猎」</color>。（最多累积2点，每回合最多累积2点）\n<color=#FFFFFFFF>角色使用技能时：</color>如果此牌已有<color=#FFFFFFFF>「渔猎」</color>，则消耗所有<color=#FFFFFFFF>「渔猎」</color>，使此技能伤害+1，并且每消耗1点<color=#FFFFFFFF>「渔猎」</color>就抓1张牌。\n（<color=#FFFFFFFF>「{SPRITE_PRESET#3202}弓」角色</color>才能装备。角色最多装备1件「{SPRITE_PRESET#3003}武器」）";
   cost DiceType.Aligned, 2;
-  weapon bow {
-    variable fishing, 0 { range 2; };
-    on playCard {
-      when :( :e.card.definition.type === "support" && :variables.fishing < 2 );
-      usage perRound, 2 {
-        visible false;
-      };
-      :variables.fishing += 1;
+  weapon bow;
+  variable fishing, 0 { range 2; };
+  on playCard {
+    when :( :e.card.definition.type === "support" && :variables.fishing < 2 );
+    usage perRound, 2 {
+      visible false;
     };
-    on increaseSkillDamage {
-      when :( :variables.fishing );
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :variables.fishing );
-      const fishing = :variables.fishing;
-      :drawCards(fishing);
-      :variables.fishing = 0;
-    };
+    :variables.fishing += 1;
+  };
+  on increaseSkillDamage {
+    when :( :variables.fishing );
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :variables.fishing );
+    const fishing = :variables.fishing;
+    :drawCards(fishing);
+    :variables.fishing = 0;
   };
 };
 
@@ -368,18 +360,17 @@ define card {
  * （角色最多装备1个「特技」）
  * [3130041: 掘进突击] (2*Void) 抓2张牌，治疗附属角色1点。
  */
-define card {
+define equipment {
   id 313004 as Tepetlisaurus;
   description "$[K58]：$[S3130041]\n<color=#FFFFFFFF>$[K3]：2</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 2;
-  technique {
-    skill {
-      id 3130041 as BurrowingAssault;
-      usage 2;
-      cost DiceType.Void, 2;
-      :drawCards(2);
-      :heal(1, :self.master);
-    };
+  technique;
+  skill {
+    id 3130041 as BurrowingAssault;
+    usage 2;
+    cost DiceType.Void, 2;
+    :drawCards(2);
+    :heal(1, :self.master);
   };
 };
 
@@ -391,23 +382,22 @@ define card {
  * 我方打出「玛梅赫」以外的「料理」/「场地」/「伙伴」/「道具」行动牌后：累计1点计数。
  * 行动阶段开始，且此卡牌计数达到3时：从我方牌库底展示卡牌，直到出现1张「料理」/「场地」/「伙伴」/「道具」行动牌为止，将这张行动牌加入手牌，然后将你的牌库洗牌。
  */
-define card {
+define support {
   id 322021 as Mamere;
   description "<color=#FFFFFFFF>我方打出「玛梅赫」以外的「{SPRITE_PRESET#3101}料理」/「{SPRITE_PRESET#3104}场地」/「{SPRITE_PRESET#3103}伙伴」/「{SPRITE_PRESET#3102}道具」行动牌后：</color>累计1点计数。\n<color=#FFFFFFFF>行动阶段开始，且此卡牌计数达到3时：</color>从我方牌库底展示卡牌，直到出现1张「{SPRITE_PRESET#3101}料理」/「{SPRITE_PRESET#3104}场地」/「{SPRITE_PRESET#3103}伙伴」/「{SPRITE_PRESET#3102}道具」行动牌为止，将这张行动牌加入手牌，然后将你的牌库洗牌。";
-  support ally {
-    variable count, 0;
-    on playCard {
-      when :<boolean>(
-        :e.card.definition.id !== Mamere &&
-          :e.hasOneOfCardTag("food", "place", "ally", "item")
-      );
-      :variables.count += 1;
-    };
-    on actionPhase {
-      when :( :variables.count >= 3 );
-      // 未提及弃置或清零
-      :drawCards(1, { withOneOfTag: ["food", "place", "ally", "item"] });
-    };
+  tags ally;
+  variable count, 0;
+  on playCard {
+    when :<boolean>(
+      :e.card.definition.id !== Mamere &&
+        :e.hasOneOfCardTag("food", "place", "ally", "item")
+    );
+    :variables.count += 1;
+  };
+  on actionPhase {
+    when :( :variables.count >= 3 );
+    // 未提及弃置或清零
+    :drawCards(1, { withOneOfTag: ["food", "place", "ally", "item"] });
   };
 };
 
@@ -419,38 +409,37 @@ define card {
  * 行动阶段开始时：舍弃最多2张手牌，每舍弃1张，此牌就累积1点「记忆和梦」。（最多2点）
  * 我方角色使用技能时：如果我方本回合未打出过行动牌，则消耗1点「记忆和梦」，以使此技能少花费1个元素骰。
  */
-define card {
+define support {
   id 323008 as Kusava;
   description "<color=#FFFFFFFF>行动阶段开始时：</color>$[K56]最多2张手牌，每$[K56]1张，此牌就累积1点<color=#FFFFFFFF>「记忆和梦」</color>。（最多2点）\n<color=#FFFFFFFF>我方角色使用技能时：</color>如果我方本回合未打出过行动牌，则消耗1点<color=#FFFFFFFF>「记忆和梦」</color>，以使此技能少花费1个元素骰。";
   cost DiceType.Aligned, 1;
-  support item {
-    variable memory, 0 { range 2; };
-    variable cardPlayed, 0 {
-      visible false;
-    };
-    on actionPhase {
-      const count = Math.min(
-        2 - :variables.memory,
-        :player.hands.length -
-          (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ??
-            0),
-      );
-      if (count > 0) {
-        :combatStatus(PhysicalDiscard, "my", {
-          overrideVariables: { usage: count },
-        });
-        :variables.memory += count;
-      }
-      :variables.cardPlayed = 0;
-    };
-    on playCard {
-      :variables.cardPlayed = 1;
-    };
-    on deductOmniDiceSkill {
-      when :( !:variables.cardPlayed && :variables.memory > 0 );
-      :e.deductOmniCost(1);
-      :variables.memory -= 1;
-    };
+  tags item;
+  variable memory, 0 { range 2; };
+  variable cardPlayed, 0 {
+    visible false;
+  };
+  on actionPhase {
+    const count = Math.min(
+      2 - :variables.memory,
+      :player.hands.length -
+        (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ??
+          0),
+    );
+    if (count > 0) {
+      :combatStatus(PhysicalDiscard, "my", {
+        overrideVariables: { usage: count },
+      });
+      :variables.memory += count;
+    }
+    :variables.cardPlayed = 0;
+  };
+  on playCard {
+    :variables.cardPlayed = 1;
+  };
+  on deductOmniDiceSkill {
+    when :( !:variables.cardPlayed && :variables.memory > 0 );
+    :e.deductOmniCost(1);
+    :variables.memory -= 1;
   };
 };
 
@@ -461,7 +450,7 @@ define card {
  * @description
  * 选择一张我方支援区的牌，将其弃置。然后，从我方牌库底展示卡牌，直到出现1张支援牌为止，将这张支援牌加入手牌，然后将你的牌库洗牌。
  */
-define card {
+define eventCard {
   id 332029 as SunyataFlower;
   description "选择一张我方支援区的牌，<color=#FFFFFFFF>将其弃置</color>。然后，从我方牌库底展示卡牌，直到出现1张支援牌为止，将这张支援牌加入手牌，然后将你的牌库洗牌。";
   addTarget $.my.support;
@@ -600,18 +589,17 @@ const CeremonialCrystalshot = 16082 as SkillHandle;
  * 装备有此牌的娜维娅使用技能后：生成1张裂晶弹片，加入手牌。（每回合1次）
  * （牌组中包含娜维娅，才能加入牌组）
  */
-define card {
+define equipment {
   id 216081 as UndisclosedDistributionChannels;
   description "$[K1]：我方出战角色为<color=#FFFFFFFF>$[A1608]</color>时，装备此牌。\n$[A1608]装备此牌后，立刻使用一次<color=#FFD780FF>$[S16082]</color>。\n装备有此牌的$[A1608]使用技能后：生成1张<color=#FFFFFFFF>$[C116081]</color>，加入手牌。（每回合1次）\n（牌组中包含$[A1608]，才能加入牌组）";
   cost DiceType.Geo, 3;
-  talent Navia {
-    on staged {
-      :useSkill(CeremonialCrystalshot);
-    };
-    on useSkill {
-      usage perRound, 1;
-      :createHandCard(CrystalShrapnel);
-    };
+  talent Navia;
+  on staged {
+    :useSkill(CeremonialCrystalshot);
+  };
+  on useSkill {
+    usage perRound, 1;
+    :createHandCard(CrystalShrapnel);
   };
 };
 
@@ -624,30 +612,29 @@ define card {
  * 角色造成伤害时：如果此牌已有「坚忍标记」，则消耗所有「坚忍标记」，使此伤害+1，并且每消耗1点「坚忍标记」就抓1张牌。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311309 as PortablePowerSaw;
   description "<color=#FFFFFFFF>所附属角色受到伤害时：</color>如可能，$[K56]1张手牌，以抵消1点伤害，然后累积1点<color=#FFFFFFFF>「坚忍标记」</color>。（每回合1次）\n<color=#FFFFFFFF>角色造成伤害时：</color>如果此牌已有<color=#FFFFFFFF>「坚忍标记」</color>，则消耗所有<color=#FFFFFFFF>「坚忍标记」</color>，使此伤害+1，并且每消耗1点<color=#FFFFFFFF>「坚忍标记」</color>就抓1张牌。\n（<color=#FFFFFFFF>「{SPRITE_PRESET#3203}双手剑」角色</color>才能装备。角色最多装备1件「{SPRITE_PRESET#3003}武器」）";
   cost DiceType.Aligned, 2;
-  weapon claymore {
-    tags barrier;
-    variable barrierUsage, 0; // no io hint for now
-    variable stoic, 0;
-    on decreaseDamaged {
-      when :(
-        :player.hands.length >
-          (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ?? 0)
-      );
-      usage perRound, 1;
-      :combatStatus(PhysicalDiscard);
-      :e.decreaseDamage(1);
-      :variables.stoic += 1;
-    };
-    on increaseSkillDamage {
-      when :( :variables.stoic > 0 );
-      :e.increaseDamage(1);
-      :drawCards(:variables.stoic);
-      :variables.stoic = 0;
-    };
+  weapon claymore;
+  tags barrier;
+  variable barrierUsage, 0; // no io hint for now
+  variable stoic, 0;
+  on decreaseDamaged {
+    when :(
+      :player.hands.length >
+        (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ?? 0)
+    );
+    usage perRound, 1;
+    :combatStatus(PhysicalDiscard);
+    :e.decreaseDamage(1);
+    :variables.stoic += 1;
+  };
+  on increaseSkillDamage {
+    when :( :variables.stoic > 0 );
+    :e.increaseDamage(1);
+    :drawCards(:variables.stoic);
+    :variables.stoic = 0;
   };
 };
 
@@ -662,37 +649,36 @@ define card {
  * （角色最多装备1个「特技」）
  * [3130063: 迅疾滑翔] () 切换到下一个角色。
  */
-define card {
+define equipment {
   id 313006 as Qucusaurus;
   description "<color=#FFFFFFFF>附属角色切换为出战角色时：</color>如可能，$[K56]1张手牌，将此次切换视为「$[K2]」而非「$[K1]」，少花费1个元素骰。\n$[K58]：$[S3130063]\n<color=#FFFFFFFF>$[K3]：1</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 1;
-  technique {
-    variable deductDiceTriggered, 0 {
-      visible false;
-    };
-    on deductOmniDiceSwitch {
-      // 绒翼龙只在可以减费时生效
-      when :(
-        :e.action.to.id === :self.master.id && // 附属角色切换为出战角色
-          :player.hands.length >
-            (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ??
-              0)
-      );
-      :variables.deductDiceTriggered = 1;
-      :combatStatus(PhysicalDiscard);
-      :e.deductOmniCost(1);
-    };
-    on beforeFastSwitch {
-      // 该效果官方也可以残留到下次生效
-      when :( :variables.deductDiceTriggered ); // 将此次切换视为「快速行动」
-      :variables.deductDiceTriggered = 0;
-      :e.setFastAction();
-    };
-    skill {
-      id 3130063 as SwiftGlide;
-      usage 1;
-      :switchActive($.my.next);
-    };
+  technique;
+  variable deductDiceTriggered, 0 {
+    visible false;
+  };
+  on deductOmniDiceSwitch {
+    // 绒翼龙只在可以减费时生效
+    when :(
+      :e.action.to.id === :self.master.id && // 附属角色切换为出战角色
+        :player.hands.length >
+          (:query($.my.combatStatus.def(PhysicalDiscard))?.variables.usage ??
+            0)
+    );
+    :variables.deductDiceTriggered = 1;
+    :combatStatus(PhysicalDiscard);
+    :e.deductOmniCost(1);
+  };
+  on beforeFastSwitch {
+    // 该效果官方也可以残留到下次生效
+    when :( :variables.deductDiceTriggered ); // 将此次切换视为「快速行动」
+    :variables.deductDiceTriggered = 0;
+    :e.setFastAction();
+  };
+  skill {
+    id 3130063 as SwiftGlide;
+    usage 1;
+    :switchActive($.my.next);
   };
 };
 

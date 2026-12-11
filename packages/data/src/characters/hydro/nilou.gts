@@ -162,13 +162,12 @@ define character {
  * 装备有此牌的妮露在场时：我方丰穰之核造成的伤害+1。
  * （牌组中包含妮露，才能加入牌组）
  */
-define card {
+define equipment {
   id 212081 as TheStarrySkiesTheirFlowersRain;
   since "v4.2.0";
   cost DiceType.Hydro, 3;
-  talent Nilou {
-    on staged {
-      :useSkill(DanceOfHaftkarsvar);
-    };
+  talent Nilou;
+  on staged {
+    :useSkill(DanceOfHaftkarsvar);
   };
 };

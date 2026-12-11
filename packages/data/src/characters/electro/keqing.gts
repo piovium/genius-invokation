@@ -140,7 +140,7 @@ define character {
  * 战斗行动：将刻晴切换到场上，立刻使用星斗归位。本次星斗归位会为刻晴附属雷元素附魔，但是不会再生成雷楔。
  * （刻晴使用星斗归位时，如果此牌在手中：不会再生成雷楔，而是改为舍弃此牌，并为刻晴附属雷元素附魔）
  */
-define card {
+define eventCard {
   id 114031 as LightningStiletto;
   since "v3.3.0";
   undiscoverable;
@@ -164,13 +164,12 @@ define card {
  * 初始持续回合+1，并且会使所附属角色造成的雷元素伤害+1。
  * （牌组中包含刻晴，才能加入牌组）
  */
-define card {
+define equipment {
   id 214031 as ThunderingPenance;
   since "v3.3.0";
   cost DiceType.Electro, 3;
-  talent Keqing {
-    on staged {
-      :useSkill(StellarRestoration);
-    };
+  talent Keqing;
+  on staged {
+    :useSkill(StellarRestoration);
   };
 };

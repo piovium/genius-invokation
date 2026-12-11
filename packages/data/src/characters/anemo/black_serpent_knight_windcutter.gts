@@ -179,25 +179,24 @@ define character {
  * 行动阶段开始时：如果敌方手牌数量大于等于7，则敌方出战角色附属1层抗性；如果我方手牌数量大于等于7，则我方出战角色附属2层抗性。
  * （牌组中包含黑蛇骑士·斩风之剑，才能加入牌组）
  */
-define card {
+define equipment {
   id 225041 as OnceTheLoneWindThatKeptTheDarkCalamityAtBay;
   since "v6.7.0";
   cost DiceType.Anemo, 3;
-  talent BlackSerpentKnightWindcutter {
-    on staged {
-      :useSkill(RisingSlash);
-    };
-    on actionPhase {
-      if (:oppPlayer.hands.length >= 7) {
-        :characterStatus(RES, $.opp.active);
-      }
-      if (:player.hands.length >= 7) {
-        :characterStatus(RES, $.my.active, {
-          overrideVariables: {
-            usage: 2,
-          },
-        });
-      }
-    };
+  talent BlackSerpentKnightWindcutter;
+  on staged {
+    :useSkill(RisingSlash);
+  };
+  on actionPhase {
+    if (:oppPlayer.hands.length >= 7) {
+      :characterStatus(RES, $.opp.active);
+    }
+    if (:player.hands.length >= 7) {
+      :characterStatus(RES, $.my.active, {
+        overrideVariables: {
+          usage: 2,
+        },
+      });
+    }
   };
 };

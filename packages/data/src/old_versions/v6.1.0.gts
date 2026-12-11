@@ -166,7 +166,7 @@ define skill {
  * 所有我方角色获得饱腹，抓3张牌，下2次切换角色少花费1个元素骰。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333027 as private SingYourHeartOut;
   until "v6.1.0";
   cost DiceType.Void, 3;
@@ -214,7 +214,7 @@ define summon {
  * 治疗我方出战角色2点。然后，治疗所有我方后台角色1点。
  * （牌组包含至少2个水元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331202 as private ElementalResonanceSoothingWater;
   until "v6.1.0";
   cost DiceType.Hydro, 1;

@@ -120,17 +120,16 @@ define character {
  * 装备有此牌的圣骸角鳄在场时，我方使用噬骸能量块后，治疗我方受伤最多的角色1点。
  * （牌组中包含圣骸角鳄，才能加入牌组）
  */
-define card {
+define equipment {
   id 222071 as DeathlyOverflow;
   since "v6.3.0";
   cost DiceType.Hydro, 1;
-  talent ConsecratedHornedCrocodile, none {
-    on staged {
-      :createHandCard(BonecrunchersEnergyBlock);
-    };
-    on playCard {
-      when :( :e.card.definition.id === BonecrunchersEnergyBlock );
-      :heal(1, $.macros.myMostInjured);
-    };
+  talent ConsecratedHornedCrocodile, none;
+  on staged {
+    :createHandCard(BonecrunchersEnergyBlock);
+  };
+  on playCard {
+    when :( :e.card.definition.id === BonecrunchersEnergyBlock );
+    :heal(1, $.macros.myMostInjured);
   };
 };

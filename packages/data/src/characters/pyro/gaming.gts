@@ -172,23 +172,22 @@ define character {
  * 所附属角色使用「元素战技」后：治疗所附属角色2点。（每回合1次）
  * （牌组中包含嘉明，才能加入牌组）
  */
-define card {
+define equipment {
   id 213161 as BringerOfBlessing;
   since "v6.2.0";
   cost DiceType.Pyro, 3;
   cost DiceType.Energy, 3;
-  talent Gaming {
-    on staged {
-      :useSkill(SuannisGildedDance);
-    };
-    on increaseSkillDamage {
-      when :( :isUsingPlungingSkill(:e.via) );
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :e.isSkillType("elemental") );
-      usage perRound, 1;
-      :heal(2, :self.master);
-    };
+  talent Gaming;
+  on staged {
+    :useSkill(SuannisGildedDance);
+  };
+  on increaseSkillDamage {
+    when :( :isUsingPlungingSkill(:e.via) );
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :e.isSkillType("elemental") );
+    usage perRound, 1;
+    :heal(2, :self.master);
   };
 };

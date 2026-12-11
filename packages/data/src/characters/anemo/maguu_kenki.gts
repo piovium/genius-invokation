@@ -163,13 +163,12 @@ define character {
  * 装备有此牌的魔偶剑鬼使用孤风刀势后，我方切换到后一个角色；使用霜驰影突后，我方切换到前一个角色。
  * （牌组中包含魔偶剑鬼，才能加入牌组）
  */
-define card {
+define equipment {
   id 225011 as TranscendentAutomaton;
   since "v3.3.0";
   cost DiceType.Anemo, 3;
-  talent MaguuKenki {
-    on staged {
-      :useSkill(BlusteringBlade);
-    };
+  talent MaguuKenki;
+  on staged {
+    :useSkill(BlusteringBlade);
   };
 };

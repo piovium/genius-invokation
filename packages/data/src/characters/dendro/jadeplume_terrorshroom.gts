@@ -148,13 +148,12 @@ define character {
  * 装备有此牌的翠翎恐蕈，可累积的「活化激能」层数+1。
  * （牌组中包含翠翎恐蕈，才能加入牌组）
  */
-define card {
+define equipment {
   id 227011 as ProliferatingSpores;
   since "v3.3.0";
   cost DiceType.Dendro, 3;
-  talent JadeplumeTerrorshroom {
-    on staged {
-      :useSkill(VolatileSporeCloud);
-    };
+  talent JadeplumeTerrorshroom;
+  on staged {
+    :useSkill(VolatileSporeCloud);
   };
 };

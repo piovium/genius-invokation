@@ -66,7 +66,7 @@ import { SuperlativeSuperstrength } from "../characters/geo/arataki_itto.gts";
  * 我方出战角色的元素类型为冰/水/火/雷/草时，才能打出：对我方所有角色附着我方出战角色类型的元素。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330003 as private JoyousCelebration;
   until "v4.1.0";
   cost DiceType.Aligned, 1;
@@ -97,14 +97,13 @@ define card {
  * 装备有此牌的行秋生成的雨帘剑，初始可用次数+1。
  * （牌组中包含行秋，才能加入牌组）
  */
-define card {
+define equipment {
   id 212021 as private TheScentRemained;
   until "v4.1.0";
   cost DiceType.Hydro, 4;
-  talent Xingqiu {
-    on staged {
-      :useSkill(FatalRainscreen);
-    };
+  talent Xingqiu;
+  on staged {
+    :useSkill(FatalRainscreen);
   };
 };
 
@@ -137,14 +136,13 @@ define combatStatus {
  * 初始持续回合+1，并且会使所附属角色切换到其他角色时元素骰费用+1。
  * （牌组中包含愚人众·藏镜仕女，才能加入牌组）
  */
-define card {
+define equipment {
   id 222021 as private MirrorCage;
   until "v4.1.0";
   cost DiceType.Hydro, 4;
-  talent MirrorMaiden {
-    on staged {
-      :useSkill(InfluxBlast);
-    };
+  talent MirrorMaiden;
+  on staged {
+    :useSkill(InfluxBlast);
   };
 };
 
@@ -157,19 +155,18 @@ define card {
  * 装备有此牌的芭芭拉在场时，歌声之环会使我方执行「切换角色」行动时少花费1个元素骰。（每回合1次）
  * （牌组中包含芭芭拉，才能加入牌组）
  */
-define card {
+define equipment {
   id 212011 as private GloriousSeason;
   until "v4.1.0";
   cost DiceType.Hydro, 4;
-  talent Barbara {
-    on staged {
-      :useSkill(LetTheShowBegin);
-    };
-    on deductOmniDiceSwitch {
-      when :( :query($.my.summon.def(MelodyLoop)) );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  talent Barbara;
+  on staged {
+    :useSkill(LetTheShowBegin);
+  };
+  on deductOmniDiceSwitch {
+    when :( :query($.my.summon.def(MelodyLoop)) );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -180,7 +177,7 @@ define card {
  * 战斗行动：我方出战角色为无相之雷时，治疗该角色3点，并附属雷晶核心。
  * （牌组中包含无相之雷，才能加入牌组）
  */
-define card {
+define eventCard {
   id 224011 as private AbsorbingPrism;
   until "v4.1.0";
   cost DiceType.Electro, 3;
@@ -199,14 +196,13 @@ define card {
  * 初始持续回合+1，并且使我方单手剑、双手剑或长柄武器角色的普通攻击伤害+1。
  * （牌组中包含重云，才能加入牌组）
  */
-define card {
+define equipment {
   id 211041 as SteadyBreathing;
   until "v4.1.0";
   cost DiceType.Cryo, 4;
-  talent Chongyun {
-    on staged {
-      :useSkill(ChonghuasLayeredFrost);
-    };
+  talent Chongyun;
+  on staged {
+    :useSkill(ChonghuasLayeredFrost);
   };
 };
 
@@ -257,14 +253,13 @@ define combatStatus {
  * 装备有此牌的香菱使用锅巴出击时：自身也会造成1点火元素伤害。
  * （牌组中包含香菱，才能加入牌组）
  */
-define card {
+define equipment {
   id 213021 as Crossfire;
   until "v4.1.0";
   cost DiceType.Pyro, 4;
-  talent Xiangling {
-    on staged {
-      :useSkill(GuobaAttack);
-    };
+  talent Xiangling;
+  on staged {
+    :useSkill(GuobaAttack);
   };
 };
 
@@ -304,15 +299,14 @@ define status {
  * 装备有此牌的坎蒂丝生成的赤冕祝祷额外具有以下效果：我方角色普通攻击后：造成1点水元素伤害。（每回合1次）
  * （牌组中包含坎蒂丝，才能加入牌组）
  */
-define card {
+define equipment {
   id 212071 as private TheOverflow;
   until "v4.1.0";
   cost DiceType.Hydro, 4;
   cost DiceType.Energy, 2;
-  talent Candace {
-    on staged {
-      :useSkill(SacredRiteWagtailsTide);
-    };
+  talent Candace;
+  on staged {
+    :useSkill(SacredRiteWagtailsTide);
   };
 };
 
@@ -325,24 +319,23 @@ define card {
  * 装备有此牌的雷泽使用利爪与苍雷后：使我方一个雷元素角色获得1点充能。（出战角色优先）
  * （牌组中包含雷泽，才能加入牌组）
  */
-define card {
+define equipment {
   id 214021 as private Awakening;
   until "v4.1.0";
   cost DiceType.Electro, 4;
-  talent Razor {
-    on staged {
-      :useSkill(ClawAndThunder);
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === ClawAndThunder );
-      :gainEnergy(
-        1,
-        $.my.character
-          .tag("electro")
-          .intersection($.any.var("energy", "<", "maxEnergy"))
-          .limit(1),
-      );
-    };
+  talent Razor;
+  on staged {
+    :useSkill(ClawAndThunder);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === ClawAndThunder );
+    :gainEnergy(
+      1,
+      $.my.character
+        .tag("electro")
+        .intersection($.any.var("energy", "<", "maxEnergy"))
+        .limit(1),
+    );
   };
 };
 
@@ -403,20 +396,19 @@ export const TriggerBeidouTalent = customEvent("beidou/triggerTalent");
  * 装备有此牌的北斗使用踏潮时：如果准备技能期间受到过伤害，则使北斗本回合内「普通攻击」少花费1个无色元素。（最多触发2次）
  * （牌组中包含北斗，才能加入牌组）
  */
-define card {
+define equipment {
   id 214051 as private LightningStorm;
   until "v4.1.0";
   cost DiceType.Electro, 3;
-  talent Beidou {
-    on staged {
-      :useSkill(Tidecaller);
+  talent Beidou;
+  on staged {
+    :useSkill(Tidecaller);
+  };
+  on TriggerBeidouTalent {
+    usage 2 {
+      autoDispose false;
     };
-    on TriggerBeidouTalent {
-      usage 2 {
-        autoDispose false;
-      };
-      :characterStatus(SummonerOfLightning, :self.master);
-    };
+    :characterStatus(SummonerOfLightning, :self.master);
   };
 };
 
@@ -429,15 +421,14 @@ define card {
  * 装备有此牌的九条裟罗在场时，我方附属有鸣煌护持的雷元素角色，元素战技和元素爆发造成的伤害额外+1。
  * （牌组中包含九条裟罗，才能加入牌组）
  */
-define card {
+define equipment {
   id 214061 as private SinOfPride;
   until "v4.1.0";
   cost DiceType.Electro, 4;
   cost DiceType.Energy, 3;
-  talent KujouSara {
-    on staged {
-      :useSkill(SubjugationKoukouSendou);
-    };
+  talent KujouSara;
+  on staged {
+    :useSkill(SubjugationKoukouSendou);
   };
 };
 
@@ -450,25 +441,24 @@ define card {
  * 装备有此牌的赛诺在启途誓使的「凭依」级数为3或5时使用秘仪·律渊渡魂时，造成的伤害额外+1。
  * （牌组中包含赛诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 214041 as private FeatherfallJudgment;
   until "v4.1.0";
   cost DiceType.Electro, 3;
-  talent Cyno {
-    on staged {
-      :useSkill(SecretRiteChasmicSoulfarer);
+  talent Cyno;
+  on staged {
+    :useSkill(SecretRiteChasmicSoulfarer);
+  };
+  on increaseSkillDamage {
+    when :{
+      const status = :self.master.hasStatus(PactswornPathclearer)!;
+      const reliance = status.variables.reliance;
+      return (
+        (reliance === 3 || reliance === 5) &&
+        :e.via.definition.id === SecretRiteChasmicSoulfarer
+      );
     };
-    on increaseSkillDamage {
-      when :{
-        const status = :self.master.hasStatus(PactswornPathclearer)!;
-        const reliance = status.variables.reliance;
-        return (
-          (reliance === 3 || reliance === 5) &&
-          :e.via.definition.id === SecretRiteChasmicSoulfarer
-        );
-      };
-      :e.increaseDamage(1);
-    };
+    :e.increaseDamage(1);
   };
 };
 
@@ -516,22 +506,21 @@ define skill {
  * 安柏普通攻击后：如果此牌和兔兔伯爵仍在场，则引爆兔兔伯爵，造成3点火元素伤害。
  * （牌组中包含安柏，才能加入牌组）
  */
-define card {
+define equipment {
   id 213041 as private BunnyTriggered;
   until "v4.1.0";
   cost DiceType.Pyro, 3;
-  talent Amber {
-    on staged {
-      :useSkill(ExplosivePuppet);
-    };
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      const bunny = :query($.my.summon.def(BaronBunny));
-      if (bunny) {
-        :damage(DamageType.Pyro, 3);
-        bunny.dispose();
-      }
-    };
+  talent Amber;
+  on staged {
+    :useSkill(ExplosivePuppet);
+  };
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    const bunny = :query($.my.summon.def(BaronBunny));
+    if (bunny) {
+      :damage(DamageType.Pyro, 3);
+      bunny.dispose();
+    }
   };
 };
 
@@ -600,15 +589,14 @@ define character {
  * 装备有此牌的琴在场时，蒲公英领域会使我方造成的风元素伤害+1。
  * （牌组中包含琴，才能加入牌组）
  */
-define card {
+define equipment {
   id 215021 as private LandsOfDandelion;
   until "v4.1.0";
   cost DiceType.Anemo, 4;
   cost DiceType.Energy, 3;
-  talent Jean {
-    on staged {
-      :useSkill(DandelionBreeze);
-    };
+  talent Jean;
+  on staged {
+    :useSkill(DandelionBreeze);
   };
 };
 
@@ -638,20 +626,19 @@ define status {
  * 装备有此牌的烟绯进行重击时：对生命值不多于6的敌人造成的伤害+1。
  * （牌组中包含烟绯，才能加入牌组）
  */
-define card {
+define equipment {
   id 213081 as private RightOfFinalInterpretation;
   until "v4.1.0";
   cost DiceType.Pyro, 1;
   cost DiceType.Void, 2;
-  talent Yanfei {
-    variable triggerSeal, 0;
-    on staged {
-      :useSkill(SealOfApproval);
-    };
-    on increaseSkillDamage {
-      when :( :isUsingChargedSkill(:e.via) && :e.target.health <= 6 );
-      :e.increaseDamage(1);
-    };
+  talent Yanfei;
+  variable triggerSeal, 0;
+  on staged {
+    :useSkill(SealOfApproval);
+  };
+  on increaseSkillDamage {
+    when :( :isUsingChargedSkill(:e.via) && :e.target.health <= 6 );
+    :e.increaseDamage(1);
   };
 };
 

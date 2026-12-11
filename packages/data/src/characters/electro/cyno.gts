@@ -141,24 +141,23 @@ define character {
  * 装备有此牌的赛诺在启途誓使的「凭依」级数至少为2时，使用秘仪·律渊渡魂造成的伤害+1。（每回合至多2次）
  * （牌组中包含赛诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 214041 as FeatherfallJudgment;
   since "v3.3.0";
   cost DiceType.Electro, 3;
-  talent Cyno {
-    on staged {
-      :useSkill(SecretRiteChasmicSoulfarer);
+  talent Cyno;
+  on staged {
+    :useSkill(SecretRiteChasmicSoulfarer);
+  };
+  on increaseSkillDamage {
+    when :{
+      const status = :self.master.hasStatus(PactswornPathclearer)!;
+      return (
+        status.variables.reliance >= 2 &&
+        :e.via.definition.id === SecretRiteChasmicSoulfarer
+      );
     };
-    on increaseSkillDamage {
-      when :{
-        const status = :self.master.hasStatus(PactswornPathclearer)!;
-        return (
-          status.variables.reliance >= 2 &&
-          :e.via.definition.id === SecretRiteChasmicSoulfarer
-        );
-      };
-      usage perRound, 2;
-      :e.increaseDamage(1);
-    };
+    usage perRound, 2;
+    :e.increaseDamage(1);
   };
 };

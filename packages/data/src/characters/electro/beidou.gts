@@ -172,13 +172,12 @@ define character {
  * 装备有此牌的北斗使用踏潮后：使北斗本回合内「普通攻击」少花费1个无色元素。（最多触发2次）
  * （牌组中包含北斗，才能加入牌组）
  */
-define card {
+define equipment {
   id 214051 as LightningStorm;
   since "v3.4.0";
   cost DiceType.Electro, 3;
-  talent Beidou {
-    on staged {
-      :useSkill(Tidecaller);
-    };
+  talent Beidou;
+  on staged {
+    :useSkill(Tidecaller);
   };
 };

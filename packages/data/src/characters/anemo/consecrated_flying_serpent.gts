@@ -161,17 +161,16 @@ define character {
  * 装备有此牌的圣骸飞蛇在场，我方打出噬骸能量块后：本回合中，我方下次切换角色后生成1个出战角色类型的元素骰。
  * （牌组中包含圣骸飞蛇，才能加入牌组）
  */
-define card {
+define equipment {
   id 225031 as DeathlyCyclone;
   since "v4.7.0";
   cost DiceType.Anemo, 1;
-  talent ConsecratedFlyingSerpent, none {
-    on staged {
-      :createHandCard(BonecrunchersEnergyBlock);
-    };
-    on playCard {
-      when :( :e.card.definition.id === BonecrunchersEnergyBlock );
-      :combatStatus(DeathlyCycloneInEffect);
-    };
+  talent ConsecratedFlyingSerpent, none;
+  on staged {
+    :createHandCard(BonecrunchersEnergyBlock);
+  };
+  on playCard {
+    when :( :e.card.definition.id === BonecrunchersEnergyBlock );
+    :combatStatus(DeathlyCycloneInEffect);
   };
 };

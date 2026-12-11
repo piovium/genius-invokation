@@ -197,20 +197,19 @@ define character {
  * 无相之水或水滴造成伤害后，治疗我方生命值最低的魔物1点。（每回合3次）
  * （牌组中包含无相之水，才能加入牌组）
  */
-define card {
+define equipment {
   id 222081 as TreacherousTorrent;
   since "v7.0.0";
   cost DiceType.Hydro, 1;
-  talent HydroHypostasis, none {
-    on dealDamage {
-      when :(
-        ([HydroHypostasis, WaterDroplet] as number[]).includes(
-          :e.firstSource.definition.id,
-        )
-      );
-      listenTo samePlayer;
-      usage perRound, 3;
-      :heal(1, $.my.character.tag("monster").orderBy("health").limit(1));
-    };
+  talent HydroHypostasis, none;
+  on dealDamage {
+    when :(
+      ([HydroHypostasis, WaterDroplet] as number[]).includes(
+        :e.firstSource.definition.id,
+      )
+    );
+    listenTo samePlayer;
+    usage perRound, 3;
+    :heal(1, $.my.character.tag("monster").orderBy("health").limit(1));
   };
 };

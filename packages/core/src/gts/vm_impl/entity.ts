@@ -178,7 +178,8 @@ export class EntityModel implements ICaller {
   type: ExEntityType;
   tags: ((string & {}) | EntityTag)[] = [];
   versionInfo: VersionInfo | null = null;
-  obtainable: boolean = true;
+  obtainable = true;
+  disableTuning = false;
 
   varConfigs = new Map<string, VariableConfig>();
   #declaredUsages = new Map<string, DeclaredUsageInfo>();
@@ -298,8 +299,8 @@ export class EntityModel implements ICaller {
       return {
         __definition: "entities",
         id: this.id,
-        obtainable: true,
-        disableTuning: false,
+        obtainable: this.obtainable,
+        disableTuning: this.disableTuning,
         version: this.versionInfo ?? DEFAULT_VERSION_INFO,
         visibleVarName: this.visibleVarName,
         varConfigs: Object.fromEntries(this.varConfigs),
@@ -490,7 +491,7 @@ export var DEFAULT_ENTITY_VM_META = {
   id: 0 as number,
   type: "" as ExEntityType,
   variables: null as never,
-  stagedEventArgType: null as never,
+  stagedEventArgType: null as unknown,
   associatedExtension: null as never,
   snippets: {},
 } as const satisfies EntityVMMeta;
@@ -585,7 +586,11 @@ interface TriggeredSkillVMMetaFromEntityLike<
 export interface TriggeredSkillVMMetaFromEntity<
   Meta extends EntityVMMeta,
   EventName extends DetailedEventNames | CustomEvent,
-> extends TriggeredSkillVMMetaFromEntityLike<Meta, EventName, "onStage"> {}
+> extends TriggeredSkillVMMetaFromEntityLike<
+  Meta,
+  EventName,
+  Meta["type"] extends "eventCard" ? "offStage" : "onStage"
+> {}
 export interface TriggeredSkillVMMetaFromCard<
   Meta extends EntityVMMeta,
   EventName extends DetailedEventNames | CustomEvent,

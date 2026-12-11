@@ -69,31 +69,30 @@ define status {
  * [1161023: ] ()
  * [1161024: ] ()
  */
-define card {
+define equipment {
   id 116102 as TurboTwirly;
   since "v5.5.0";
-  technique {
-    nightsoul;
-    on switchActive {
-      when :( :e.switchInfo.from?.id === :self.master.id );
-      :consumeNightsoul(:self.master);
-      :summon(TurboTwirlyLetItRip);
-    };
-    skill {
-      id 1161021 as TwirlyTwirlyBamBam;
-      cost DiceType.Geo, 1;
-      :consumeNightsoul(:self.master);
-      const field = :query($.my.combatStatus.def(TurboDrillField));
-      if (field) {
-        :damage(DamageType.Geo, 3);
-        :damage(DamageType.Piercing, 2, $.opp.next);
-        :consumeUsage(1, field);
-      } else {
-        :damage(DamageType.Geo, 2);
-        :damage(DamageType.Piercing, 1, $.opp.next);
-      }
-      :emitCustomEvent(TurboTwirlyTriggered);
-    };
+  technique;
+  nightsoul;
+  on switchActive {
+    when :( :e.switchInfo.from?.id === :self.master.id );
+    :consumeNightsoul(:self.master);
+    :summon(TurboTwirlyLetItRip);
+  };
+  skill {
+    id 1161021 as TwirlyTwirlyBamBam;
+    cost DiceType.Geo, 1;
+    :consumeNightsoul(:self.master);
+    const field = :query($.my.combatStatus.def(TurboDrillField));
+    if (field) {
+      :damage(DamageType.Geo, 3);
+      :damage(DamageType.Piercing, 2, $.opp.next);
+      :consumeUsage(1, field);
+    } else {
+      :damage(DamageType.Geo, 2);
+      :damage(DamageType.Piercing, 1, $.opp.next);
+    }
+    :emitCustomEvent(TurboTwirlyTriggered);
   };
 };
 
@@ -184,15 +183,14 @@ define character {
  * 我方冲天转转或冲天转转·脱离触发效果后，抓1张牌。（每回合1次）
  * （牌组中包含卡齐娜，才能加入牌组）
  */
-define card {
+define equipment {
   id 216101 as NightRealmsGiftHeartOfUnity;
   since "v5.5.0";
   cost DiceType.Geo, 1;
-  talent Kachina, none {
-    on TurboTwirlyTriggered {
-      listenTo samePlayer;
-      usage perRound, 1;
-      :drawCards(1);
-    };
+  talent Kachina, none;
+  on TurboTwirlyTriggered {
+    listenTo samePlayer;
+    usage perRound, 1;
+    :drawCards(1);
   };
 };

@@ -24,7 +24,7 @@ import { RES } from "../../commons.gts";
  * 战斗行动：奈芙尔为出战角色时可以使用。
  * 奈芙尔使用技能：幻戏。
  */
-define card {
+define eventCard {
   id 117121 as SeedsOfDeceit;
   since "v6.7.0";
   cost DiceType.Dendro, 5;
@@ -187,28 +187,27 @@ define character {
  * 我方奈芙尔使用幻戏造成伤害后：抓1张牌，并赋予我方手牌和牌组中所有诳言之核费用降低。（每回合2次）
  * （牌组中包含奈芙尔，才能加入牌组）
  */
-define card {
+define equipment {
   id 217121 as VictoryFlowsFromTheTurningOfTides;
   since "v6.7.0";
   cost DiceType.Dendro, 3;
-  talent Nefer, none {
-    defineSnippet attachCostReductionToSeedsOfDeceit {
-      const deceitCards = :queryAll(
-        $.union($.my.hand.def(SeedsOfDeceit), $.my.pile.def(SeedsOfDeceit)),
-      );
-      for (const card of deceitCards) {
-        :attachCostReduction(card);
-      }
-    };
-    on staged {
-      :createPileCards(SeedsOfDeceit, 3, "spaceAround");
-      :callSnippet.attachCostReductionToSeedsOfDeceit();
-    };
-    on skillDamage {
-      when :( :e.damages[0].via.definition.id === PhantasmPerformance );
-      usage perRound, 2;
-      :drawCards(1);
-      :callSnippet.attachCostReductionToSeedsOfDeceit();
-    };
+  talent Nefer, none;
+  defineSnippet attachCostReductionToSeedsOfDeceit {
+    const deceitCards = :queryAll(
+      $.union($.my.hand.def(SeedsOfDeceit), $.my.pile.def(SeedsOfDeceit)),
+    );
+    for (const card of deceitCards) {
+      :attachCostReduction(card);
+    }
+  };
+  on staged {
+    :createPileCards(SeedsOfDeceit, 3, "spaceAround");
+    :callSnippet.attachCostReductionToSeedsOfDeceit();
+  };
+  on skillDamage {
+    when :( :e.damages[0].via.definition.id === PhantasmPerformance );
+    usage perRound, 2;
+    :drawCards(1);
+    :callSnippet.attachCostReductionToSeedsOfDeceit();
   };
 };

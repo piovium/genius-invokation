@@ -260,15 +260,14 @@ define skill {
  * 厄灵·炎之魔蝎的减伤效果改为每回合至多2次。
  * （牌组中包含镀金旅团·炽沙叙事人，才能加入牌组）
  */
-define card {
+define equipment {
   id 223031 as private Scorpocalypse;
   until "v5.0.0";
   cost DiceType.Pyro, 3;
   cost DiceType.Energy, 2;
-  talent EremiteScorchingLoremaster {
-    on staged {
-      :useSkill(SpiritOfOmensAwakeningPyroScorpion);
-    };
+  talent EremiteScorchingLoremaster;
+  on staged {
+    :useSkill(SpiritOfOmensAwakeningPyroScorpion);
   };
 };
 

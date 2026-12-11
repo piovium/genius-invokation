@@ -15,7 +15,7 @@
 
 export { default } from "./vm_impl/index";
 export { CharacterModel, CharacterViewModel, type CharacterVMMeta } from "./vm_impl/character";
-export { CardModel, CardViewModel } from "./vm_impl/card";
+export { CardModel, SupportViewModel, EquipmentViewModel, EventCardViewModel, type CardType } from "./vm_impl/card";
 export {
   EntityModel,
   EntityViewModel,
@@ -24,6 +24,7 @@ export {
   type WithIdVMMeta,
 } from "./vm_impl/entity";
 export {
+  type AttributeHelper,
   CharacterSkillModel,
   CharacterSkillViewModel,
   type CharacterSkillVMMeta,

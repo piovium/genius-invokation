@@ -198,21 +198,20 @@ define character {
  * 装备有此牌的千年珍珠骏麟所附属的原海明珠抵消召唤物伤害时，改为每回合2次不消耗可用次数。
  * （牌组中包含千年珍珠骏麟，才能加入牌组）
  */
-define card {
+define equipment {
   id 224031 as PearlSolidification;
   since "v4.4.0";
-  talent MillennialPearlSeahorse, active {
-    on staged {
-      const exists = :e.targets[0].hasStatus(FontemerPearl);
-      if (exists) {
-        exists.variables.usage += 1;
-      } else {
-        :characterStatus(FontemerPearl, :e.targets[0], {
-          overrideVariables: {
-            usage: 1,
-          },
-        });
-      }
-    };
+  talent MillennialPearlSeahorse, active;
+  on staged {
+    const exists = :e.targets[0].hasStatus(FontemerPearl);
+    if (exists) {
+      exists.variables.usage += 1;
+    } else {
+      :characterStatus(FontemerPearl, :e.targets[0], {
+        overrideVariables: {
+          usage: 1,
+        },
+      });
+    }
   };
 };

@@ -146,21 +146,20 @@ define character {
  * 投掷阶段：装备有此牌的夜兰在场，则我方队伍中每有1种元素类型，就使1个元素骰总是投出万能元素。（最多3个）
  * （牌组中包含夜兰，才能加入牌组）
  */
-define card {
+define equipment {
   id 212091 as TurnControl;
   since "v4.3.0";
   cost DiceType.Hydro, 3;
-  talent Yelan {
-    on staged {
-      :useSkill(LingeringLifeline);
-    };
-    on roll {
-      const elements = new Set(
-        :queryAll($.my.character.includesDefeated).map((char) =>
-          char.element(),
-        ),
-      );
-      :e.fixDice(DiceType.Omni, Math.min(elements.size, 3));
-    };
+  talent Yelan;
+  on staged {
+    :useSkill(LingeringLifeline);
+  };
+  on roll {
+    const elements = new Set(
+      :queryAll($.my.character.includesDefeated).map((char) =>
+        char.element(),
+      ),
+    );
+    :e.fixDice(DiceType.Omni, Math.min(elements.size, 3));
   };
 };

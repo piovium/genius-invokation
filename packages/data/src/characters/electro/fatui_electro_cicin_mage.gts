@@ -190,24 +190,23 @@ define character {
  * 装备有此牌的愚人众·雷萤术士在场时，我方选择行动前：如果雷萤的可用次数至少为3，则雷萤立刻造成1点雷元素伤害。（需消耗可用次数，每回合1次）
  * （牌组中包含愚人众·雷萤术士，才能加入牌组）
  */
-define card {
+define equipment {
   id 224041 as ElectroCicinsGleam;
   since "v4.5.0";
   cost DiceType.Electro, 3;
-  talent FatuiElectroCicinMage {
-    on staged {
-      :useSkill(MistyCall);
-    };
-    on beforeAction {
-      when :(
-        (:query($.my.summon.def(ElectroCicin))?.variables.usage ?? 0) >= 3
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      const cicin = :query($.my.summon.def(ElectroCicin));
-      if (cicin) {
-        :triggerEndPhaseSkill(cicin);
-      }
-    };
+  talent FatuiElectroCicinMage;
+  on staged {
+    :useSkill(MistyCall);
+  };
+  on beforeAction {
+    when :(
+      (:query($.my.summon.def(ElectroCicin))?.variables.usage ?? 0) >= 3
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    const cicin = :query($.my.summon.def(ElectroCicin));
+    if (cicin) {
+      :triggerEndPhaseSkill(cicin);
+    }
   };
 };

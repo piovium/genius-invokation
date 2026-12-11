@@ -198,17 +198,16 @@ define character {
  * 结束阶段：如果装备有此牌的迪希雅生命值不多于6，则治疗该角色2点。
  * （牌组中包含迪希雅，才能加入牌组）
  */
-define card {
+define equipment {
   id 213091 as StalwartAndTrue;
   since "v4.1.0";
   cost DiceType.Pyro, 4;
-  talent Dehya {
-    on staged {
-      :useSkill(MoltenInferno);
-    };
-    on endPhase {
-      when :( :self.master.health <= 6 );
-      :heal(2, :self.master);
-    };
+  talent Dehya;
+  on staged {
+    :useSkill(MoltenInferno);
+  };
+  on endPhase {
+    when :( :self.master.health <= 6 );
+    :heal(2, :self.master);
   };
 };

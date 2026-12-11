@@ -220,17 +220,16 @@ define character {
  * 结束阶段：装备有此牌的达达利亚在场时，如果敌方出战角色附属有断流，则对其造成1点穿透伤害。
  * （牌组中包含达达利亚，才能加入牌组）
  */
-define card {
+define equipment {
   id 212041 as AbyssalMayhemHydrospout;
   since "v3.7.0";
   cost DiceType.Hydro, 3;
-  talent Tartaglia {
-    on staged {
-      :useSkill(FoulLegacyRagingTide);
-    };
-    on endPhase {
-      when :( :query($.opp.active.has($.typeStatus.def(Riptide))) );
-      :damage(DamageType.Piercing, 1, $.opp.active);
-    };
+  talent Tartaglia;
+  on staged {
+    :useSkill(FoulLegacyRagingTide);
+  };
+  on endPhase {
+    when :( :query($.opp.active.has($.typeStatus.def(Riptide))) );
+    :damage(DamageType.Piercing, 1, $.opp.active);
   };
 };

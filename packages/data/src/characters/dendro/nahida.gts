@@ -222,14 +222,13 @@ define character {
  * 水元素：装备有此牌的纳西妲所生成的摩耶之殿初始持续回合+1。
  * （牌组中包含纳西妲，才能加入牌组）
  */
-define card {
+define equipment {
   id 217031 as TheSeedOfStoredKnowledge;
   since "v3.7.0";
   cost DiceType.Dendro, 3;
   cost DiceType.Energy, 2;
-  talent Nahida {
-    on staged {
-      :useSkill(IllusoryHeart);
-    };
+  talent Nahida;
+  on staged {
+    :useSkill(IllusoryHeart);
   };
 };

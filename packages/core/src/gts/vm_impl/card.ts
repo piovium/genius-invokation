@@ -13,39 +13,24 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { defineViewModel, type AR } from "@gi-tcg/gts-runtime";
+import { type AR } from "@gi-tcg/gts-runtime";
 import { DiceType } from "@gi-tcg/typings";
-import type {
-  DescriptionDictionary,
-  DescriptionDictionaryKey,
-  EntityDefinition,
-  SupportTag,
-  WeaponCardTag,
-} from "../../base/entity";
-import type { AnyState, EntityTag, SkillDefinition } from "../../base/state";
+import type { WeaponCardTag } from "../../base/entity";
+import type { SkillDefinition } from "../../base/state";
 import {
-  DEFAULT_VERSION_INFO,
-  type Version,
-  type VersionInfo,
-} from "../../base/version";
-import {
-  addDescriptionReplacement,
-  DEFAULT_ENTITY_VM_META,
+  type DefaultEntityVMMeta,
   EntityModel,
   EntityViewModel,
-  type EntityDescriptionDictionaryGetter,
   type EntityVMMeta,
-  type GtsUsageOrUsagePerRoundOptions,
+  type ThisWithType,
   type ICaller,
   type PushMetaVar,
-  type ThisWithType,
   type TriggeredSkillVMMetaFromCard,
   type WithIdVMMeta,
 } from "./entity";
 import type { CharacterHandle, HandleT, StatusHandle } from "../../data/type";
 import type {
   DetailedEventNames,
-  InitiativeSkillTargetKind,
   StrictInitiativeSkillEventArg,
   TargetGetter,
 } from "../../runtime/skill";
@@ -54,7 +39,8 @@ import { $ } from "../../query";
 import {
   DisposeSameVM,
   InitiativeSkillModel,
-  InitiativeSkillViewModel,
+  initiativeSkillAttributes,
+  type AttributeHelper,
   TriggeredSkillModel,
   TriggeredSkillViewModel,
   type DefaultDisposeSameVMMeta,
@@ -62,22 +48,14 @@ import {
   type TriggeredSkillVMMeta,
 } from "./skill";
 import type { SkillContext } from "../../runtime/skill_context";
-import {
-  TechniqueViewModel,
-  type DefaultTechniqueVMMeta,
-  type TechniqueVMMeta,
-} from "./technique";
 import type { CharacterState } from "../../data";
 import type { IUnorderedQuery } from "../../query/utils";
 import type { Computed } from "../../utils";
-import { getSubId } from "./sub_id";
-import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
-import type {
-  InitiativeSkillEventArg,
-} from "../../base/skill";
-import type { Writable } from "../../utils";
+import type { ReservedMeta } from "./reserved";
+import type { InitiativeSkillEventArg } from "../../base/skill";
 import type { Character } from "../../runtime/reactive/character";
 import type { CustomEvent } from "../../base/custom_event";
+import { techniqueAttributes } from "./technique";
 
 const SATIATED_ID = 303300 as StatusHandle;
 
@@ -96,7 +74,7 @@ const OffStageTriggeredSkillViewModel = TriggeredSkillViewModel.extend(
   OffStageTriggeredSkillModel,
   (h) => ({
     enablePileTriggering: h.simpleAttribute({
-      uniqueKey: "disablePileTriggering",
+      uniqueKey: "enablePileTriggering",
     })(function () {
       this.enablePileTriggering = true;
     }),
@@ -105,59 +83,59 @@ const OffStageTriggeredSkillViewModel = TriggeredSkillViewModel.extend(
 
 export type TalentRequirement = "action" | "actionSkill" | "active" | "none";
 
-export class CardModel extends InitiativeSkillModel implements ICaller {
-  reserved = false;
+export type CardType = "eventCard" | "support" | "equipment";
 
-  // FIXME: use accessor when decorators are in stage 4
-  #cardId!: number;
-  get cardId() {
-    return this.#cardId;
-  }
-  set cardId(value: number) {
-    this.#cardId = value;
+class PlayCardSkillModel extends InitiativeSkillModel {
+  constructor(private readonly card: CardModel) {
+    super();
+    this.skillType = "playCard";
   }
 
-  skillType = "playCard" as const;
-  descriptionDictionary: Writable<DescriptionDictionary> = {};
+  override get contextOptions() {
+    return this.card.contextOptions;
+  }
 
-  type: "support" | "equipment" | "eventCard" = "eventCard";
   override get ownerType() {
-    return this.type;
+    return this.card.type;
   }
-  innerModel: EntityModel | null = null;
 
-  obtainable = true;
-  disableTuning = false;
+  override shouldFast() {
+    return !this.card.tags.includes("action");
+  }
+}
+
+export class CardModel extends EntityModel {
+  declare type: CardType;
+  readonly playSkill = new PlayCardSkillModel(this);
+  handSkills: SkillDefinition[] = [];
   doSameWhenDisposedSkillModel: TriggeredSkillModel | null = null;
   onlySelfHci = false;
-  tags: EntityTag[] = [];
-  versionInfo: VersionInfo | null = null;
-
-  getSubId(): number {
-    return getSubId(this.cardId);
-  }
-
-  skillList: SkillDefinition[] = [];
   satiatedTarget: TargetGetter | null = null;
 
-  setUsage(count: number, options: GtsUsageOrUsagePerRoundOptions): never {
-    throw new Error(`Cannot specify usage from off-stage cards`);
+  constructor(type: CardType) {
+    super(type);
+    if (type === "equipment") {
+      this.playSkill.targetGetters = [
+        (ctx) => ctx.queryAll($.my.character).map((s) => s.latest()),
+      ];
+      this.setEquipmentPlayAction();
+    } else if (type === "support") {
+      this.setSupportPlayAction();
+    }
   }
 
-  setEquipmentPlayAction(): void {
-    const stagedOperations = this.innerModel?.stagedOperations ?? [];
-    this.action = function (c) {
+  private setEquipmentPlayAction(): void {
+    this.playSkill.action = (c) => {
       for (const ch of c.eventArg.targets as Character<any>[]) {
         ch.equip(c.self.cast<"equipment">());
       }
-      for (const operation of stagedOperations) {
+      for (const operation of this.stagedOperations) {
         operation(c);
       }
     };
   }
-  setSupportPlayAction(): void {
-    const stagedOperations = this.innerModel?.stagedOperations ?? [];
-    this.action = function (c) {
+  private setSupportPlayAction(): void {
+    this.playSkill.action = (c) => {
       // 支援牌的目标是要弃置的支援区卡牌
       const [target] = c.eventArg.targets;
       if (target && c.query($.id(target.id))) {
@@ -173,7 +151,7 @@ export class CardModel extends InitiativeSkillModel implements ICaller {
         "createSupport",
       );
       if (newEntity) {
-        for (const operation of stagedOperations) {
+        for (const operation of this.stagedOperations) {
           operation(c);
         }
       } else {
@@ -195,125 +173,76 @@ export class CardModel extends InitiativeSkillModel implements ICaller {
       // 出战行动的天赋牌，要求目标未被控制
       extraCond = $.not.has($.typeStatus.tag("disableSkill"));
     }
-    let chs: CharacterHandle[];
-    if (Array.isArray(ch)) {
-      chs = ch;
-    } else {
-      chs = [ch];
-    }
+    const chs = Array.isArray(ch) ? ch : [ch];
     if (requires !== "none") {
       // 出战角色须为天赋角色
-      this.userFilters.push((c) =>
+      this.playSkill.userFilters.push((c) =>
         chs.includes(c.query($.my.active)!.definition.id as CharacterHandle),
       );
     }
     const query = $.union(
       ...chs.map((c) => $.my.character.def(c).intersection(extraCond)),
     );
-    this.targetGetters = [
+    this.playSkill.targetGetters = [
       function (ctx) {
         return ctx.queryAll(query).map((s) => s.latest());
       },
     ];
   }
 
-  override shouldFast() {
-    return !this.tags.includes("action");
-  }
-
-  getEntry(): Reserved | EntityDefinition {
-    if (this.reserved) {
-      return RESERVED;
+  override getSkills(): SkillDefinition[] {
+    this.playSkill.id ??= this.getSubId();
+    if (this.type === "support" && this.tags.includes("adventureSpot")) {
+      this.stagedOperations.push((c) => {
+        c.emitEvent("onAdventure", c.rawState, c.self.latest());
+      });
     }
     const satiatedTarget = this.satiatedTarget;
     if (satiatedTarget) {
-      this.postOperations.push((c) => {
+      this.playSkill.postOperations.push((c) => {
         const targets = satiatedTarget(c as SkillContext<any>);
         for (const t of targets) {
           c.characterStatus(SATIATED_ID, t as CharacterState);
         }
       });
     }
-    if (!this.onlySelfHci) {
-      this.preOperations.push(function (c) {
-        const self = c.self.cast<"support" | "equipment" | "eventCard">();
-        if (self.definition.type === "eventCard") {
-          c.dispose(self, {
-            reason: "eventCardPlayed",
-            direct: true,
-          });
-        }
+    if (this.type === "eventCard" && !this.onlySelfHci) {
+      this.playSkill.preOperations.push((c) => {
+        c.dispose(c.self.cast<"eventCard">(), {
+          reason: "eventCardPlayed",
+          direct: true,
+        });
       });
     }
     if (this.doSameWhenDisposedSkillModel) {
-      this.doSameWhenDisposedSkillModel.action = this.action;
+      this.doSameWhenDisposedSkillModel.action = this.playSkill.action;
       const disposeSkill =
         this.doSameWhenDisposedSkillModel.buildSkillDefinition();
-      this.skillList.push(disposeSkill);
+      this.handSkills.push(disposeSkill);
     }
-    const playSkill = this.buildSkillDefinition();
-    return {
-      __definition: "entities",
-      type: this.type,
-      id: this.cardId,
-      tags: [...this.tags, ...(this.innerModel?.tags ?? [])] as EntityTag[],
-      obtainable: this.obtainable && (this.innerModel?.obtainable ?? true),
-      disableTuning: this.disableTuning,
-      hintText: this.innerModel?.hintText ?? null,
-      descriptionDictionary: {
-        ...this.descriptionDictionary,
-        ...this.innerModel?.descriptionDictionary,
-      },
-      version:
-        this.innerModel?.versionInfo ??
-        this.versionInfo ??
-        DEFAULT_VERSION_INFO,
-      visibleVarName: this.innerModel?.visibleVarName ?? null,
-      varConfigs: this.innerModel
-        ? Object.fromEntries(this.innerModel.varConfigs)
-        : {},
-      disposeWhenUsageIsZero: this.innerModel?.disposeWhenUsageIsZero ?? false,
-      conflictWith: this.innerModel?.conflictWith ?? null,
-      disposeOnMasterDefeated:
-        this.innerModel?.disposeOnMasterDefeated ?? false,
-      skills: [
-        ...this.skillList,
-        playSkill,
-        ...(this.innerModel?.getSkills() ?? []),
-      ],
-    };
+    return [
+      ...this.handSkills,
+      this.playSkill.buildSkillDefinition(),
+      ...super.getSkills(),
+    ];
   }
 }
 
-interface CardVMMeta extends EntityVMMeta, InitiativeSkillVMMeta {
-  readonly type: "support" | "equipment" | "eventCard";
+interface CardVMMeta extends InitiativeSkillVMMeta {
+  readonly type: CardType;
   readonly isInitiativeSkill: boolean;
+}
+
+type DefaultCardVMMeta<Type extends CardType> = DefaultEntityVMMeta<Type> & {
   readonly callingArea: "offStage";
-  readonly targetTypes: InitiativeSkillTargetKind;
-  readonly stagedEventArgType: never;
-}
-
-interface EntityVMMetaFromCard<
-  Meta extends CardVMMeta,
-  Type extends "support" | "equipment",
-> {
-  readonly id: Meta["id"];
-  readonly type: Type;
-  readonly variables: never;
+  readonly targetTypes: Type extends "equipment"
+    ? readonly ["character"]
+    : readonly [];
+  readonly isInitiativeSkill: true;
   readonly stagedEventArgType: StrictInitiativeSkillEventArg<
-    [Type] extends ["equipment"] ? readonly ["character"] : readonly []
+    Type extends "equipment" ? readonly ["character"] : readonly []
   >;
-  readonly associatedExtension: Meta["associatedExtension"];
-  readonly snippets: {};
-}
-
-const DEFAULT_CARD_VM_META = {
-  ...DEFAULT_ENTITY_VM_META,
-  type: "eventCard",
-  isInitiativeSkill: true,
-  callingArea: "offStage",
-  targetTypes: [],
-} as const satisfies CardVMMeta;
+};
 
 type NoTargetSpecifiedThis<Meta extends CardVMMeta> = [
   Meta["targetTypes"],
@@ -321,147 +250,118 @@ type NoTargetSpecifiedThis<Meta extends CardVMMeta> = [
   ? AR.This<Meta>
   : never;
 
-export class CardViewModel extends InitiativeSkillViewModel
-  //
-  .extend(CardModel, (h) => ({
-    id: h.attribute<{
-      <Meta extends EntityVMMeta, const Id extends number>(
-        this: AR.This<Meta>,
-        id: Id,
-      ): AR.DoneRewriteMeta<WithIdVMMeta<Meta, Id>>;
-      required(): true;
-      uniqueKey(): "id";
-      as<Meta extends EntityVMMeta>(
-        this: AR.This<Meta>,
-      ): HandleT<Meta["type"], Meta>;
-      as(this: AR.This<ReservedMeta>): undefined;
-    }>(
-      (model, [id]) => {
-        model.cardId = id;
-        model.id = model.getSubId();
-      },
-      (_, [id]) => id as any,
-    ),
-    reserved: h.attribute<{
-      (): AR.DoneRewriteMeta<ReservedMeta>;
-    }>((model, []) => {
-      model.reserved = true;
-    }),
-    tags: h.simpleAttribute()(function (...tags: EntityTag[]) {
-      this.tags.push(...tags);
-    }),
-
-    undiscoverable: h.simpleAttribute({
-      uniqueKey: "obtainable",
-    })(function () {
-      this.obtainable = false;
-    }),
-
-    event: h.attribute<{
-      (): AR.Done;
-      uniqueKey(): "type";
-    }>((model) => {
-      model.type = "eventCard";
-    }),
-    weapon: h.attribute<{
-      <Meta extends CardVMMeta>(
-        this: NoTargetSpecifiedThis<Meta>,
-        weaponType: WeaponCardTag,
-      ): AR.With<
-        typeof EntityViewModel,
-        EntityVMMetaFromCard<Meta, "equipment">
-      >;
-      uniqueKey(): "type";
-      mergeMeta<Meta extends CardVMMeta, InnerMeta extends EntityVMMeta>(
-        meta: Meta,
-        innerMeta: InnerMeta,
-      ): InnerMeta & { targetTypes: ["character"]; isInitiativeSkill: false };
-    }>((model, [weaponType], subView) => {
-      model.type = "equipment";
-      model.innerModel = EntityViewModel.parse(subView, "equipment", model);
-      model.targetGetters = [
-        function (ctx) {
-          return ctx
-            .queryAll($.my.character.tag(weaponType))
-            .map((s) => s.latest());
+function handTrigger(h: AttributeHelper<CardModel>) {
+  return h.attribute<{
+    <Meta extends CardVMMeta>(
+      this: ThisWithType<Meta, "eventCard">,
+      eventName: "selfDiscard",
+      doSameMark: "=play",
+    ): AR.With<typeof DisposeSameVM>;
+    <Meta extends CardVMMeta>(
+      this: ThisWithType<Meta, "eventCard">,
+      eventName: "selfHandCardInserted",
+      onlyMark: "only",
+    ): AR.WithRewriteMeta<
+      // rewrite meta to disable ~action
+      Computed<
+        Omit<Meta, "isInitiativeSkill"> & {
+          readonly isInitiativeSkill: false;
         },
-      ];
-      model.tags.push("weapon", weaponType);
-      model.setEquipmentPlayAction();
-    }),
-    artifact: h.attribute<{
-      <Meta extends CardVMMeta>(
-        this: NoTargetSpecifiedThis<Meta>,
-      ): AR.With<
-        typeof EntityViewModel,
-        EntityVMMetaFromCard<Meta, "equipment">
-      >;
-      uniqueKey(): "type";
-      mergeMeta<Meta extends CardVMMeta, InnerMeta extends EntityVMMeta>(
-        meta: Meta,
-        innerMeta: InnerMeta,
-      ): InnerMeta & {
-        targetTypes: readonly ["character"];
-        isInitiativeSkill: false;
-      };
-    }>((model, [], subView) => {
-      model.type = "equipment";
-      model.innerModel = EntityViewModel.parse(subView, "equipment", model);
-      model.targetGetters = [
-        function (ctx) {
-          return ctx.queryAll($.my.character).map((s) => s.latest());
-        },
-      ];
-      model.tags.push("artifact");
-      model.setEquipmentPlayAction();
-    }),
-    technique: h.attribute<{
-      <Meta extends CardVMMeta>(
-        this: NoTargetSpecifiedThis<Meta>,
-      ): AR.With<
-        typeof TechniqueViewModel,
-        DefaultTechniqueVMMeta<Meta["associatedExtension"], Meta["id"]>
-      >;
-      uniqueKey(): "type";
-      mergeMeta<Meta extends CardVMMeta, InnerMeta extends TechniqueVMMeta>(
-        meta: Meta,
-        innerMeta: InnerMeta,
-      ): InnerMeta & {
-        targetTypes: readonly ["character"];
-        isInitiativeSkill: false;
-      };
-    }>((model, [], subView) => {
-      model.type = "equipment";
-      const techniqueModel = TechniqueViewModel.parse(subView, model);
-      model.innerModel = techniqueModel;
-      model.targetGetters = [techniqueModel.targetGetter];
-      model.tags.push("technique");
-      model.setEquipmentPlayAction();
-    }, TechniqueViewModel.bind(null!)),
-    talent: h.attribute<{
-      <Meta extends CardVMMeta>(
-        this: NoTargetSpecifiedThis<Meta>,
-        who: CharacterHandle | CharacterHandle[],
-        requires?: TalentRequirement,
-      ): AR.With<
-        typeof EntityViewModel,
-        EntityVMMetaFromCard<Meta, "equipment">
-      >;
-      uniqueKey(): "type";
-      mergeMeta<Meta extends CardVMMeta, InnerMeta extends EntityVMMeta>(
-        meta: Meta,
-        innerMeta: InnerMeta,
-      ): InnerMeta & {
-        targetTypes: readonly ["character"];
-        isInitiativeSkill: false;
-      };
-    }>((model, [who, requires = "actionSkill"], subView) => {
-      model.type = "equipment";
-      model.obtainable = false;
-      model.innerModel = EntityViewModel.parse(subView, "equipment", model);
-      model.setTalentInfo(who, requires);
-      model.setEquipmentPlayAction();
-    }),
+        CardVMMeta
+      >,
+      typeof OffStageTriggeredSkillViewModel,
+      TriggeredSkillVMMetaFromCard<Meta, "selfHandCardInserted">
+    >;
+    <Meta extends CardVMMeta, const Event extends DetailedEventNames>(
+      this: AR.This<Meta>,
+      eventName: Event,
+    ): AR.With<
+      typeof OffStageTriggeredSkillViewModel,
+      TriggeredSkillVMMetaFromCard<Meta, Event>
+    >;
+    mergeMeta<Meta extends CardVMMeta>(
+      meta: Meta,
+      innerMeta: DefaultDisposeSameVMMeta,
+    ): Meta;
+    mergeMeta<Meta extends CardVMMeta, InnerMeta extends TriggeredSkillVMMeta>(
+      meta: Meta,
+      innerMeta: InnerMeta,
+    ): PushMetaVar<Meta, InnerMeta["variables"]>;
+  }>((model, [eventName, maybeMark], subView) => {
+    if (eventName === "selfDiscard" && maybeMark === "=play") {
+      const skillModel = DisposeSameVM.parse(subView, model);
+      skillModel.id = model.getSubId();
+      skillModel.enableHandTriggering = true;
+      model.doSameWhenDisposedSkillModel = skillModel;
+    } else {
+      const onlySelfHci =
+        eventName === "selfHandCardInserted" && maybeMark === "only";
+      const skillModel = OffStageTriggeredSkillViewModel.parse(
+        subView,
+        model,
+        eventName,
+      );
+      skillModel.id = model.getSubId();
+      if (onlySelfHci) {
+        skillModel.postOperations.push((c) => {
+          if (c.self.area.type !== "removedEntities") {
+            c.dispose(c.self.cast<"eventCard">(), {
+              reason: "eventCardDrawn",
+              direct: true,
+            });
+          }
+        });
+        model.onlySelfHci = true;
+      }
+      const skillDef = skillModel.buildSkillDefinition();
+      model.handSkills.push(skillDef);
+    }
+  });
+}
+
+const CardViewModel = EntityViewModel.extend(CardModel, (h) => ({
+  ...initiativeSkillAttributes(h, (model) => model.playSkill),
+  id: h.attribute<{
+    <Meta extends EntityVMMeta, const Id extends number>(
+      this: AR.This<Meta>,
+      id: Id,
+    ): AR.DoneRewriteMeta<WithIdVMMeta<Meta, Id>>;
+    required(): true;
+    uniqueKey(): "id";
+    as<Meta extends EntityVMMeta>(
+      this: AR.This<Meta>,
+    ): HandleT<Meta["type"], Meta>;
+    as(this: AR.This<ReservedMeta>): undefined;
+  }>(
+    (model, [id]) => {
+      model.id = id;
+      model.playSkill.id = model.getSubId();
+    },
+    (_, [id]) => id as any,
+  ),
+  undiscoverable: h.simpleAttribute({
+    uniqueKey: "obtainable",
+  })(function () {
+    this.obtainable = false;
+  }),
+
+  legend: h.simpleAttribute({
+    uniqueKey: "legend",
+  })(function () {
+    this.tags.push("legend");
+    this.playSkill.cost.set(DiceType.Legend, 1);
+  }),
+  disableTuning: h.simpleAttribute({
+    uniqueKey: "disableTuning",
+  })(function () {
+    this.disableTuning = true;
+  }),
+}));
+
+export class EventCardViewModel extends CardViewModel.extend(
+  CardModel,
+  (h) => ({
+    on: handTrigger(h),
     eventTalent: h.attribute<{
       <Meta extends CardVMMeta>(
         this: NoTargetSpecifiedThis<Meta>,
@@ -479,39 +379,6 @@ export class CardViewModel extends InitiativeSkillViewModel
     }>((model, [who, requires = "action"]) => {
       model.obtainable = false;
       model.setTalentInfo(who, requires);
-    }),
-    support: h.attribute<{
-      <Meta extends CardVMMeta>(
-        this: NoTargetSpecifiedThis<Meta>,
-        ...supportTags: SupportTag[]
-      ): AR.With<typeof EntityViewModel, EntityVMMetaFromCard<Meta, "support">>;
-      uniqueKey(): "type";
-      mergeMeta<Meta extends CardVMMeta, InnerMeta extends EntityVMMeta>(
-        meta: Meta,
-        innerMeta: InnerMeta,
-      ): InnerMeta & { readonly targetTypes: []; isInitiativeSkill: false };
-    }>((model, supportTags, subView) => {
-      model.type = "support";
-      model.innerModel = EntityViewModel.parse(subView, "support", model);
-      model.tags.push(...supportTags);
-      model.setSupportPlayAction();
-      if (model.innerModel.tags.includes("adventureSpot")) {
-        // 冒险地点入场时触发一次冒险后
-        model.innerModel.stagedOperations.push((c) => {
-          c.emitEvent("onAdventure", c.rawState, c.self.latest());
-        });
-      }
-    }),
-    legend: h.simpleAttribute({
-      uniqueKey: "legend",
-    })(function () {
-      this.tags.push("legend");
-      this.cost.set(DiceType.Legend, 1);
-    }),
-    disableTuning: h.simpleAttribute({
-      uniqueKey: "disableTuning",
-    })(function () {
-      this.disableTuning = true;
     }),
     food: h.attribute<{
       <Meta extends CardVMMeta>(
@@ -541,11 +408,11 @@ export class CardViewModel extends InitiativeSkillViewModel
         const options = CombatFoodVM.parse(subView);
         const satiatedFilter = options.satiatedFilter ?? "existsNot";
         if (satiatedFilter === "allNot") {
-          model.userFilters.push(
+          model.playSkill.userFilters.push(
             (c) => !c.query($.my.character.has($.typeStatus.def(SATIATED_ID))),
           );
         } else if (satiatedFilter === "existsNot") {
-          model.userFilters.push((c) =>
+          model.playSkill.userFilters.push((c) =>
             c.query($.my.character.exclude($.has.typeStatus.def(SATIATED_ID))),
           );
         }
@@ -557,7 +424,7 @@ export class CardViewModel extends InitiativeSkillViewModel
           ];
         }
         const injuredOnly = options.injuredOnly ?? false;
-        model.targetGetters.push((c) => {
+        model.playSkill.targetGetters.push((c) => {
           let query = $.my.character;
           if (injuredOnly && !c.state.versionBehavior.foodOmitInjuredOnly) {
             query = query.var("health", "<", "maxHealth");
@@ -568,84 +435,50 @@ export class CardViewModel extends InitiativeSkillViewModel
         });
       }
     }),
-    replaceDescription: h.attribute<{
-      <Meta extends EntityVMMeta>(
-        this: AR.This<Meta>,
-        key: DescriptionDictionaryKey,
-        getter: EntityDescriptionDictionaryGetter<Meta>,
-      ): AR.Done;
-    }>((model, [key, getter]) => {
-      addDescriptionReplacement(model, key, getter);
-    }),
+  }),
+)
+  .bind("eventCard")
+  .narrow(null! as DefaultCardVMMeta<"eventCard">) {}
 
-    on: h.attribute<{
-      (
-        eventName: "selfDiscard",
-        doSameMark: "=play",
-      ): AR.With<typeof DisposeSameVM>;
+export class SupportViewModel extends CardViewModel.extend(CardModel, (h) => ({
+  onInHand: handTrigger(h),
+}))
+  .bind("support")
+  .narrow(null! as DefaultCardVMMeta<"support">) {}
+
+export class EquipmentViewModel extends CardViewModel.extend(
+  CardModel,
+  (h) => ({
+    ...techniqueAttributes(h),
+    onInHand: handTrigger(h),
+    weapon: h.simpleAttribute({ uniqueKey: "equipmentType" })(function (
+      weaponType: WeaponCardTag,
+    ) {
+      this.tags.push("weapon", weaponType);
+      this.playSkill.targetGetters = [
+        (ctx) =>
+          ctx.queryAll($.my.character.tag(weaponType)).map((s) => s.latest()),
+      ];
+    }),
+    artifact: h.simpleAttribute({ uniqueKey: "equipmentType" })(function () {
+      this.tags.push("artifact");
+    }),
+    technique: h.attribute<{
       <Meta extends CardVMMeta>(
         this: AR.This<Meta>,
-        eventName: "selfHandCardInserted",
-        onlyMark: "only",
-      ): AR.WithRewriteMeta<
-        // rewrite meta to disable ~action
-        Computed<
-          Omit<Meta, "isInitiativeSkill"> & {
-            readonly isInitiativeSkill: false;
-          },
-          CardVMMeta
-        >,
-        typeof OffStageTriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromCard<Meta, "selfHandCardInserted">
-      >;
-      <Meta extends CardVMMeta, const Event extends DetailedEventNames>(
-        this: ThisWithType<Meta, "eventCard">,
-        eventName: Event,
-      ): AR.With<
-        typeof OffStageTriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromCard<Meta, Event>
-      >;
-      mergeMeta<Meta extends CardVMMeta>(
-        meta: Meta,
-        innerMeta: DefaultDisposeSameVMMeta,
-      ): Meta;
-      mergeMeta<
-        Meta extends CardVMMeta,
-        InnerMeta extends TriggeredSkillVMMeta,
-      >(
-        meta: Meta,
-        innerMeta: InnerMeta,
-      ): PushMetaVar<Meta, InnerMeta["variables"]>;
-    }>((model, [eventName, maybeMark], subView) => {
-      if (eventName === "selfDiscard" && maybeMark === "=play") {
-        const skillModel = DisposeSameVM.parse(subView, model);
-        skillModel.id = model.getSubId();
-        skillModel.enableHandTriggering = true;
-        model.doSameWhenDisposedSkillModel = skillModel;
-      } else {
-        const onlySelfHci =
-          eventName === "selfHandCardInserted" && maybeMark === "only";
-        const skillModel = OffStageTriggeredSkillViewModel.parse(
-          subView,
-          model,
-          eventName,
-        );
-        skillModel.id = model.getSubId();
-        skillModel.enableHandTriggering = true;
-        if (onlySelfHci) {
-          skillModel.postOperations.push((c) => {
-            if (c.self.area.type !== "removedEntities") {
-              c.dispose(c.self.cast<"eventCard">(), {
-                reason: "eventCardDrawn",
-                direct: true,
-              });
-            }
-          });
-          model.onlySelfHci = true;
-        }
-        const skillDef = skillModel.buildSkillDefinition();
-        model.skillList.push(skillDef);
-      }
+      ): AR.DoneRewriteMeta<Meta & { technique: true }>;
+      uniqueKey(): "equipmentType";
+    }>((model) => {
+      model.tags.push("technique");
     }),
-  }))
-  .narrow(DEFAULT_CARD_VM_META) {}
+    talent: h.simpleAttribute({ uniqueKey: "equipmentType" })(function (
+      who: CharacterHandle | CharacterHandle[],
+      requires: TalentRequirement = "actionSkill",
+    ) {
+      this.obtainable = false;
+      this.setTalentInfo(who, requires);
+    }),
+  }),
+)
+  .bind("equipment")
+  .narrow(null! as DefaultCardVMMeta<"equipment">) {}

@@ -116,19 +116,18 @@ define character {
  * 装备有此牌的蓝砚在场，我方角色进行普通攻击时：获得1层凤缕护盾。（每回合1次）
  * （牌组中包含蓝砚，才能加入牌组）
  */
-define card {
+define equipment {
   id 215121 as DanceVestmentsBillowLikeRainbowJade;
   since "v5.8.0";
   cost DiceType.Anemo, 3;
-  talent LanYan {
-    on staged {
-      :useSkill(SwallowwispPinionDance);
-    };
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :combatStatus(SwallowwispShield);
-    };
+  talent LanYan;
+  on staged {
+    :useSkill(SwallowwispPinionDance);
+  };
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :combatStatus(SwallowwispShield);
   };
 };

@@ -148,20 +148,19 @@ define character {
  * 装备有此牌的丘丘岩盔王击倒敌方角色后：丘丘岩盔王重新附属岩盔和坚岩之力。
  * （牌组中包含丘丘岩盔王，才能加入牌组）
  */
-define card {
+define equipment {
   id 226011 as StonehideReforged;
   since "v3.3.0";
   cost DiceType.Geo, 4;
   cost DiceType.Energy, 2;
-  talent StonehideLawachurl {
-    on staged {
-      :useSkill(UpaShato);
-    };
-    on defeated {
-      when :( :e.firstSource.id === :self.master.id );
-      listenTo all;
-      :characterStatus(Stonehide, :self.master);
-      :characterStatus(StoneForce, :self.master);
-    };
+  talent StonehideLawachurl;
+  on staged {
+    :useSkill(UpaShato);
+  };
+  on defeated {
+    when :( :e.firstSource.id === :self.master.id );
+    listenTo all;
+    :characterStatus(Stonehide, :self.master);
+    :characterStatus(StoneForce, :self.master);
   };
 };

@@ -40,7 +40,7 @@ define skill {
  * @description
  * 战斗行动：生成2层护盾。
  */
-define card {
+define eventCard {
   id 121051 as private RadiantHues;
   until "v6.7.0";
   cost DiceType.Cryo, 2;
@@ -158,52 +158,51 @@ define skill {
  * 冒险经历达到4时：我方出战角色附属2层战斗计划。
  * 冒险经历达到6时：弃置敌方场上1个随机召唤物，召唤回天的圣主，然后弃置此牌。
  */
-define card {
+define support {
   id 321034 as private Tonatiuh;
   until "v6.7.0";
   undiscoverable;
-  support place {
-    adventureSpot;
-    // 第一次冒险后实为打出效果
-    on staged {
-      :convertDice(DiceType.Omni, 1);
+  tags place;
+  adventureSpot;
+  // 第一次冒险后实为打出效果
+  on staged {
+    :convertDice(DiceType.Omni, 1);
+  };
+  on adventure {
+    when :( :variables.exp !== 1 );
+    :convertDice(DiceType.Omni, 1);
+  };
+  on adventure {
+    when :( :variables.exp >= 2 );
+    usage 1 {
+      name "stage1";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp !== 1 );
-      :convertDice(DiceType.Omni, 1);
+    :drawCards(2);
+  };
+  on adventure {
+    when :( :variables.exp >= 4 );
+    usage 1 {
+      name "stage2";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 2 );
-      usage 1 {
-        name "stage1";
-        visible false;
-      };
-      :drawCards(2);
+    :characterStatus(BattlePlan, $.my.active, {
+      overrideVariables: { usage: 2 },
+    });
+  };
+  on adventure {
+    when :( :variables.exp >= 6 );
+    usage 1 {
+      name "stage3";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 4 );
-      usage 1 {
-        name "stage2";
-        visible false;
-      };
-      :characterStatus(BattlePlan, $.my.active, {
-        overrideVariables: { usage: 2 },
-      });
-    };
-    on adventure {
-      when :( :variables.exp >= 6 );
-      usage 1 {
-        name "stage3";
-        visible false;
-      };
-      const summons = :queryAll($.opp.summon);
-      if (summons.length > 0) {
-        const summon = :random(summons);
-        :dispose(summon);
-      }
-      :summon(TideTurningSacredLord);
-      :finishAdventure();
-    };
+    const summons = :queryAll($.opp.summon);
+    if (summons.length > 0) {
+      const summon = :random(summons);
+      :dispose(summon);
+    }
+    :summon(TideTurningSacredLord);
+    :finishAdventure();
   };
 };
 
@@ -242,7 +241,7 @@ define summon {
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  * 【此卡含描述变量】
  */
-define card {
+define eventCard {
   id 330005 as private InEveryHouseAStove;
   until "v6.7.0";
   legend;

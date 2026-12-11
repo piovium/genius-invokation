@@ -30,20 +30,19 @@ import {
  * 角色造成伤害时：消耗所有「海染泡沫」，每消耗3个都使造成的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312015;
   description "<color=#FFFFFFFF>我方角色每受到1点实际治疗，</color>累积1个<color=#FFFFFFFF>海染泡沫</color>（最多6个）。<color=#FFFFFFFF>角色造成伤害时</color>消耗全部泡沫，每3个使伤害+1。";
   cost DiceType.Aligned, 1;
-  artifact {
-    variable bubble, 0 { range 6; };
-    on healed {
-      listenTo samePlayer;
-      :variables.bubble += :e.value;
-    };
-    on increaseSkillDamage {
-      :e.increaseDamage(Math.floor(:variables.bubble / 3));
-      :variables.bubble = 0;
-    };
+  artifact;
+  variable bubble, 0 { range 6; };
+  on healed {
+    listenTo samePlayer;
+    :variables.bubble += :e.value;
+  };
+  on increaseSkillDamage {
+    :e.increaseDamage(Math.floor(:variables.bubble / 3));
+    :variables.bubble = 0;
   };
 };
 
@@ -57,23 +56,22 @@ define card {
  * 角色造成伤害时：消耗所有「海染泡沫」，每消耗3个都使造成的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312016;
   description "<color=#FFFFFFFF>入场时</color>治疗所附属角色3点。<color=#FFFFFFFF>我方角色每受到1点实际治疗，</color>累积1个<color=#FFFFFFFF>海染泡沫</color>（最多6个）。<color=#FFFFFFFF>角色造成伤害时</color>消耗全部泡沫，每3个使伤害+1。";
   cost DiceType.Void, 3;
-  artifact {
-    variable bubble, 0 { range 6; };
-    on staged {
-      :heal(3, :e.targets[0]);
-    };
-    on healed {
-      listenTo samePlayer;
-      :variables.bubble += :e.value;
-    };
-    on increaseSkillDamage {
-      :e.increaseDamage(Math.floor(:variables.bubble / 3));
-      :variables.bubble = 0;
-    };
+  artifact;
+  variable bubble, 0 { range 6; };
+  on staged {
+    :heal(3, :e.targets[0]);
+  };
+  on healed {
+    listenTo samePlayer;
+    :variables.bubble += :e.value;
+  };
+  on increaseSkillDamage {
+    :e.increaseDamage(Math.floor(:variables.bubble / 3));
+    :variables.bubble = 0;
   };
 };
 
@@ -183,7 +181,7 @@ define combatStatus {
  * 召唤物在结束阶段造成1点对应元素伤害，可用次数：2。
  * （牌组包含至少2个「魔物」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 332015;
   description "声明{SPRITE_PRESET#2101}<color=#99FFFFFF>冰</color>、{SPRITE_PRESET#2102}<color=#80C0FFFF>水</color>、{SPRITE_PRESET#2103}<color=#FF9999FF>火</color>、{SPRITE_PRESET#2104}<color=#FFACFFFF>雷</color>中的两种元素，由对方选择其中一种，召唤对应的丘丘人（2次$[K3]）。牌组包含至少2个{SPRITE_PRESET#3503}魔物角色才能加入。";
   cost DiceType.Aligned, 2;
@@ -202,7 +200,7 @@ define card {
  * 可用次数：2
  * （牌组包含至少2个「愚人众」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 332016;
   description "声明{SPRITE_PRESET#2101}<color=#99FFFFFF>冰</color>、{SPRITE_PRESET#2102}<color=#80C0FFFF>水</color>、{SPRITE_PRESET#2103}<color=#FF9999FF>火</color>、{SPRITE_PRESET#2104}<color=#FFACFFFF>雷</color>中的两种元素，由对方选择其中一种，在对方场上生成对应的$[K1004]（2次$[K3]，每回合1次）。牌组包含至少2个{SPRITE_PRESET#3501}愚人众角色才能加入。";
   cost DiceType.Aligned, 2;

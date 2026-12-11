@@ -18,7 +18,11 @@ import {
   AttachmentModel,
   AttachmentViewModel,
   CardModel,
-  CardViewModel,
+  EventCardViewModel,
+  EquipmentViewModel,
+  SupportViewModel,
+  type AttributeHelper,
+  type CardType,
   CharacterModel,
   CharacterSkillModel,
   CharacterSkillViewModel,
@@ -38,7 +42,6 @@ import {
   registerInitiativeSkill,
   registerPassiveSkill,
   type AttachmentHandle,
-  type CardHandle,
   type CharacterHandle,
   type CharacterInitiativeSkillEntry,
   type CharacterPassiveSkillEntry,
@@ -93,25 +96,12 @@ export class CustomCharacterModel extends CharacterModel {
 export class CustomCardModel extends CardModel {
   readonly metadata = CustomMetadata.create();
 
-  override set cardId(id: number) {
-    throw new Error(
-      `Cannot set id directly here, please use metadata's method`,
-    );
-  }
-  override get cardId() {
+  override get id() {
     return this.metadata.id;
   }
 
-  #skillId: number | null = null;
-  override get id() {
-    return (this.#skillId ??= this.getSubId());
-  }
-  override set id(id: number) {
-    throw new Error(`Cannot set id directly here`);
-  }
-
-  constructor() {
-    super();
+  constructor(type: CardType) {
+    super(type);
     this.versionInfo = CUSTOM_DATA_VERSION_INFO;
   }
 }
@@ -216,57 +206,84 @@ const CustomCharacterViewModel = CharacterViewModel.extend(
   }),
 );
 
-const CustomCardViewModel = CardViewModel.extend(CustomCardModel, (h) => ({
-  internal: h.simpleAttribute({
-    uniqueKey: "internal",
-  })(function () {
-    this.metadata.internal = true;
-  }),
-  id: h.attribute<{
-    <Meta extends EntityVMMeta, const Id extends number>(
-      this: AR.This<Meta>,
-      id: Id,
-    ): AR.DoneRewriteMeta<WithIdVMMeta<Meta, Id>>;
-    uniqueKey(): "id";
-    as<Meta extends EntityVMMeta>(this: AR.This<Meta>): CardHandle<Meta>;
-  }>(
-    () => {},
-    (model, [id]) => {
-      model.metadata.specifyId(id);
-      return id as CardHandle<EntityVMMeta>;
-    },
-  ),
-  name: h.attribute<{
-    (name: string): AR.Done;
-    uniqueKey(): "name";
-    as(): CardHandle;
-  }>(
-    (model, [name]) => {
-      model.metadata.customName = name;
-    },
-    (model) => model.cardId as CardHandle,
-  ),
-  description: h.simpleAttribute({
-    uniqueKey: "description",
-  })(function (description: string) {
-    this.metadata.customDescription = description;
-  }),
-  playingDescription: h.simpleAttribute({
-    uniqueKey: "playingDescription",
-  })(function (description: string) {
-    this.metadata.customPlayingDescription = description;
-  }),
-  dynamicDescription: h.simpleAttribute({
-    uniqueKey: "dynamicDescription",
-  })(function (description: string) {
-    this.metadata.customDynamicDescription = description;
-  }),
-  image: h.simpleAttribute({
-    uniqueKey: "image",
-  })(function (image: string) {
-    this.metadata.customImage = image;
-  }),
-}));
+function registerCustomCard(model: CustomCardModel) {
+  const entry = model.getEntry();
+  if (typeof entry !== "symbol") {
+    registerMetadata(model.metadata);
+    registerEntity(entry as EntityDefinition);
+  }
+}
+
+function customCardAttributes(h: AttributeHelper<CustomCardModel>) {
+  return {
+    internal: h.simpleAttribute({
+      uniqueKey: "internal",
+    })(function () {
+      this.metadata.internal = true;
+    }),
+    id: h.attribute<{
+      <Meta extends EntityVMMeta, const Id extends number>(
+        this: AR.This<Meta>,
+        id: Id,
+      ): AR.DoneRewriteMeta<WithIdVMMeta<Meta, Id>>;
+      uniqueKey(): "id";
+      as<Meta extends EntityVMMeta>(
+        this: AR.This<Meta>,
+      ): HandleT<Meta["type"], Meta>;
+    }>(
+      () => {},
+      (model, [id]) => {
+        model.metadata.specifyId(id);
+        return id as any;
+      },
+    ),
+    name: h.attribute<{
+      (name: string): AR.Done;
+      uniqueKey(): "name";
+      as<Meta extends EntityVMMeta>(
+        this: AR.This<Meta>,
+      ): HandleT<Meta["type"], Meta>;
+    }>(
+      (model, [name]) => {
+        model.metadata.customName = name;
+      },
+      (model) => model.id as any,
+    ),
+    description: h.simpleAttribute({
+      uniqueKey: "description",
+    })(function (description: string) {
+      this.metadata.customDescription = description;
+    }),
+    playingDescription: h.simpleAttribute({
+      uniqueKey: "playingDescription",
+    })(function (description: string) {
+      this.metadata.customPlayingDescription = description;
+    }),
+    dynamicDescription: h.simpleAttribute({
+      uniqueKey: "dynamicDescription",
+    })(function (description: string) {
+      this.metadata.customDynamicDescription = description;
+    }),
+    image: h.simpleAttribute({
+      uniqueKey: "image",
+    })(function (image: string) {
+      this.metadata.customImage = image;
+    }),
+  };
+}
+
+const CustomSupportViewModel = SupportViewModel.extend(
+  CustomCardModel,
+  customCardAttributes,
+).bind("support");
+const CustomEquipmentViewModel = EquipmentViewModel.extend(
+  CustomCardModel,
+  customCardAttributes,
+).bind("equipment");
+const CustomEventCardViewModel = EventCardViewModel.extend(
+  CustomCardModel,
+  customCardAttributes,
+).bind("eventCard");
 
 const CustomCharacterSkillViewModel = CharacterSkillViewModel.extend(
   CustomCharacterSkillModel,
@@ -474,19 +491,26 @@ export default defineViewModel(class CustomDataRootModel {}, (h) => ({
     },
     (_, [], subView) => CustomEntityViewModel.parse(subView, "summon"),
   ),
-  card: h.attribute<{
-    (): AR.With<typeof CustomCardViewModel>;
+  support: h.attribute<{
+    (): AR.With<typeof CustomSupportViewModel>;
   }>(
-    (_, [], subView) => {
-      const model = CustomCardViewModel.parse(subView);
-      const entry = model.getEntry();
-      if (typeof entry === "symbol") {
-        return;
-      }
-      registerMetadata(model.metadata);
-      registerEntity(entry);
-    },
-    (_, [], subView) => CustomCardViewModel.parse(subView),
+    (_, [], subView) =>
+      registerCustomCard(CustomSupportViewModel.parse(subView)),
+    CustomSupportViewModel,
+  ),
+  equipment: h.attribute<{
+    (): AR.With<typeof CustomEquipmentViewModel>;
+  }>(
+    (_, [], subView) =>
+      registerCustomCard(CustomEquipmentViewModel.parse(subView)),
+    CustomEquipmentViewModel,
+  ),
+  eventCard: h.attribute<{
+    (): AR.With<typeof CustomEventCardViewModel>;
+  }>(
+    (_, [], subView) =>
+      registerCustomCard(CustomEventCardViewModel.parse(subView)),
+    CustomEventCardViewModel,
   ),
   attachment: h.attribute<{
     (): AR.With<typeof CustomAttachmentViewModel>;

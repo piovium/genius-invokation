@@ -173,7 +173,7 @@ define combatStatus {
  * 本回合中，我方当前出战角色下一次造成的伤害+2。
  * （牌组包含至少2个冰元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331102 as ElementalResonanceShatteringIce;
   since "v3.3.0";
   cost DiceType.Cryo, 1;
@@ -204,7 +204,7 @@ define status {
  * 治疗我方出战角色2点。然后，治疗所有我方后台角色1点。
  * （牌组包含至少2个水元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331202 as ElementalResonanceSoothingWater;
   since "v3.3.0";
   cost DiceType.Hydro, 1;
@@ -221,7 +221,7 @@ define card {
  * 本回合中，我方当前出战角色下一次引发火元素相关反应时，造成的伤害+3。
  * （牌组包含至少2个火元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331302 as ElementalResonanceFerventFlames;
   since "v3.3.0";
   cost DiceType.Pyro, 1;
@@ -253,7 +253,7 @@ define status {
  * 我方出战角色和下一名充能未满的角色获得1点充能。
  * （牌组包含至少2个雷元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331402 as ElementalResonanceHighVoltage;
   since "v3.3.0";
   cost DiceType.Electro, 1;
@@ -330,7 +330,7 @@ define combatStatus {
  * 我方下次触发扩散反应时对目标以外的所有敌方角色造成的伤害+1。
  * （牌组包含至少2个风元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331502 as ElementalResonanceImpetuousWinds;
   since "v3.3.0";
   cost DiceType.Anemo, 1;
@@ -359,7 +359,7 @@ define combatStatus {
  * 为我方出战角色提供3点护盾。
  * （牌组包含至少2个岩元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331602 as ElementalResonanceEnduringRock;
   since "v3.3.0";
   cost DiceType.Geo, 1;
@@ -421,7 +421,7 @@ define combatStatus {
  * 若我方场上存在燃烧烈焰/草原核或丰穰之核/激化领域，则对对方出战角色造成1点火元素伤害/水元素伤害/雷元素伤害。
  * （牌组包含至少2个草元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331702 as ElementalResonanceSprawlingGreenery;
   since "v3.3.0";
   cost DiceType.Dendro, 1;
@@ -448,7 +448,7 @@ define card {
  * 赋予我方随机1张手牌以及牌组顶的卡牌费用降低。
  * （牌组包含至少2个「挪德卡莱」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331721 as MoonsignAscendantGleam;
   since "v6.5.0";
   tags resonance;
@@ -472,7 +472,7 @@ define card {
  * 生成1个冰元素骰。
  * （牌组包含至少2个冰元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331101 as ElementalResonanceWovenIce;
   since "v3.3.0";
   tags resonance;
@@ -487,7 +487,7 @@ define card {
  * 生成1个水元素骰。
  * （牌组包含至少2个水元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331201 as ElementalResonanceWovenWaters;
   since "v3.3.0";
   tags resonance;
@@ -502,7 +502,7 @@ define card {
  * 生成1个火元素骰。
  * （牌组包含至少2个火元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331301 as ElementalResonanceWovenFlames;
   since "v3.3.0";
   tags resonance;
@@ -517,7 +517,7 @@ define card {
  * 生成1个雷元素骰。
  * （牌组包含至少2个雷元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331401 as ElementalResonanceWovenThunder;
   since "v3.3.0";
   tags resonance;
@@ -532,7 +532,7 @@ define card {
  * 生成1个风元素骰。
  * （牌组包含至少2个风元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331501 as ElementalResonanceWovenWinds;
   since "v3.3.0";
   tags resonance;
@@ -547,7 +547,7 @@ define card {
  * 生成1个岩元素骰。
  * （牌组包含至少2个岩元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331601 as ElementalResonanceWovenStone;
   since "v3.3.0";
   tags resonance;
@@ -562,7 +562,7 @@ define card {
  * 生成1个草元素骰。
  * （牌组包含至少2个草元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331701 as ElementalResonanceWovenWeeds;
   since "v3.3.0";
   tags resonance;
@@ -591,7 +591,7 @@ define combatStatus {
  * 本回合中，我方角色使用技能后：将下一个我方后台角色切换到场上。
  * （牌组包含至少2个「蒙德」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331801 as WindAndFreedom;
   since "v3.7.0";
   filter :( :query($.my.standby) );
@@ -606,7 +606,7 @@ define card {
  * 下回合行动阶段开始时：生成3点万能元素，抓1张牌。
  * （牌组包含至少2个「璃月」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331802 as StoneAndContracts;
   since "v3.7.0";
   cost DiceType.Void, 3;
@@ -636,7 +636,7 @@ define combatStatus {
  * 将我方所有元素骰转换为万能元素。
  * （牌组包含至少2个「稻妻」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331803 as ThunderAndEternity;
   since "v3.7.0";
   :convertDice(DiceType.Omni, "all");
@@ -650,7 +650,7 @@ define card {
  * 抓1张牌。然后，选择任意手牌替换。
  * （牌组包含至少2个「须弥」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331804 as NatureAndWisdom;
   since "v3.7.0";
   cost DiceType.Aligned, 1;
@@ -666,7 +666,7 @@ define card {
  * 平均分配我方未被击倒的角色的生命值，然后治疗所有我方角色1点。
  * （牌组包含至少2个「枫丹」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331805 as WaterAndJustice;
   since "v4.7.0";
   cost DiceType.Void, 2;
@@ -715,7 +715,7 @@ define status {
  * 选一个我方角色，使其附属「重燃」为1的还魂诗。（本回合内该角色被击倒时，消耗等同于「重燃」的元素骰，使角色免于被击倒，并治疗该角色到1点生命值，然后「重燃」+1）
  * （牌组包含至少2个「纳塔」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331806 as FireAndWar;
   since "v5.7.0";
   cost DiceType.Aligned, 1;
@@ -770,7 +770,7 @@ define combatStatus {
  * 本回合内我方打出下张卡牌后：在下个回合开始时，创建1张所打出的卡牌加入手牌。
  * （牌组包含至少2个「挪德卡莱」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331807 as MoonAndHomeland;
   since "v6.5.0";
   :combatStatus(MoonAndHomelandInEffect01);
@@ -783,7 +783,7 @@ define card {
  * @description
  * 生成2个万能元素。
  */
-define card {
+define eventCard {
   id 332001 as TheBestestTravelCompanion;
   since "v3.3.0";
   cost DiceType.Void, 2;
@@ -797,7 +797,7 @@ define card {
  * @description
  * 我方下次执行「切换角色」行动时：少花费1个元素骰。
  */
-define card {
+define eventCard {
   id 332002 as ChangingShifts;
   since "v3.3.0";
   filter :( :query($.my.standby) );
@@ -825,7 +825,7 @@ define combatStatus {
  * @description
  * 选择任意元素骰重投，可重投2次。
  */
-define card {
+define eventCard {
   id 332003 as TossUp;
   since "v3.3.0";
   filter :( :player.dice.length > 0 );
@@ -839,7 +839,7 @@ define card {
  * @description
  * 抓2张牌。
  */
-define card {
+define eventCard {
   id 332004 as Strategize;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
@@ -864,7 +864,7 @@ define combatStatus {
  * @description
  * 本回合有我方角色被击倒，才能打出：生成1个万能元素，我方当前出战角色获得1点充能。（每回合中，最多只能打出1张「本大爷还没有输！」。）
  */
-define card {
+define eventCard {
   id 332005 as IHaventLostYet;
   since "v3.3.0";
   filter :(
@@ -883,7 +883,7 @@ define card {
  * @description
  * 我方下次执行「切换角色」行动时：将此次切换视为「快速行动」而非「战斗行动」。
  */
-define card {
+define eventCard {
   id 332006 as LeaveItToMe;
   since "v3.3.0";
   filter :( :query($.my.standby) );
@@ -911,7 +911,7 @@ define combatStatus {
  * @description
  * 我方下一次使用技能后：将下一个我方后台角色切换到场上。
  */
-define card {
+define eventCard {
   id 332007 as WhenTheCraneReturned;
   since "v3.3.0";
   filter :( :query($.my.standby) );
@@ -940,7 +940,7 @@ define combatStatus {
  * @description
  * 我方当前出战角色获得1点充能。
  */
-define card {
+define eventCard {
   id 332008 as Starsigns;
   since "v3.3.0";
   cost DiceType.Void, 2;
@@ -955,7 +955,7 @@ define card {
  * @description
  * 从最多2个我方后台角色身上，转移1点充能到我方出战角色。
  */
-define card {
+define eventCard {
   id 332009 as CalxsArts;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
@@ -978,7 +978,7 @@ define card {
  * @description
  * 将一个装备在我方角色的「武器」装备牌，转移给另一个武器类型相同的我方角色，并重置其效果的「每回合」次数限制。
  */
-define card {
+define eventCard {
   id 332010 as MasterOfWeaponry;
   since "v3.3.0";
   addTarget $.my.character.has($.equipped.tag("weapon"));
@@ -1009,7 +1009,7 @@ define card {
  * @description
  * 将一个装备在我方角色的「圣遗物」装备牌，转移给另一个我方角色，并重置其效果的「每回合」次数限制。
  */
-define card {
+define eventCard {
   id 332011 as BlessingOfTheDivineRelicsInstallation;
   since "v3.3.0";
   addTarget $.my.character.has($.equipped.tag("artifact"));
@@ -1038,7 +1038,7 @@ define card {
  * @description
  * 选择一个我方「召唤物」，使其「可用次数」+1。
  */
-define card {
+define eventCard {
   id 332012 as QuickKnit;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
@@ -1053,7 +1053,7 @@ define card {
  * @description
  * 选择一个敌方「召唤物」，使其「可用次数」-2。
  */
-define card {
+define eventCard {
   id 332013 as SendOff;
   since "v3.3.0";
   cost DiceType.Void, 2;
@@ -1068,7 +1068,7 @@ define card {
  * @description
  * 消灭所有「召唤物」。（不分敌我！）
  */
-define card {
+define eventCard {
   id 332014 as GuardiansOath;
   since "v3.3.0";
   cost DiceType.Aligned, 4;
@@ -1083,7 +1083,7 @@ define card {
  * 召唤一个随机「丘丘人」召唤物！
  * （牌组包含至少2个「魔物」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 332015 as AbyssalSummons;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
@@ -1111,7 +1111,7 @@ define card {
  * 在对方场上，生成1个随机类型的「愚人众伏兵」。
  * （牌组包含至少2个「愚人众」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 332016 as FatuiConspiracy;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
@@ -1138,7 +1138,7 @@ define card {
  * @description
  * 战斗行动：切换到目标角色，然后该角色进行「普通攻击」。
  */
-define card {
+define eventCard {
   id 332017 as PlungingStrike;
   since "v3.7.0";
   cost DiceType.Aligned, 3;
@@ -1156,7 +1156,7 @@ define card {
  * 本回合中，当前我方出战角色下次「普通攻击」造成的伤害+1。
  * 此次「普通攻击」为重击时：伤害额外+1。
  */
-define card {
+define eventCard {
   id 332018 as HeavyStrike;
   since "v3.7.0";
   cost DiceType.Aligned, 1;
@@ -1190,7 +1190,7 @@ define status {
  * @description
  * 生成4个不同类型的基础元素骰。
  */
-define card {
+define eventCard {
   id 332019 as TheLegendOfVennessa;
   since "v3.7.0";
   cost DiceType.Aligned, 3;
@@ -1204,7 +1204,7 @@ define card {
  * @description
  * 手牌数小于4的牌手抓牌，直到手牌数各为4张。
  */
-define card {
+define eventCard {
   id 332020 as FriendshipEternal;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
@@ -1223,7 +1223,7 @@ define card {
  * @description
  * 我方下次打出「武器」或「圣遗物」手牌时：少花费1个元素骰。
  */
-define card {
+define eventCard {
   id 332021 as RhythmOfTheGreatDream;
   since "v3.8.0";
   :combatStatus(RhythmOfTheGreatDreamInEffect);
@@ -1252,7 +1252,7 @@ define combatStatus {
  * 将一个我方角色所装备的「武器」返回手牌。
  * 本回合中，我方下次打出「武器」手牌时：少花费2个元素骰。
  */
-define card {
+define eventCard {
   id 332022 as WhereIsTheUnseenRazor;
   since "v4.0.0";
   addTarget $.my.character.has($.equipped.tag("weapon"));
@@ -1283,7 +1283,7 @@ define combatStatus {
  * @description
  * 我方至少剩余8个元素骰，且对方未宣布结束时，才能打出：本回合中一位牌手先宣布结束时，未宣布结束的牌手抓2张牌。
  */
-define card {
+define eventCard {
   id 332023 as Pankration;
   since "v4.1.0";
   filter :( :player.dice.length >= 8 && !:oppPlayer.declaredEnd );
@@ -1356,7 +1356,7 @@ define combatStatus {
  * 将一个我方角色所装备的「圣遗物」返回手牌。
  * 本回合中，我方下次打出「圣遗物」手牌时：少花费1个元素骰。如果打出此牌前我方未打出过其他行动牌，则改为少花费2个元素骰。
  */
-define card {
+define eventCard {
   id 332024 as Lyresong;
   since "v4.2.0";
   associateExtension LyresongIsFirstExtension;
@@ -1377,7 +1377,7 @@ define card {
  * 本回合中，我方每有1张装备在角色身上的「装备牌」被弃置时：获得1个万能元素。（最多获得2个）
  * （角色被击倒时弃置装备牌，或者覆盖装备「武器」「圣遗物」或「特技」，都可以触发此效果）
  */
-define card {
+define eventCard {
   id 332025 as TheBoarPrincess;
   since "v4.3.0";
   :combatStatus(TheBoarPrincessInEffect);
@@ -1410,7 +1410,7 @@ define combatStatus {
  * @description
  * 我方至少剩余8个元素骰，且对方未宣布结束时，才能打出：本回合中，双方牌手进行「切换角色」行动时需要额外花费1个元素骰。
  */
-define card {
+define eventCard {
   id 332026 as FallsAndFortune;
   since "v4.3.0";
   filter :( :player.dice.length >= 8 && !:oppPlayer.declaredEnd );
@@ -1441,7 +1441,7 @@ define combatStatus {
  * @description
  * 目标角色附属四叶印：每个回合的结束阶段，我方都切换到此角色。
  */
-define card {
+define eventCard {
   id 332027 as FlickeringFourleafSigil;
   since "v4.3.0";
   addTarget $.my.character;
@@ -1469,7 +1469,7 @@ define status {
  * @description
  * 对我方「出战角色」造成1点物理伤害。从牌组中随机抽取1张「圣遗物」牌。
  */
-define card {
+define eventCard {
   id 332028 as MachineAssemblyLine;
   since "v4.4.0";
   cost DiceType.Aligned, 1;
@@ -1485,7 +1485,7 @@ define card {
  * 选择一张我方支援区的牌，将其弃置。然后，在我方手牌中随机生成2张支援牌。
  * 本回合中，我方下次打出支援牌时：少花费1个元素骰。
  */
-define card {
+define eventCard {
   id 332029 as SunyataFlower;
   since "v4.4.0";
   addTarget $.my.support;
@@ -1521,7 +1521,7 @@ define combatStatus {
  * @description
  * 对方支援区和召唤物区的卡牌数量总和至少为4时，才能打出：双方所有召唤物的可用次数-1。
  */
-define card {
+define eventCard {
   id 332030 as ControlledDirectionalBlast;
   since "v4.5.0";
   cost DiceType.Aligned, 1;
@@ -1538,7 +1538,7 @@ define card {
  * @description
  * 生成1个万能元素。
  */
-define card {
+define eventCard {
   id 302202 as TaroumarusSavings;
   since "v4.6.0";
   undiscoverable;
@@ -1552,7 +1552,7 @@ define card {
  * @description
  * 我方出战角色下次造成的伤害+1。（可叠加，最多叠加到+2）
  */
-define card {
+define eventCard {
   id 302203 as CalledInForCleanup;
   since "v4.6.0";
   undiscoverable;
@@ -1595,7 +1595,7 @@ define status {
  * @description
  * 生成1个随机基础元素骰，治疗我方出战角色1点。（每个角色每回合最多受到1次来自本效果的治疗）
  */
-define card {
+define eventCard {
   id 303230 as UnderseaTreasure;
   since "v4.6.0";
   undiscoverable;
@@ -1613,7 +1613,7 @@ define card {
  * @description
  * 生成6张海底宝藏，随机地置入我方牌库中。
  */
-define card {
+define eventCard {
   id 332031 as UnderwaterTreasureHunt;
   since "v4.6.0";
   cost DiceType.Aligned, 2;
@@ -1637,7 +1637,7 @@ define combatStatus {
  * @description
  * 随机舍弃1张当前元素骰费用最高的手牌，生成1个我方出战角色类型的元素骰。（每回合最多打出1张）
  */
-define card {
+define eventCard {
   id 124051 as BonecrunchersEnergyBlock;
   since "v4.7.0";
   undiscoverable;
@@ -1669,7 +1669,7 @@ define combatStatus {
  * 无法使用此牌进行元素调和，且每回合最多只能打出1张「禁忌知识」。
  * 对我方出战角色造成1点穿透伤害，抓1张牌。
  */
-define card {
+define eventCard {
   id 301020 as ForbiddenKnowledge;
   since "v4.7.0";
   undiscoverable;
@@ -1689,7 +1689,7 @@ define card {
  * 将我方所有元素骰转换为万能元素，抓4张牌。
  * 此牌在手牌或牌库中被舍弃后：将1张元素骰费用比此牌少1个的「幻戏倒计时」放置到你的牌库顶。
  */
-define card {
+define eventCard {
   id 332032 as CountdownToTheShow3;
   since "v4.7.0";
   cost DiceType.Aligned, 3;
@@ -1708,7 +1708,7 @@ define card {
  * 将我方所有元素骰转换为万能元素，抓4张牌。
  * 此牌在手牌或牌库中被舍弃后：将1张元素骰费用比此牌少1个的「幻戏倒计时」放置到你的牌库顶。
  */
-define card {
+define eventCard {
   id 332033 as CountdownToTheShow2;
   since "v4.7.0";
   undiscoverable;
@@ -1728,7 +1728,7 @@ define card {
  * 将我方所有元素骰转换为万能元素，抓4张牌。
  * 此牌在手牌或牌库中被舍弃后：将1张元素骰费用为0的「幻戏开始！」放置到你的牌库顶。
  */
-define card {
+define eventCard {
   id 332034 as CountdownToTheShow1;
   since "v4.7.0";
   undiscoverable;
@@ -1747,7 +1747,7 @@ define card {
  * @description
  * 将我方所有元素骰转换为万能元素，抓4张牌。
  */
-define card {
+define eventCard {
   id 332035 as TheShowBegins;
   since "v4.7.0";
   undiscoverable;
@@ -1762,7 +1762,7 @@ define card {
  * @description
  * 随机将2张美露莘推荐的「料理」加入手牌。
  */
-define card {
+define eventCard {
   id 302206 as SerenesSupport;
   since "v4.8.0";
   undiscoverable;
@@ -1781,7 +1781,7 @@ define card {
  * @description
  * 随机将2张美露莘好奇的「圣遗物」加入手牌。
  */
-define card {
+define eventCard {
   id 302207 as LaumesSupport;
   since "v4.8.0";
   undiscoverable;
@@ -1799,7 +1799,7 @@ define card {
  * @description
  * 随机将2张美露莘称赞的「武器」加入手牌。
  */
-define card {
+define eventCard {
   id 302208 as CosanzeanasSupport;
   since "v4.8.0";
   undiscoverable;
@@ -1845,7 +1845,7 @@ const getMelusineEventCards = (
  * @description
  * 随机将2张美露莘看好的超棒事件牌加入手牌。
  */
-define card {
+define eventCard {
   id 302209 as CanotilasSupport;
   since "v4.8.0";
   undiscoverable;
@@ -1882,7 +1882,7 @@ define combatStatus {
  * @description
  * 接下来3个回合结束时，各将1张美露莘看好的超棒事件牌加入手牌。
  */
-define card {
+define eventCard {
   id 302210 as ThironasSupport;
   since "v4.8.0";
   undiscoverable;
@@ -1896,7 +1896,7 @@ define card {
  * @description
  * 复制对方牌库顶部的3张牌，加入手牌。
  */
-define card {
+define eventCard {
   id 302211 as SluasisSupport;
   since "v4.8.0";
   undiscoverable;
@@ -1913,7 +1913,7 @@ define card {
  * @description
  * 随机将2张「秘传」卡牌加入你的手牌，并恢复双方牌手的「秘传」卡牌使用机会。
  */
-define card {
+define eventCard {
   id 302212 as VirdasSupport;
   since "v4.8.0";
   undiscoverable;
@@ -1987,7 +1987,7 @@ define combatStatus {
  * @description
  * 抓2张牌，双方获得以下效果：「本回合打出手牌后，随机舍弃1张牌或抓1张牌。」
  */
-define card {
+define eventCard {
   id 302214 as TopyassSupport;
   since "v4.8.0";
   undiscoverable;
@@ -2024,7 +2024,7 @@ define combatStatus {
  * @description
  * 抓2张牌，双方获得以下效果：「角色使用技能后，随机受到2点治疗或2点穿透伤害。可用次数：2」
  */
-define card {
+define eventCard {
   id 302215 as LutinesSupport;
   since "v4.8.0";
   undiscoverable;
@@ -2040,7 +2040,7 @@ define card {
  * @description
  * 效果随机的超棒贴纸，凝聚了美露莘们的心意。
  */
-define card {
+define eventCard {
   id 302218 as MelusineSupport;
   reserved;
 };
@@ -2075,7 +2075,7 @@ define combatStatus {
  * 本回合中，对方每获得1个元素骰时，如果你未宣布回合结束，则你生成1个万能元素；否则，生成1点护盾。
  * 可用次数：3
  */
-define card {
+define eventCard {
   id 332036 as IdRatherLoseMoneyMyself;
   since "v4.8.0";
   :combatStatus(IdRatherLoseMoneyMyselfInEffect);
@@ -2088,7 +2088,7 @@ define card {
  * @description
  * 对我方「出战角色」造成1点物理伤害。本回合的结束阶段时，抓1张牌。
  */
-define card {
+define eventCard {
   id 332037 as Tada;
   since "v4.8.0";
   :damage(DamageType.Physical, 1, $.my.active);
@@ -2118,7 +2118,7 @@ define combatStatus {
  * @description
  * 选择一个装备在我方角色的「特技」装备牌，使其可用次数+1。
  */
-define card {
+define eventCard {
   id 332039 as SaurianDiningBuddies;
   since "v5.0.0";
   addTarget $.my.character.has($.equipped.tag("technique"));
@@ -2134,7 +2134,7 @@ define card {
  * @description
  * 生成6张海底宝藏，随机地置入我方牌库中。
  */
-define card {
+define eventCard {
   id 133090 as FakeUnderwaterTreasureHunt; // 骗骗花
   reserved;
 };
@@ -2145,7 +2145,7 @@ define card {
  * @description
  * 对方支援区和召唤物区的卡牌数量总和至少为4时，才能打出：双方所有召唤物的可用次数-1。
  */
-define card {
+define eventCard {
   id 133091 as FakeControlledDirectionalBlast; // 骗骗花
   reserved;
 };
@@ -2156,7 +2156,7 @@ define card {
  * @description
  * 生成4个不同类型的基础元素骰。
  */
-define card {
+define eventCard {
   id 133094 as TheTaleOfVennessa; // 骗骗花
   reserved;
 };
@@ -2170,7 +2170,7 @@ define card {
  * 如果我方存在相同武器类型的角色，则从3张「道具」中挑选1张加入手牌；
  * 如果我方存在相同所属势力的角色，则从3张「料理」中挑选1张加入手牌。
  */
-define card {
+define eventCard {
   id 332040 as EremiteTeatime;
   since "v5.1.0";
   cost DiceType.Aligned, 2;
@@ -2213,7 +2213,7 @@ define card {
  * @description
  * 战斗行动：双方场上至少存在合计2个「召唤物」时，才能打出，随机触发我方和敌方各1个「召唤物」的「结束阶段」效果。
  */
-define card {
+define eventCard {
   id 332041 as UltimateSurfingBuddy;
   since "v5.2.0";
   tags action;
@@ -2238,7 +2238,7 @@ define card {
  * @description
  * 本回合我方下次角色消耗「夜魂值」后：该角色获得1点「夜魂值」。
  */
-define card {
+define eventCard {
   id 332042 as AbundantPhlogiston;
   since "v5.3.0";
   :combatStatus(AbundantPhlogistonInEffect);
@@ -2266,7 +2266,7 @@ define combatStatus {
  * @description
  * 向双方牌组中放入2张燃素充盈，随后双方各抓2张牌。
  */
-define card {
+define eventCard {
   id 332043 as LittleTepetlisaurTreasureHunterAtLarge;
   since "v5.4.0";
   cost DiceType.Aligned, 1;
@@ -2283,7 +2283,7 @@ define card {
  * @description
  * 交换双方手牌，然后手牌较少的一方抓牌直到手牌数等同于手牌多的一方。
  */
-define card {
+define eventCard {
   id 332044 as InTheNameOfTheExtreme;
   since "v5.5.0";
   cost DiceType.Aligned, 4;
@@ -2319,7 +2319,7 @@ define combatStatus {
  * 从随机3张特技牌中挑选1张。
  * 我方下次打出不属于初始卡组的牌少花费2个元素骰。
  */
-define card {
+define eventCard {
   id 332045 as ArtOfSleepyMeditation;
   since "v5.6.0";
   cost DiceType.Aligned, 1;
@@ -2336,7 +2336,7 @@ define card {
  * 随机舍弃至多2张当前元素骰费用最高的手牌，随后抓牌直至手牌中有4张牌。
  * 此牌在手牌被舍弃后：抓1张牌。
  */
-define card {
+define eventCard {
   id 332046 as FlyingSquadAttack;
   since "v5.7.0";
   cost DiceType.Void, 3;
@@ -2398,7 +2398,7 @@ define status {
  * @description
  * 选一个我方角色，我方其他角色准备技能时：所选角色下次元素战技少花费1个元素骰。（至多触发2次，不可叠加）
  */
-define card {
+define eventCard {
   id 332048 as FruitsOfTraining;
   since "v5.7.0";
   addTarget $.my.character;
@@ -2507,7 +2507,7 @@ export const SIMULANKA_QUERY: IQuery<{
  * （积木小人：结束阶段：造成1点物理伤害。
  * 可用次数：2）
  */
-define card {
+define eventCard {
   id 301033 as ToyGuard;
   since "v5.8.0";
   undiscoverable;
@@ -2524,7 +2524,7 @@ define card {
  * （折纸飞鼠：结束阶段：获得1层高效切换。
  * 可用次数：2）
  */
-define card {
+define eventCard {
   id 301034 as OrigamiFlyingSquirrel;
   since "v5.8.0";
   undiscoverable;
@@ -2541,7 +2541,7 @@ define card {
  * （跳跳纸蛙：结束阶段：抓1张牌。
  * 可用次数：2）
  */
-define card {
+define eventCard {
   id 301035 as PopupPaperFrog;
   since "v5.8.0";
   undiscoverable;
@@ -2558,7 +2558,7 @@ define card {
  * （折纸胖胖鼠：结束阶段：治疗受伤最多的我方角色2点。
  * 可用次数：1）
  */
-define card {
+define eventCard {
   id 301036 as OrigamiHamster;
   since "v5.8.0";
   undiscoverable;
@@ -2591,7 +2591,7 @@ define combatStatus {
  * 从3张随机「料理」牌中挑选1张。
  * 结束阶段：生成一张收获时间，随机置入我方牌组。
  */
-define card {
+define eventCard {
   id 332049 as HarvestTime;
   since "v5.8.0";
   cost DiceType.Aligned, 1;
@@ -2609,7 +2609,7 @@ define card {
  * @description
  * 抓1张「特技」牌，下次打出「特技」牌后，生成1个万能元素。
  */
-define card {
+define eventCard {
   id 332050 as AwesomeBro;
   since "v5.8.0";
   cost DiceType.Aligned, 1;
@@ -2695,7 +2695,7 @@ define summon {
  * 可用次数：1）
  * 【此卡含描述变量】
  */
-define card {
+define eventCard {
   id 332051 as FellDragonsAwakening;
   since "v6.0.0";
   cost DiceType.Aligned, 2;
@@ -2716,7 +2716,7 @@ define card {
  * （积木小人：结束阶段：造成1点物理伤害。
  * 可用次数：2）
  */
-define card {
+define eventCard {
   id 332052 as NarrationFootnotes;
   since "v6.0.0";
   :summon(ToyGuardSummon);
@@ -2730,7 +2730,7 @@ define card {
  * @description
  * 选择并弃置一个我方召唤物，将其可用次数转化为至多2个不同类型的基础元素骰，如果其可用次数不低于3，则额外治疗我方受伤最多的角色2点。
  */
-define card {
+define eventCard {
   id 332054 as ABlessingFromM;
   since "v6.0.0";
   addTarget $.my.summon;
@@ -2749,7 +2749,7 @@ define card {
  * @description
  * 抓2张牌，如果我方手牌中的「武器」牌或「圣遗物」牌数量大于1张，则各生成1个万能元素。
  */
-define card {
+define eventCard {
   id 332055 as RevelrousBeats;
   since "v6.0.0";
   cost DiceType.Void, 2;
@@ -2769,7 +2769,7 @@ define card {
  * @description
  * 冒险1次。如果我方冒险经历不低于4，则改为对我方「出战角色」造成1点物理伤害，冒险2次。
  */
-define card {
+define eventCard {
   id 332056 as AnAncientSacrificeOfSacredBrocade;
   since "v6.1.0";
   cost DiceType.Aligned, 1;
@@ -2788,7 +2788,7 @@ define card {
  * @description
  * 将敌方1张费用最高的手牌置于牌组底。
  */
-define card {
+define eventCard {
   id 300008 as DisperseTheCalamity;
   since "v6.2.0";
   undiscoverable;
@@ -2803,7 +2803,7 @@ define card {
  * @description
  * 将我方所有手牌置于牌组底，然后抓相同数量+1张手牌。
  */
-define card {
+define eventCard {
   id 300009 as SanctifyTheDefiled;
   since "v6.2.0";
   undiscoverable;
@@ -2820,7 +2820,7 @@ define card {
  * @description
  * 治疗目标角色2点，生成2个随机基础元素骰。
  */
-define card {
+define eventCard {
   id 301038 as WoodenToySword;
   since "v6.2.0";
   undiscoverable;
@@ -2852,7 +2852,7 @@ define status {
  * @description
  * 治疗目标角色12点，使其获得效果：重击后：造成5点该角色元素类型的伤害。
  */
-define card {
+define eventCard {
   id 301039 as ReforgeTheHolyBlade;
   since "v6.2.0";
   undiscoverable;
@@ -2871,7 +2871,7 @@ define card {
  * 如果我方存在相同武器类型的角色，抓1张牌；
  * 如果我方存在相同所属势力的角色，则冒险1次。
  */
-define card {
+define eventCard {
   id 332057 as TheNarzissenkreuzAdventure;
   since "v6.2.0";
   cost DiceType.Aligned, 1;
@@ -2933,7 +2933,7 @@ define combatStatus {
  * @description
  * 下回合结束阶段时，双方出战角色生命值变为5。
  */
-define card {
+define eventCard {
   id 332058 as PlanToSaveTheWorld;
   since "v6.2.0";
   cost DiceType.Aligned, 2;
@@ -2947,7 +2947,7 @@ define card {
  * @description
  * 选择一张我方支援区的牌，将其弃置。然后使我方所有「希穆兰卡」召唤物的可用次数和效果量+1。
  */
-define card {
+define eventCard {
   id 332053 as BrokenSea;
   since "v6.3.0";
   cost DiceType.Aligned, 1;
@@ -2967,7 +2967,7 @@ define card {
  * 将当前元素骰费用最低的至多2张手牌置入牌组底，然后抓等量的牌。
  * 此牌被舍弃后：冒险1次。
  */
-define card {
+define eventCard {
   id 332059 as AnAdventureThroughTheMorningMist;
   since "v6.3.0";
   on selfDiscard {
@@ -2987,7 +2987,7 @@ define card {
  * @description
  * 生成1张随机「道具」牌，赋予我方当前元素骰费用最高的2张手牌赋能。
  */
-define card {
+define eventCard {
   id 332060 as GeniussUpgradeTechnique;
   since "v6.4.0";
   const itemCards = :allCardDefinitions("item");
@@ -3008,7 +3008,7 @@ define card {
  * 生成3张随机原本元素骰费用等于3的卡牌加入手牌。
  * 如果此卡牌被赋予了赋能，则赋予3张当前元素骰费用最高的手牌赋能。
  */
-define card {
+define eventCard {
   id 332061 as ClinkClankLegion;
   since "v6.4.0";
   cost DiceType.Aligned, 1;
@@ -3063,7 +3063,7 @@ const LepinepaulinesInvestmentInEnergyMechanism = void 0;
  * @description
  * 我方手牌中每存在1种附着状态，则生成1个随机基础元素骰。（至多生成2个）
  */
-define card {
+define eventCard {
   id 332062 as CleaningTime;
   since "v6.5.0";
   const attachmentsCount = new Set(
@@ -3096,7 +3096,7 @@ define status {
  * 此牌被舍弃时：我方随机「魔物」角色获得1点额外最大生命值。
  * （牌组包含至少2个「魔物」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 332063 as LilFungisFuntasticFiesta;
   since "v6.7.0";
   cost DiceType.Aligned, 5;
@@ -3140,7 +3140,7 @@ define combatStatus {
  * @description
  * 我方下3次打出当前元素骰费用大于等于3的卡牌后，生成1个随机基础元素骰。
  */
-define card {
+define eventCard {
   id 332064 as ThePowerOfResearch;
   since "v6.7.0";
   cost DiceType.Aligned, 1;
@@ -3154,7 +3154,7 @@ define card {
  * @description
  * 抓1张「天赋」牌。如果我方牌组中初始包含至少3张「天赋」牌，则赋予手牌中当前元素骰费用最高的随机1张「天赋」牌费用降低。
  */
-define card {
+define eventCard {
   id 332065 as WitchsHomework;
   since "v7.0.0";
   cost DiceType.Aligned, 1;
@@ -3179,7 +3179,7 @@ define card {
  * @description
  * 下个回合开始时：双方各抓2张牌，随机生成2个随机元素骰。
  */
-define card {
+define eventCard {
   id 332066 as FeastingInASharedToast;
   since "v7.0.0";
   :combatStatus(GatherForADrinkInEffect, "my");
@@ -3207,7 +3207,7 @@ define combatStatus {
  * @description
  * 用万能元素骰将我方元素骰总数补充至2。我方千柱之殿每有6点冒险经历，补充数+1，最多补充至4。
  */
-define card {
+define eventCard {
   id 301043 as CollectibleRuinGrader;
   since "v7.2.0";
   cost DiceType.Aligned, 1;
@@ -3227,7 +3227,7 @@ define card {
  * @description
  * 在我方牌组中随机生成2张事件牌，然后抓2张牌。我方千柱之殿每有4点冒险经历，额外生成并抓1张，最多额外3张。
  */
-define card {
+define eventCard {
   id 301044 as CollectibleFloatingDendroFungus;
   since "v7.2.0";
   cost DiceType.Dendro, 1;
@@ -3255,7 +3255,7 @@ define card {
  * @description
  * 治疗我方受伤最多的角色2点。我方千柱之殿每有4点冒险经历，额外治疗1点，最多额外治疗3点。
  */
-define card {
+define eventCard {
   id 301045 as CollectibleBlubberbeast;
   since "v7.2.0";
   cost DiceType.Hydro, 1;

@@ -43,7 +43,7 @@ define status {
   usage 1;
 }
 
-define card {
+define eventCard {
   name "Impact" as Impact;
   description "A custom event card.";
   playingDescription "Impact is being played.";
@@ -91,7 +91,7 @@ define character {
   energy 2;
 }
 
-define card {
+define eventCard {
   id 20000001 as ExplicitIdCard;
   name "Explicit ID Card";
   dynamicDescription "Custom dynamic card description.";
@@ -119,7 +119,7 @@ describe("CustomDataLoader GTS", () => {
   test("loads text option selection and its result listener", async () => {
     const [data] = (
       await new CustomDataLoader().loadMod(`
-      define card {
+      define eventCard {
         id 20000010;
         name "Question";
         :selectOption("Choose", [{ key: "yes", text: "Yes" }]);
@@ -157,8 +157,8 @@ describe("CustomDataLoader GTS", () => {
               `define character { ${internalCharacter ? "internal;" : ""}`,
             )
             .replace(
-              "define card {",
-              `define card { ${internalCard ? "internal;" : ""}`,
+              "define eventCard {",
+              `define eventCard { ${internalCard ? "internal;" : ""}`,
             ),
         )
       ).done();

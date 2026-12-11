@@ -23,7 +23,7 @@ import { $, DamageType, Reaction, DiceType } from "@gi-tcg/core/data";
  * 战斗行动：对敌方「出战角色」造成1点火元素伤害。
  * 此牌被舍弃时：对敌方「出战角色」造成1点火元素伤害。
  */
-define card {
+define eventCard {
   id 113131 as OverchargedBall;
   since "v4.8.0";
   undiscoverable;
@@ -213,7 +213,7 @@ define character {
  * 装备有此牌的夏沃蕾在场，敌方角色受到超载反应伤害后：我方接下来造成的2次火元素伤害或雷元素伤害+1。（包括扩散反应造成的火元素伤害或雷元素伤害）
  * （牌组中包含夏沃蕾，才能加入牌组）
  */
-define card {
+define equipment {
   id 213131 as VanguardsCoordinatedTactics;
   cost DiceType.Pyro, 2;
   filter :{
@@ -226,12 +226,11 @@ define card {
       elements.has(DiceType.Electro)
     );
   };
-  talent Chevreuse, none {
-    since "v4.8.0";
-    on damaged {
-      when :( :e.hasReaction(Reaction.Overloaded) && !:e.target.isMine() );
-      listenTo all;
-      :combatStatus(VanguardsCoordinatedTacticsInEffect);
-    };
+  talent Chevreuse, none;
+  since "v4.8.0";
+  on damaged {
+    when :( :e.hasReaction(Reaction.Overloaded) && !:e.target.isMine() );
+    listenTo all;
+    :combatStatus(VanguardsCoordinatedTacticsInEffect);
   };
 };

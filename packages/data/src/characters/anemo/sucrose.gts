@@ -142,15 +142,14 @@ define character {
  * 装备有此牌的砂糖生成的大型风灵已转换成另一种元素后：我方造成的此类元素伤害+1。
  * （牌组中包含砂糖，才能加入牌组）
  */
-define card {
+define equipment {
   id 215011 as ChaoticEntropy;
   since "v3.3.0";
   cost DiceType.Anemo, 3;
   cost DiceType.Energy, 2;
-  talent Sucrose {
-    on staged {
-      :useSkill(ForbiddenCreationIsomer75TypeIi);
-    };
+  talent Sucrose;
+  on staged {
+    :useSkill(ForbiddenCreationIsomer75TypeIi);
   };
 };
 
@@ -164,27 +163,26 @@ define card {
  * 大型风灵在场时，我方附属了「天赋」的角色造成的伤害+1。
  * （牌组中包含砂糖，才能加入牌组）
  */
-define card {
+define equipment {
   id 215012 as SevenfoldTransmutation;
   since "v7.1.0";
   cost DiceType.Anemo, 3;
   tags hexenzirkel;
-  talent Sucrose, none {
-    on staged {
-      if (:e.targets[0].hasEquipment(ChaoticEntropy)) {
-        :summon(LargeWindSpirit01);
-      } else {
-        :summon(LargeWindSpirit);
-      }
-    };
-    on increaseSkillDamage {
-      listenTo samePlayer;
-      when :(
-        (:query($.my.summon.def(LargeWindSpirit)) ||
-          :query($.my.summon.def(LargeWindSpirit01))) &&
-          :query($.equipped.tag("talent").at($.id(:e.source.id)))
-      );
-      :e.increaseDamage(1);
-    };
+  talent Sucrose, none;
+  on staged {
+    if (:e.targets[0].hasEquipment(ChaoticEntropy)) {
+      :summon(LargeWindSpirit01);
+    } else {
+      :summon(LargeWindSpirit);
+    }
+  };
+  on increaseSkillDamage {
+    listenTo samePlayer;
+    when :(
+      (:query($.my.summon.def(LargeWindSpirit)) ||
+        :query($.my.summon.def(LargeWindSpirit01))) &&
+        :query($.equipped.tag("talent").at($.id(:e.source.id)))
+    );
+    :e.increaseDamage(1);
   };
 }
