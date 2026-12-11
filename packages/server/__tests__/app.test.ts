@@ -24,15 +24,15 @@ import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { hc } from "hono/client";
 import { describe, expect, it } from "vitest";
 import { renderSchemas, SCHEMA_DIR } from "../scripts/generate-schemas.ts";
-import { signUserToken } from "../src/auth.ts";
 import { type ApiApp, createApiApp, createApp } from "../src/app.ts";
 import type { ApiErrorBody } from "../src/contract.ts";
-import { runMigrations } from "../src/db/client.ts";
-import { loadEnv } from "../src/env.ts";
-import { createFrontendApp } from "../src/frontend.ts";
-import { asUserId } from "../src/ids.ts";
-import { loadReference } from "../src/profiles/reference.ts";
-import { presetSchema } from "../src/profiles/schema.ts";
+import { signUserToken } from "../src/domains/auth.ts";
+import { loadReference } from "../src/domains/profiles/reference.ts";
+import { presetSchema } from "../src/domains/profiles/schema.ts";
+import { runMigrations } from "../src/infra/db/client.ts";
+import { loadEnv } from "../src/infra/env.ts";
+import { createFrontendApp } from "../src/infra/frontend.ts";
+import { asUserId } from "../src/infra/ids.ts";
 import { createRuntime } from "../src/runtime.ts";
 
 const sampleCards = [

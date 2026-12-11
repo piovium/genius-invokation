@@ -32,8 +32,10 @@ import {
   RpcResponse as PbRpcResponse,
   type RpcMethod,
 } from "@gi-tcg/typings";
-import { DomainError } from "../errors.ts";
+import { DomainError } from "../../infra/errors.ts";
+import { RPC_GRACE_SECONDS } from "../../protocol.ts";
 import { TurnClock } from "./clock.ts";
+import { SseChannel, type SseClock, type SseFrame } from "./sse_channel.ts";
 import type {
   PlayerActionResponse,
   PlayerInfo,
@@ -43,11 +45,6 @@ import type {
   SSEPayload,
   SSERpc,
 } from "./types.ts";
-
-const KEEPALIVE_PING_INTERVAL_MS = 10 * 1000;
-const RPC_GRACE_SECONDS = 2;
-const MAX_SSE_QUEUE_SIZE = 256;
-const MAX_LISTENERS_PER_SESSION = 256;
 
 const WAITING_FRAME = JSON.stringify({ type: "waiting" } satisfies SSEPayload);
 const PING_FRAME = JSON.stringify({ type: "ping" } satisfies SSEPayload);
@@ -61,16 +58,11 @@ const EMPTY_OPP_RPC_FRAME = JSON.stringify({
   oppTimer: null,
 } satisfies SSEPayload);
 
-export interface SessionClock {
+export interface SessionClock extends SseClock {
   now(): number;
-  setTimeout(callback: () => void, ms: number): unknown;
-  clearTimeout(handle: unknown): void;
 }
 
-export interface SseFrame {
-  readonly id: string;
-  readonly data: string;
-}
+export type { SseFrame };
 
 const SYSTEM_CLOCK: SessionClock = {
   now: () => performance.now(),
@@ -78,11 +70,6 @@ const SYSTEM_CLOCK: SessionClock = {
   clearTimeout: (handle) =>
     clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
-
-interface SessionListener {
-  push(frame: SseFrame): void;
-  pushOppRpc(frame: SseFrame): void;
-}
 
 interface AcceptedRpc {
   readonly id: number;
@@ -145,11 +132,10 @@ function parseRpcResponse(
 export class PlayerSession implements PlayerIO {
   readonly info: PlayerInfo;
   private readonly sessionClock: SessionClock;
-  private readonly listeners = new Set<SessionListener>();
+  private readonly channel: SseChannel;
 
   private state: SessionState = { kind: "waiting" };
-  private nextSeq = 0;
-  private initializedFrame = this.makeFrame(WAITING_FRAME);
+  private initializedFrame: SseFrame;
   private latestNotificationFrame: SseFrame | null = null;
   private latestErrorFrame: SseFrame | null = null;
   private nextRpcId = 0;
@@ -157,10 +143,12 @@ export class PlayerSession implements PlayerIO {
   constructor(info: PlayerInfo, sessionClock: SessionClock = SYSTEM_CLOCK) {
     this.info = info;
     this.sessionClock = sessionClock;
-  }
-
-  private makeFrame(data: string): SseFrame {
-    return { id: String(++this.nextSeq), data };
+    this.channel = new SseChannel({
+      pingFrame: PING_FRAME,
+      closedFrame: CLOSED_FRAME,
+      clock: sessionClock,
+    });
+    this.initializedFrame = this.channel.makeFrame(WAITING_FRAME);
   }
 
   resetRoundClock() {
@@ -197,7 +185,7 @@ export class PlayerSession implements PlayerIO {
   }
 
   hasListenerCapacity(): boolean {
-    return this.listeners.size < MAX_LISTENERS_PER_SESSION;
+    return this.channel.hasCapacity();
   }
 
   private encodePendingRpc(
@@ -215,15 +203,7 @@ export class PlayerSession implements PlayerIO {
   }
 
   private emit(payload: SSEPayload): SseFrame {
-    return this.emitFrame(JSON.stringify(payload));
-  }
-
-  private emitFrame(data: string): SseFrame {
-    const frame = this.makeFrame(data);
-    for (const listener of this.listeners) {
-      listener.push(frame);
-    }
-    return frame;
+    return this.channel.broadcast(JSON.stringify(payload));
   }
 
   private buildSnapshot(): SseFrame[] {
@@ -239,14 +219,14 @@ export class PlayerSession implements PlayerIO {
         ? this.state.rpc
         : null;
     snapshot.push(
-      this.makeFrame(
+      this.channel.makeFrame(
         pendingRpc ? this.encodePendingRpc(pendingRpc) : EMPTY_RPC_FRAME,
       ),
     );
     const oppTimer =
       this.state.kind === "active" ? this.state.opp.getTimer() : null;
     snapshot.push(
-      this.makeFrame(
+      this.channel.makeFrame(
         oppTimer
           ? JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload)
           : EMPTY_OPP_RPC_FRAME,
@@ -255,138 +235,13 @@ export class PlayerSession implements PlayerIO {
     return snapshot;
   }
 
-  async *stream(
+  stream(
     roomSignal: AbortSignal,
     clientSignal: AbortSignal,
   ): AsyncGenerator<SseFrame> {
-    if (clientSignal.aborted) {
-      return;
-    }
-
-    // Capture the snapshot synchronously before yielding so live frames cannot slip through a gap.
-    const snapshot = this.buildSnapshot();
-
-    // Emit the terminal closed frame only on room end so clients stop reconnecting permanently.
-    if (roomSignal.aborted || this.isClosed) {
-      for (const frame of snapshot) {
-        if (clientSignal.aborted) {
-          return;
-        }
-        yield frame;
-      }
-      if (!clientSignal.aborted) {
-        yield this.makeFrame(CLOSED_FRAME);
-      }
-      return;
-    }
-
-    if (!this.hasListenerCapacity()) {
-      throw new DomainError(
-        "service_unavailable",
-        "Too many listeners for this room",
-      );
-    }
-
-    const queue: SseFrame[] = [];
-    let head = 0;
-    let pendingOppRpc: SseFrame | null = null;
-    let overflowed = false;
-    let wakeup: (() => void) | null = null;
-    const wake = () => {
-      wakeup?.();
-      wakeup = null;
-    };
-    const listener: SessionListener = {
-      push(frame) {
-        if (overflowed) {
-          return;
-        }
-        if (queue.length - head >= MAX_SSE_QUEUE_SIZE) {
-          overflowed = true;
-          queue.length = 0;
-          head = 0;
-          pendingOppRpc = null;
-          wake();
-          return;
-        }
-        queue.push(frame);
-        wake();
-      },
-      pushOppRpc(frame) {
-        if (overflowed) {
-          return;
-        }
-        pendingOppRpc = frame;
-        wake();
-      },
-    };
-
-    const combinedSignal = AbortSignal.any([roomSignal, clientSignal]);
-    // Register live listener synchronously with snapshot capture so no frames slip through a gap.
-    this.listeners.add(listener);
-    combinedSignal.addEventListener("abort", wake, { once: true });
-
-    // On queue overflow, close without CLOSED_FRAME so clients reconnect and resync.
-    try {
-      for (const frame of snapshot) {
-        if (clientSignal.aborted || overflowed) {
-          return;
-        }
-        yield frame;
-      }
-
-      while (!clientSignal.aborted && !overflowed) {
-        while (head < queue.length) {
-          if (clientSignal.aborted || overflowed) {
-            return;
-          }
-          yield queue[head++]!;
-        }
-        queue.length = 0;
-        head = 0;
-
-        if (pendingOppRpc !== null) {
-          if (clientSignal.aborted || overflowed) {
-            return;
-          }
-          const oppFrame = pendingOppRpc;
-          pendingOppRpc = null;
-          yield oppFrame;
-          continue;
-        }
-
-        if (clientSignal.aborted || overflowed) {
-          return;
-        }
-        if (roomSignal.aborted || this.isClosed) {
-          yield this.makeFrame(CLOSED_FRAME);
-          return;
-        }
-
-        const timedOut = await new Promise<boolean>((resolve) => {
-          const pingTimer = this.sessionClock.setTimeout(() => {
-            wakeup = null;
-            resolve(true);
-          }, KEEPALIVE_PING_INTERVAL_MS);
-          wakeup = () => {
-            this.sessionClock.clearTimeout(pingTimer);
-            resolve(false);
-          };
-        });
-        if (
-          timedOut &&
-          !combinedSignal.aborted &&
-          head === queue.length &&
-          pendingOppRpc === null
-        ) {
-          yield { id: String(this.nextSeq), data: PING_FRAME };
-        }
-      }
-    } finally {
-      this.listeners.delete(listener);
-      combinedSignal.removeEventListener("abort", wake);
-      wake();
-    }
+    return this.channel.stream(roomSignal, clientSignal, () =>
+      this.buildSnapshot(),
+    );
   }
 
   notify(notification: Notification) {
@@ -404,10 +259,7 @@ export class PlayerSession implements PlayerIO {
       oppTimer === null
         ? EMPTY_OPP_RPC_FRAME
         : JSON.stringify({ type: "oppRpc", oppTimer } satisfies SSEPayload);
-    const frame = this.makeFrame(data);
-    for (const listener of this.listeners) {
-      listener.pushOppRpc(frame);
-    }
+    this.channel.broadcastConflated(data);
   }
 
   receiveResponse(response: PlayerActionResponse) {
@@ -484,7 +336,7 @@ export class PlayerSession implements PlayerIO {
           timeoutHandle = undefined;
         }
         rpcAbort.abort();
-        this.emitFrame(EMPTY_RPC_FRAME);
+        this.channel.broadcast(EMPTY_RPC_FRAME);
         activeState.opp.sendOppRpc(null);
 
         switch (outcome.kind) {
@@ -524,7 +376,7 @@ export class PlayerSession implements PlayerIO {
       activeState.rpc = pending;
 
       const timer = this.timerOf(pending);
-      this.emitFrame(this.encodePendingRpc(pending, timer));
+      this.channel.broadcast(this.encodePendingRpc(pending, timer));
       activeState.opp.sendOppRpc(timer);
 
       if (Number.isFinite(turn.timeoutSeconds)) {
@@ -580,17 +432,13 @@ export class PlayerSession implements PlayerIO {
     this.initializedFrame = this.emit(initialized);
   }
 
-  private get isClosed() {
-    return this.state.kind === "closed";
-  }
-
   close() {
     const lastAccepted = this.getLastAccepted();
     if (this.state.kind === "active" && this.state.rpc.kind === "pending") {
       this.state.rpc.settle({ kind: "aborted" });
     }
     this.state = { kind: "closed", lastAccepted };
-    this.listeners.clear();
+    this.channel.close();
   }
 }
 

@@ -19,17 +19,17 @@ import type { Deck } from "@gi-tcg/typings";
 import { and, count, desc, eq } from "drizzle-orm";
 import { type } from "arktype";
 import type { AuthMiddleware } from "../auth.ts";
-import type { Database } from "../db/client.ts";
-import { decks, type Deck as DeckModel } from "../db/schema.ts";
-import { DomainError } from "../errors.ts";
+import type { Database } from "../../infra/db/client.ts";
+import { decks, type Deck as DeckModel } from "../../infra/db/schema.ts";
+import { DomainError } from "../../infra/errors.ts";
 import {
   apiFactory,
   deckIdParam,
   intParam,
   unicodeLength,
   validate,
-} from "../http.ts";
-import type { DeckId, UserId } from "../ids.ts";
+} from "../../infra/http.ts";
+import type { DeckId, UserId } from "../../infra/ids.ts";
 import type { ProfileRegistry } from "../profiles/index.ts";
 import {
   buildDeckMatchesProfileDbFilter,

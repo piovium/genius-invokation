@@ -17,17 +17,17 @@ import console from "node:console";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { setAsyncContext } from "@gi-tcg/core";
 import Redis from "ioredis";
-import { createDeployCoordinator } from "./coordination.ts";
-import { connectDatabase } from "./db/client.ts";
-import { createDecksService } from "./decks/index.ts";
-import { loadEnv, type ServerEnv } from "./env.ts";
-import { createGamesService } from "./games.ts";
-import { createGitHubClient } from "./github.ts";
-import { ProfileRegistry } from "./profiles/index.ts";
-import { createRoomArchiver } from "./rooms/archive.ts";
-import { RoomManager } from "./rooms/manager.ts";
-import { TaskScope } from "./tasks.ts";
-import { createUsersService } from "./users.ts";
+import { createDeployCoordinator } from "./infra/coordination.ts";
+import { connectDatabase } from "./infra/db/client.ts";
+import { createDecksService } from "./domains/decks/index.ts";
+import { loadEnv, type ServerEnv } from "./infra/env.ts";
+import { createGamesService } from "./domains/games.ts";
+import { createGitHubClient } from "./infra/github.ts";
+import { ProfileRegistry } from "./domains/profiles/index.ts";
+import { createRoomArchiver } from "./domains/rooms/archive.ts";
+import { RoomManager } from "./domains/rooms/manager.ts";
+import { TaskScope } from "./infra/tasks.ts";
+import { createUsersService } from "./domains/users.ts";
 
 export async function createRuntime(env: ServerEnv = loadEnv()) {
   await using stack = new AsyncDisposableStack();

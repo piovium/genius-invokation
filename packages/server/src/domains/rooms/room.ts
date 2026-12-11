@@ -21,10 +21,10 @@ import {
   type GameStateLogEntry,
   serializeGameStateLog,
 } from "@gi-tcg/core";
-import { DomainError } from "../errors.ts";
-import type { PlayerId, RoomId } from "../ids.ts";
+import { DomainError } from "../../infra/errors.ts";
+import type { PlayerId, RoomId } from "../../infra/ids.ts";
+import type { TaskScope } from "../../infra/tasks.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
-import type { TaskScope } from "../tasks.ts";
 import type { PlayerSession } from "./player_session.ts";
 import type {
   CreateRoomConfig,

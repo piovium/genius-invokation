@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { existsSync } from "node:fs";
-import { runMigrations } from "../src/db/client.ts";
+import { runMigrations } from "../src/infra/db/client.ts";
 
 if (existsSync(".env")) {
   process.loadEnvFile(".env");

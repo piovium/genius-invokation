@@ -28,15 +28,26 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { describe, expect, it } from "vitest";
-import { signGuestToken, signUserToken, verifyToken } from "../src/auth.ts";
-import { updateDeckSchema } from "../src/decks/index.ts";
+import {
+  signGuestToken,
+  signUserToken,
+  verifyToken,
+} from "../src/domains/auth.ts";
+import { updateDeckSchema } from "../src/domains/decks/index.ts";
 import {
   DeckVerificationError,
   DeckVerificationErrorCode,
   verifyDeck,
-} from "../src/decks/verify.ts";
-import { loadEnv } from "../src/env.ts";
-import { DomainError } from "../src/errors.ts";
+} from "../src/domains/decks/verify.ts";
+import { loadReference, resolveReference } from "../src/domains/profiles/reference.ts";
+import { presetSchema } from "../src/domains/profiles/schema.ts";
+import {
+  guestCreateRoomSchema,
+  playerActionResponseSchema,
+  userCreateRoomSchema,
+} from "../src/domains/rooms/types.ts";
+import { loadEnv } from "../src/infra/env.ts";
+import { DomainError } from "../src/infra/errors.ts";
 import {
   deckIdParam,
   gameIdParam,
@@ -46,16 +57,14 @@ import {
   roomIdParam,
   unicodeLength,
   userIdParam,
-} from "../src/http.ts";
-import { asDeckId, asUserId, createGuestId, isGuestId } from "../src/ids.ts";
-import { loadReference, resolveReference } from "../src/profiles/reference.ts";
-import { presetSchema } from "../src/profiles/schema.ts";
+} from "../src/infra/http.ts";
+import { asDeckId, asUserId, createGuestId, isGuestId } from "../src/infra/ids.ts";
+import { TaskScope } from "../src/infra/tasks.ts";
 import {
-  guestCreateRoomSchema,
-  playerActionResponseSchema,
-  userCreateRoomSchema,
-} from "../src/rooms/types.ts";
-import { TaskScope } from "../src/tasks.ts";
+  isSsePayloadType,
+  RPC_GRACE_SECONDS,
+  SSE_PAYLOAD_TYPES,
+} from "../src/protocol.ts";
 
 describe("TaskScope", () => {
   it("drains nested spawned tasks via AsyncDisposable", async () => {
@@ -371,5 +380,16 @@ describe("deck & reference boundaries", () => {
       server.close();
       await once(server, "close");
     }
+  });
+});
+
+describe("protocol", () => {
+  it("exports grace window and SSE payload type guards", () => {
+    expect(RPC_GRACE_SECONDS).toBe(2);
+    for (const type of SSE_PAYLOAD_TYPES) {
+      expect(isSsePayloadType(type)).toBe(true);
+    }
+    expect(isSsePayloadType("unknown")).toBe(false);
+    expect(isSsePayloadType(null)).toBe(false);
   });
 });

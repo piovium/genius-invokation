@@ -26,16 +26,16 @@ import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { methodNotAllowed } from "hono/method-not-allowed";
 import { timeout } from "hono/timeout";
-import { createAuthMiddleware, createAuthRoutes } from "./auth.ts";
-import { createDecksRoutes } from "./decks/index.ts";
-import type { RailwayMetadata } from "./env.ts";
-import { DomainError } from "./errors.ts";
-import { createGamesRoutes } from "./games.ts";
-import { apiFactory, handleError } from "./http.ts";
-import { createProfilesRoutes } from "./profiles/index.ts";
-import { createRoomsRoutes } from "./rooms/routes.ts";
+import { createAuthMiddleware, createAuthRoutes } from "./domains/auth.ts";
+import { createDecksRoutes } from "./domains/decks/index.ts";
+import type { RailwayMetadata } from "./infra/env.ts";
+import { DomainError } from "./infra/errors.ts";
+import { createGamesRoutes } from "./domains/games.ts";
+import { apiFactory, handleError } from "./infra/http.ts";
+import { createProfilesRoutes } from "./domains/profiles/index.ts";
+import { createRoomsRoutes } from "./domains/rooms/routes.ts";
 import type { ServerRuntime } from "./runtime.ts";
-import { createUsersRoutes } from "./users.ts";
+import { createUsersRoutes } from "./domains/users.ts";
 
 const execFileAsync = promisify(execFile);
 

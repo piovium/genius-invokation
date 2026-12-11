@@ -17,10 +17,10 @@
 import console from "node:console";
 import { CORE_VERSION, type Game as InternalGame } from "@gi-tcg/core";
 import { AwsClient } from "aws4fetch";
-import type { S3Config, ServerEnv } from "../env.ts";
+import type { S3Config, ServerEnv } from "../../infra/env.ts";
+import type { UserId } from "../../infra/ids.ts";
+import type { TaskScope } from "../../infra/tasks.ts";
 import type { GamesService } from "../games.ts";
-import type { UserId } from "../ids.ts";
-import type { TaskScope } from "../tasks.ts";
 import type { PlayerSession } from "./player_session.ts";
 import type { Room } from "./room.ts";
 

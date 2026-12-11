@@ -18,7 +18,7 @@ import console from "node:console";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { createFrontendApp } from "./frontend.ts";
+import { createFrontendApp } from "./infra/frontend.ts";
 import { createRuntime } from "./runtime.ts";
 
 export async function startServer() {
@@ -57,6 +57,19 @@ export async function startServer() {
         ? `[${address}]`
         : address;
   console.log(`Server listening at http://${host}:${port}`);
+  if (!runtime.env.isProduction) {
+    const dbMode = runtime.env.databaseUrl
+      ? "PostgreSQL"
+      : `PGlite (${runtime.env.pgliteDataDir ?? ".pglite"})`;
+    const redisMode = runtime.env.redisUrl ? "on" : "off";
+    const githubMode = runtime.env.github.clientId
+      ? "on"
+      : "off (dev-login enabled)";
+    const s3Mode = runtime.env.s3 ? "on" : "off";
+    console.log(
+      `[dev] DB: ${dbMode} | Redis: ${redisMode} | GitHub OAuth: ${githubMode} | S3: ${s3Mode}`,
+    );
+  }
   return disposeStack.move();
 }
 

@@ -28,7 +28,7 @@ const HTML_INJECTION_PLACEHOLDERS = {
   body: "<!-- server:body -->",
 } as const;
 
-const PUBLIC_DIR = path.resolve(import.meta.dirname, "../public");
+const PUBLIC_DIR = path.resolve(import.meta.dirname, "../../public");
 const MIN_COMPRESS_BYTES = 1024;
 const TEXT_MIME_RE =
   /^(?:text\/|application\/(?:javascript|json|manifest\+json)|image\/svg\+xml)/i;

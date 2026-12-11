@@ -8,7 +8,7 @@ import {
   primaryKey,
   foreignKey,
 } from "drizzle-orm/pg-core";
-import type { Profile } from "../profiles/types.ts";
+import type { Profile } from "../../domains/profiles/types.ts";
 
 // Preserve Prisma's physical names, timestamp precision and referential actions.
 const createdAt = () =>

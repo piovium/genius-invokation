@@ -34,7 +34,7 @@ export interface DatabaseTarget {
 
 const DEFAULT_MIGRATIONS_FOLDER = path.resolve(
   import.meta.dirname,
-  "../../drizzle",
+  "../../../drizzle",
 );
 
 async function migratePglite(
@@ -94,7 +94,7 @@ async function openPglite(pgliteDataDir?: string) {
     pgliteDataDir === "memory://"
       ? new PGlite()
       : new PGlite(
-          pgliteDataDir ?? path.resolve(import.meta.dirname, "../../.pglite"),
+          pgliteDataDir ?? path.resolve(import.meta.dirname, "../../../.pglite"),
         );
   return {
     db: drizzle({ client }),

@@ -18,7 +18,7 @@
 
 ## ORM 迁移
 
-修改 `src/db/schema.ts` 后，在 `packages/server` 执行：
+修改 `src/infra/db/schema.ts` 后，在 `packages/server` 执行：
 
 ```sh
 pnpm db:generate

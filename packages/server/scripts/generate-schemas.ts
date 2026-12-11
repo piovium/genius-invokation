@@ -22,7 +22,7 @@ import {
   pluginSchema,
   presetSchema,
   versionMapSchema,
-} from "../src/profiles/schema.ts";
+} from "../src/domains/profiles/schema.ts";
 
 export const SCHEMA_DIR = resolve(import.meta.dirname, "../schemas");
 

@@ -86,23 +86,6 @@ export interface RoomDialogProps {
   joiningRoomInfo?: RoomInfo;
 }
 
-interface GuestRoomCreateResult {
-  readonly accessToken: string;
-  readonly playerId: string;
-  readonly room: RoomInfo;
-}
-
-function isGuestRoomCreateResult(
-  data: unknown,
-): data is GuestRoomCreateResult {
-  return Boolean(
-    data &&
-      typeof data === "object" &&
-      "accessToken" in data &&
-      typeof data.accessToken === "string",
-  );
-}
-
 interface TimeConfig {
   nameKey:
     | "timeConfigMinimal"
@@ -285,10 +268,16 @@ export function RoomDialog(props: RoomDialogProps) {
             }),
           );
           roomId = data.room.id;
-          if (isGuestRoomCreateResult(data)) {
+          if (
+            "accessToken" in data &&
+            typeof data.accessToken === "string" &&
+            "playerId" in data &&
+            typeof data.playerId === "string"
+          ) {
+            const guestPlayerId = data.playerId;
             localStorage.setItem("accessToken", data.accessToken);
-            playerId = data.playerId;
-            setGuestInfo((info) => info && { ...info, id: data.playerId });
+            playerId = guestPlayerId;
+            setGuestInfo((info) => info && { ...info, id: guestPlayerId });
           }
         } else if (type === "user") {
           const deckId = selectedDeck();

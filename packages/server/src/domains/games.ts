@@ -17,16 +17,16 @@
 import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
 import { type } from "arktype";
 import type { AuthMiddleware } from "./auth.ts";
-import type { Database } from "./db/client.ts";
-import { games, playersOnGames } from "./db/schema.ts";
+import type { Database } from "../infra/db/client.ts";
+import { games, playersOnGames } from "../infra/db/schema.ts";
 import {
   apiFactory,
   gameIdParam,
   type PaginationQuery,
   paginationQuery,
   validate,
-} from "./http.ts";
-import type { GameId, UserId } from "./ids.ts";
+} from "../infra/http.ts";
+import type { GameId, UserId } from "../infra/ids.ts";
 import type { Profile } from "./profiles/types.ts";
 
 export interface AddGameOption {

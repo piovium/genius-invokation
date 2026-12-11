@@ -18,8 +18,8 @@ import { IS_BETA } from "@gi-tcg/config";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import type { Context, TypedResponse } from "hono";
 import type { JSONParsed } from "hono/utils/types";
-import { DomainError } from "../errors.ts";
-import { apiFactory, etagMatches, rawJsonResponse } from "../http.ts";
+import { DomainError } from "../../infra/errors.ts";
+import { apiFactory, etagMatches, rawJsonResponse } from "../../infra/http.ts";
 import { loadPresets, officialProfile } from "./compiler.ts";
 import type { CompiledProfile, Profile, ProfileSummary } from "./types.ts";
 
@@ -85,7 +85,7 @@ export class ProfileRegistry {
     if (!IS_BETA) {
       // Beta server does not maintain old_versions, so preset loading would mismatch.
       for (const compiled of await loadPresets(
-        new URL("../../presets/", import.meta.url),
+        new URL("../../../presets/", import.meta.url),
         { recursive: true },
       )) {
         profiles.set(compiled.profile.id, compiled);

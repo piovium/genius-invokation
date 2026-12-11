@@ -16,7 +16,6 @@
 import console from "node:console";
 import type Redis from "ioredis";
 import type { RoomId } from "./ids.ts";
-import type { RoomConfig } from "./rooms/types.ts";
 
 const ACTIVE_ROOMS_KEY = "meta:active_rooms";
 const DEPLOYING_KEY = "meta:deploying";
@@ -28,7 +27,7 @@ export type HealthzProbeResult =
 
 export interface DeployCoordinator {
   isDeploying(): Promise<boolean>;
-  trackActiveRoom(roomId: RoomId, config: RoomConfig): Promise<void>;
+  trackActiveRoom(roomId: RoomId, metadata: object): Promise<void>;
   untrackActiveRoom(roomId: RoomId): Promise<void>;
   probeHealthz(): Promise<HealthzProbeResult>;
 }
@@ -55,12 +54,12 @@ export function createDeployCoordinator(
       }
     },
 
-    async trackActiveRoom(roomId, config) {
+    async trackActiveRoom(roomId, metadata) {
       const id = String(roomId);
       try {
         const results = await redis
           .multi()
-          .hset(ACTIVE_ROOMS_KEY, id, JSON.stringify(config))
+          .hset(ACTIVE_ROOMS_KEY, id, JSON.stringify(metadata))
           .hexpire(ACTIVE_ROOMS_KEY, KEY_TTL_SECONDS, "FIELDS", 1, id)
           .exec();
         if (results === null || results.some(([error]) => error !== null)) {

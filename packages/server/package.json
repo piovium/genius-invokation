@@ -6,7 +6,8 @@
   "exports": {
     "./contract": {
       "types": "./src/contract.ts"
-    }
+    },
+    "./protocol": "./src/protocol.ts"
   },
   "imports": {
     "#custom-data-loader": "@gi-tcg/custom-data-loader/gts/data"
@@ -17,7 +18,7 @@
     "dev": "pnpm .dev src/main.ts",
     "debug": "pnpm .dev --inspect=127.0.0.1:9229 src/main.ts",
     "start": "NODE_ENV=production pnpm .run src/main.ts",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && pnpm check:schemas",
     "check:schemas": "node scripts/generate-schemas.ts --check",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",

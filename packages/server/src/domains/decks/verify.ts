@@ -25,8 +25,8 @@ import type { Deck } from "@gi-tcg/typings";
 import { and, lte, sql } from "drizzle-orm";
 import { compare as semverCompare } from "semver";
 import { type } from "arktype";
-import { decks } from "../db/schema.ts";
-import { DomainError } from "../errors.ts";
+import { decks } from "../../infra/db/schema.ts";
+import { DomainError } from "../../infra/errors.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
 
 const positiveInteger = type("number.integer > 0");

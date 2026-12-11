@@ -18,12 +18,12 @@ import { eq } from "drizzle-orm";
 import { LRUCache } from "lru-cache";
 import { type } from "arktype";
 import type { AuthMiddleware } from "./auth.ts";
-import type { Database } from "./db/client.ts";
-import { users } from "./db/schema.ts";
-import { DomainError } from "./errors.ts";
-import type { GitHubClient, GitHubUser } from "./github.ts";
-import { apiFactory, unicodeLength, userIdParam, validate } from "./http.ts";
-import { asUserId, type UserId } from "./ids.ts";
+import type { Database } from "../infra/db/client.ts";
+import { users } from "../infra/db/schema.ts";
+import { DomainError } from "../infra/errors.ts";
+import type { GitHubClient, GitHubUser } from "../infra/github.ts";
+import { apiFactory, unicodeLength, userIdParam, validate } from "../infra/http.ts";
+import { asUserId, type UserId } from "../infra/ids.ts";
 
 const GITHUB_USER_CACHE_TTL_MS = 5 * 60 * 1000;
 const GITHUB_USER_CACHE_MAX_ENTRIES = 2048;

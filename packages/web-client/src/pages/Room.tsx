@@ -71,18 +71,11 @@ import type { CancellablePlayerIO } from "@gi-tcg/core";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 
+import {
+  isSsePayloadType,
+  RPC_GRACE_SECONDS,
+} from "@gi-tcg/server/protocol";
 import { fetchProfile } from "../profiles";
-
-const KNOWN_SSE_TYPES = new Set([
-  "waiting",
-  "ping",
-  "initialized",
-  "notification",
-  "error",
-  "closed",
-  "rpc",
-  "oppRpc",
-]);
 
 function parseRoomSsePayload(raw: string): SSEPayload {
   const parsed: unknown = JSON.parse(raw);
@@ -90,8 +83,7 @@ function parseRoomSsePayload(raw: string): SSEPayload {
     typeof parsed !== "object" ||
     parsed === null ||
     !("type" in parsed) ||
-    typeof parsed.type !== "string" ||
-    !KNOWN_SSE_TYPES.has(parsed.type)
+    !isSsePayloadType(parsed.type)
   ) {
     throw new Error(`Invalid SSE payload: ${raw}`);
   }
@@ -102,7 +94,6 @@ const SSE_RECONNECT_TIMEOUT = 30 * 1000;
 const SSE_RETRY_BASE_MS = 1000;
 const SSE_RETRY_MAX_MS = 15 * 1000;
 const RPC_SUBMIT_RETRY_DELAYS_MS = [300, 800];
-const TIMER_GRACE_SECONDS = 2;
 
 const sleepMs = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -338,7 +329,7 @@ function createCountdown(onExpire: () => void) {
       }
       const remaining = Math.ceil((deadlineMs - now) / 1000);
       // Match server RPC_GRACE_SECONDS so in-flight responses are not canceled prematurely at 0s.
-      if (remaining <= -TIMER_GRACE_SECONDS) {
+      if (remaining <= -RPC_GRACE_SECONDS) {
         onExpire();
         deadlineMs = null;
         setTimer(null);

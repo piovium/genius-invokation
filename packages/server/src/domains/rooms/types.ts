@@ -16,9 +16,16 @@
 
 import type { GameConfig } from "@gi-tcg/core";
 import { type } from "arktype";
+import {
+  asDeckId,
+  type GuestId,
+  type PlayerId,
+  type RoomId,
+  type UserId,
+} from "../../infra/ids.ts";
+import { unicodeLength } from "../../infra/http.ts";
+import type { SSEPayloadType } from "../../protocol.ts";
 import { deckSchema, type VerifiedDeck } from "../decks/verify.ts";
-import { unicodeLength } from "../http.ts";
-import { asDeckId, type GuestId, type PlayerId, type RoomId, type UserId } from "../ids.ts";
 import type { ProfileSummary } from "../profiles/types.ts";
 
 const deckIdField = type("1 <= number.integer <= 2147483647").pipe(asDeckId);
@@ -157,6 +164,13 @@ export type SSEPayload =
   | SSEError
   | SSEClosed;
 
+type AssertExact<A, B> = [Exclude<A, B>, Exclude<B, A>] extends [never, never]
+  ? true
+  : never;
+const _assertSsePayloadTypes: AssertExact<SSEPayload["type"], SSEPayloadType> =
+  true;
+void _assertSsePayloadTypes;
+
 export type RoomStatus = "waiting" | "playing" | "finished";
 
 export interface RoomInfo {
@@ -168,4 +182,23 @@ export interface RoomInfo {
   players: PlayerInfo[];
 }
 
-export type { PlayerId, RoomId };
+export interface UserCreateRoomResult {
+  room: RoomInfo;
+}
+
+export interface GuestCreateRoomResult {
+  accessToken: string;
+  playerId: GuestId;
+  room: RoomInfo;
+}
+
+export type CreateRoomResult = UserCreateRoomResult | GuestCreateRoomResult;
+
+export interface GuestJoinRoomResult {
+  accessToken: string;
+  playerId: GuestId;
+}
+
+export type JoinRoomResult = GuestJoinRoomResult | null;
+
+export type { GuestId, PlayerId, RoomId };

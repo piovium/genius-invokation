@@ -17,11 +17,8 @@
 import console from "node:console";
 import { setTimeout as sleep } from "node:timers/promises";
 import { inspect } from "node:util";
-import { signGuestToken } from "../auth.ts";
-import type { DeployCoordinator } from "../coordination.ts";
-import type { DecksService } from "../decks/index.ts";
-import { verifyDeckForProfile } from "../decks/verify.ts";
-import { DomainError } from "../errors.ts";
+import type { DeployCoordinator } from "../../infra/coordination.ts";
+import { DomainError } from "../../infra/errors.ts";
 import {
   asRoomId,
   createGuestId,
@@ -29,10 +26,13 @@ import {
   type PlayerId,
   type RoomId,
   type UserId,
-} from "../ids.ts";
+} from "../../infra/ids.ts";
+import type { TaskScope } from "../../infra/tasks.ts";
+import { signGuestToken } from "../auth.ts";
+import type { DecksService } from "../decks/index.ts";
+import { verifyDeckForProfile } from "../decks/verify.ts";
 import type { ProfileRegistry } from "../profiles/index.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
-import type { TaskScope } from "../tasks.ts";
 import type { UsersService } from "../users.ts";
 import type { RoomArchiver } from "./archive.ts";
 import { PlayerSession, type SseFrame } from "./player_session.ts";
@@ -41,11 +41,14 @@ import type {
   CreateRoomConfig,
   CreateRoomParams,
   GuestCreateRoomParams,
+  GuestCreateRoomResult,
   GuestJoinRoomParams,
+  GuestJoinRoomResult,
   PlayerActionResponse,
   PlayerInfo,
   RoomInfo,
   UserCreateRoomParams,
+  UserCreateRoomResult,
 } from "./types.ts";
 
 const BLOCKED_ROOM_IDS = new Set([8964]);
@@ -232,7 +235,10 @@ export class RoomManager implements AsyncDisposable {
     }
   }
 
-  async createRoomFromUser(userId: UserId, params: UserCreateRoomParams) {
+  async createRoomFromUser(
+    userId: UserId,
+    params: UserCreateRoomParams,
+  ): Promise<UserCreateRoomResult> {
     if (this.currentRoom(userId) !== null) {
       throw new DomainError("conflict", `User ${userId} is already in a room`);
     }
@@ -246,7 +252,9 @@ export class RoomManager implements AsyncDisposable {
     };
   }
 
-  async createRoomFromGuest(params: GuestCreateRoomParams) {
+  async createRoomFromGuest(
+    params: GuestCreateRoomParams,
+  ): Promise<GuestCreateRoomResult> {
     const compiledProfile = this.deps.profiles.get(params.profileId);
     const [, guest] = await Promise.all([
       this.assertNotDeploying(),
@@ -449,7 +457,10 @@ export class RoomManager implements AsyncDisposable {
     }
   }
 
-  async joinRoomFromGuest(roomId: RoomId, params: GuestJoinRoomParams) {
+  async joinRoomFromGuest(
+    roomId: RoomId,
+    params: GuestJoinRoomParams,
+  ): Promise<GuestJoinRoomResult> {
     const targetRoom = this.assertJoinable(roomId, true);
     const guest = await this.resolveGuestPlayer(
       params,

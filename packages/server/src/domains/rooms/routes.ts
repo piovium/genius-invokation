@@ -17,8 +17,7 @@
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { type } from "arktype";
-import type { AuthMiddleware } from "../auth.ts";
-import { DomainError } from "../errors.ts";
+import { DomainError } from "../../infra/errors.ts";
 import {
   apiFactory,
   parseInput,
@@ -27,8 +26,9 @@ import {
   roomIdParam,
   typedJsonInput,
   validate,
-} from "../http.ts";
-import { asUserId, isGuestId } from "../ids.ts";
+} from "../../infra/http.ts";
+import { asUserId, isGuestId } from "../../infra/ids.ts";
+import type { AuthMiddleware } from "../auth.ts";
 import type { RoomManager } from "./manager.ts";
 import type { SseFrame } from "./player_session.ts";
 import type { Room } from "./room.ts";

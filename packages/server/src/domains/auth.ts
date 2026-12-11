@@ -21,9 +21,9 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { defineMiddleware } from "hono/handler";
 import { sign, verify } from "hono/jwt";
 import { type } from "arktype";
-import type { ServerEnv } from "./env.ts";
-import { DomainError } from "./errors.ts";
-import type { GitHubClient } from "./github.ts";
+import type { ServerEnv } from "../infra/env.ts";
+import { DomainError } from "../infra/errors.ts";
+import type { GitHubClient } from "../infra/github.ts";
 import {
   apiFactory,
   type AppEnv,
@@ -32,8 +32,8 @@ import {
   unicodeLength,
   type UserEnv,
   validate,
-} from "./http.ts";
-import { asUserId, isGuestId, type GuestId, type UserId } from "./ids.ts";
+} from "../infra/http.ts";
+import { asUserId, isGuestId, type GuestId, type UserId } from "../infra/ids.ts";
 import type { UsersService } from "./users.ts";
 
 const TOKEN_TTL_SECONDS = 42 * 24 * 60 * 60;
