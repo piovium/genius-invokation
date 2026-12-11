@@ -412,7 +412,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
                   confirmTone="danger"
                   onConfirm={() => {
                     updateState((draft) => clearBattlefield(draft, who));
-                    notify(t("toast.clearedBattlefield"));
+                    notify(t("toast.clearedBattlefield"), { undoable: true });
                   }}
                 />
               ));

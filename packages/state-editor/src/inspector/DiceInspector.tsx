@@ -37,7 +37,7 @@ import {
 import { DiceIcon } from "../ui/DiceIcon";
 
 export function DiceInspector(props: { who: PlayerIndex }) {
-  const { gameState, updateState, t } = useStateEditorContext();
+  const { gameState, updateState, notify, t } = useStateEditorContext();
   const player = () => gameState().players[props.who];
   const maxDice = () => gameState().config.maxDiceCount;
   const sortedDice = createMemo(() => sortDiceList(player().dice));
@@ -113,6 +113,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                     updateState((draft) => {
                       draft.players[who].dice = [];
                     });
+                    notify(t("toast.clearedDice", { who }), { undoable: true });
                   },
                 },
               ]}
@@ -171,10 +172,23 @@ export function DiceInspector(props: { who: PlayerIndex }) {
               return (
                 <FormRow
                   label={
-                    <span class="inline-flex items-center gap-2">
-                      <DiceIcon type={diceType} class="w-5 h-5" />
+                    <button
+                      type="button"
+                      disabled={remaining() <= 0}
+                      title={t("addDieTitle", { label: getDiceLabel(diceType, t) })}
+                      onClick={() => {
+                        const who = props.who;
+                        const nextCount = count() + 1;
+                        updateState(
+                          (draft) => setDiceCount(draft, who, diceType, nextCount),
+                          { coalesceKey: `dice:${who}:${diceType}` },
+                        );
+                      }}
+                      class="inline-flex items-center gap-2 rounded-[6px] px-1 -mx-1 py-0.5 hover:bg-[var(--gi-editor-control-bg)] disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                    >
+                      <DiceIcon type={diceType} decorative class="w-5 h-5" />
                       <span>{getDiceLabel(diceType, t)}</span>
-                    </span>
+                    </button>
                   }
                 >
                   <NumberStepper

@@ -56,8 +56,16 @@ export function CharacterInspector(props: {
   characterIndex: number;
   onSelectSection: (section: EditorSection) => void;
 }) {
-  const { gameState, updateState, dragItem, setDragItem, openModal, locale, t } =
-    useStateEditorContext();
+  const {
+    gameState,
+    updateState,
+    dragItem,
+    setDragItem,
+    openModal,
+    locale,
+    notify,
+    t,
+  } = useStateEditorContext();
   const player = () => gameState().players[props.who];
   const character = () => player().characters[props.characterIndex] ?? null;
 
@@ -137,7 +145,7 @@ export function CharacterInspector(props: {
                 }
                 if (dropped.definition.type === "equipment") {
                   confirmEquipEntity(
-                    { gameState, updateState, openModal, locale, t },
+                    { gameState, updateState, openModal, locale, notify, t },
                     item.target,
                     item.index,
                     who,

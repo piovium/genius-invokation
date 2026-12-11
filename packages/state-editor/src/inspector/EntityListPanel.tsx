@@ -14,7 +14,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
-import type { CharacterState, EntityDefinition, EntityState } from "@gi-tcg/core";
+import type {
+  CharacterState,
+  EntityDefinition,
+  EntityState,
+} from "@gi-tcg/core";
 import { useStateEditorContext, type StateEditorContextValue } from "../context";
 import { getDefinitionName, getEntityVisibleVarBadges, getImageUrl } from "../state/catalog";
 import {
@@ -83,7 +87,7 @@ import { DetailModal } from "./DetailModal";
 
 type EquipContext = Pick<
   StateEditorContextValue,
-  "gameState" | "updateState" | "openModal" | "locale" | "t"
+  "gameState" | "updateState" | "openModal" | "locale" | "notify" | "t"
 >;
 
 export function confirmEquipEntity(
@@ -110,6 +114,13 @@ export function confirmEquipEntity(
         replaceExisting,
       );
     });
+    ctx.notify(
+      ctx.t("toast.equippedToCharacter", {
+        item: getDefinitionName(entity.definition, ctx.locale()),
+        target: getDefinitionName(destination.definition, ctx.locale()),
+      }),
+      { undoable: true },
+    );
   };
   const conflict = findExistingCategoryConflict(
     destination.entities,
@@ -135,6 +146,204 @@ export function confirmEquipEntity(
     return;
   }
   applyEquip(false);
+}
+
+function addEntityWithConfirm(
+  ctx: EquipContext,
+  target: EntityListTarget,
+  definition: EntityDefinition,
+  options?: {
+    readonly position?: "start" | "end";
+    readonly characterContext?: CharacterState;
+  },
+): boolean {
+  const currentItems = getEntityList(ctx.gameState(), target) ?? [];
+  const position = options?.position ?? "end";
+
+  if (target.kind === "characterEntities" && options?.characterContext) {
+    if (definition.type === "equipment") {
+      const invalidity = getEquipmentInvalidity(
+        definition,
+        options.characterContext.definition,
+      );
+      if (invalidity) {
+        ctx.openModal(() => (
+          <ConfirmModal
+            title={ctx.t("invalidEntityTitle")}
+            message={ctx.t(
+              invalidity === "weapon"
+                ? "invalidWeaponMessage"
+                : "invalidTalentMessage",
+              { name: getDefinitionName(definition, ctx.locale()) },
+            )}
+            confirmLabel={ctx.t("gotIt")}
+            hideCancel
+          />
+        ));
+        return false;
+      }
+    }
+    const dupIndex = findDuplicateDefinitionIndex(currentItems, definition.id);
+    if (dupIndex !== -1) {
+      ctx.openModal(() => (
+        <ConfirmModal
+          title={ctx.t("duplicateEntityTitle")}
+          message={ctx.t("duplicateCharacterEntityMessage", {
+            name: getDefinitionName(definition, ctx.locale()),
+          })}
+          confirmLabel={ctx.t("confirmOverride")}
+          onConfirm={() =>
+            ctx.updateState((draft) => {
+              const live = getCharacter(draft, target.characterId);
+              if (!live) {
+                return false;
+              }
+              const liveDup = findDuplicateDefinitionIndex(
+                live.entities,
+                definition.id,
+              );
+              if (liveDup !== -1) {
+                removeEntity(draft, target, liveDup);
+              }
+              addEntity(draft, target, definition);
+            })
+          }
+        />
+      ));
+      return false;
+    }
+    const conflict = findExistingCategoryConflict(currentItems, definition);
+    if (conflict) {
+      const existing = currentItems[conflict.index];
+      const category = ctx.t(`equipCategory.${conflict.category}`);
+      ctx.openModal(() => (
+        <ConfirmModal
+          title={ctx.t("existingCategoryTitle", { category })}
+          message={ctx.t("replaceCategoryMessage", {
+            category,
+            existing: existing
+              ? getDefinitionName(existing.definition, ctx.locale())
+              : "",
+            incoming: getDefinitionName(definition, ctx.locale()),
+          })}
+          confirmLabel={ctx.t("confirmReplace")}
+          onConfirm={() =>
+            ctx.updateState((draft) => {
+              const live = getCharacter(draft, target.characterId);
+              if (!live) {
+                return false;
+              }
+              const liveConflict = findExistingCategoryConflict(
+                live.entities,
+                definition,
+              );
+              if (liveConflict) {
+                removeEntity(draft, target, liveConflict.index);
+              }
+              addEntity(draft, target, definition);
+            })
+          }
+        />
+      ));
+      return false;
+    }
+  }
+
+  if (target.kind === "area" && target.area !== "supports") {
+    const dupIndex = findDuplicateDefinitionIndex(currentItems, definition.id);
+    if (dupIndex !== -1) {
+      ctx.openModal(() => (
+        <ConfirmModal
+          title={ctx.t("duplicateEntityTitle")}
+          message={ctx.t("duplicateAreaEntityMessage", {
+            name: getDefinitionName(definition, ctx.locale()),
+          })}
+          confirmLabel={ctx.t("confirmOverride")}
+          onConfirm={() =>
+            ctx.updateState((draft) => {
+              const liveList = getEntityList(draft, target);
+              if (!liveList) {
+                return false;
+              }
+              const liveDup = findDuplicateDefinitionIndex(
+                liveList,
+                definition.id,
+              );
+              if (liveDup !== -1) {
+                removeEntity(draft, target, liveDup);
+              }
+              addEntity(draft, target, definition);
+            })
+          }
+        />
+      ));
+      return false;
+    }
+  }
+
+  ctx.updateState((draft) => {
+    addEntity(draft, target, definition, position);
+  });
+  return true;
+}
+
+export function openEntityListPicker(
+  ctx: EquipContext,
+  target: EntityListTarget,
+  options?: {
+    readonly position?: "start" | "end";
+    readonly characterContext?: CharacterState;
+  },
+): void {
+  const entityType =
+    target.kind === "collection"
+      ? "cardEntities"
+      : target.kind === "characterEntities"
+        ? "characterEntities"
+        : target.area === "supports"
+          ? "support"
+          : target.area === "summons"
+            ? "summon"
+            : "combatStatus";
+
+  const availableTags =
+    target.kind === "collection"
+      ? CARD_ENTITY_FILTER_TAGS
+      : target.kind === "characterEntities"
+        ? CHARACTER_ENTITY_FILTER_TAGS
+        : target.area === "supports"
+          ? SUPPORT_FILTER_TAGS
+          : target.area === "summons"
+            ? SUMMON_FILTER_TAGS
+            : COMBAT_STATUS_FILTER_TAGS;
+
+  ctx.openModal(() => {
+    const limit = () => getEntityListLimit(ctx.gameState(), target);
+    const count = () => (getEntityList(ctx.gameState(), target) ?? []).length;
+    const isAtLimit = () => {
+      const max = limit();
+      return typeof max === "number" && count() >= max;
+    };
+    return (
+      <CatalogPickerModal
+        kind="entity"
+        entityType={entityType}
+        characterContext={options?.characterContext}
+        multiSelect={
+          target.kind === "collection" ||
+          (target.kind === "area" && target.area === "supports")
+        }
+        statusText={
+          typeof limit() === "number" ? `${count()} / ${limit()}` : undefined
+        }
+        isAtLimit={isAtLimit()}
+        showTypeFilter={target.kind !== "area"}
+        showTagFilter
+        availableTags={availableTags}
+        onSelect={(def) => addEntityWithConfirm(ctx, target, def, options)}
+      />
+    );
+  });
 }
 
 export function EntityListPanel(props: {
@@ -206,181 +415,12 @@ export function EntityListPanel(props: {
     );
   });
 
-  const addWithConfirm = (
-    definition: EntityDefinition,
-    position: "start" | "end" = "end",
-  ): boolean => {
-    const target = props.target;
-    if (target.kind === "characterEntities" && props.characterContext) {
-      if (definition.type === "equipment") {
-        const invalidity = getEquipmentInvalidity(
-          definition,
-          props.characterContext.definition,
-        );
-        if (invalidity) {
-          openModal(() => (
-            <ConfirmModal
-              title={t("invalidEntityTitle")}
-              message={t(
-                invalidity === "weapon"
-                  ? "invalidWeaponMessage"
-                  : "invalidTalentMessage",
-                { name: getDefinitionName(definition, locale()) },
-              )}
-              confirmLabel={t("gotIt")}
-              hideCancel
-            />
-          ));
-          return false;
-        }
-      }
-      const dupIndex = findDuplicateDefinitionIndex(items(), definition.id);
-      if (dupIndex !== -1) {
-        openModal(() => (
-          <ConfirmModal
-            title={t("duplicateEntityTitle")}
-            message={t("duplicateCharacterEntityMessage", {
-              name: getDefinitionName(definition, locale()),
-            })}
-            confirmLabel={t("confirmOverride")}
-            onConfirm={() =>
-              updateState((draft) => {
-                const live = getCharacter(draft, target.characterId);
-                if (!live) {
-                  return false;
-                }
-                const liveDup = findDuplicateDefinitionIndex(
-                  live.entities,
-                  definition.id,
-                );
-                if (liveDup !== -1) {
-                  removeEntity(draft, target, liveDup);
-                }
-                addEntity(draft, target, definition);
-              })
-            }
-          />
-        ));
-        return false;
-      }
-      const conflict = findExistingCategoryConflict(items(), definition);
-      if (conflict) {
-        const existing = items()[conflict.index];
-        const category = t(`equipCategory.${conflict.category}`);
-        openModal(() => (
-          <ConfirmModal
-            title={t("existingCategoryTitle", { category })}
-            message={t("replaceCategoryMessage", {
-              category,
-              existing: existing
-                ? getDefinitionName(existing.definition, locale())
-                : "",
-              incoming: getDefinitionName(definition, locale()),
-            })}
-            confirmLabel={t("confirmReplace")}
-            onConfirm={() =>
-              updateState((draft) => {
-                const live = getCharacter(draft, target.characterId);
-                if (!live) {
-                  return false;
-                }
-                const liveConflict = findExistingCategoryConflict(
-                  live.entities,
-                  definition,
-                );
-                if (liveConflict) {
-                  removeEntity(draft, target, liveConflict.index);
-                }
-                addEntity(draft, target, definition);
-              })
-            }
-          />
-        ));
-        return false;
-      }
-    }
-
-    if (target.kind === "area" && target.area !== "supports") {
-      const dupIndex = findDuplicateDefinitionIndex(items(), definition.id);
-      if (dupIndex !== -1) {
-        openModal(() => (
-          <ConfirmModal
-            title={t("duplicateEntityTitle")}
-            message={t("duplicateAreaEntityMessage", {
-              name: getDefinitionName(definition, locale()),
-            })}
-            confirmLabel={t("confirmOverride")}
-            onConfirm={() =>
-              updateState((draft) => {
-                const liveList = getEntityList(draft, target);
-                if (!liveList) {
-                  return false;
-                }
-                const liveDup = findDuplicateDefinitionIndex(
-                  liveList,
-                  definition.id,
-                );
-                if (liveDup !== -1) {
-                  removeEntity(draft, target, liveDup);
-                }
-                addEntity(draft, target, definition);
-              })
-            }
-          />
-        ));
-        return false;
-      }
-    }
-
-    updateState((draft) => {
-      addEntity(draft, target, definition, position);
-    });
-    return true;
-  };
-
   const openPicker = (position: "start" | "end" = "end") => {
-    const target = props.target;
-    const entityType =
-      target.kind === "collection"
-        ? "cardEntities"
-        : target.kind === "characterEntities"
-          ? "characterEntities"
-          : target.area === "supports"
-            ? "support"
-            : target.area === "summons"
-              ? "summon"
-              : "combatStatus";
-
-    const availableTags =
-      target.kind === "collection"
-        ? CARD_ENTITY_FILTER_TAGS
-        : target.kind === "characterEntities"
-          ? CHARACTER_ENTITY_FILTER_TAGS
-          : target.area === "supports"
-            ? SUPPORT_FILTER_TAGS
-            : target.area === "summons"
-              ? SUMMON_FILTER_TAGS
-              : COMBAT_STATUS_FILTER_TAGS;
-
-    openModal(() => (
-      <CatalogPickerModal
-        kind="entity"
-        entityType={entityType}
-        characterContext={props.characterContext}
-        multiSelect={
-          target.kind === "collection" ||
-          (target.kind === "area" && target.area === "supports")
-        }
-        statusText={
-          typeof limit() === "number" ? `${items().length} / ${limit()}` : undefined
-        }
-        isAtLimit={atLimit()}
-        showTypeFilter={target.kind !== "area"}
-        showTagFilter
-        availableTags={availableTags}
-        onSelect={(def) => addWithConfirm(def, position)}
-      />
-    ));
+    openEntityListPicker(
+      { gameState, updateState, openModal, locale, notify, t },
+      props.target,
+      { position, characterContext: props.characterContext },
+    );
   };
 
   const equipFromHand = (entity: EntityState, fromIndex: number) => {
@@ -403,7 +443,7 @@ export function EntityListPanel(props: {
     const chosen =
       chars.find((entry) => entry.c.id === player.activeCharacterId) ?? chars[0];
     confirmEquipEntity(
-      { gameState, updateState, openModal, locale, t },
+      { gameState, updateState, openModal, locale, notify, t },
       target,
       fromIndex,
       who,
@@ -430,7 +470,7 @@ export function EntityListPanel(props: {
           );
           if (charIdx !== -1) {
             confirmEquipEntity(
-              { gameState, updateState, openModal, locale, t },
+              { gameState, updateState, openModal, locale, notify, t },
               item.target,
               item.index,
               ownerIdx,
@@ -521,10 +561,14 @@ export function EntityListPanel(props: {
         tone: "danger",
         dividerBefore: true,
         disabled: items().length === 0,
-        onClick: () =>
+        onClick: () => {
           updateState((draft) => {
             draft.players[who][area] = [];
-          }),
+          });
+          notify(t("toast.clearedList", { title: titleText() }), {
+            undoable: true,
+          });
+        },
       },
     );
     return list;
@@ -563,6 +607,9 @@ export function EntityListPanel(props: {
                       updateState((draft) => {
                         draft.players[who][area] = [];
                       });
+                      notify(t("toast.clearedList", { title: titleText() }), {
+                        undoable: true,
+                      });
                     }
                   }}
                 >
@@ -581,7 +628,7 @@ export function EntityListPanel(props: {
                       updateState((draft) => {
                         drawTopCard(draft, who, 1);
                       });
-                      notify(t("toast.drewCard", { who }));
+                      notify(t("toast.drewCard", { who }), { undoable: true });
                     }
                   }}
                 >
@@ -798,8 +845,12 @@ export function EntityListPanel(props: {
                     disabled: props.disabled,
                     onClick: () => {
                       const target = props.target;
+                      const name = getDefinitionName(entity.definition, locale());
                       updateState((draft) => {
                         removeEntity(draft, target, originalIndex);
+                      });
+                      notify(t("toast.removedEntity", { name }), {
+                        undoable: true,
                       });
                     },
                   },
@@ -901,8 +952,12 @@ export function EntityListPanel(props: {
                             title={t("remove")}
                             onClick={() => {
                               const target = props.target;
+                              const name = rowTitle();
                               updateState((draft) => {
                                 removeEntity(draft, target, originalIndex);
+                              });
+                              notify(t("toast.removedEntity", { name }), {
+                                undoable: true,
                               });
                             }}
                           >
@@ -992,8 +1047,12 @@ export function EntityListPanel(props: {
                           title={t("remove")}
                           onClick={() => {
                             const idx = index();
+                            const name = getDefinitionName(def, locale());
                             updateState((draft) => {
                               draft.players[who].initialPile.splice(idx, 1);
+                            });
+                            notify(t("toast.removedEntity", { name }), {
+                              undoable: true,
                             });
                           }}
                         >

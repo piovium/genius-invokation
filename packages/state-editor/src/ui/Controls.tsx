@@ -444,6 +444,7 @@ export function SelectField(props: ComponentProps<"select">) {
 export function SearchInput(props: {
   value: string;
   onInput: (value: string) => void;
+  onEnter?: () => void;
   placeholder?: string;
   ariaLabel?: string;
   autofocus?: boolean;
@@ -476,6 +477,9 @@ export function SearchInput(props: {
             e.preventDefault();
             e.stopPropagation();
             props.onInput("");
+          } else if (e.key === "Enter" && props.onEnter) {
+            e.preventDefault();
+            props.onEnter();
           }
         }}
         class="gi-editor-control w-full h-[32px] pl-8 pr-7 text-[13px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition"

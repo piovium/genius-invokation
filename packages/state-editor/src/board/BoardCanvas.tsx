@@ -18,7 +18,7 @@ import type { EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
 import { CatalogPickerModal } from "../inspector/CatalogPickerModal";
 import { DetailModal } from "../inspector/DetailModal";
-import { confirmEquipEntity } from "../inspector/EntityListPanel";
+import { confirmEquipEntity, openEntityListPicker } from "../inspector/EntityListPanel";
 import { getDefinitionName, getImageUrl } from "../state/catalog";
 import { getPhaseShortLabel } from "../state/constants";
 import {
@@ -68,6 +68,7 @@ function ZoneGridCard(props: {
     setDragItem,
     openModal,
     locale,
+    notify,
     t,
   } = useStateEditorContext();
   const target = (): EntityListTarget => ({
@@ -92,13 +93,24 @@ function ZoneGridCard(props: {
   const visible = () => props.items.slice(0, 4);
   const emptyCount = () =>
     Math.max(0, Math.min(4, props.maxCount) - visible().length);
+  const isFull = () => props.maxCount > 0 && props.items.length >= props.maxCount;
 
   return (
     <div
       role="button"
       tabindex={0}
       aria-pressed={props.selected ? "true" : "false"}
+      title={t("board.zoneDblClickAdd")}
       onClick={() => props.onSelect()}
+      onDblClick={() => {
+        props.onSelect();
+        if (!isFull()) {
+          openEntityListPicker(
+            { gameState, updateState, openModal, locale, notify, t },
+            target(),
+          );
+        }
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -123,7 +135,14 @@ function ZoneGridCard(props: {
         </span>
         <div class="flex items-center gap-1 shrink-0">
           <IssueBadge count={props.issueCount} />
-          <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] gi-tabular">
+          <span
+            class={[
+              "gi-board-meta text-[11px] gi-tabular",
+              isFull()
+                ? "font-semibold text-[var(--gi-editor-warning-text)]"
+                : "font-medium text-[var(--gi-editor-text-secondary)]",
+            ]}
+          >
             {props.items.length}/{props.maxCount}
           </span>
         </div>
@@ -202,7 +221,7 @@ function ZoneGridCard(props: {
                 onDragLeave={cardDrop.onDragLeave}
                 onDrop={cardDrop.onDrop}
                 class={[
-                  "relative aspect-[7/10] cursor-grab active:cursor-grabbing",
+                  "gi-card-pop relative aspect-[7/10] cursor-grab active:cursor-grabbing",
                   isDraggingSelf() ? "gi-dragging" : "",
                   cardDrop.insertClass(),
                 ]}
@@ -293,11 +312,32 @@ function PlayerHalfBoard(props: {
         return;
       }
       const dest = handsTarget();
+      const drewFromOwnPile =
+        item.target.kind === "collection" &&
+        item.target.area === "pile" &&
+        item.target.who === props.who;
       updateState((draft) => {
         moveEntity(draft, item.target, item.index, dest);
       });
+      if (drewFromOwnPile) {
+        notify(t("toast.drewCard", { who: props.who }), { undoable: true });
+      }
     },
   });
+
+  const openZonePicker = (
+    target: EntityListTarget,
+    section: EditorSection,
+    isFull?: boolean,
+  ) => {
+    selectSection(section, { openInspector: false });
+    if (!isFull) {
+      openEntityListPicker(
+        { gameState, updateState, openModal, locale, notify, t },
+        target,
+      );
+    }
+  };
 
   const pileTarget = (): EntityListTarget => ({
     kind: "collection",
@@ -352,6 +392,7 @@ function PlayerHalfBoard(props: {
         { kind: "character", who, characterIndex },
         { openInspector: false },
       );
+      notify(t("toast.swappedCharacters"), { undoable: true });
       return;
     }
     if (item.kind !== "entity") {
@@ -364,7 +405,7 @@ function PlayerHalfBoard(props: {
     }
     if (entity.definition.type === "equipment") {
       confirmEquipEntity(
-        { gameState, updateState, openModal, locale, t },
+        { gameState, updateState, openModal, locale, notify, t },
         item.target,
         item.index,
         who,
@@ -454,7 +495,15 @@ function PlayerHalfBoard(props: {
         role="button"
         tabindex={0}
         aria-pressed={isSelected({ kind: "hands", who: props.who }) ? "true" : "false"}
+        title={t("board.zoneDblClickAdd")}
         onClick={() => selectSection({ kind: "hands", who: props.who })}
+        onDblClick={() =>
+          openZonePicker(
+            handsTarget(),
+            { kind: "hands", who: props.who },
+            player().hands.length >= gameState().config.maxHandsCount,
+          )
+        }
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -571,7 +620,7 @@ function PlayerHalfBoard(props: {
                     onDragLeave={handCardDrop.onDragLeave}
                     onDrop={handCardDrop.onDrop}
                     class={[
-                      "gi-hand-thumb aspect-[7/12] rounded-[4px] overflow-visible shrink-0 cursor-grab active:cursor-grabbing",
+                      "gi-hand-thumb gi-card-pop aspect-[7/12] rounded-[4px] overflow-visible shrink-0 cursor-grab active:cursor-grabbing",
                       isDraggingSelf() ? "gi-dragging" : "",
                       handCardDrop.insertClass(),
                     ]}
@@ -595,7 +644,14 @@ function PlayerHalfBoard(props: {
         </Show>
         <div class="flex items-center gap-1 shrink-0">
           <IssueBadge count={issueCount({ kind: "hands", who: props.who })} />
-          <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] gi-tabular">
+          <span
+            class={[
+              "gi-board-meta text-[11px] gi-tabular",
+              player().hands.length >= gameState().config.maxHandsCount
+                ? "font-semibold text-[var(--gi-editor-warning-text)]"
+                : "font-medium text-[var(--gi-editor-text-secondary)]",
+            ]}
+          >
             {player().hands.length}/{gameState().config.maxHandsCount}
           </span>
         </div>
@@ -605,7 +661,15 @@ function PlayerHalfBoard(props: {
         role="button"
         tabindex={0}
         aria-pressed={isSelected({ kind: "pile", who: props.who }) ? "true" : "false"}
+        title={t("board.zoneDblClickAdd")}
         onClick={() => selectSection({ kind: "pile", who: props.who })}
+        onDblClick={() =>
+          openZonePicker(
+            pileTarget(),
+            { kind: "pile", who: props.who },
+            player().pile.length >= gameState().config.maxPileCount,
+          )
+        }
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -684,7 +748,14 @@ function PlayerHalfBoard(props: {
             </span>
             <IssueBadge count={issueCount({ kind: "pile", who: props.who })} />
           </div>
-          <span class="gi-board-meta text-[11px] font-medium text-[var(--gi-editor-text-secondary)] gi-tabular">
+          <span
+            class={[
+              "gi-board-meta text-[11px] gi-tabular",
+              player().pile.length >= gameState().config.maxPileCount
+                ? "font-semibold text-[var(--gi-editor-warning-text)]"
+                : "font-medium text-[var(--gi-editor-text-secondary)]",
+            ]}
+          >
             {player().pile.length}/{gameState().config.maxPileCount}
           </span>
         </div>
@@ -693,13 +764,14 @@ function PlayerHalfBoard(props: {
             type="button"
             data-no-drag
             title={t("board.quickDrawOneTitle")}
+            onDblClick={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               const who = props.who;
               updateState((draft) => {
                 drawTopCard(draft, who, 1);
               });
-              notify(t("toast.drewCard", { who }));
+              notify(t("toast.drewCard", { who }), { undoable: true });
             }}
             class="gi-pile-draw-btn ml-0.5 px-1.5 py-0.5 rounded-[6px] bg-[var(--gi-editor-surface-elevated)] border border-[var(--gi-editor-border-strong)] text-[10px] font-semibold text-[var(--gi-editor-accent-text)] shadow-sm hover:bg-[var(--gi-editor-accent-soft)] cursor-pointer"
           >
@@ -791,8 +863,15 @@ function PlayerHalfBoard(props: {
               ? "true"
               : "false"
           }
+          title={t("board.zoneDblClickAdd")}
           onClick={() =>
             selectSection({ kind: "combatStatuses", who: props.who })
+          }
+          onDblClick={() =>
+            openZonePicker(combatTarget(), {
+              kind: "combatStatuses",
+              who: props.who,
+            })
           }
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -900,7 +979,7 @@ function PlayerHalfBoard(props: {
                       onDragLeave={statusDrop.onDragLeave}
                       onDrop={statusDrop.onDrop}
                       class={[
-                        "relative gi-status-icon shrink-0 cursor-grab active:cursor-grabbing",
+                        "relative gi-status-icon gi-card-pop shrink-0 cursor-grab active:cursor-grabbing",
                         isDraggingSelf() ? "gi-dragging" : "",
                         statusDrop.insertClass(),
                       ]}
@@ -989,7 +1068,14 @@ function PlayerHalfBoard(props: {
           </div>
         </Show>
 
-        <span class="gi-board-meta text-[10px] font-semibold text-[var(--gi-editor-text-secondary)] gi-tabular shrink-0">
+        <span
+          class={[
+            "gi-board-meta text-[10px] font-semibold gi-tabular shrink-0",
+            player().dice.length >= gameState().config.maxDiceCount
+              ? "text-[var(--gi-editor-warning-text)]"
+              : "text-[var(--gi-editor-text-secondary)]",
+          ]}
+        >
           {player().dice.length}/{gameState().config.maxDiceCount}
         </span>
       </button>

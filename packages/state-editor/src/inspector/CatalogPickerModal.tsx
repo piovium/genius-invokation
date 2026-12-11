@@ -302,74 +302,84 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
           autofocus
           value={query()}
           onInput={setQuery}
+          onEnter={() => {
+            const first = displayedItems()[0];
+            if (first) {
+              selectItem(first);
+            }
+          }}
           placeholder={t("searchPlaceholder")}
         />
 
         <Show when={props.kind === "entity"}>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <Show when={(props.kind === "entity" && props.showTypeFilter !== false) && entityTypes().length > 1}>
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Show when={(props.kind === "entity" && props.showTypeFilter !== false) && entityTypes().length > 1}>
+                <Button
+                  size="sm"
+                  aria-pressed={selectedType() === null ? "true" : "false"}
+                  variant={selectedType() === null ? "accentSoft" : "default"}
+                  onClick={() => setSelectedType(null)}
+                >
+                  {t("all")}
+                </Button>
+                <For each={entityTypes()}>
+                  {(et) => (
+                    <Button
+                      size="sm"
+                      aria-pressed={selectedType() === et ? "true" : "false"}
+                      variant={selectedType() === et ? "accentSoft" : "default"}
+                      onClick={() => setSelectedType(selectedType() === et ? null : et)}
+                    >
+                      {formatEntityTypeLabel(et, t)}
+                    </Button>
+                  )}
+                </For>
+              </Show>
+
               <Button
                 size="sm"
-                aria-pressed={selectedType() === null ? "true" : "false"}
-                variant={selectedType() === null ? "accentSoft" : "default"}
-                onClick={() => setSelectedType(null)}
+                aria-pressed={teamRelatedOnly() ? "true" : "false"}
+                variant={teamRelatedOnly() ? "accentSoft" : "default"}
+                onClick={() => setTeamRelatedOnly((v) => !v)}
               >
-                {t("all")}
+                {t("teamRelatedOnly")}
               </Button>
-              <For each={entityTypes()}>
-                {(et) => (
-                  <Button
-                    size="sm"
-                    aria-pressed={selectedType() === et ? "true" : "false"}
-                    variant={selectedType() === et ? "accentSoft" : "default"}
-                    onClick={() => setSelectedType(selectedType() === et ? null : et)}
-                  >
-                    {formatEntityTypeLabel(et, t)}
-                  </Button>
-                )}
-              </For>
-            </Show>
+            </div>
 
-            <Button
-              size="sm"
-              aria-pressed={teamRelatedOnly() ? "true" : "false"}
-              variant={teamRelatedOnly() ? "accentSoft" : "default"}
-              onClick={() => setTeamRelatedOnly((v) => !v)}
-            >
-              {t("teamRelatedOnly")}
-            </Button>
-
-            <Show when={props.kind === "entity" && props.showTagFilter}>
-              <For each={tagOptions()}>
-                {(tag) => {
-                  const active = () => selectedTags().has(tag);
-                  return (
-                    <button
-                      type="button"
-                      aria-pressed={active() ? "true" : "false"}
-                      onClick={() =>
-                        setSelectedTags((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(tag)) {
-                            next.delete(tag);
-                          } else {
-                            next.add(tag);
-                          }
-                          return next;
-                        })
-                      }
-                      class={[
-                        "px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition cursor-pointer",
-                        active()
-                          ? "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] border-[var(--gi-editor-accent)]/35"
-                          : "bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] border-[var(--gi-editor-border)] hover:border-[var(--gi-editor-border-strong)]",
-                      ]}
-                    >
-                      {formatTagLabel(tag, t)}
-                    </button>
-                  );
-                }}
-              </For>
+            <Show when={props.kind === "entity" && props.showTagFilter && tagOptions().length > 0}>
+              <div class="flex items-center gap-1.5 overflow-x-auto pb-1 gi-editor-scroll">
+                <For each={tagOptions()}>
+                  {(tag) => {
+                    const active = () => selectedTags().has(tag);
+                    return (
+                      <button
+                        type="button"
+                        aria-pressed={active() ? "true" : "false"}
+                        onClick={() =>
+                          setSelectedTags((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(tag)) {
+                              next.delete(tag);
+                            } else {
+                              next.add(tag);
+                            }
+                            return next;
+                          })
+                        }
+                        class={[
+                          "px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition cursor-pointer shrink-0",
+                          active()
+                            ? "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] border-[var(--gi-editor-accent)]/35"
+                            : "bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] border-[var(--gi-editor-border)] hover:border-[var(--gi-editor-border-strong)]",
+                        ]}
+                      >
+                        {formatTagLabel(tag, t)}
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
             </Show>
           </div>
         </Show>
@@ -401,7 +411,7 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
         >
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
             <For each={displayedItems()}>
-              {(option) => {
+              {(option, idx) => {
                 const isStatusOrAttach = () =>
                   props.kind === "attachment" ||
                   (props.kind === "entity" &&
@@ -418,12 +428,18 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
                     : null;
                 const equipped = () => equippedIds().has(option.id);
                 const added = () => addedCounts().get(option.id) ?? 0;
+                const isEnterMatch = () => query().trim().length > 0 && idx() === 0;
 
                 return (
                   <button
                     type="button"
                     onClick={() => selectItem(option)}
-                    class="p-2 rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-accent-soft)] text-left transition flex flex-col gap-1.5 cursor-pointer relative"
+                    class={[
+                      "p-2 rounded-[10px] border hover:border-[var(--gi-editor-accent)] hover:bg-[var(--gi-editor-accent-soft)] text-left transition flex flex-col gap-1.5 cursor-pointer relative",
+                      isEnterMatch()
+                        ? "border-[var(--gi-editor-accent)]/60 bg-[var(--gi-editor-accent-soft)]/50"
+                        : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)]",
+                    ]}
                   >
                     <Show when={added() > 0}>
                       <span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[var(--gi-editor-accent)] text-white text-[10px] font-bold gi-tabular">

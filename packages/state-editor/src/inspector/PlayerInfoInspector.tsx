@@ -240,8 +240,16 @@ function RoundSkillLogModal(props: {
 }
 
 export function PlayerInfoInspector(props: { who: PlayerIndex }) {
-  const { gameState, updateState, openModal, selectSection, catalog, locale, t } =
-    useStateEditorContext();
+  const {
+    gameState,
+    updateState,
+    openModal,
+    selectSection,
+    catalog,
+    locale,
+    notify,
+    t,
+  } = useStateEditorContext();
   const player = () => gameState().players[props.who];
 
   const updateBoolFlag = (flag: PlayerBooleanFlag, value: boolean) => {
@@ -415,10 +423,16 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                     aria-label={t("delete")}
                     onClick={() => {
                       const who = props.who;
+                      const name =
+                        charOpt()?.name ??
+                        t("characterFallback", { id: charDefId });
                       updateState((draft) => {
                         updateRoundSkillLog(draft.players[who], (next) => {
                           next.delete(charDefId);
                         });
+                      });
+                      notify(t("toast.removedEntity", { name }), {
+                        undoable: true,
                       });
                     }}
                   >
@@ -484,6 +498,9 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                 const who = props.who;
                 updateState((draft) => {
                   draft.players[who].removedEntities = [];
+                });
+                notify(t("toast.clearedList", { title: t("removedEntities") }), {
+                  undoable: true,
                 });
               }}
             >

@@ -344,7 +344,7 @@ export function CharacterTile(props: {
                   onDblClick={(e) => e.stopPropagation()}
                   onWheel={onHpWheel}
                   class={[
-                    "pointer-events-auto cursor-ns-resize px-1.5 py-[2px] rounded-full text-[10px] leading-[14px] font-bold text-white gi-tabular border border-white/25 backdrop-blur-md shadow-sm",
+                    "pointer-events-auto cursor-ns-resize px-1.5 py-[2px] rounded-full text-[10px] leading-[14px] font-bold text-white gi-tabular border border-white/25 backdrop-blur-md shadow-sm hover:scale-105 hover:brightness-110 active:scale-95 transition-transform",
                     isDefeated() ? "bg-black/65" : "bg-[#c42424]/88",
                   ]}
                 >
@@ -361,7 +361,7 @@ export function CharacterTile(props: {
                     onClick={(e) => e.stopPropagation()}
                     onDblClick={(e) => e.stopPropagation()}
                     onWheel={onEnergyWheel}
-                    class="pointer-events-auto flex flex-col items-end gap-[3px] px-[5px] py-[5px] rounded-full bg-black/50 border border-white/15 backdrop-blur-md"
+                    class="pointer-events-auto flex flex-col items-end gap-[3px] px-[5px] py-[5px] rounded-full bg-black/50 hover:bg-black/68 border border-white/15 hover:border-white/30 backdrop-blur-md transition"
                   >
                     <For each={energyLevels()}>
                       {(level) => {
@@ -459,7 +459,7 @@ export function CharacterTile(props: {
                             }}
                             onDragEnd={() => setDragItem(null)}
                             class={[
-                              "relative gi-char-entity-icon rounded-[4px] bg-black/65 border border-white/25 overflow-hidden cursor-grab active:cursor-grabbing hover:scale-110 transition-transform",
+                              "relative gi-char-entity-icon gi-card-pop rounded-[4px] bg-black/65 border border-white/25 overflow-hidden cursor-grab active:cursor-grabbing hover:scale-110 transition-transform",
                               isDraggingEntity() ? "gi-dragging" : "",
                             ]}
                           >
@@ -485,8 +485,14 @@ export function CharacterTile(props: {
                     </Show>
                   </div>
                 </Show>
-                <div class="gi-char-name text-[11px] font-medium text-white truncate drop-shadow-sm">
-                  {charName()}
+                <div class="gi-char-name flex items-center gap-1 min-w-0 text-[11px] font-medium text-white drop-shadow-sm">
+                  <Show when={props.isActive && !isDefeated()}>
+                    <span
+                      aria-hidden="true"
+                      class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-success)] shadow-[0_0_6px_var(--gi-editor-success)] shrink-0"
+                    />
+                  </Show>
+                  <span class="truncate">{charName()}</span>
                 </div>
               </div>
             </div>

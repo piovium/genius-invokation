@@ -51,7 +51,10 @@ export interface StateEditorContextValue {
   readonly canRedo: Accessor<boolean>;
   readonly isDirty: Accessor<boolean>;
   readonly resetToInitial: () => void;
-  readonly notify: (message: string) => void;
+  readonly notify: (
+    message: string,
+    options?: { readonly undoable?: boolean },
+  ) => void;
   readonly shareUrlBuilder?: (token: string) => string;
   readonly copyShareLink?: () => Promise<void>;
 }

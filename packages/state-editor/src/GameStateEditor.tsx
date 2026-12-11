@@ -59,6 +59,7 @@ import { normalizeGameState, validateGameState } from "./state/validate";
 import { Button, DropdownMenu, SegmentedControl } from "./ui/Controls";
 import { ModalHost, type ModalEntry } from "./ui/Dialog";
 import {
+  CloseIcon,
   CodeIcon,
   LinkIcon,
   NextRoundIcon,
@@ -154,6 +155,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [toast, setToast] = createSignal<{
     readonly id: number;
     readonly message: string;
+    readonly undoable?: boolean;
   } | null>(null);
   const [formValid, setFormValid] = createSignal(true);
   const [dragItem, setDragItem] = createSignal<EditorDragItem | null>(null);
@@ -231,16 +233,22 @@ export function GameStateEditor(props: GameStateEditorProps) {
   );
   onSettled(() => queueMicrotask(refreshFormValidity));
 
-  const notify = (message: string) => {
+  const notify = (
+    message: string,
+    options?: { readonly undoable?: boolean },
+  ) => {
     toastSeq += 1;
     const id = toastSeq;
     if (typeof toastTimer !== "undefined") {
       clearTimeout(toastTimer);
     }
-    setToast({ id, message });
-    toastTimer = setTimeout(() => {
-      setToast((prev) => (prev?.id === id ? null : prev));
-    }, TOAST_DURATION_MS);
+    setToast({ id, message, undoable: options?.undoable });
+    toastTimer = setTimeout(
+      () => {
+        setToast((prev) => (prev?.id === id ? null : prev));
+      },
+      options?.undoable ? 4200 : TOAST_DURATION_MS,
+    );
   };
 
   const selectSection = (
@@ -724,8 +732,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
         <Show when={toast()}>
           {(current) => (
-            <button
-              type="button"
+            <div
               popover="manual"
               role="status"
               aria-live="polite"
@@ -739,11 +746,35 @@ export function GameStateEditor(props: GameStateEditorProps) {
                 }
               }}
               onClick={() => setToast(null)}
-              class="gi-editor-toast flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] px-3.5 py-1.5 text-[12px] font-medium cursor-pointer"
+              class="gi-editor-toast flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] pl-3.5 pr-2 py-1.5 text-[12px] font-medium cursor-pointer"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0" />
               <span class="truncate">{current().message}</span>
-            </button>
+              <Show when={current().undoable && history.canUndo()}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    history.undo();
+                    setToast(null);
+                  }}
+                  class="px-2 py-0.5 rounded-full bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] hover:bg-[var(--gi-editor-accent-ring)] text-[11px] font-semibold transition cursor-pointer shrink-0"
+                >
+                  {t("undo")}
+                </button>
+              </Show>
+              <button
+                type="button"
+                aria-label={t("close")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setToast(null);
+                }}
+                class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[var(--gi-editor-text-tertiary)] hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)] transition cursor-pointer shrink-0"
+              >
+                <CloseIcon class="w-3 h-3" />
+              </button>
+            </div>
           )}
         </Show>
       </StateEditorContext>

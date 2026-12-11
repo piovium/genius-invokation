@@ -246,7 +246,8 @@
   margin: 0 auto;
   padding: clamp(0.35rem, 0.9cqh, 1rem) clamp(0.6rem, 1.4cqi, 1.75rem);
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-content: center;
   gap: clamp(0.3rem, 0.65cqh, 0.85rem);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -255,8 +256,8 @@
 .gi-state-editor .gi-player-panel {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: clamp(0.3rem, 0.55cqh, 0.65rem);
+  justify-content: center;
+  gap: clamp(0.4rem, 1cqh, 0.95rem);
   padding: clamp(0.35rem, 0.55cqh, 0.65rem);
   border-radius: 16px;
   border: 1px solid transparent;
@@ -557,6 +558,12 @@
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
+@keyframes gi-card-pop {
+  from { opacity: 0.72; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.gi-state-editor .gi-card-pop { animation: gi-card-pop 180ms var(--gi-ease-bounce) backwards; }
 .gi-state-editor .gi-inspector-enter { animation: gi-inspector-fade-in 180ms var(--gi-ease-spring) backwards; }
 .gi-state-editor .gi-disclosure-enter { animation: gi-disclosure-fade 160ms var(--gi-ease-spring) backwards; }
 .gi-state-editor .gi-popover-enter {
