@@ -41,12 +41,15 @@ import type {
   CharacterEnergyInfo,
   ConflictEquipmentCategory,
   CoreCharacterVariableKey,
+  EditorDragItem,
+  EditorDropDestination,
   EditorSection,
   EntityListTarget,
   EquipCheckResult,
   EquipmentCategory,
   MutableDraft,
   ParsedDeckCode,
+  PlayerEntityArea,
   PlayerIndex,
 } from "./types";
 
@@ -481,6 +484,99 @@ export function filterValidCharacterEntities(
   return entities.filter(
     (entity) => !getEquipmentInvalidity(entity.definition, characterDefinition),
   );
+}
+
+const AREA_ENTITY_TYPES: Readonly<
+  Record<PlayerEntityArea, EntityDefinition["type"]>
+> = {
+  supports: "support",
+  summons: "summon",
+  combatStatuses: "combatStatus",
+};
+
+export function canDropDragItem(
+  state: GameState,
+  item: EditorDragItem,
+  destination: EditorDropDestination,
+): boolean {
+  if (destination.kind === "character") {
+    if (item.kind === "character") {
+      return (
+        item.who === destination.who &&
+        item.index !== destination.characterIndex
+      );
+    }
+    if (item.kind !== "entity") {
+      return false;
+    }
+    const targetCharacter =
+      state.players[destination.who].characters[destination.characterIndex];
+    const entity = getEntityList(state, item.target)?.[item.index];
+    if (!targetCharacter || !entity) {
+      return false;
+    }
+    if (
+      item.target.kind === "characterEntities" &&
+      item.target.characterId === targetCharacter.id
+    ) {
+      return false;
+    }
+    if (entity.definition.type === "equipment") {
+      return canEquipToCharacter(entity, targetCharacter).ok;
+    }
+    return (
+      item.target.kind === "characterEntities" &&
+      entity.definition.type === "status" &&
+      targetCharacter.variables.alive !== 0
+    );
+  }
+
+  if (destination.kind === "characterEntities") {
+    if (
+      item.kind !== "entity" ||
+      isSameEntityListTarget(item.target, destination)
+    ) {
+      return false;
+    }
+    const targetCharacter = getCharacter(state, destination.characterId);
+    const entity = getEntityList(state, item.target)?.[item.index];
+    if (!targetCharacter || !entity) {
+      return false;
+    }
+    if (entity.definition.type === "equipment") {
+      return canEquipToCharacter(entity, targetCharacter).ok;
+    }
+    return (
+      item.target.kind === "characterEntities" &&
+      entity.definition.type === "status" &&
+      targetCharacter.variables.alive !== 0
+    );
+  }
+
+  if (item.kind !== "entity" || isSameEntityListTarget(item.target, destination)) {
+    return false;
+  }
+  const entity = getEntityList(state, item.target)?.[item.index];
+  if (!entity) {
+    return false;
+  }
+  const destList = state.players[destination.who][destination.area];
+  const limit = getEntityListLimit(state, destination);
+  if (typeof limit === "number" && destList.length >= limit) {
+    return false;
+  }
+
+  if (destination.kind === "area") {
+    return entity.definition.type === AREA_ENTITY_TYPES[destination.area];
+  }
+
+  if (item.target.kind === "characterEntities") {
+    return entity.definition.type === "equipment";
+  }
+  if (item.target.kind === "area") {
+    return item.target.area === "supports";
+  }
+  return true;
 }
 
 export function moveInArray<T>(items: T[], index: number, delta: number): T[];

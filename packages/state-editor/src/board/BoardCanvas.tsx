@@ -16,21 +16,44 @@
 import { For, Show, createMemo } from "solid-js";
 import type { EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
+import { CatalogPickerModal } from "../inspector/CatalogPickerModal";
+import { DetailModal } from "../inspector/DetailModal";
+import { confirmEquipEntity } from "../inspector/EntityListPanel";
 import { getDefinitionName, getImageUrl } from "../state/catalog";
 import { getPhaseShortLabel } from "../state/constants";
 import {
+  canDropDragItem,
   drawTopCard,
   getEntityCounterValue,
+  getEntityList,
+  isSameEntityListTarget,
   isSameSection,
+  moveEntity,
+  replaceCharacter,
   sectionKey,
   sortDiceList,
+  swapCharacters,
 } from "../state/ops";
-import type { EditorSection, PlayerIndex, ValidationIssue } from "../state/types";
+import type {
+  EditorDragItem,
+  EditorSection,
+  EntityListTarget,
+  PlayerIndex,
+  ValidationIssue,
+} from "../state/types";
 import { Badge, IssueBadge } from "../ui/Controls";
 import { DiceIcon } from "../ui/DiceIcon";
+import {
+  applyDragImage,
+  computeInsertIndex,
+  createInsertDropHandlers,
+  createZoneDropHandlers,
+} from "../ui/dnd";
 import { CharacterTile } from "./CharacterTile";
 
 function ZoneGridCard(props: {
+  who: PlayerIndex;
+  area: "supports" | "summons";
   title: string;
   items: readonly EntityState[];
   maxCount: number;
@@ -38,20 +61,60 @@ function ZoneGridCard(props: {
   issueCount: number;
   onSelect: () => void;
 }) {
-  const { locale, t } = useStateEditorContext();
+  const {
+    gameState,
+    updateState,
+    dragItem,
+    setDragItem,
+    openModal,
+    locale,
+    t,
+  } = useStateEditorContext();
+  const target = (): EntityListTarget => ({
+    kind: "area",
+    who: props.who,
+    area: props.area,
+  });
+  const zoneDrop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) => canDropDragItem(gameState(), item, target()),
+    onDrop: (item) => {
+      if (item.kind !== "entity") {
+        return;
+      }
+      const dest = target();
+      updateState((draft) => {
+        moveEntity(draft, item.target, item.index, dest);
+      });
+    },
+  });
   const visible = () => props.items.slice(0, 4);
   const emptyCount = () =>
     Math.max(0, Math.min(4, props.maxCount) - visible().length);
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabindex={0}
+      aria-pressed={props.selected ? "true" : "false"}
       onClick={() => props.onSelect()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          props.onSelect();
+        }
+      }}
+      onDragEnter={zoneDrop.onDragEnter}
+      onDragOver={zoneDrop.onDragOver}
+      onDragLeave={zoneDrop.onDragLeave}
+      onDrop={zoneDrop.onDrop}
       class={[
         "gi-zone-shell w-full h-full min-h-[92px] p-2 rounded-[12px] border text-left transition-all flex flex-col justify-between gap-1.5 cursor-pointer",
         props.selected
           ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] shadow-sm"
           : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+        zoneDrop.dropClass(),
       ]}
     >
       <div class="flex items-center justify-between gap-1 w-full">
@@ -68,22 +131,93 @@ function ZoneGridCard(props: {
 
       <div class="gi-zone-entity-grid mx-auto w-full">
         <For each={visible()}>
-          {(entity) => {
+          {(entity, idx) => {
             const counter = () => getEntityCounterValue(entity);
+            const isDraggingSelf = () => {
+              const active = dragItem();
+              return Boolean(
+                active &&
+                  active.kind === "entity" &&
+                  active.entityId === entity.id,
+              );
+            };
+            const cardDrop = createInsertDropHandlers({
+              axis: "horizontal",
+              dragItem,
+              setDragItem,
+              canAccept: (item) => {
+                if (item.kind !== "entity") {
+                  return false;
+                }
+                const dest = target();
+                if (isSameEntityListTarget(item.target, dest)) {
+                  return item.index !== idx();
+                }
+                return canDropDragItem(gameState(), item, dest);
+              },
+              onDrop: (item, position) => {
+                if (item.kind !== "entity") {
+                  return;
+                }
+                const dest = target();
+                const same = isSameEntityListTarget(item.target, dest);
+                const toIndex = computeInsertIndex(
+                  item.index,
+                  idx(),
+                  position,
+                  same,
+                );
+                updateState((draft) => {
+                  moveEntity(draft, item.target, item.index, dest, toIndex);
+                });
+              },
+            });
             return (
               <div
-                title={getDefinitionName(entity.definition, locale())}
-                class="gi-board-card relative aspect-[7/10] rounded-[6px] overflow-hidden bg-[var(--gi-editor-surface-elevated)]"
+                draggable="true"
+                title={`${getDefinitionName(entity.definition, locale())} · ${t("board.cardDragHint")}`}
+                onDblClick={(e) => {
+                  e.stopPropagation();
+                  openModal(() => (
+                    <DetailModal kind="entity" entityId={entity.id} />
+                  ));
+                }}
+                onDragStart={(e) => {
+                  e.stopPropagation();
+                  if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(entity.id));
+                  }
+                  applyDragImage(e, e.currentTarget);
+                  setDragItem({
+                    kind: "entity",
+                    target: target(),
+                    index: idx(),
+                    entityId: entity.id,
+                  });
+                }}
+                onDragEnd={() => setDragItem(null)}
+                onDragEnter={cardDrop.onDragEnter}
+                onDragOver={cardDrop.onDragOver}
+                onDragLeave={cardDrop.onDragLeave}
+                onDrop={cardDrop.onDrop}
+                class={[
+                  "relative aspect-[7/10] cursor-grab active:cursor-grabbing",
+                  isDraggingSelf() ? "gi-dragging" : "",
+                  cardDrop.insertClass(),
+                ]}
               >
-                <img
-                  src={getImageUrl(entity.definition, "card")}
-                  alt={getDefinitionName(entity.definition, locale())}
-                  draggable="false"
-                  class="w-full h-full object-cover"
-                />
-                <Show when={typeof counter() === "number"}>
-                  <span class="gi-entity-counter">{counter()}</span>
-                </Show>
+                <div class="gi-board-card relative w-full h-full rounded-[6px] overflow-hidden bg-[var(--gi-editor-surface-elevated)]">
+                  <img
+                    src={getImageUrl(entity.definition, "card")}
+                    alt={getDefinitionName(entity.definition, locale())}
+                    draggable="false"
+                    class="w-full h-full object-cover"
+                  />
+                  <Show when={typeof counter() === "number"}>
+                    <span class="gi-entity-counter">{counter()}</span>
+                  </Show>
+                </div>
               </div>
             );
           }}
@@ -103,7 +237,7 @@ function ZoneGridCard(props: {
           {t("board.moreCount", { count: props.items.length - 4 })}
         </div>
       </Show>
-    </button>
+    </div>
   );
 }
 
@@ -112,8 +246,18 @@ function PlayerHalfBoard(props: {
   mirrored?: boolean;
   issueCounts: ReadonlyMap<string, number>;
 }) {
-  const { gameState, updateState, selectedSection, selectSection, locale, t, notify } =
-    useStateEditorContext();
+  const {
+    gameState,
+    updateState,
+    dragItem,
+    setDragItem,
+    openModal,
+    selectedSection,
+    selectSection,
+    locale,
+    t,
+    notify,
+  } = useStateEditorContext();
   const player = () => gameState().players[props.who];
   const isCurrentTurn = () => gameState().currentTurn === props.who;
   const isSelected = (section: EditorSection) =>
@@ -134,6 +278,115 @@ function PlayerHalfBoard(props: {
     player().hands.length < gameState().config.maxHandsCount;
 
   const topPileCard = () => player().pile[0] ?? null;
+
+  const handsTarget = (): EntityListTarget => ({
+    kind: "collection",
+    who: props.who,
+    area: "hands",
+  });
+  const handsDrop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) => canDropDragItem(gameState(), item, handsTarget()),
+    onDrop: (item) => {
+      if (item.kind !== "entity") {
+        return;
+      }
+      const dest = handsTarget();
+      updateState((draft) => {
+        moveEntity(draft, item.target, item.index, dest);
+      });
+    },
+  });
+
+  const pileTarget = (): EntityListTarget => ({
+    kind: "collection",
+    who: props.who,
+    area: "pile",
+  });
+  const pileDrop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) => canDropDragItem(gameState(), item, pileTarget()),
+    onDrop: (item) => {
+      if (item.kind !== "entity") {
+        return;
+      }
+      const dest = pileTarget();
+      updateState((draft) => {
+        moveEntity(draft, item.target, item.index, dest);
+      });
+    },
+  });
+
+  const combatTarget = (): EntityListTarget => ({
+    kind: "area",
+    who: props.who,
+    area: "combatStatuses",
+  });
+  const combatDrop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) => canDropDragItem(gameState(), item, combatTarget()),
+    onDrop: (item) => {
+      if (item.kind !== "entity") {
+        return;
+      }
+      const dest = combatTarget();
+      updateState((draft) => {
+        moveEntity(draft, item.target, item.index, dest);
+      });
+    },
+  });
+
+  const handleDropToCharacter = (
+    item: EditorDragItem,
+    characterIndex: number,
+  ) => {
+    const who = props.who;
+    if (item.kind === "character") {
+      updateState((draft) => {
+        swapCharacters(draft, who, item.index, characterIndex);
+      });
+      selectSection(
+        { kind: "character", who, characterIndex },
+        { openInspector: false },
+      );
+      return;
+    }
+    if (item.kind !== "entity") {
+      return;
+    }
+    const targetCharacter = player().characters[characterIndex];
+    const entity = getEntityList(gameState(), item.target)?.[item.index];
+    if (!targetCharacter || !entity) {
+      return;
+    }
+    if (entity.definition.type === "equipment") {
+      confirmEquipEntity(
+        { gameState, updateState, openModal, locale, t },
+        item.target,
+        item.index,
+        who,
+        characterIndex,
+      );
+      return;
+    }
+    updateState((draft) => {
+      moveEntity(draft, item.target, item.index, {
+        kind: "characterEntities",
+        characterId: targetCharacter.id,
+      });
+    });
+  };
+
+  const isTopPileDragging = () => {
+    const top = topPileCard();
+    const active = dragItem();
+    return Boolean(
+      top && active && active.kind === "entity" && active.entityId === top.id,
+    );
+  };
 
   const edgeDock = (
     <div class="flex items-center gap-2 flex-wrap min-w-0">
@@ -197,14 +450,27 @@ function PlayerHalfBoard(props: {
         {t("deck")}
       </button>
 
-      <button
-        type="button"
+      <div
+        role="button"
+        tabindex={0}
+        aria-pressed={isSelected({ kind: "hands", who: props.who }) ? "true" : "false"}
         onClick={() => selectSection({ kind: "hands", who: props.who })}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectSection({ kind: "hands", who: props.who });
+          }
+        }}
+        onDragEnter={handsDrop.onDragEnter}
+        onDragOver={handsDrop.onDragOver}
+        onDragLeave={handsDrop.onDragLeave}
+        onDrop={handsDrop.onDrop}
         class={[
           "gi-hands-dock flex-1 min-w-[140px] px-2.5 py-1 rounded-[10px] border flex items-center justify-between gap-2 cursor-pointer transition-all",
           isSelected({ kind: "hands", who: props.who })
             ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
             : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+          handsDrop.dropClass(),
         ]}
       >
         <span class="gi-board-zone-title text-[11px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap shrink-0">
@@ -235,14 +501,90 @@ function PlayerHalfBoard(props: {
             ]}
           >
             <For each={player().hands.slice(0, 10)}>
-              {(card) => (
-                <img
-                  src={getImageUrl(card.definition, "card")}
-                  alt={getDefinitionName(card.definition, locale())}
-                  draggable="false"
-                  class="gi-hand-thumb aspect-[7/12] rounded-[4px] object-cover shrink-0"
-                />
-              )}
+              {(card, idx) => {
+                const isDraggingSelf = () => {
+                  const active = dragItem();
+                  return Boolean(
+                    active &&
+                      active.kind === "entity" &&
+                      active.entityId === card.id,
+                  );
+                };
+                const handCardDrop = createInsertDropHandlers({
+                  axis: "horizontal",
+                  dragItem,
+                  setDragItem,
+                  canAccept: (item) => {
+                    if (item.kind !== "entity") {
+                      return false;
+                    }
+                    const dest = handsTarget();
+                    if (isSameEntityListTarget(item.target, dest)) {
+                      return item.index !== idx();
+                    }
+                    return canDropDragItem(gameState(), item, dest);
+                  },
+                  onDrop: (item, position) => {
+                    if (item.kind !== "entity") {
+                      return;
+                    }
+                    const dest = handsTarget();
+                    const same = isSameEntityListTarget(item.target, dest);
+                    const toIndex = computeInsertIndex(
+                      item.index,
+                      idx(),
+                      position,
+                      same,
+                    );
+                    updateState((draft) => {
+                      moveEntity(draft, item.target, item.index, dest, toIndex);
+                    });
+                  },
+                });
+                return (
+                  <div
+                    draggable="true"
+                    title={`${getDefinitionName(card.definition, locale())} · ${t("board.cardDragHint")}`}
+                    onDblClick={(e) => {
+                      e.stopPropagation();
+                      openModal(() => (
+                        <DetailModal kind="entity" entityId={card.id} />
+                      ));
+                    }}
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(card.id));
+                      }
+                      applyDragImage(e, e.currentTarget);
+                      setDragItem({
+                        kind: "entity",
+                        target: handsTarget(),
+                        index: idx(),
+                        entityId: card.id,
+                      });
+                    }}
+                    onDragEnd={() => setDragItem(null)}
+                    onDragEnter={handCardDrop.onDragEnter}
+                    onDragOver={handCardDrop.onDragOver}
+                    onDragLeave={handCardDrop.onDragLeave}
+                    onDrop={handCardDrop.onDrop}
+                    class={[
+                      "gi-hand-thumb aspect-[7/12] rounded-[4px] overflow-visible shrink-0 cursor-grab active:cursor-grabbing",
+                      isDraggingSelf() ? "gi-dragging" : "",
+                      handCardDrop.insertClass(),
+                    ]}
+                  >
+                    <img
+                      src={getImageUrl(card.definition, "card")}
+                      alt={getDefinitionName(card.definition, locale())}
+                      draggable="false"
+                      class="w-full h-full rounded-[4px] object-cover block"
+                    />
+                  </div>
+                );
+              }}
             </For>
             <Show when={player().hands.length > 10}>
               <Badge class="ml-1">+{player().hands.length - 10}</Badge>
@@ -255,11 +597,12 @@ function PlayerHalfBoard(props: {
             {player().hands.length}/{gameState().config.maxHandsCount}
           </span>
         </div>
-      </button>
+      </div>
 
       <div
         role="button"
         tabindex={0}
+        aria-pressed={isSelected({ kind: "pile", who: props.who }) ? "true" : "false"}
         onClick={() => selectSection({ kind: "pile", who: props.who })}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -267,11 +610,16 @@ function PlayerHalfBoard(props: {
             selectSection({ kind: "pile", who: props.who });
           }
         }}
+        onDragEnter={pileDrop.onDragEnter}
+        onDragOver={pileDrop.onDragOver}
+        onDragLeave={pileDrop.onDragLeave}
+        onDrop={pileDrop.onDrop}
         class={[
           "gi-pile-dock relative shrink-0 flex items-center gap-2 rounded-[10px] border px-2.5 py-1 transition-all cursor-pointer",
           isSelected({ kind: "pile", who: props.who })
             ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
             : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+          pileDrop.dropClass(),
         ]}
       >
         <Show
@@ -284,15 +632,45 @@ function PlayerHalfBoard(props: {
           }
         >
           {(card) => (
-            <img
-              src={getImageUrl(card().definition, "card")}
-              alt={getDefinitionName(card().definition, locale())}
-              draggable="false"
+            <div
+              draggable="true"
+              title={`${getDefinitionName(card().definition, locale())} · ${t("board.cardDragHint")}`}
+              onDblClick={(e) => {
+                e.stopPropagation();
+                openModal(() => (
+                  <DetailModal kind="entity" entityId={card().id} />
+                ));
+              }}
+              onDragStart={(e) => {
+                e.stopPropagation();
+                if (e.dataTransfer) {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", String(card().id));
+                }
+                applyDragImage(e, e.currentTarget);
+                setDragItem({
+                  kind: "entity",
+                  target: pileTarget(),
+                  index: 0,
+                  entityId: card().id,
+                });
+              }}
+              onDragEnd={() => setDragItem(null)}
               class={[
-                "gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] object-cover",
-                { "gi-pile-top-stack": player().pile.length > 1 },
+                "gi-pile-thumb aspect-[7/12] shrink-0 rounded-[4px] cursor-grab active:cursor-grabbing",
+                {
+                  "gi-pile-top-stack": player().pile.length > 1,
+                  "gi-dragging": isTopPileDragging(),
+                },
               ]}
-            />
+            >
+              <img
+                src={getImageUrl(card().definition, "card")}
+                alt={getDefinitionName(card().definition, locale())}
+                draggable="false"
+                class="w-full h-full rounded-[4px] object-cover block"
+              />
+            </div>
           )}
         </Show>
         <div class="flex flex-col items-start gap-0.5 min-w-0">
@@ -309,6 +687,7 @@ function PlayerHalfBoard(props: {
         <Show when={canDrawOne()}>
           <button
             type="button"
+            data-no-drag
             title={t("board.quickDrawOneTitle")}
             onClick={(e) => {
               e.stopPropagation();
@@ -330,6 +709,8 @@ function PlayerHalfBoard(props: {
   const battlefield = (
     <div class="gi-board-battlefield">
       <ZoneGridCard
+        who={props.who}
+        area="supports"
         title={t("supports")}
         items={player().supports}
         maxCount={gameState().config.maxSupportsCount}
@@ -357,10 +738,34 @@ function PlayerHalfBoard(props: {
                   isActive={Boolean(ch() && ch()?.id === player().activeCharacterId)}
                   isSelected={isSelected(charSection())}
                   issueCount={issueCount(charSection())}
+                  canAcceptDrop={(item) =>
+                    canDropDragItem(gameState(), item, {
+                      kind: "character",
+                      who: props.who,
+                      characterIndex: index,
+                    })
+                  }
+                  onDropItem={(item) => handleDropToCharacter(item, index)}
                   onClick={() => openChar(index)}
                   onDoubleClick={() => {
                     const target = ch();
-                    if (target && target.variables.alive !== 0) {
+                    if (!target) {
+                      const who = props.who;
+                      selectSection(charSection(), { openInspector: false });
+                      openModal(() => (
+                        <CatalogPickerModal
+                          kind="character"
+                          title={t("selectCharacter")}
+                          onSelect={(def) =>
+                            updateState((draft) => {
+                              replaceCharacter(draft, who, index, def);
+                            })
+                          }
+                        />
+                      ));
+                      return;
+                    }
+                    if (target.variables.alive !== 0) {
                       const who = props.who;
                       updateState((draft) => {
                         draft.players[who].activeCharacterId = target.id;
@@ -374,14 +779,33 @@ function PlayerHalfBoard(props: {
           </For>
         </div>
 
-        <button
-          type="button"
-          onClick={() => selectSection({ kind: "combatStatuses", who: props.who })}
+        <div
+          role="button"
+          tabindex={0}
+          aria-pressed={
+            isSelected({ kind: "combatStatuses", who: props.who })
+              ? "true"
+              : "false"
+          }
+          onClick={() =>
+            selectSection({ kind: "combatStatuses", who: props.who })
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectSection({ kind: "combatStatuses", who: props.who });
+            }
+          }}
+          onDragEnter={combatDrop.onDragEnter}
+          onDragOver={combatDrop.onDragOver}
+          onDragLeave={combatDrop.onDragLeave}
+          onDrop={combatDrop.onDrop}
           class={[
             "gi-zone-shell px-2.5 py-1.5 rounded-[10px] border flex items-center justify-between gap-2 cursor-pointer transition-all",
             isSelected({ kind: "combatStatuses", who: props.who })
               ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
               : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+            combatDrop.dropClass(),
           ]}
         >
           <span class="gi-board-zone-title text-[11px] font-semibold shrink-0">
@@ -398,19 +822,96 @@ function PlayerHalfBoard(props: {
               }
             >
               <For each={player().combatStatuses.slice(0, 6)}>
-                {(entity) => {
+                {(entity, idx) => {
                   const counter = () => getEntityCounterValue(entity);
+                  const isDraggingSelf = () => {
+                    const active = dragItem();
+                    return Boolean(
+                      active &&
+                        active.kind === "entity" &&
+                        active.entityId === entity.id,
+                    );
+                  };
+                  const statusDrop = createInsertDropHandlers({
+                    axis: "horizontal",
+                    dragItem,
+                    setDragItem,
+                    canAccept: (item) => {
+                      if (item.kind !== "entity") {
+                        return false;
+                      }
+                      const dest = combatTarget();
+                      if (isSameEntityListTarget(item.target, dest)) {
+                        return item.index !== idx();
+                      }
+                      return canDropDragItem(gameState(), item, dest);
+                    },
+                    onDrop: (item, position) => {
+                      if (item.kind !== "entity") {
+                        return;
+                      }
+                      const dest = combatTarget();
+                      const same = isSameEntityListTarget(item.target, dest);
+                      const toIndex = computeInsertIndex(
+                        item.index,
+                        idx(),
+                        position,
+                        same,
+                      );
+                      updateState((draft) => {
+                        moveEntity(draft, item.target, item.index, dest, toIndex);
+                      });
+                    },
+                  });
                   return (
-                    <div class="relative gi-status-icon rounded-[5px] bg-black/25 overflow-hidden shrink-0">
-                      <img
-                        src={getImageUrl(entity.definition, "icon")}
-                        alt={getDefinitionName(entity.definition, locale())}
-                        draggable="false"
-                        class="w-full h-full object-contain"
-                      />
-                      <Show when={typeof counter() === "number"}>
-                        <span class="gi-entity-counter">{counter()}</span>
-                      </Show>
+                    <div
+                      draggable="true"
+                      title={`${getDefinitionName(entity.definition, locale())} · ${t("board.cardDragHint")}`}
+                      onDblClick={(e) => {
+                        e.stopPropagation();
+                        openModal(() => (
+                          <DetailModal kind="entity" entityId={entity.id} />
+                        ));
+                      }}
+                      onDragStart={(e) => {
+                        e.stopPropagation();
+                        if (e.dataTransfer) {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData(
+                            "text/plain",
+                            String(entity.id),
+                          );
+                        }
+                        applyDragImage(e, e.currentTarget);
+                        setDragItem({
+                          kind: "entity",
+                          target: combatTarget(),
+                          index: idx(),
+                          entityId: entity.id,
+                        });
+                      }}
+                      onDragEnd={() => setDragItem(null)}
+                      onDragEnter={statusDrop.onDragEnter}
+                      onDragOver={statusDrop.onDragOver}
+                      onDragLeave={statusDrop.onDragLeave}
+                      onDrop={statusDrop.onDrop}
+                      class={[
+                        "relative gi-status-icon shrink-0 cursor-grab active:cursor-grabbing",
+                        isDraggingSelf() ? "gi-dragging" : "",
+                        statusDrop.insertClass(),
+                      ]}
+                    >
+                      <div class="w-full h-full rounded-[5px] bg-black/25 overflow-hidden">
+                        <img
+                          src={getImageUrl(entity.definition, "icon")}
+                          alt={getDefinitionName(entity.definition, locale())}
+                          draggable="false"
+                          class="w-full h-full object-contain"
+                        />
+                        <Show when={typeof counter() === "number"}>
+                          <span class="gi-entity-counter">{counter()}</span>
+                        </Show>
+                      </div>
                     </div>
                   );
                 }}
@@ -421,10 +922,12 @@ function PlayerHalfBoard(props: {
             </Show>
           </div>
           <IssueBadge count={issueCount({ kind: "combatStatuses", who: props.who })} />
-        </button>
+        </div>
       </div>
 
       <ZoneGridCard
+        who={props.who}
+        area="summons"
         title={t("summons")}
         items={player().summons}
         maxCount={gameState().config.maxSummonsCount}
@@ -502,7 +1005,7 @@ function PlayerHalfBoard(props: {
 }
 
 export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
-  const { gameState, selectedSection, selectSection, t } =
+  const { gameState, updateState, selectedSection, selectSection, t } =
     useStateEditorContext();
 
   const issueCounts = createMemo(() => {
@@ -525,11 +1028,19 @@ export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
       <PlayerHalfBoard who={1} mirrored issueCounts={issueCounts()} />
 
       <div class="gi-global-divider">
-        <button
-          type="button"
+        <div
+          role="button"
+          tabindex={0}
+          aria-pressed={globalSelected() ? "true" : "false"}
           onClick={() => selectSection({ kind: "global" })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectSection({ kind: "global" });
+            }
+          }}
           class={[
-            "px-3.5 py-1 rounded-full border backdrop-blur-xl flex items-center gap-2.5 text-[12px] font-semibold transition-all cursor-pointer shadow-[var(--gi-editor-shadow)]",
+            "px-3.5 py-1 rounded-full border backdrop-blur-xl flex items-center gap-2 text-[12px] font-semibold transition-all cursor-pointer shadow-[var(--gi-editor-shadow)]",
             globalSelected()
               ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
               : "border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/90 hover:border-[var(--gi-editor-accent)]",
@@ -540,12 +1051,22 @@ export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
           </span>
           <span class="text-[var(--gi-editor-border-strong)]">·</span>
           <span>{getPhaseShortLabel(gameState().phase, t)}</span>
-          <span class="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--gi-editor-text-secondary)]">
+          <button
+            type="button"
+            title={t("board.flipTurnTitle")}
+            onClick={(e) => {
+              e.stopPropagation();
+              updateState((draft) => {
+                draft.currentTurn = draft.currentTurn === 0 ? 1 : 0;
+              });
+            }}
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full hover:bg-[var(--gi-editor-control-bg)] text-[11px] font-medium text-[var(--gi-editor-text-secondary)] transition cursor-pointer"
+          >
             <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-success)]" />
             <span>{t("playerShort", { who: gameState().currentTurn })}</span>
-          </span>
+          </button>
           <IssueBadge count={issueCounts().get("global") ?? 0} />
-        </button>
+        </div>
       </div>
 
       <PlayerHalfBoard who={0} issueCounts={issueCounts()} />

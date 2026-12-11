@@ -15,7 +15,7 @@
 
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { CharacterState, EntityDefinition, EntityState } from "@gi-tcg/core";
-import { useStateEditorContext } from "../context";
+import { useStateEditorContext, type StateEditorContextValue } from "../context";
 import { getDefinitionName, getEntityVisibleVarBadges, getImageUrl } from "../state/catalog";
 import {
   CARD_ENTITY_FILTER_TAGS,
@@ -26,6 +26,7 @@ import {
 } from "../state/constants";
 import {
   addEntity,
+  canDropDragItem,
   canEquipToCharacter,
   cloneEntity,
   drawTopCard,
@@ -38,13 +39,18 @@ import {
   getEquipmentCategory,
   getEquipmentInvalidity,
   isConflictEquipmentCategory,
+  isSameEntityListTarget,
   moveEntity,
   removeEntity,
   shuffleList,
   syncInitialPileFromPile,
   syncPileFromInitialPile,
 } from "../state/ops";
-import type { EntityListTarget, PlayerIndex } from "../state/types";
+import type {
+  EditorDragItem,
+  EntityListTarget,
+  PlayerIndex,
+} from "../state/types";
 import {
   AddRowButton,
   Badge,
@@ -65,16 +71,88 @@ import {
   CopyIcon,
   TrashIcon,
 } from "../ui/Icons";
+import {
+  applyDragImage,
+  computeInsertIndex,
+  createInsertDropHandlers,
+  createZoneDropHandlers,
+  isNoDragTarget,
+} from "../ui/dnd";
 import { CatalogPickerModal } from "./CatalogPickerModal";
 import { DetailModal } from "./DetailModal";
+
+type EquipContext = Pick<
+  StateEditorContextValue,
+  "gameState" | "updateState" | "openModal" | "locale" | "t"
+>;
+
+export function confirmEquipEntity(
+  ctx: EquipContext,
+  from: EntityListTarget,
+  fromIndex: number,
+  who: PlayerIndex,
+  characterIndex: number,
+): void {
+  const player = ctx.gameState().players[who];
+  const destination = player.characters[characterIndex];
+  const entity = getEntityList(ctx.gameState(), from)?.[fromIndex];
+  if (!destination || !entity || !canEquipToCharacter(entity, destination).ok) {
+    return;
+  }
+  const applyEquip = (replaceExisting: boolean) => {
+    ctx.updateState((draft) => {
+      equipEntityToCharacter(
+        draft,
+        from,
+        fromIndex,
+        who,
+        characterIndex,
+        replaceExisting,
+      );
+    });
+  };
+  const conflict = findExistingCategoryConflict(
+    destination.entities,
+    entity.definition,
+  );
+  if (conflict) {
+    const existing = destination.entities[conflict.index];
+    const category = ctx.t(`equipCategory.${conflict.category}`);
+    ctx.openModal(() => (
+      <ConfirmModal
+        title={ctx.t("existingCategoryTitle", { category })}
+        message={ctx.t("replaceCategoryMessage", {
+          category,
+          existing: existing
+            ? getDefinitionName(existing.definition, ctx.locale())
+            : "",
+          incoming: getDefinitionName(entity.definition, ctx.locale()),
+        })}
+        confirmLabel={ctx.t("confirmReplace")}
+        onConfirm={() => applyEquip(true)}
+      />
+    ));
+    return;
+  }
+  applyEquip(false);
+}
 
 export function EntityListPanel(props: {
   target: EntityListTarget;
   characterContext?: CharacterState;
   disabled?: boolean;
 }) {
-  const { gameState, updateState, openModal, selectSection, locale, notify, t } =
-    useStateEditorContext();
+  const {
+    gameState,
+    updateState,
+    dragItem,
+    setDragItem,
+    openModal,
+    selectSection,
+    locale,
+    notify,
+    t,
+  } = useStateEditorContext();
   const [filterQuery, setFilterQuery] = createSignal("");
 
   const isCollection = () => props.target.kind === "collection";
@@ -316,43 +394,57 @@ export function EntityListPanel(props: {
     }
     const chosen =
       chars.find((entry) => entry.c.id === player.activeCharacterId) ?? chars[0];
-    const conflict = findExistingCategoryConflict(
-      chosen.c.entities,
-      entity.definition,
+    confirmEquipEntity(
+      { gameState, updateState, openModal, locale, t },
+      target,
+      fromIndex,
+      who,
+      chosen.idx,
     );
-    const applyEquip = (replaceExisting: boolean) => {
-      updateState((draft) => {
-        equipEntityToCharacter(
-          draft,
-          target,
-          fromIndex,
-          who,
-          chosen.idx,
-          replaceExisting,
-        );
-      });
-    };
-    if (conflict) {
-      const existing = chosen.c.entities[conflict.index];
-      const category = t(`equipCategory.${conflict.category}`);
-      openModal(() => (
-        <ConfirmModal
-          title={t("existingCategoryTitle", { category })}
-          message={t("replaceCategoryMessage", {
-            category,
-            existing: existing
-              ? getDefinitionName(existing.definition, locale())
-              : "",
-            incoming: getDefinitionName(entity.definition, locale()),
-          })}
-          confirmLabel={t("confirmReplace")}
-          onConfirm={() => applyEquip(true)}
-        />
-      ));
+  };
+
+  const handleEntityDrop = (item: EditorDragItem, toIndex?: number) => {
+    if (item.kind !== "entity" || props.disabled) {
       return;
     }
-    applyEquip(false);
+    const target = props.target;
+    const isSame = isSameEntityListTarget(item.target, target);
+    if (!isSame && target.kind === "characterEntities") {
+      const entity = getEntityList(gameState(), item.target)?.[item.index];
+      if (entity?.definition.type === "equipment") {
+        const players = gameState().players;
+        const ownerIdx = ([0, 1] as const).find((w) =>
+          players[w].characters.some((c) => c?.id === target.characterId),
+        );
+        if (typeof ownerIdx !== "undefined") {
+          const charIdx = players[ownerIdx].characters.findIndex(
+            (c) => c?.id === target.characterId,
+          );
+          if (charIdx !== -1) {
+            confirmEquipEntity(
+              { gameState, updateState, openModal, locale, t },
+              item.target,
+              item.index,
+              ownerIdx,
+              charIdx,
+            );
+            return;
+          }
+        }
+      }
+    }
+    updateState((draft) => {
+      moveEntity(draft, item.target, item.index, target, toIndex);
+    });
   };
+
+  const listDrop = createZoneDropHandlers({
+    dragItem,
+    setDragItem,
+    canAccept: (item) =>
+      !props.disabled && canDropDragItem(gameState(), item, props.target),
+    onDrop: (item) => handleEntityDrop(item),
+  });
 
   const titleText = () => {
     if (props.target.kind === "characterEntities") {
@@ -516,26 +608,74 @@ export function EntityListPanel(props: {
       </Show>
 
       <GroupedSection title={isCharEntities() ? titleText() : undefined}>
-        <Show
-          when={indexedItems().length > 0}
-          fallback={
-            <EmptyState
-              title={
-                normalizedQuery()
-                  ? t("noMatches")
-                  : t("emptyListLabel")
-              }
-            />
-          }
+        <div
+          onDragEnter={listDrop.onDragEnter}
+          onDragOver={listDrop.onDragOver}
+          onDragLeave={listDrop.onDragLeave}
+          onDrop={listDrop.onDrop}
+          class={["transition-colors", listDrop.dropClass()]}
         >
-          <div>
-            <For each={indexedItems()}>
-              {({ entity, originalIndex }) => {
-                const mode =
-                  entity.definition.type === "status" ? "icon" : "card";
-                const canEquip =
-                  isHands() && entity.definition.type === "equipment";
-                const rowMenuItems = (): ActionMenuItem[] => [
+          <Show
+            when={indexedItems().length > 0}
+            fallback={
+              <EmptyState
+                title={
+                  normalizedQuery()
+                    ? t("noMatches")
+                    : t("emptyListLabel")
+                }
+              />
+            }
+          >
+            <div class="divide-y divide-[var(--gi-editor-separator)]">
+              <For each={indexedItems()}>
+                {({ entity, originalIndex }) => {
+                  const mode =
+                    entity.definition.type === "status" ? "icon" : "card";
+                  const canEquip =
+                    isHands() && entity.definition.type === "equipment";
+                  const isDraggingSelf = () => {
+                    const active = dragItem();
+                    return Boolean(
+                      active &&
+                        active.kind === "entity" &&
+                        isSameEntityListTarget(active.target, props.target) &&
+                        active.index === originalIndex,
+                    );
+                  };
+                  const rowDrop = createInsertDropHandlers({
+                    axis: "vertical",
+                    dragItem,
+                    setDragItem,
+                    canAccept: (item) => {
+                      if (props.disabled || item.kind !== "entity") {
+                        return false;
+                      }
+                      if (isSameEntityListTarget(item.target, props.target)) {
+                        return item.index !== originalIndex;
+                      }
+                      return canDropDragItem(gameState(), item, props.target);
+                    },
+                    onDrop: (item, position) => {
+                      if (item.kind !== "entity") {
+                        return;
+                      }
+                      const same = isSameEntityListTarget(
+                        item.target,
+                        props.target,
+                      );
+                      handleEntityDrop(
+                        item,
+                        computeInsertIndex(
+                          item.index,
+                          originalIndex,
+                          position,
+                          same,
+                        ),
+                      );
+                    },
+                  });
+                  const rowMenuItems = (): ActionMenuItem[] => [
                   {
                     label: t("detail"),
                     tone: "accent",
@@ -641,79 +781,120 @@ export function EntityListPanel(props: {
                     },
                   },
                 ];
-                return (
-                  <div class="gi-entity-row px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-[var(--gi-editor-control-bg)]/45 transition">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openModal(() => (
-                          <DetailModal kind="entity" entityId={entity.id} />
-                        ))
-                      }
-                      class="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <img
-                        src={getImageUrl(entity.definition, mode)}
-                        alt=""
-                        class={
-                          mode === "icon"
-                            ? "w-8 h-8 rounded-[7px] object-contain bg-black/15 shrink-0"
-                            : "w-8 aspect-[7/10] rounded-[5px] object-cover border border-[var(--gi-editor-border)] shrink-0"
+                  return (
+                    <div
+                      draggable={!props.disabled ? "true" : "false"}
+                      onDragStart={(e) => {
+                        if (props.disabled || isNoDragTarget(e.target)) {
+                          e.preventDefault();
+                          return;
                         }
-                      />
-                      <div class="min-w-0 flex-1">
-                        <div class="text-[13px] font-medium truncate">
-                          {getDefinitionName(entity.definition, locale())}
-                        </div>
-                        <div class="flex items-center flex-wrap gap-1 mt-0.5">
-                          <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
-                            #{entity.id}
-                          </span>
-                          <For each={getEntityVisibleVarBadges(entity)}>
-                            {(badge) => <Badge>{badge}</Badge>}
-                          </For>
-                          <Show when={entity.attachments.length > 0}>
-                            <Badge tone="accent">
-                              {t("attachmentCount", {
-                                count: entity.attachments.length,
-                              })}
-                            </Badge>
-                          </Show>
+                        if (e.dataTransfer) {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(entity.id));
+                        }
+                        applyDragImage(e, e.currentTarget);
+                        setDragItem({
+                          kind: "entity",
+                          target: props.target,
+                          index: originalIndex,
+                          entityId: entity.id,
+                        });
+                      }}
+                      onDragEnd={() => setDragItem(null)}
+                      onDragEnter={rowDrop.onDragEnter}
+                      onDragOver={rowDrop.onDragOver}
+                      onDragLeave={rowDrop.onDragLeave}
+                      onDrop={rowDrop.onDrop}
+                      class={[
+                        "gi-entity-row px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-[var(--gi-editor-control-bg)]/45 transition",
+                        !props.disabled ? "cursor-grab active:cursor-grabbing" : "",
+                        isDraggingSelf() ? "gi-dragging" : "",
+                        rowDrop.insertClass(),
+                      ]}
+                    >
+                      <div
+                        role="button"
+                        tabindex={0}
+                        onClick={() =>
+                          openModal(() => (
+                            <DetailModal kind="entity" entityId={entity.id} />
+                          ))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            openModal(() => (
+                              <DetailModal kind="entity" entityId={entity.id} />
+                            ));
+                          }
+                        }}
+                        class="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <img
+                          src={getImageUrl(entity.definition, mode)}
+                          alt=""
+                          draggable="false"
+                          class={
+                            mode === "icon"
+                              ? "w-8 h-8 rounded-[7px] object-contain bg-black/15 shrink-0"
+                              : "w-8 aspect-[7/10] rounded-[5px] object-cover border border-[var(--gi-editor-border)] shrink-0"
+                          }
+                        />
+                        <div class="min-w-0 flex-1">
+                          <div class="text-[13px] font-medium truncate">
+                            {getDefinitionName(entity.definition, locale())}
+                          </div>
+                          <div class="flex items-center flex-wrap gap-1 mt-0.5">
+                            <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+                              #{entity.id}
+                            </span>
+                            <For each={getEntityVisibleVarBadges(entity)}>
+                              {(badge) => <Badge>{badge}</Badge>}
+                            </For>
+                            <Show when={entity.attachments.length > 0}>
+                              <Badge tone="accent">
+                                {t("attachmentCount", {
+                                  count: entity.attachments.length,
+                                })}
+                              </Badge>
+                            </Show>
+                          </div>
                         </div>
                       </div>
-                    </button>
 
-                    <div class="flex items-center gap-1 shrink-0">
-                      <div class="gi-row-hover-actions flex items-center gap-0.5">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={props.disabled}
-                          aria-label={t("remove")}
-                          title={t("remove")}
-                          onClick={() => {
-                            const target = props.target;
-                            updateState((draft) => {
-                              removeEntity(draft, target, originalIndex);
-                            });
-                          }}
-                        >
-                          <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
-                        </Button>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <div class="gi-row-hover-actions flex items-center gap-0.5">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={props.disabled}
+                            aria-label={t("remove")}
+                            title={t("remove")}
+                            onClick={() => {
+                              const target = props.target;
+                              updateState((draft) => {
+                                removeEntity(draft, target, originalIndex);
+                              });
+                            }}
+                          >
+                            <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
+                          </Button>
+                        </div>
+                        <DropdownMenu
+                          triggerVariant="ghost"
+                          triggerClass="gi-row-menu-btn"
+                          items={rowMenuItems()}
+                        />
+                        <ChevronRightIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-tertiary)] shrink-0 pointer-events-none" />
                       </div>
-                      <DropdownMenu
-                        triggerVariant="ghost"
-                        triggerClass="gi-row-menu-btn"
-                        items={rowMenuItems()}
-                      />
-                      <ChevronRightIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-tertiary)] shrink-0 pointer-events-none" />
                     </div>
-                  </div>
-                );
-              }}
-            </For>
-          </div>
-        </Show>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+        </div>
 
         <Show when={!props.disabled && !atLimit()}>
           <Show

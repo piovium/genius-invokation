@@ -34,6 +34,12 @@ import {
 } from "../ui/Controls";
 import { Modal, useModalContext } from "../ui/Dialog";
 import { ArrowDownIcon, ArrowUpIcon, TrashIcon } from "../ui/Icons";
+import {
+  applyDragImage,
+  computeInsertIndex,
+  createInsertDropHandlers,
+  isNoDragTarget,
+} from "../ui/dnd";
 import { CatalogPickerModal } from "./CatalogPickerModal";
 
 export function DetailModal(
@@ -41,7 +47,7 @@ export function DetailModal(
     | { readonly kind: "entity"; readonly entityId: number }
     | { readonly kind: "attachment"; readonly attachmentId: number },
 ) {
-  const { gameState, updateState, openModal, locale, t } =
+  const { gameState, updateState, dragItem, setDragItem, openModal, locale, t } =
     useStateEditorContext();
   const { close } = useModalContext();
 
@@ -178,84 +184,185 @@ export function DetailModal(
                       when={entity().attachments.length > 0}
                       fallback={<EmptyState title={t("noAttachments")} />}
                     >
-                      <For each={entity().attachments}>
-                        {(attachment, index) => (
-                          <div class="px-3.5 py-2 flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openModal(() => (
-                                  <DetailModal
-                                    kind="attachment"
-                                    attachmentId={attachment.id}
+                      <div class="divide-y divide-[var(--gi-editor-separator)]">
+                        <For each={entity().attachments}>
+                          {(attachment, index) => {
+                            const isDraggingSelf = () => {
+                              const active = dragItem();
+                              return Boolean(
+                                active &&
+                                  active.kind === "attachment" &&
+                                  active.entityId === entity().id &&
+                                  active.index === index(),
+                              );
+                            };
+                            const attachDrop = createInsertDropHandlers({
+                              axis: "vertical",
+                              dragItem,
+                              setDragItem,
+                              canAccept: (item) =>
+                                item.kind === "attachment" &&
+                                item.entityId === entity().id &&
+                                item.index !== index(),
+                              onDrop: (item, position) => {
+                                if (item.kind !== "attachment") {
+                                  return;
+                                }
+                                const entityId = entity().id;
+                                const toIndex = computeInsertIndex(
+                                  item.index,
+                                  index(),
+                                  position,
+                                  true,
+                                );
+                                updateState((draft) => {
+                                  reorderAttachment(
+                                    draft,
+                                    entityId,
+                                    item.index,
+                                    toIndex,
+                                  );
+                                });
+                              },
+                            });
+                            return (
+                              <div
+                                draggable="true"
+                                onDragStart={(e) => {
+                                  if (isNoDragTarget(e.target)) {
+                                    e.preventDefault();
+                                    return;
+                                  }
+                                  if (e.dataTransfer) {
+                                    e.dataTransfer.effectAllowed = "move";
+                                    e.dataTransfer.setData(
+                                      "text/plain",
+                                      String(attachment.id),
+                                    );
+                                  }
+                                  applyDragImage(e, e.currentTarget);
+                                  setDragItem({
+                                    kind: "attachment",
+                                    entityId: entity().id,
+                                    index: index(),
+                                  });
+                                }}
+                                onDragEnd={() => setDragItem(null)}
+                                onDragEnter={attachDrop.onDragEnter}
+                                onDragOver={attachDrop.onDragOver}
+                                onDragLeave={attachDrop.onDragLeave}
+                                onDrop={attachDrop.onDrop}
+                                class={[
+                                  "gi-entity-row px-3.5 py-2 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing hover:bg-[var(--gi-editor-control-bg)]/45 transition",
+                                  isDraggingSelf() ? "gi-dragging" : "",
+                                  attachDrop.insertClass(),
+                                ]}
+                              >
+                                <div
+                                  role="button"
+                                  tabindex={0}
+                                  onClick={() =>
+                                    openModal(() => (
+                                      <DetailModal
+                                        kind="attachment"
+                                        attachmentId={attachment.id}
+                                      />
+                                    ))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      openModal(() => (
+                                        <DetailModal
+                                          kind="attachment"
+                                          attachmentId={attachment.id}
+                                        />
+                                      ));
+                                    }
+                                  }}
+                                  class="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer hover:opacity-80"
+                                >
+                                  <img
+                                    src={getImageUrl(attachment.definition, "icon")}
+                                    alt=""
+                                    draggable="false"
+                                    class="w-8 h-8 rounded-[6px] object-contain bg-black/15 shrink-0"
                                   />
-                                ))
-                              }
-                              class="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer hover:opacity-80"
-                            >
-                              <img
-                                src={getImageUrl(attachment.definition, "icon")}
-                                alt=""
-                                class="w-8 h-8 rounded-[6px] object-contain bg-black/15 shrink-0"
-                              />
-                              <div class="min-w-0">
-                                <div class="text-[13px] font-medium truncate">
-                                  {getDefinitionName(attachment.definition, locale())}
+                                  <div class="min-w-0">
+                                    <div class="text-[13px] font-medium truncate">
+                                      {getDefinitionName(
+                                        attachment.definition,
+                                        locale(),
+                                      )}
+                                    </div>
+                                    <div class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
+                                      #{attachment.id}
+                                    </div>
+                                  </div>
                                 </div>
-                                <div class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
-                                  #{attachment.id}
+                                <div class="flex items-center gap-1 shrink-0">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={index() === 0}
+                                    aria-label={t("moveUpTitle")}
+                                    onClick={() => {
+                                      const entityId = entity().id;
+                                      const idx = index();
+                                      updateState((draft) => {
+                                        reorderAttachment(
+                                          draft,
+                                          entityId,
+                                          idx,
+                                          idx - 1,
+                                        );
+                                      });
+                                    }}
+                                  >
+                                    <ArrowUpIcon />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={
+                                      index() >= entity().attachments.length - 1
+                                    }
+                                    aria-label={t("moveDownTitle")}
+                                    onClick={() => {
+                                      const entityId = entity().id;
+                                      const idx = index();
+                                      updateState((draft) => {
+                                        reorderAttachment(
+                                          draft,
+                                          entityId,
+                                          idx,
+                                          idx + 1,
+                                        );
+                                      });
+                                    }}
+                                  >
+                                    <ArrowDownIcon />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={t("remove")}
+                                    onClick={() => {
+                                      const entityId = entity().id;
+                                      const idx = index();
+                                      updateState((draft) => {
+                                        removeAttachment(draft, entityId, idx);
+                                      });
+                                    }}
+                                  >
+                                    <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
+                                  </Button>
                                 </div>
                               </div>
-                            </button>
-                            <div class="flex items-center gap-1 shrink-0">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={index() === 0}
-                                aria-label={t("moveUpTitle")}
-                                onClick={() => {
-                                  const entityId = entity().id;
-                                  const idx = index();
-                                  updateState((draft) => {
-                                    reorderAttachment(draft, entityId, idx, idx - 1);
-                                  });
-                                }}
-                              >
-                                <ArrowUpIcon />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={index() >= entity().attachments.length - 1}
-                                aria-label={t("moveDownTitle")}
-                                onClick={() => {
-                                  const entityId = entity().id;
-                                  const idx = index();
-                                  updateState((draft) => {
-                                    reorderAttachment(draft, entityId, idx, idx + 1);
-                                  });
-                                }}
-                              >
-                                <ArrowDownIcon />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                aria-label={t("remove")}
-                                onClick={() => {
-                                  const entityId = entity().id;
-                                  const idx = index();
-                                  updateState((draft) => {
-                                    removeAttachment(draft, entityId, idx);
-                                  });
-                                }}
-                              >
-                                <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </For>
+                            );
+                          }}
+                        </For>
+                      </div>
                     </Show>
                     <AddRowButton
                       label={t("addAttachment")}

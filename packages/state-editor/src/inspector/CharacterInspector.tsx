@@ -20,11 +20,14 @@ import { getDefinitionName, getImageUrl } from "../state/catalog";
 import { AURA_META, AURA_OPTIONS, getAuraLabel } from "../state/constants";
 import {
   CORE_CHARACTER_VARIABLE_KEYS,
+  canDropDragItem,
   defeatCharacter,
   getCharacter,
   getCharacterEnergy,
   getCharacterTransformFormIds,
+  getEntityList,
   getExtraCharacterVariables,
+  moveEntity,
   removeCharacter,
   replaceCharacter,
   reviveCharacter,
@@ -44,15 +47,16 @@ import {
   NumberStepper,
 } from "../ui/Controls";
 import { ConfirmModal } from "../ui/Dialog";
+import { applyDragImage, createZoneDropHandlers } from "../ui/dnd";
 import { CatalogPickerModal } from "./CatalogPickerModal";
-import { EntityListPanel } from "./EntityListPanel";
+import { EntityListPanel, confirmEquipEntity } from "./EntityListPanel";
 
 export function CharacterInspector(props: {
   who: PlayerIndex;
   characterIndex: number;
   onSelectSection: (section: EditorSection) => void;
 }) {
-  const { gameState, updateState, openModal, locale, t } =
+  const { gameState, updateState, dragItem, setDragItem, openModal, locale, t } =
     useStateEditorContext();
   const player = () => gameState().players[props.who];
   const character = () => player().characters[props.characterIndex] ?? null;
@@ -92,22 +96,112 @@ export function CharacterInspector(props: {
             const selected = () => props.characterIndex === slot;
             const isActive = () =>
               Boolean(slotChar() && slotChar()?.id === player().activeCharacterId);
-            return (
-              <button
-                type="button"
-                onClick={() =>
+            const isDraggingSelf = () => {
+              const active = dragItem();
+              return Boolean(
+                active &&
+                  active.kind === "character" &&
+                  active.who === props.who &&
+                  active.index === slot,
+              );
+            };
+            const slotDrop = createZoneDropHandlers({
+              dragItem,
+              setDragItem,
+              canAccept: (item) =>
+                canDropDragItem(gameState(), item, {
+                  kind: "character",
+                  who: props.who,
+                  characterIndex: slot,
+                }),
+              onDrop: (item) => {
+                const who = props.who;
+                if (item.kind === "character") {
+                  updateState((draft) => {
+                    swapCharacters(draft, who, item.index, slot);
+                  });
                   props.onSelectSection({
                     kind: "character",
-                    who: props.who,
+                    who,
                     characterIndex: slot,
-                  })
+                  });
+                  return;
                 }
+                if (item.kind !== "entity") {
+                  return;
+                }
+                const targetCharacter = player().characters[slot];
+                const dropped = getEntityList(gameState(), item.target)?.[item.index];
+                if (!targetCharacter || !dropped) {
+                  return;
+                }
+                if (dropped.definition.type === "equipment") {
+                  confirmEquipEntity(
+                    { gameState, updateState, openModal, locale, t },
+                    item.target,
+                    item.index,
+                    who,
+                    slot,
+                  );
+                  return;
+                }
+                updateState((draft) => {
+                  moveEntity(draft, item.target, item.index, {
+                    kind: "characterEntities",
+                    characterId: targetCharacter.id,
+                  });
+                });
+              },
+            });
+            const selectSlot = () =>
+              props.onSelectSection({
+                kind: "character",
+                who: props.who,
+                characterIndex: slot,
+              });
+            return (
+              <div
+                role="button"
+                tabindex={0}
+                draggable={slotChar() ? "true" : "false"}
+                onClick={selectSlot}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    selectSlot();
+                  }
+                }}
+                onDragStart={(e) => {
+                  const ch = slotChar();
+                  if (!ch) {
+                    e.preventDefault();
+                    return;
+                  }
+                  if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(ch.id));
+                  }
+                  applyDragImage(e, e.currentTarget);
+                  setDragItem({
+                    kind: "character",
+                    who: props.who,
+                    index: slot,
+                  });
+                }}
+                onDragEnd={() => setDragItem(null)}
+                onDragEnter={slotDrop.onDragEnter}
+                onDragOver={slotDrop.onDragOver}
+                onDragLeave={slotDrop.onDragLeave}
+                onDrop={slotDrop.onDrop}
                 class={[
                   "px-2.5 py-2 rounded-[10px] border text-left transition flex items-center gap-2 cursor-pointer",
+                  slotChar() ? "cursor-grab active:cursor-grabbing" : "",
                   selected()
                     ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] shadow-[var(--gi-editor-control-shadow)]"
                     : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-border-strong)]",
                   slotChar()?.variables.health === 0 ? "opacity-55" : "",
+                  isDraggingSelf() ? "gi-dragging" : "",
+                  slotDrop.dropClass(),
                 ]}
               >
                 <Show
@@ -122,6 +216,7 @@ export function CharacterInspector(props: {
                     <img
                       src={getImageUrl(ch().definition, "icon")}
                       alt=""
+                      draggable="false"
                       class="w-6 h-6 rounded-full object-cover border border-[var(--gi-editor-border)] shrink-0"
                     />
                   )}
@@ -148,7 +243,7 @@ export function CharacterInspector(props: {
                     )}
                   </Show>
                 </div>
-              </button>
+              </div>
             );
           }}
         </For>

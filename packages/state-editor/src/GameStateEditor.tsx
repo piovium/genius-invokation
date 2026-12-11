@@ -50,6 +50,7 @@ import {
 } from "./state/ops";
 import { encodeStateUrlToken } from "./state/serialization";
 import type {
+  EditorDragItem,
   EditorSection,
   EditorThemeMode,
   UpdateGameState,
@@ -155,6 +156,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
     readonly message: string;
   } | null>(null);
   const [formValid, setFormValid] = createSignal(true);
+  const [dragItem, setDragItem] = createSignal<EditorDragItem | null>(null);
 
   let formRef!: HTMLFormElement;
   let inspectorRef!: HTMLElement;
@@ -333,11 +335,16 @@ export function GameStateEditor(props: GameStateEditorProps) {
         setShowIssuesPopover(false);
       }
     };
+    const onDragEnd = () => {
+      setDragItem(null);
+    };
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("dragend", onDragEnd);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("dragend", onDragEnd);
       if (typeof toastTimer !== "undefined") {
         clearTimeout(toastTimer);
       }
@@ -361,6 +368,8 @@ export function GameStateEditor(props: GameStateEditorProps) {
           catalog,
           selectedSection,
           selectSection,
+          dragItem,
+          setDragItem,
           openModal,
           locale,
           setLocale: setInternalLocale,

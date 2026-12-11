@@ -18,7 +18,10 @@ import { DiceType } from "@gi-tcg/typings";
 import { createCharacterState, createDefaultGameState, createEntityState } from "../src/state/factory";
 import { WEAPON_TAGS } from "../src/state/constants";
 import {
+  addEntity,
+  canDropDragItem,
   canEquipToCharacter,
+  defeatCharacter,
   filterValidCharacterEntities,
   findDuplicateDefinitionIndex,
   findExistingCategoryConflict,
@@ -28,10 +31,13 @@ import {
   getRelatedCharacterIdFromEntityId,
   isConflictEquipmentCategory,
   moveInArray,
+  replaceCharacter,
   shuffleList,
   sortDiceList,
   sortImportedCards,
 } from "../src/state/ops";
+import type { MutableDraft } from "../src/state/types";
+import { computeInsertIndex } from "../src/ui/dnd";
 
 describe("state-editor pure domain rules", () => {
   test("sortDiceList sorts dice in canonical core dice order", () => {
@@ -174,5 +180,191 @@ describe("state-editor pure domain rules", () => {
     const shuffled = shuffleList(original);
     expect([...shuffled].sort((a, b) => a - b)).toEqual(original);
     expect(original).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  test("canDropDragItem enforces character, equipment, area, and collection rules", () => {
+    const state = createDefaultGameState() as MutableDraft<ReturnType<typeof createDefaultGameState>>;
+    const defs = Array.from(state.data.entities.values());
+    const dilucDef = state.data.characters.get(1301)!;
+    const ganyuDef = state.data.characters.get(1101)!;
+    const claymoreDef = defs.find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("claymore"),
+    )!;
+    const bowDef = defs.find(
+      (def) => def.tags.includes("weapon") && def.tags.includes("bow"),
+    )!;
+    const supportDef = defs.find((def) => def.type === "support")!;
+    const summonDef = defs.find((def) => def.type === "summon")!;
+    const statusDef = defs.find((def) => def.type === "status")!;
+    const eventDef = defs.find((def) => def.type === "eventCard")!;
+
+    replaceCharacter(state, 0, 0, dilucDef);
+    replaceCharacter(state, 0, 1, ganyuDef);
+    replaceCharacter(state, 0, 2, ganyuDef);
+    replaceCharacter(state, 1, 0, dilucDef);
+
+    const diluc = state.players[0].characters[0]!;
+    const defeatedAlly = state.players[0].characters[2]!;
+    defeatCharacter(state, defeatedAlly.id);
+
+    const p0Hands = { kind: "collection" as const, who: 0 as const, area: "hands" as const };
+    const claymoreHand = addEntity(state, p0Hands, claymoreDef)!;
+    const bowHand = addEntity(state, p0Hands, bowDef)!;
+    const supportHand = addEntity(state, p0Hands, supportDef)!;
+    const eventHand = addEntity(state, p0Hands, eventDef)!;
+
+    const dilucEntities = { kind: "characterEntities" as const, characterId: diluc.id };
+    const dilucStatus = addEntity(state, dilucEntities, statusDef)!;
+    const dilucWeapon = addEntity(state, dilucEntities, claymoreDef)!;
+
+    const p0Summons = { kind: "area" as const, who: 0 as const, area: "summons" as const };
+    const p1Summons = { kind: "area" as const, who: 1 as const, area: "summons" as const };
+    const summonEntity = addEntity(state, p0Summons, summonDef)!;
+
+    const p0Supports = { kind: "area" as const, who: 0 as const, area: "supports" as const };
+    const supportEntity = addEntity(state, p0Supports, supportDef)!;
+
+    // Character slot swap: same player & different slot allowed; cross-player or same slot rejected
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "character", who: 0, index: 0 },
+        { kind: "character", who: 0, characterIndex: 2 },
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "character", who: 0, index: 0 },
+        { kind: "character", who: 0, characterIndex: 0 },
+      ),
+    ).toBe(false);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "character", who: 0, index: 0 },
+        { kind: "character", who: 1, characterIndex: 1 },
+      ),
+    ).toBe(false);
+
+    // Equipment from hand -> living character checked against weapon/defeated constraints
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Hands, index: 0, entityId: claymoreHand.id },
+        { kind: "character", who: 0, characterIndex: 0 },
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Hands, index: 1, entityId: bowHand.id },
+        { kind: "character", who: 0, characterIndex: 0 },
+      ),
+    ).toBe(false);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Hands, index: 1, entityId: bowHand.id },
+        { kind: "character", who: 0, characterIndex: 2 },
+      ),
+    ).toBe(false);
+
+    // Character status moves between living characters only
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: dilucEntities, index: 0, entityId: dilucStatus.id },
+        { kind: "character", who: 0, characterIndex: 1 },
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: dilucEntities, index: 0, entityId: dilucStatus.id },
+        { kind: "character", who: 0, characterIndex: 0 },
+      ),
+    ).toBe(false);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: dilucEntities, index: 0, entityId: dilucStatus.id },
+        { kind: "character", who: 0, characterIndex: 2 },
+      ),
+    ).toBe(false);
+
+    // Supports capacity & card type checks
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Hands, index: 2, entityId: supportHand.id },
+        p0Supports,
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Hands, index: 3, entityId: eventHand.id },
+        p0Supports,
+      ),
+    ).toBe(false);
+    while (state.players[0].supports.length < state.config.maxSupportsCount) {
+      addEntity(state, p0Supports, supportDef);
+    }
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Hands, index: 2, entityId: supportHand.id },
+        p0Supports,
+      ),
+    ).toBe(false);
+
+    // Cross-side summon transfer allowed, summon -> hand rejected, support -> hand allowed
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Summons, index: 0, entityId: summonEntity.id },
+        p1Summons,
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Summons, index: 0, entityId: summonEntity.id },
+        p0Hands,
+      ),
+    ).toBe(false);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: p0Supports, index: 0, entityId: supportEntity.id },
+        p0Hands,
+      ),
+    ).toBe(true);
+
+    // Character equipment can return to hand/pile, character status cannot
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: dilucEntities, index: 1, entityId: dilucWeapon.id },
+        p0Hands,
+      ),
+    ).toBe(true);
+    expect(
+      canDropDragItem(
+        state,
+        { kind: "entity", target: dilucEntities, index: 0, entityId: dilucStatus.id },
+        p0Hands,
+      ),
+    ).toBe(false);
+  });
+
+  test("computeInsertIndex calculates exact indices for same-list and cross-list drops", () => {
+    expect(computeInsertIndex(0, 2, "before", true)).toBe(1);
+    expect(computeInsertIndex(0, 2, "after", true)).toBe(2);
+    expect(computeInsertIndex(2, 0, "before", true)).toBe(0);
+    expect(computeInsertIndex(2, 0, "after", true)).toBe(1);
+    expect(computeInsertIndex(0, 2, "before", false)).toBe(2);
+    expect(computeInsertIndex(0, 2, "after", false)).toBe(3);
   });
 });
