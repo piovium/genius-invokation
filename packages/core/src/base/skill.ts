@@ -810,9 +810,7 @@ export class DamageEventArg extends DamageOrHealEventArg {
     );
   }
   get log() {
-    return this.damageSet.damages
-      .map((damage) => damage.log ?? "")
-      .join("");
+    return this.damageSet.damages.map((damage) => damage.log ?? "").join("");
   }
 }
 
@@ -1378,7 +1376,6 @@ export class CustomEventEventArg<
 }
 
 export const EVENT_MAP = {
-  onBattleBegin: EventArg,
   onRoundBegin: EventArg,
   onRoundEnd: EventArg,
 
@@ -1404,7 +1401,6 @@ export const EVENT_MAP = {
   onDeclareEnd: PlayerEventArg,
 
   onSwitchActive: SwitchActiveEventArg,
-  onHandCardInserted: HandCardInsertedEventArg,
   onReaction: ReactionEventArg,
   onGenerateDice: GenerateDiceEventArg,
   modifyChangeVariable: BeforeVariableEventArg,
@@ -1427,7 +1423,9 @@ export const EVENT_MAP = {
   onDispose: DisposeEventArg,
 
   modifyZeroHealth: ZeroHealthEventArg,
-  onRevive: CharacterEventArg,
+
+  onCharacterActivated: CharacterEventArg,
+  onHandCardInserted: HandCardInsertedEventArg,
 
   onCustomEvent: CustomEventEventArg<unknown, StandaloneCustomEvent>,
   onCustomEventInline: CustomEventEventArg<unknown, InlineCustomEvent>,

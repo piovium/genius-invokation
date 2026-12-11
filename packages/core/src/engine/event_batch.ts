@@ -199,33 +199,7 @@ export class EventBatch {
         damageEvent,
       });
     }
-    const state = this.#mutator.state;
-    const { config } = state;
-    const firstWho = config.hostRelatedExecution ? config.hostWho : 0;
-    const playerOrder = [firstWho, flip(firstWho)];
-    // 爆牌的在 removedEntities 区域保持 EntryStatus.Pending[FromDrawn]，收入以触发抓牌后
-    for (const area of ["hands", "removedEntities"] as const) {
-      for (const who of playerOrder) {
-        for (const card of state.players[who][area]) {
-          if (
-            card[StateSymbol] === "entity" &&
-            card.entryStatus !== EntryStatus.Settled
-          ) {
-            this.enqueue(
-              "onHandCardInserted",
-              state,
-              who,
-              card,
-              area === "removedEntities",
-            );
-            this.#mutator.mutate({
-              type: "markEntrySettled",
-              value: card,
-            });
-          }
-        }
-      }
-    }
+    this.collectEntryEvents();
 
     if (failedPlayers.size > 0) {
       const [who] = failedPlayers;
@@ -252,6 +226,55 @@ export class EventBatch {
     );
     this.#pendingEvents.length = 0;
     this.#pendingDamageTargets.clear();
+  }
+
+  private collectEntryEvents() {
+    const state = this.#mutator.state;
+    if (
+      state.phase === "initHands" ||
+      state.phase === "initActives" ||
+      state.phase === "roll"
+    ) {
+      return;
+    }
+    const { hostWho } = state.config;
+    const playerOrder = [hostWho, flip(hostWho)];
+    for (const who of playerOrder) {
+      for (const ch of state.players[who].characters) {
+        if (ch.entryStatus === EntryStatus.Pending) {
+          this.enqueue("onCharacterActivated", state, ch);
+          this.#mutator.mutate({
+            type: "markEntryStatus",
+            value: ch,
+            status: EntryStatus.Settled,
+          });
+        }
+      }
+    }
+    // 爆牌的在 removedEntities 区域保持 EntryStatus.Pending[FromDrawn]，收入以触发抓牌后
+    for (const area of ["hands", "removedEntities"] as const) {
+      for (const who of playerOrder) {
+        for (const card of state.players[who][area]) {
+          if (
+            card[StateSymbol] === "entity" &&
+            card.entryStatus !== EntryStatus.Settled
+          ) {
+            this.enqueue(
+              "onHandCardInserted",
+              state,
+              who,
+              card,
+              area === "removedEntities",
+            );
+            this.#mutator.mutate({
+              type: "markEntryStatus",
+              value: card,
+              status: EntryStatus.Settled,
+            });
+          }
+        }
+      }
+    }
   }
 
   get result() {

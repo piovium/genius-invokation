@@ -56,6 +56,7 @@ export function createCharacterState(
     [StateSymbol]: "character",
     id,
     definition: definition as Draft<CharacterDefinition>,
+    entryStatus: EntryStatus.Settled,
     entities: [],
     variables: buildCharacterVariables(definition),
   };
@@ -139,7 +140,6 @@ export function createDefaultGameState(): GameState {
     randomSeed,
     unexpectedInsufficientDice: "skipConsume",
     hostWho: 0,
-    hostRelatedExecution: false,
     randomElementIncludesOmni: false,
   } as const satisfies GameConfig;
   const extensions: ExtensionState[] = Array.from(data.extensions.values()).map(

@@ -73,18 +73,9 @@ export interface GameConfig {
   readonly unexpectedInsufficientDice: InsufficientDiceBehavior;
 
   /**
-   * 房主玩家编号。当开启 `hostRelatedExecution` 时，房主-房客顺序将影响部分结算效果。
+   * 角色激活和 HCI 事件先收集房主一方，默认玩家 0。
    */
   readonly hostWho: 0 | 1;
-
-  /**
-   * 是否启用房主-房客相关的结算执行顺序。
-   * 1. 战斗开始时的事件响应顺序将改为房主 -> 房客，而非默认的 0 -> 1。
-   * 2. HCI 事件按手牌顺序生成，房主先于房客（默认 0 -> 1）。
-   *
-   * @defaults `false`
-   */
-  readonly hostRelatedExecution: boolean;
 
   readonly randomElementIncludesOmni: boolean;
 }
@@ -102,7 +93,6 @@ export const getDefaultGameConfig = (): GameConfig => ({
   randomSeed: randomSeed(),
   unexpectedInsufficientDice: "skipConsume",
   hostWho: 0,
-  hostRelatedExecution: false,
   randomElementIncludesOmni: false,
 });
 
@@ -224,13 +214,14 @@ export interface CharacterState {
   readonly [StateSymbol]: "character";
   readonly id: number;
   readonly definition: CharacterDefinition;
+  readonly entryStatus: EntryStatus;
   readonly entities: readonly EntityState[];
   readonly variables: CharacterVariables;
 }
 
 export enum EntryStatus {
   Settled,
-  /** 等待触发进入手牌后 */
+  /** 等待触发角色激活或进入手牌后 */
   Pending,
   /** 等待触发抓牌后 */
   PendingFromDrawn,

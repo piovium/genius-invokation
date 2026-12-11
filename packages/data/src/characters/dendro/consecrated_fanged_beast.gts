@@ -105,7 +105,8 @@ define skill {
 define skill {
   id 27054 as HungerFromTheRemains;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :createPileCards(BonecrunchersEnergyBlock, 2, "bottom");
     };
     on entityEnter {

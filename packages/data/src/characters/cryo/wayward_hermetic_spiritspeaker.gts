@@ -362,7 +362,8 @@ define skill {
 define skill {
   id 21054 as IridescentSilhouette;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :createPileCards(RadiantHues, 3, "spaceAround");
     };
   };

@@ -110,6 +110,9 @@ export class CharacterBase
   get id() {
     return this._id;
   }
+  get entryStatus() {
+    return this.state.entryStatus;
+  }
   getVariable<Name extends string>(name: Name): CharacterVariables[Name] {
     return this.state.variables[name];
   }

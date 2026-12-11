@@ -234,7 +234,8 @@ define skill {
 define skill {
   id 11154 as ConstantOffthecuffCookery;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :createEntity("support", AllspectrumMultiuseCookingMek);
     };
   };

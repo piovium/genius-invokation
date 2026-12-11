@@ -83,6 +83,7 @@ define extension {
   idHint 11013 as FrostflakeArrowUsedExtension;
   schema ({ used: "pair<boolean>" });
   initialState ({ used: [false, false] });
+  description "记录甘雨是否在本场对局中被使用过霜华矢";
   mutateWhen onDamageOrHeal,
     ((st, e) => {
       // 甘雨倒下时重置

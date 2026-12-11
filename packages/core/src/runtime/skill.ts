@@ -379,7 +379,6 @@ export const detailedEventDictionary = {
     );
   }),
 
-  battleBegin: defineDescriptor("onBattleBegin"),
   roundBegin: defineDescriptor("onRoundBegin"),
   roundEnd: defineDescriptor("onRoundEnd"),
   actionPhase: defineDescriptor("onActionPhase"),
@@ -450,31 +449,6 @@ export const detailedEventDictionary = {
       checkRelative(e.onTimeState, e.switchInfo.to.id, r)
     );
   }),
-  // 抽牌后：行动牌因抽牌移入手牌，超过上限或者此时仍在手牌区
-  drawCard: defineDescriptor("onHandCardInserted", (e, r, curState) => {
-    const area = getEntityArea(curState, e.card.id);
-    return (
-      checkRelative(e.onTimeState, { who: e.who }, r) &&
-      e.fromDrawn &&
-      (area.type === "hands" || e.overflowed)
-    );
-  }),
-  // 加入手牌后：行动牌移入手牌，未爆牌且此时仍在同方
-  handCardInserted: defineDescriptor("onHandCardInserted", (e, r, curState) => {
-    const area = getEntityArea(curState, e.card.id);
-    return (
-      checkRelative(e.onTimeState, { who: e.who }, r) &&
-      area.who === e.who &&
-      !e.overflowed
-    );
-  }),
-  // 自身加入手牌后
-  selfHandCardInserted: defineDescriptor(
-    "onHandCardInserted",
-    (e, r, curState) => {
-      return r.callerId === e.card.id && r.callerArea.type !== "pile";
-    },
-  ),
   discard: defineDescriptor("onDispose", (e, r) => {
     return e.isDiscard() && checkRelative(e.onTimeState, { who: e.who }, r);
   }),
@@ -536,9 +510,6 @@ export const detailedEventDictionary = {
       e.causeDefeated &&
       checkRelative(e.onTimeState, e.target.id, r)
     );
-  }),
-  revive: defineDescriptor("onRevive", (e, r) => {
-    return checkRelative(e.onTimeState, e.character.id, r);
   }),
   generateDice: defineDescriptor("onGenerateDice", (e, r) => {
     return checkRelative(e.onTimeState, { who: e.who }, r);
@@ -602,6 +573,34 @@ export const detailedEventDictionary = {
   adventure: defineDescriptor("onAdventure", (e, r) => {
     return checkRelative(e.onTimeState, { who: e.who }, r);
   }),
+  selfActivated: defineDescriptor("onCharacterActivated", (e, r) => {
+    return e.character.id === r.callerId;
+  }),
+  // 抽牌后：行动牌因抽牌移入手牌，超过上限或者此时仍在手牌区
+  drawCard: defineDescriptor("onHandCardInserted", (e, r, curState) => {
+    const area = getEntityArea(curState, e.card.id);
+    return (
+      checkRelative(e.onTimeState, { who: e.who }, r) &&
+      e.fromDrawn &&
+      (area.type === "hands" || e.overflowed)
+    );
+  }),
+  // 加入手牌后：行动牌移入手牌，未爆牌且此时仍在同方
+  handCardInserted: defineDescriptor("onHandCardInserted", (e, r, curState) => {
+    const area = getEntityArea(curState, e.card.id);
+    return (
+      checkRelative(e.onTimeState, { who: e.who }, r) &&
+      area.who === e.who &&
+      !e.overflowed
+    );
+  }),
+  // 自身加入手牌后
+  selfHandCardInserted: defineDescriptor(
+    "onHandCardInserted",
+    (e, r, curState) => {
+      return r.callerId === e.card.id && r.callerArea.type !== "pile";
+    },
+  ),
 } satisfies Record<string, Descriptor<any>>;
 
 type OverrideEventArgType = {

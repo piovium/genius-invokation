@@ -132,9 +132,10 @@ export interface MoveEntityM {
     | "unspecified";
 }
 
-export interface MarkEntrySettledM {
-  readonly type: "markEntrySettled";
-  readonly value: EntityState;
+export interface MarkEntryStatusM {
+  readonly type: "markEntryStatus";
+  readonly value: CharacterState | EntityState;
+  readonly status: EntryStatus;
 }
 
 export interface RemoveEntityM {
@@ -262,7 +263,7 @@ export type Mutation =
   | CreateEntityM
   | CreateAttachmentM
   | MoveEntityM
-  | MarkEntrySettledM
+  | MarkEntryStatusM
   | RemoveEntityM
   | ModifyEntityVarM
   | TransformDefinitionM
@@ -354,7 +355,10 @@ function doMutation(state: GameState, m: Mutation): GameState {
         if (m.value.id === 0) {
           m.value.id = draft.iterators.id--;
         }
-        const value = createDraft<CharacterState>("character", m.value);
+        const value = createDraft<CharacterState>("character", {
+          ...m.value,
+          entryStatus: EntryStatus.Pending,
+        });
         draft.players[m.who].characters.push(value);
       });
     }
@@ -460,10 +464,12 @@ function doMutation(state: GameState, m: Mutation): GameState {
         }
       });
     }
-    case "markEntrySettled": {
+    case "markEntryStatus": {
       return produce(state, (draft) => {
-        const entity = getEntityById(draft, m.value.id) as Draft<EntityState>;
-        entity.entryStatus = EntryStatus.Settled;
+        const entity = getEntityById(draft, m.value.id) as Draft<
+          CharacterState | EntityState
+        >;
+        entity.entryStatus = m.status;
       });
     }
     case "removeEntity": {
@@ -497,11 +503,13 @@ function doMutation(state: GameState, m: Mutation): GameState {
         );
       }
       const newState = produce(state, (draft) => {
-        const entity = getEntityById(
-          draft,
-          m.state.id,
-        ) as Draft<CharacterState>;
-        entity.definition = m.newDefinition as Draft<CharacterDefinition>;
+        const entity = getEntityById(draft, m.state.id) as Draft<
+          CharacterState | EntityState
+        >;
+        entity.definition = m.newDefinition as Draft<
+          CharacterDefinition | EntityDefinition
+        >;
+        entity.entryStatus = EntryStatus.Pending;
         // 如果是转换角色形态，则移动 skillLog 到新的定义 id 下
         if (m.state.definition.type === "character") {
           const { who } = getEntityArea(draft, m.state.id);
@@ -513,7 +521,7 @@ function doMutation(state: GameState, m: Mutation): GameState {
           player.roundSkillLog.delete(m.state.definition.id);
         }
       });
-      m.state = getEntityById(newState, m.state.id) as CharacterState;
+      m.state = getEntityById(newState, m.state.id);
       return newState;
     }
     case "resetVariables": {

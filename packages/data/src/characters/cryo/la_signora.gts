@@ -164,10 +164,7 @@ define skill {
 define skill {
   id 21024 as MightOfDelusion;
   skillType passive {
-    on battleBegin {
-      :characterStatus(IcesealedCrimsonWitchOfEmbers);
-    };
-    on revive {
+    on selfActivated {
       // 女士在转变形态前被击倒，复活后会重新附着复活甲
       :characterStatus(IcesealedCrimsonWitchOfEmbers);
     };

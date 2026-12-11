@@ -1,11 +1,5 @@
-import { For, Show } from "solid-js";
-import {
-  BooleanField,
-  NumberField,
-  SectionTitle,
-  SelectField,
-  Surface,
-} from "./Fields";
+import { For } from "solid-js";
+import { NumberField, SectionTitle, SelectField, Surface } from "./Fields";
 import { useStateEditorContext } from "./GameStateEditor";
 import { PHASE_LABELS } from "../constants";
 import type {
@@ -93,30 +87,19 @@ export function GlobalSection(props: GlobalSectionProps) {
                 })
               }
             />
-            <BooleanField
-              label="启用房主相关结算"
-              value={state().config.hostRelatedExecution}
+            <SelectField
+              label="房主"
+              value={state().config.hostWho}
+              options={[
+                { value: 0, label: "玩家 0" },
+                { value: 1, label: "玩家 1" },
+              ]}
               onChange={(value) =>
                 updateState((draft) => {
-                  draft.config.hostRelatedExecution = value;
+                  draft.config.hostWho = Number(value) as 0 | 1;
                 })
               }
             />
-            <Show when={state().config.hostRelatedExecution}>
-              <SelectField
-                label="房主"
-                value={state().config.hostWho}
-                options={[
-                  { value: 0, label: "玩家 0" },
-                  { value: 1, label: "玩家 1" },
-                ]}
-                onChange={(value) =>
-                  updateState((draft) => {
-                    draft.config.hostWho = Number(value) as 0 | 1;
-                  })
-                }
-              />
-            </Show>
           </div>
         </div>
 
