@@ -14,9 +14,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { createHash } from "node:crypto";
-import type { Dirent } from "node:fs";
+import { type Dirent, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import {
+  createRequire,
+  registerHooks,
+  stripTypeScriptTypes,
+} from "node:module";
 import { extname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { OverrideData } from "@gi-tcg/assets-manager";
@@ -93,6 +97,37 @@ export function resolveReference(reference: string, parent: URL): URL {
   return pathToFileURL(createRequire(parent).resolve(reference));
 }
 
+let nodeModulesTsHookRegistered = false;
+
+// Node's built-in type stripping refuses files under node_modules/, which blocks workspace presets in `pnpm deploy`.
+function ensureNodeModulesTsHook() {
+  if (nodeModulesTsHookRegistered) {
+    return;
+  }
+  nodeModulesTsHookRegistered = true;
+  registerHooks({
+    load(url, context, nextLoad) {
+      if (url.startsWith("file:")) {
+        const { pathname } = new URL(url);
+        if (
+          pathname.includes("/node_modules/") &&
+          /\.[cm]?ts$/.test(pathname)
+        ) {
+          return {
+            format: pathname.endsWith(".cts") ? "commonjs" : "module",
+            source: stripTypeScriptTypes(
+              readFileSync(fileURLToPath(url), "utf8"),
+              { mode: "strip", sourceUrl: url },
+            ),
+            shortCircuit: true,
+          };
+        }
+      }
+      return nextLoad(url, context);
+    },
+  });
+}
+
 async function loadExternalReference(
   reference: string,
   parent: URL,
@@ -101,6 +136,7 @@ async function loadExternalReference(
   const source = resolveReference(reference, parent);
   const extension = extname(source.pathname).toLowerCase();
   if (/^\.[cm]?[jt]s$/.test(extension)) {
+    ensureNodeModulesTsHook();
     const { default: exported } = (await import(source.href)) as {
       default?: unknown;
     };

@@ -153,18 +153,21 @@ async function readGitRevision(railway: RailwayMetadata | null) {
   };
 }
 
-export async function createFrontendApp(isProduction: boolean) {
+export async function createFrontendApp(
+  isProduction: boolean,
+  publicDir = PUBLIC_DIR,
+) {
   const app = new Hono();
   if (!isProduction) {
     return app;
   }
 
   const rawIndex = await readFile(
-    path.join(PUBLIC_DIR, "index.html"),
+    path.join(publicDir, "index.html"),
     "utf8",
   ).catch((cause) => {
     throw new Error(
-      `Cannot read frontend index.html in ${PUBLIC_DIR}; build server and its dependencies before starting production.`,
+      `Cannot read frontend index.html in ${publicDir}; build server and its dependencies before starting production.`,
       { cause },
     );
   });
@@ -184,17 +187,21 @@ export async function createFrontendApp(isProduction: boolean) {
   app.use(`${WEB_CLIENT_BASE_PATH}*`, compress(), etag());
   app.use(`${WEB_CLIENT_BASE_PATH}assets/*`, async (c, next) => {
     await next();
-    if (c.res.ok) {
+    if (c.res.ok && !c.res.headers.has("Cache-Control")) {
       c.header("Cache-Control", "public, max-age=31536000, immutable");
     }
   });
 
+  const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
+  if (baseNoSuffix !== WEB_CLIENT_BASE_PATH) {
+    app.get(baseNoSuffix, serveIndex);
+  }
+  app.get(WEB_CLIENT_BASE_PATH, serveIndex);
   app.get(`${WEB_CLIENT_BASE_PATH}index.html`, serveIndex);
   app.use(
     `${WEB_CLIENT_BASE_PATH}*`,
     serveStatic({
-      root: PUBLIC_DIR,
-      index: "",
+      root: publicDir,
       rewriteRequestPath: (reqPath) =>
         reqPath.startsWith(WEB_CLIENT_BASE_PATH)
           ? reqPath.slice(WEB_CLIENT_BASE_PATH.length)
@@ -202,8 +209,6 @@ export async function createFrontendApp(isProduction: boolean) {
     }),
   );
 
-  const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
-  app.get(baseNoSuffix, serveIndex);
   app.get(`${WEB_CLIENT_BASE_PATH}*`, serveIndex);
   return app;
 }

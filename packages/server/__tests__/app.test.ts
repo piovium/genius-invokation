@@ -16,7 +16,7 @@
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -429,6 +429,56 @@ describe("Hono v5 app", () => {
     });
     expect(probeHost.status).toBe(503);
   }, 20_000);
+
+  it("serves production static assets, index, and SPA fallback without EISDIR errors", async () => {
+    const publicDir = mkdtempSync(path.join(tmpdir(), "gi-public-test-"));
+    try {
+      await mkdir(path.join(publicDir, "assets"), { recursive: true });
+      await writeFile(
+        path.join(publicDir, "index.html"),
+        "<!doctype html><html><head><!-- server:head --></head><body><!-- server:body --></body></html>",
+      );
+      await writeFile(
+        path.join(publicDir, "assets/app.js"),
+        "console.log('ok');",
+      );
+
+      const frontendApp = await createFrontendApp(true, publicDir);
+
+      const rootRes = await frontendApp.request(WEB_CLIENT_BASE_PATH);
+      expect(rootRes.status).toBe(200);
+      expect(rootRes.headers.get("Content-Type") ?? "").toMatch(/^text\/html\b/);
+      expect(rootRes.headers.get("Cache-Control")).toBe(
+        "public, no-cache, must-revalidate",
+      );
+
+      const assetsDirRes = await frontendApp.request(
+        `${WEB_CLIENT_BASE_PATH}assets/`,
+      );
+      expect(assetsDirRes.status).toBe(200);
+      expect(assetsDirRes.headers.get("Cache-Control")).toBe(
+        "public, no-cache, must-revalidate",
+      );
+
+      const assetRes = await frontendApp.request(
+        `${WEB_CLIENT_BASE_PATH}assets/app.js`,
+      );
+      expect(assetRes.status).toBe(200);
+      expect(assetRes.headers.get("Cache-Control")).toBe(
+        "public, max-age=31536000, immutable",
+      );
+
+      const spaRes = await frontendApp.request(
+        `${WEB_CLIENT_BASE_PATH}room/123`,
+      );
+      expect(spaRes.status).toBe(200);
+      expect(spaRes.headers.get("Cache-Control")).toBe(
+        "public, no-cache, must-revalidate",
+      );
+    } finally {
+      rmSync(publicDir, { recursive: true, force: true });
+    }
+  });
 
   it("blocks /auth/dev-login when isProduction is true", async () => {
     const runtime = await createRuntime(
