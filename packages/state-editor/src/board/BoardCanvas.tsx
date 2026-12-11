@@ -212,7 +212,7 @@ function ZoneGridCard(props: {
                     src={getImageUrl(entity.definition, "card")}
                     alt={getDefinitionName(entity.definition, locale())}
                     draggable="false"
-                    class="w-full h-full object-cover"
+                    class="gi-card-face-img"
                   />
                   <Show when={typeof counter() === "number"}>
                     <span class="gi-entity-counter">{counter()}</span>
@@ -576,12 +576,14 @@ function PlayerHalfBoard(props: {
                       handCardDrop.insertClass(),
                     ]}
                   >
-                    <img
-                      src={getImageUrl(card.definition, "card")}
-                      alt={getDefinitionName(card.definition, locale())}
-                      draggable="false"
-                      class="w-full h-full rounded-[4px] object-cover block"
-                    />
+                    <div class="w-full h-full rounded-[4px] overflow-hidden">
+                      <img
+                        src={getImageUrl(card.definition, "card")}
+                        alt={getDefinitionName(card.definition, locale())}
+                        draggable="false"
+                        class="gi-card-face-img"
+                      />
+                    </div>
                   </div>
                 );
               }}
@@ -664,12 +666,14 @@ function PlayerHalfBoard(props: {
                 },
               ]}
             >
-              <img
-                src={getImageUrl(card().definition, "card")}
-                alt={getDefinitionName(card().definition, locale())}
-                draggable="false"
-                class="w-full h-full rounded-[4px] object-cover block"
-              />
+              <div class="w-full h-full rounded-[4px] overflow-hidden">
+                <img
+                  src={getImageUrl(card().definition, "card")}
+                  alt={getDefinitionName(card().definition, locale())}
+                  draggable="false"
+                  class="gi-card-face-img"
+                />
+              </div>
             </div>
           )}
         </Show>

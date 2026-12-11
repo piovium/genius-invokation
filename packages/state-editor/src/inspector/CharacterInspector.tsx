@@ -88,7 +88,7 @@ export function CharacterInspector(props: {
   };
 
   return (
-    <div class="space-y-4">
+    <div class="pt-[var(--gi-inspector-pad)] space-y-4">
       <div class="grid grid-cols-3 gap-1.5">
         <For each={[0, 1, 2]}>
           {(slot) => {

@@ -157,7 +157,7 @@
 .gi-state-editor .gi-editor-inspector {
   --gi-inspector-pad: 1rem;
   width: clamp(340px, 24cqi + 60px, 500px);
-  padding: var(--gi-inspector-pad);
+  padding: 0 var(--gi-inspector-pad) var(--gi-inspector-pad);
   flex-shrink: 0;
   min-height: 0;
   overflow-y: auto;
@@ -174,7 +174,6 @@
   margin-inline: calc(var(--gi-inspector-pad) * -1);
   padding-inline: var(--gi-inspector-pad);
 }
-.gi-state-editor .gi-inspector-header-flush { margin-top: calc(var(--gi-inspector-pad) * -1); }
 
 .gi-state-editor .gi-dice-adjust-grid > * + * {
   border-top: 1px solid var(--gi-editor-separator);
@@ -335,6 +334,24 @@
 }
 .gi-state-editor .gi-dice-rail:hover .gi-dice-empty-socket {
   border-color: color-mix(in srgb, var(--gi-editor-accent) 45%, var(--gi-editor-border-strong));
+}
+
+.gi-state-editor select.gi-editor-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+.gi-state-editor select.gi-editor-select::picker-icon {
+  display: none;
+}
+
+.gi-state-editor .gi-card-face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.045);
 }
 
 .gi-state-editor .gi-board-card {

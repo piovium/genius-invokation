@@ -434,7 +434,7 @@ export function SelectField(props: ComponentProps<"select">) {
     <div class={["relative inline-flex items-center max-w-full min-w-0", props.class]}>
       <select
         {...others}
-        class="gi-editor-control appearance-none w-full h-[30px] pl-2.5 pr-7 text-[13px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] text-[var(--gi-editor-text)] shadow-[var(--gi-editor-input-shadow)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition cursor-pointer truncate"
+        class="gi-editor-control gi-editor-select appearance-none w-full h-[30px] pl-2.5 pr-7 text-[13px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] text-[var(--gi-editor-text)] shadow-[var(--gi-editor-input-shadow)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition cursor-pointer truncate"
       />
       <ChevronDownIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-secondary)] absolute right-2 pointer-events-none" />
     </div>
@@ -538,7 +538,7 @@ export function InspectorHeader(props: {
     <div
       class={[
         "gi-inspector-header sticky top-0 z-10 py-3 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-xl flex items-center justify-between gap-3",
-        { "gi-inspector-header-flush": props.flushTop !== false },
+        { "border-t": props.flushTop === false },
       ]}
     >
       <div class="min-w-0">

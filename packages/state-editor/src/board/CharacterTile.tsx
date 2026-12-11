@@ -310,20 +310,20 @@ export function CharacterTile(props: {
 
             <div
               class={[
-                "gi-board-card relative aspect-[7/12] rounded-[12px] overflow-hidden border transition-all bg-[var(--gi-editor-surface-elevated)]",
+                "gi-board-card relative aspect-[7/12] rounded-[12px] overflow-hidden transition-all bg-[var(--gi-editor-surface-elevated)]",
                 { "opacity-60 grayscale-[0.65]": isDefeated() },
                 props.isSelected
-                  ? "border-[var(--gi-editor-accent)] ring-2 ring-[var(--gi-editor-accent)] shadow-[var(--gi-editor-selected-card-shadow)]"
-                  : props.isActive
-                    ? "border-[var(--gi-editor-success)] ring-2 ring-[var(--gi-editor-success)] shadow-[var(--gi-editor-active-card-shadow)]"
-                    : "border-[var(--gi-editor-border-strong)] shadow-[var(--gi-editor-shadow)]",
+                  ? "ring-2 ring-[var(--gi-editor-accent)] ring-offset-2 ring-offset-[var(--gi-editor-bg-canvas)] shadow-[var(--gi-editor-selected-card-shadow)]"
+                  : props.isActive && !isDefeated()
+                    ? "ring-2 ring-[var(--gi-editor-success)]/85 shadow-[var(--gi-editor-active-card-shadow)]"
+                    : "shadow-[var(--gi-editor-shadow)]",
               ]}
             >
               <img
                 src={getImageUrl(char().definition, "card")}
                 alt={charName()}
                 draggable="false"
-                class="w-full h-full object-cover"
+                class="gi-card-face-img"
               />
               <div
                 aria-hidden="true"
@@ -344,7 +344,7 @@ export function CharacterTile(props: {
                   onDblClick={(e) => e.stopPropagation()}
                   onWheel={onHpWheel}
                   class={[
-                    "pointer-events-auto cursor-ns-resize px-1.5 py-0.5 rounded-full text-[11px] font-bold text-white gi-tabular border border-white/25 backdrop-blur-md",
+                    "pointer-events-auto cursor-ns-resize px-1.5 py-[2px] rounded-full text-[10px] leading-[14px] font-bold text-white gi-tabular border border-white/25 backdrop-blur-md shadow-sm",
                     isDefeated() ? "bg-black/65" : "bg-[#c42424]/88",
                   ]}
                 >
@@ -361,7 +361,7 @@ export function CharacterTile(props: {
                     onClick={(e) => e.stopPropagation()}
                     onDblClick={(e) => e.stopPropagation()}
                     onWheel={onEnergyWheel}
-                    class="pointer-events-auto flex flex-col items-end gap-0.5 px-1 py-1 rounded-full bg-black/52 border border-white/18 backdrop-blur-md"
+                    class="pointer-events-auto flex flex-col items-end gap-[3px] px-[5px] py-[5px] rounded-full bg-black/50 border border-white/15 backdrop-blur-md"
                   >
                     <For each={energyLevels()}>
                       {(level) => {
