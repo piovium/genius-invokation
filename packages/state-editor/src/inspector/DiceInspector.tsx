@@ -20,99 +20,30 @@ import {
   DICE_OPTIONS,
   EDITABLE_DICE_SET,
   buildTeamPresetDice,
-  getDiceLabel as getDiceText,
-  getPlayerTeamDiceTypes,
+  getDiceLabel,
   type EditableDiceType,
 } from "../state/constants";
-import {
-  addDice,
-  rollRandomDice,
-  setDiceCount,
-  setDicePreset,
-} from "../state/mutations";
-import { sortDiceList } from "../state/rules";
+import { rollRandomDice, setDiceCount, setDicePreset, sortDiceList } from "../state/ops";
 import type { PlayerIndex } from "../state/types";
 import {
-  ActionMenu,
-  Badge,
   Button,
+  DropdownMenu,
   EmptyState,
+  FormRow,
+  GroupedSection,
+  InspectorHeader,
   NumberStepper,
-  type ActionMenuItem,
 } from "../ui/Controls";
 import { DiceIcon } from "../ui/DiceIcon";
-import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
 export function DiceInspector(props: { who: PlayerIndex }) {
   const { gameState, updateState, t } = useStateEditorContext();
   const player = () => gameState().players[props.who];
   const maxDice = () => gameState().config.maxDiceCount;
   const sortedDice = createMemo(() => sortDiceList(player().dice));
-
   const diceCounts = createMemo(() =>
     Map.groupBy(player().dice, (dice) => dice),
   );
-  const teamDiceSet = createMemo(
-    () => new Set<number>(getPlayerTeamDiceTypes(player())),
-  );
-
-  const presetMenuItems = createMemo<ActionMenuItem[]>(() => {
-    const who = props.who;
-    const limit = maxDice();
-    return [
-      {
-        label: t("presetTeam8"),
-        disabled: limit <= 0,
-        onClick: () =>
-          updateState((draft) => {
-            setDicePreset(
-              draft,
-              who,
-              buildTeamPresetDice(draft.players[who], limit, 8),
-            );
-          }),
-      },
-      {
-        label: t("presetRandom8"),
-        disabled: limit <= 0,
-        onClick: () =>
-          updateState((draft) => {
-            rollRandomDice(draft, who, 8);
-          }),
-      },
-      {
-        label: t("clear"),
-        tone: "danger",
-        dividerBefore: true,
-        disabled: player().dice.length === 0,
-        onClick: () =>
-          updateState((draft) => {
-            draft.players[who].dice = [];
-          }),
-      },
-    ];
-  });
-
-  const fillDice = (type: EditableDiceType) => {
-    const who = props.who;
-    updateState(
-      (draft) => {
-        const space = Math.max(
-          0,
-          draft.config.maxDiceCount - draft.players[who].dice.length,
-        );
-        if (space <= 0) {
-          return false;
-        }
-        addDice(
-          draft,
-          who,
-          Array.from({ length: space }, () => type),
-        );
-      },
-      { coalesceKey: `dice:${who}` },
-    );
-  };
 
   return (
     <div class="space-y-5">
@@ -126,7 +57,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
           <div class="flex items-center gap-1">
             <Button
               size="sm"
-              variant="accentSoft"
+              variant="primary"
               disabled={maxDice() <= 0}
               onClick={() => {
                 const who = props.who;
@@ -145,126 +76,118 @@ export function DiceInspector(props: { who: PlayerIndex }) {
             >
               {t("presetOmni8")}
             </Button>
-            <ActionMenu items={presetMenuItems()} />
+            <DropdownMenu
+              items={[
+                {
+                  label: t("presetTeam8"),
+                  disabled: maxDice() <= 0,
+                  onClick: () => {
+                    const who = props.who;
+                    const limit = maxDice();
+                    updateState((draft) => {
+                      setDicePreset(
+                        draft,
+                        who,
+                        buildTeamPresetDice(draft.players[who], limit, 8),
+                      );
+                    });
+                  },
+                },
+                {
+                  label: t("presetRandom8"),
+                  disabled: maxDice() <= 0,
+                  onClick: () => {
+                    const who = props.who;
+                    updateState((draft) => {
+                      rollRandomDice(draft, who, 8);
+                    });
+                  },
+                },
+                {
+                  label: t("clear"),
+                  tone: "danger",
+                  disabled: player().dice.length === 0,
+                  onClick: () => {
+                    const who = props.who;
+                    updateState((draft) => {
+                      draft.players[who].dice = [];
+                    });
+                  },
+                },
+              ]}
+            />
           </div>
         }
       />
 
-      <GroupedSection
-        title={t("diceTrayTitle")}
-        description={sortedDice().length > 0 ? t("diceTrayHint") : undefined}
-      >
+      <GroupedSection title={t("diceTrayTitle")}>
         <Show
           when={sortedDice().length > 0}
           fallback={<EmptyState title={t("noDice")} />}
         >
-          <div class="py-1 flex flex-wrap gap-1.5">
-            <For each={sortedDice()} keyed={false}>
-              {(diceType) => {
-                const count = () => diceCounts().get(diceType())?.length ?? 0;
-                return (
-                  <button
-                    type="button"
-                    aria-label={t("removeDieTitle", {
-                      label: getDiceText(diceType(), t),
-                    })}
-                    title={t("removeDieTitle", {
-                      label: getDiceText(diceType(), t),
-                    })}
-                    onClick={() => {
-                      const who = props.who;
-                      const type = diceType();
-                      const nextCount = count() - 1;
-                      updateState((draft) => {
-                        if (EDITABLE_DICE_SET.has(type)) {
-                          setDiceCount(
-                            draft,
-                            who,
-                            type as EditableDiceType,
-                            nextCount,
-                          );
-                        } else {
-                          const removeIdx = draft.players[who].dice.indexOf(type);
-                          if (removeIdx === -1) {
-                            return false;
-                          }
-                          draft.players[who].dice.splice(removeIdx, 1);
-                        }
-                      });
-                    }}
-                    class="p-1 rounded-[7px] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-danger-soft)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
-                  >
-                    <DiceIcon type={diceType()} class="w-7 h-7" />
-                  </button>
-                );
-              }}
+          <div class="p-3 flex flex-wrap gap-1.5">
+            <For each={sortedDice()}>
+              {(diceType) => (
+                <button
+                  type="button"
+                  title={t("removeDieTitle", {
+                    label: getDiceLabel(diceType, t),
+                  })}
+                  onClick={() => {
+                    const who = props.who;
+                    const current = diceCounts().get(diceType)?.length ?? 0;
+                    updateState((draft) => {
+                      if (EDITABLE_DICE_SET.has(diceType)) {
+                        setDiceCount(
+                          draft,
+                          who,
+                          diceType as EditableDiceType,
+                          current - 1,
+                        );
+                      }
+                    });
+                  }}
+                  class="p-1 rounded-[7px] hover:bg-[var(--gi-editor-danger-soft)] transition cursor-pointer"
+                >
+                  <DiceIcon type={diceType} class="w-6 h-6" />
+                </button>
+              )}
             </For>
           </div>
         </Show>
       </GroupedSection>
 
-      <GroupedSection
-        title={t("adjustByElementTitle")}
-        description={t("diceFillHint")}
-      >
-        <div class="gi-dice-adjust-grid flex flex-col gap-1">
-          <For each={DICE_OPTIONS} keyed={(dice) => dice}>
-            {(diceType) => {
-              const count = () => diceCounts().get(diceType())?.length ?? 0;
-              const remaining = () => maxDice() - player().dice.length;
-              const label = () => getDiceText(diceType(), t);
-              return (
-                <div class="py-1.5 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    disabled={remaining() <= 0}
-                    title={t("addDieTitle", { label: label() })}
-                    onClick={(event) => {
-                      if (event.shiftKey) {
-                        fillDice(diceType());
-                        return;
-                      }
-                      const who = props.who;
-                      const type = diceType();
-                      const nextCount = count() + 1;
-                      updateState(
-                        (draft) => {
-                          setDiceCount(draft, who, type, nextCount);
-                        },
-                        { coalesceKey: `dice:${who}` },
-                      );
-                    }}
-                    onDblClick={() => fillDice(diceType())}
-                    class="flex items-center gap-2.5 min-w-0 rounded-[7px] px-1.5 py-1 -mx-1.5 hover:bg-[var(--gi-editor-zone-bg)] transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    <DiceIcon type={diceType()} class="w-6 h-6 shrink-0" />
-                    <span class="text-[13px] font-medium text-[var(--gi-editor-text)] truncate">
-                      {label()}
-                    </span>
-                    <Show when={teamDiceSet().has(diceType())}>
-                      <Badge tone="accent">{t("teamElementBadge")}</Badge>
-                    </Show>
-                  </button>
-
-                  <NumberStepper
-                    ariaLabel={t("diceCountAria", { label: label() })}
-                    widthClass="w-12"
-                    min={0}
-                    max={Math.max(count(), count() + remaining())}
-                    value={count()}
-                    onChange={(nextValue) => {
-                      const who = props.who;
-                      const type = diceType();
-                      updateState((draft) => {
-                        setDiceCount(draft, who, type, nextValue);
-                      });
-                    }}
-                  />
-                </div>
-              );
-            }}
-          </For>
-        </div>
+      <GroupedSection title={t("diceAdjustTitle")}>
+        <For each={DICE_OPTIONS}>
+          {(diceType) => {
+            const count = () => diceCounts().get(diceType)?.length ?? 0;
+            const remaining = () =>
+              Math.max(0, maxDice() - player().dice.length);
+            return (
+              <FormRow
+                label={
+                  <span class="inline-flex items-center gap-2">
+                    <DiceIcon type={diceType} class="w-5 h-5" />
+                    <span>{getDiceLabel(diceType, t)}</span>
+                  </span>
+                }
+              >
+                <NumberStepper
+                  value={count()}
+                  min={0}
+                  max={count() + remaining()}
+                  onChange={(val) => {
+                    const who = props.who;
+                    updateState(
+                      (draft) => setDiceCount(draft, who, diceType, val),
+                      { coalesceKey: `dice:${who}:${diceType}` },
+                    );
+                  }}
+                />
+              </FormRow>
+            );
+          }}
+        </For>
       </GroupedSection>
     </div>
   );

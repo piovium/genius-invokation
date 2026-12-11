@@ -124,24 +124,6 @@ export function ArrowDownIcon(props: IconProps) {
   );
 }
 
-export function GripIcon(props: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      aria-hidden="true"
-      class={props.class ?? "w-3.5 h-3.5 shrink-0"}
-    >
-      <circle cx="5.5" cy="4" r="1.15" />
-      <circle cx="10.5" cy="4" r="1.15" />
-      <circle cx="5.5" cy="8" r="1.15" />
-      <circle cx="10.5" cy="8" r="1.15" />
-      <circle cx="5.5" cy="12" r="1.15" />
-      <circle cx="10.5" cy="12" r="1.15" />
-    </svg>
-  );
-}
-
 export function CopyIcon(props: IconProps) {
   return (
     <SvgIcon class={props.class}>

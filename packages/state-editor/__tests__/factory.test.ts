@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import type { MutableDraft } from "../src/state";
+import type { MutableDraft } from "../src/state/types";
 import {
   CURRENT_VERSION,
   Game,
@@ -34,33 +34,26 @@ import {
   normalizeEditableInitialState,
 } from "../src/state/factory";
 import {
+  addAttachment,
+  addEntity,
+  allocateNextId,
+  clearBattlefield,
+  cloneEntity,
   findEntityById,
   getAttachment,
   getCharacter,
   getCharacterEnergy,
   getEntity,
   getExtraCharacterVariables,
-  walkEntityTree,
-  walkGameStates,
-} from "../src/state/lookup";
-import {
-  addAttachment,
-  addEntity,
-  allocateNextId,
-  clearBattlefield,
-  cloneEntity,
   moveEntity,
   prepareNewRound,
   replaceCharacter,
   syncPileFromInitialPile,
   transformCharacterDefinition,
-} from "../src/state/mutations";
-import {
-  createSchemaDefault,
-  parseEditableSchema,
-  type EditableSchema,
-} from "../src/state/schema";
-import { validateGameState } from "../src/state/validator";
+  walkEntityTree,
+  walkGameStates,
+} from "../src/state/ops";
+import { validateGameState } from "../src/state/validate";
 
 function mutate(
   state: GameState,
@@ -328,69 +321,11 @@ describe("state-editor factory, lookup, and mutations", () => {
     expect(keys).not.toContain(specialDef.specialEnergy!.variableName);
   });
 
-  test("parseEditableSchema and createSchemaDefault support string, enum, integer, number, tuple, array, and raw", () => {
-    const schema = parseEditableSchema({
-      type: "object",
-      properties: {
-        count: { type: "number", minimum: 2, maximum: 5 },
-        whole: { type: "integer" },
-        flag: { type: "boolean" },
-        label: { type: "string" },
-        mode: { type: "string", enum: ["fast", "slow"] },
-        pair: {
-          type: "array",
-          prefixItems: [{ type: "number" }, { type: "boolean" }],
-        },
-        list: {
-          type: "array",
-          items: { type: "number" },
-        },
-        opaque: { oneOf: [{ type: "string" }, { type: "number" }] },
-      },
-    });
-    expect(createSchemaDefault(schema)).toEqual({
-      count: 2,
-      whole: 0,
-      flag: false,
-      label: "",
-      mode: "fast",
-      pair: [0, false],
-      list: [],
-      opaque: null,
-    });
-  });
-
-  test("all bundled runtime extension definitions expose valid editable JSON Schemas", () => {
-    const hasRawNode = (schema: EditableSchema): boolean => {
-      switch (schema.kind) {
-        case "raw":
-          return true;
-        case "object":
-          return Array.from(schema.properties.values()).some(hasRawNode);
-        case "tuple":
-          return schema.items.some(hasRawNode);
-        case "array":
-          return hasRawNode(schema.item);
-        case "string":
-        case "enum":
-        case "integer":
-        case "number":
-        case "boolean":
-          return false;
-      }
-    };
-
+  test("default game state validates cleanly with bundled extensions", () => {
     const state = createDefaultGameState();
     const catalog = buildEditorCatalog(state, "zh-CN");
     const t = createTranslator("zh-CN");
     expect(state.extensions.length).toBeGreaterThan(0);
-
-    state.extensions.forEach((extension) => {
-      const parsed = parseEditableSchema(extension.definition.schema);
-      expect(parsed.kind).toBe("object");
-      expect(hasRawNode(parsed)).toBe(false);
-    });
-
     expect(validateGameState(state, catalog, t)).toEqual([]);
   });
 });

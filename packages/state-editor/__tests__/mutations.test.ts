@@ -14,20 +14,21 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import type { MutableDraft } from "../src/state";
+import type { MutableDraft } from "../src/state/types";
 import { createStore, reconcile, snapshot } from "solid-js";
 import { PlungingStatus, StateSymbol, type GameState } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import { Aura } from "@gi-tcg/typings";
 import {
-  addAttachment,
-  addDice,
-  addEntity,
-  allocateNextId,
-  cloneEntity,
   cloneGameState,
   createDefaultGameState,
   createEntityState,
+} from "../src/state/factory";
+import {
+  addAttachment,
+  addEntity,
+  allocateNextId,
+  cloneEntity,
   defeatCharacter,
   drawTopCard,
   equipEntityToCharacter,
@@ -46,7 +47,7 @@ import {
   swapCharacters,
   swapPlayers,
   transformCharacterDefinition,
-} from "../src/state";
+} from "../src/state/ops";
 
 function mutate(
   state: GameState,
@@ -277,7 +278,7 @@ describe("state-editor mutations and Solid 2.0 store round-trip", () => {
 
       // Dice operations.
       setDicePreset(draft, 0, [DiceType.Omni, DiceType.Cryo]);
-      addDice(draft, 0, [DiceType.Pyro, DiceType.Pyro]);
+      setDiceCount(draft, 0, DiceType.Pyro, 2);
       setDiceCount(draft, 0, DiceType.Pyro, 1);
       expect(draft.players[0].dice).toEqual([
         DiceType.Omni,

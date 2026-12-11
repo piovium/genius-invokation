@@ -13,29 +13,218 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createSignal, untrack } from "solid-js";
 import { useStateEditorContext } from "../context";
-import { getImageUrl } from "../state/assets";
-import { getDefinitionName } from "../state/catalog";
+import { getDefinitionName, getImageUrl } from "../state/catalog";
 import { getPlungingStatusOptions } from "../state/constants";
-import { updateRoundSkillLog } from "../state/mutations";
+import { updateRoundSkillLog } from "../state/ops";
 import type { PlayerBooleanFlag, PlayerIndex } from "../state/types";
 import {
   AddRowButton,
+  Badge,
   Button,
+  DisclosureSection,
   EmptyState,
   FormRow,
-  SegmentedControl,
-  Switch,
-} from "../ui/Controls";
-import { EntityRow } from "../ui/EntityRow";
-import { TrashIcon } from "../ui/Icons";
-import {
-  DisclosureSection,
   GroupedSection,
   InspectorHeader,
-} from "../ui/Surface";
-import { RoundSkillModal } from "./modals/RoundSkillModal";
+  SearchInput,
+  SegmentedControl,
+  SelectField,
+  Switch,
+} from "../ui/Controls";
+import { Modal, useModalContext } from "../ui/Dialog";
+import { TrashIcon } from "../ui/Icons";
+
+function RoundSkillLogModal(props: {
+  who: PlayerIndex;
+  editingCharacterId?: number;
+  editingSkillIds?: readonly number[];
+  disabledCharacterIds: readonly number[];
+  onSubmit: (characterId: number, skillIds: number[]) => void;
+}) {
+  const { gameState, catalog, locale, t } = useStateEditorContext();
+  const { close } = useModalContext();
+  const [selectedCharId, setSelectedCharId] = createSignal<number | null>(
+    untrack(() => props.editingCharacterId ?? null),
+  );
+  const [skillIds, setSkillIds] = createSignal<number[]>(
+    untrack(() => [...(props.editingSkillIds ?? [])]),
+  );
+  const [skillQuery, setSkillQuery] = createSignal("");
+
+  const deckChars = createMemo(() =>
+    gameState()
+      .players[props.who].characters.filter((c) => Boolean(c))
+      .map((c) => ({
+        id: c.definition.id,
+        name: getDefinitionName(c.definition, locale()),
+      })),
+  );
+
+  const otherChars = createMemo(() => {
+    const deckIds = new Set(deckChars().map((c) => c.id));
+    return catalog().characters.filter(
+      (c) => !deckIds.has(c.id) && !props.disabledCharacterIds.includes(c.id),
+    );
+  });
+
+  const characterSkills = createMemo(() => {
+    const id = selectedCharId();
+    return id === null
+      ? []
+      : catalog().initiativeSkillsByCharacterId.get(id) ?? [];
+  });
+
+  const filteredAllSkills = createMemo(() => {
+    const q = skillQuery().trim().toLowerCase();
+    return catalog()
+      .allInitiativeSkills.filter(
+        (s) => !q || s.search.includes(q) || String(s.id).includes(q),
+      )
+      .slice(0, 40);
+  });
+
+  return (
+    <Modal
+      title={t(props.editingCharacterId ? "editSkillLog" : "addSkillLog")}
+      size="md"
+      footer={
+        <>
+          <Button onClick={close}>{t("cancel")}</Button>
+          <Button
+            variant="primary"
+            disabled={selectedCharId() === null || skillIds().length === 0}
+            onClick={() => {
+              const id = selectedCharId();
+              if (id !== null && skillIds().length > 0) {
+                props.onSubmit(id, skillIds());
+                close();
+              }
+            }}
+          >
+            {t("save")}
+          </Button>
+        </>
+      }
+    >
+      <div class="space-y-4">
+        <GroupedSection title={t("selectCharacter")}>
+          <div class="p-3 space-y-2">
+            <div class="flex flex-wrap gap-1.5">
+              <For each={deckChars()}>
+                {(ch) => (
+                  <Button
+                    size="sm"
+                    variant={selectedCharId() === ch.id ? "primary" : "default"}
+                    disabled={
+                      ch.id !== props.editingCharacterId &&
+                      props.disabledCharacterIds.includes(ch.id)
+                    }
+                    onClick={() => setSelectedCharId(ch.id)}
+                  >
+                    {ch.name}
+                  </Button>
+                )}
+              </For>
+            </div>
+            <SelectField
+              class="w-full"
+              value={selectedCharId() ?? ""}
+              onChange={(e) => {
+                const v = Number(e.currentTarget.value);
+                if (Number.isFinite(v) && v > 0) {
+                  setSelectedCharId(v);
+                }
+              }}
+            >
+              <option value="">{t("otherCharactersOption")}</option>
+              <For each={otherChars()}>
+                {(c) => (
+                  <option value={c.id}>
+                    {c.name} (#{c.id})
+                  </option>
+                )}
+              </For>
+            </SelectField>
+          </div>
+        </GroupedSection>
+
+        <Show when={selectedCharId() !== null}>
+          <GroupedSection title={t("characterSkillsTitle")}>
+            <div class="p-3 space-y-2.5">
+              <div class="flex flex-wrap gap-1.5">
+                <For each={characterSkills()}>
+                  {(skill) => (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        setSkillIds((prev) => [...prev, skill.id])
+                      }
+                    >
+                      + {skill.name}
+                    </Button>
+                  )}
+                </For>
+              </div>
+              <SearchInput
+                value={skillQuery()}
+                onInput={setSkillQuery}
+                placeholder={t("searchOtherSkillsPlaceholder")}
+              />
+              <Show when={skillQuery().trim().length > 0}>
+                <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto gi-editor-scroll">
+                  <For each={filteredAllSkills()}>
+                    {(skill) => (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setSkillIds((prev) => [...prev, skill.id])
+                        }
+                      >
+                        + {skill.name} (#{skill.id})
+                      </Button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </div>
+          </GroupedSection>
+
+          <GroupedSection title={t("selectedSkillsTitle")}>
+            <Show
+              when={skillIds().length > 0}
+              fallback={<EmptyState title={t("noSkillsSelected")} />}
+            >
+              <For each={skillIds()}>
+                {(skillId, index) => (
+                  <div class="px-3.5 py-2 flex items-center justify-between gap-2">
+                    <span class="text-[13px]">
+                      {catalog().allInitiativeSkills.find((s) => s.id === skillId)
+                        ?.name ?? `#${skillId}`}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setSkillIds((prev) =>
+                          prev.filter((_, idx) => idx !== index()),
+                        )
+                      }
+                    >
+                      <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
+                    </Button>
+                  </div>
+                )}
+              </For>
+            </Show>
+          </GroupedSection>
+        </Show>
+      </div>
+    </Modal>
+  );
+}
 
 export function PlayerInfoInspector(props: { who: PlayerIndex }) {
   const { gameState, updateState, openModal, selectSection, catalog, locale, t } =
@@ -50,77 +239,9 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
   };
 
   const plungingOptions = createMemo(() => getPlungingStatusOptions(t));
-
   const roundSkillRows = createMemo(() =>
     Array.from(player().roundSkillLog.entries()),
   );
-
-  const commitRows = (
-    who: PlayerIndex,
-    rows: readonly (readonly [number, number[]])[],
-  ) => {
-    updateState((draft) => {
-      draft.players[who].roundSkillLog = new Map(
-        rows.map(([charId, skillIds]) => [charId, [...skillIds]]),
-      );
-    });
-  };
-
-  const openAddSkillModal = () => {
-    const who = props.who;
-    openModal(() => (
-      <RoundSkillModal
-        who={who}
-        disabledCharacterIds={Array.from(
-          gameState().players[who].roundSkillLog.keys(),
-        )}
-        onSubmit={(characterId, skillIds) => {
-          updateState((draft) => {
-            updateRoundSkillLog(draft.players[who], (next) => {
-              next.set(characterId, [...skillIds]);
-            });
-          });
-        }}
-      />
-    ));
-  };
-
-  const openEditSkillModal = (editingCharacterId: number) => {
-    const who = props.who;
-    const editingSkillIds = player().roundSkillLog.get(editingCharacterId);
-    if (!editingSkillIds) {
-      return;
-    }
-    openModal(() => (
-      <RoundSkillModal
-        who={who}
-        editingCharacterId={editingCharacterId}
-        editingSkillIds={[...editingSkillIds]}
-        disabledCharacterIds={Array.from(
-          gameState().players[who].roundSkillLog.keys(),
-        ).filter((id) => id !== editingCharacterId)}
-        onSubmit={(characterId, skillIds) => {
-          updateState((draft) => {
-            const entries = Array.from(
-              draft.players[who].roundSkillLog.entries(),
-            );
-            const replaced = entries.some(([id]) => id === editingCharacterId)
-              ? entries.flatMap(([id, existingSkills]): [number, number[]][] => {
-                  if (id === editingCharacterId) {
-                    return [[characterId, [...skillIds]]];
-                  }
-                  if (id === characterId) {
-                    return [];
-                  }
-                  return [[id, [...existingSkills]]];
-                })
-              : [...entries, [characterId, [...skillIds]] as [number, number[]]];
-            draft.players[who].roundSkillLog = new Map(replaced);
-          });
-        }}
-      />
-    ));
-  };
 
   const diagnosticCount = () =>
     player().removedEntities.length +
@@ -148,42 +269,42 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
           <Switch
             ariaLabel={t("declaredEndFlag")}
             checked={player().declaredEnd}
-            onChange={(value) => updateBoolFlag("declaredEnd", value)}
+            onChange={(v) => updateBoolFlag("declaredEnd", v)}
           />
         </FormRow>
         <FormRow label={t("hasDefeatedFlag")}>
           <Switch
             ariaLabel={t("hasDefeatedFlag")}
             checked={player().hasDefeated}
-            onChange={(value) => updateBoolFlag("hasDefeated", value)}
+            onChange={(v) => updateBoolFlag("hasDefeated", v)}
           />
         </FormRow>
         <FormRow label={t("canChargedFlag")}>
           <Switch
             ariaLabel={t("canChargedFlag")}
             checked={player().canCharged}
-            onChange={(value) => updateBoolFlag("canCharged", value)}
+            onChange={(v) => updateBoolFlag("canCharged", v)}
           />
         </FormRow>
         <FormRow label={t("legendUsedFlag")}>
           <Switch
             ariaLabel={t("legendUsedFlag")}
             checked={player().legendUsed}
-            onChange={(value) => updateBoolFlag("legendUsed", value)}
+            onChange={(v) => updateBoolFlag("legendUsed", v)}
           />
         </FormRow>
         <FormRow label={t("skipNextTurnFlag")}>
           <Switch
             ariaLabel={t("skipNextTurnFlag")}
             checked={player().skipNextTurn}
-            onChange={(value) => updateBoolFlag("skipNextTurn", value)}
+            onChange={(v) => updateBoolFlag("skipNextTurn", v)}
           />
         </FormRow>
         <FormRow label={t("defeatedSwitching")}>
           <Switch
             ariaLabel={t("defeatedSwitching")}
             checked={player().defeatedSwitching}
-            onChange={(value) => updateBoolFlag("defeatedSwitching", value)}
+            onChange={(v) => updateBoolFlag("defeatedSwitching", v)}
           />
         </FormRow>
         <FormRow label={t("plungingStatus")}>
@@ -206,74 +327,119 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
           when={roundSkillRows().length > 0}
           fallback={<EmptyState title={t("noRoundSkillLog")} />}
         >
-          <div>
-            <For each={roundSkillRows()} keyed={([charId]) => charId}>
-              {(row, index) => {
-                const characterId = () => row()[0];
-                const character = createMemo(() =>
-                  catalog().characters.find((item) => item.id === characterId()),
-                );
-                const iconSrc = createMemo(() => {
-                  const item = character();
-                  return item ? getImageUrl(item, "icon") : undefined;
+          <For each={roundSkillRows()}>
+            {([charDefId, skillIds]) => {
+              const charOpt = () =>
+                catalog().characters.find((c) => c.id === charDefId);
+              const skillBadges = () => {
+                const counts = new Map<number, number>();
+                skillIds.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+                return Array.from(counts.entries()).map(([id, count]) => {
+                  const name =
+                    catalog().allInitiativeSkills.find((s) => s.id === id)?.name ??
+                    `#${id}`;
+                  return count > 1 ? `${name} ×${count}` : name;
                 });
-                const skillNames = createMemo(() => {
-                  const counts = new Map<number, number>();
-                  row()[1].forEach((id) => {
-                    counts.set(id, (counts.get(id) ?? 0) + 1);
-                  });
-                  return Array.from(counts.entries()).map(([id, count]) => {
-                    const name =
-                      catalog().allInitiativeSkills.find(
-                        (skill) => skill.id === id,
-                      )?.name ?? `#${id}`;
-                    return count > 1 ? `${name} ×${count}` : name;
-                  });
-                });
-
-                return (
-                  <EntityRow
-                    imageSrc={iconSrc()}
-                    imageMode="icon"
-                    title={
-                      character()?.name ??
-                      t("characterFallback", { id: characterId() })
-                    }
-                    tags={skillNames()}
-                    onInspect={() => openEditSkillModal(characterId())}
-                    actions={[
-                      {
-                        label: t("delete"),
-                        icon: <TrashIcon class="w-3.5 h-3.5" />,
-                        tone: "danger",
-                        onClick: () =>
-                          commitRows(
-                            props.who,
-                            roundSkillRows().filter((_, i) => i !== index()),
-                          ),
-                      },
-                    ]}
-                  />
-                );
-              }}
-            </For>
-          </div>
+              };
+              return (
+                <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const who = props.who;
+                      openModal(() => (
+                        <RoundSkillLogModal
+                          who={who}
+                          editingCharacterId={charDefId}
+                          editingSkillIds={skillIds}
+                          disabledCharacterIds={Array.from(
+                            gameState().players[who].roundSkillLog.keys(),
+                          ).filter((id) => id !== charDefId)}
+                          onSubmit={(nextCharId, nextSkillIds) =>
+                            updateState((draft) => {
+                              updateRoundSkillLog(draft.players[who], (next) => {
+                                next.delete(charDefId);
+                                next.set(nextCharId, [...nextSkillIds]);
+                              });
+                            })
+                          }
+                        />
+                      ));
+                    }}
+                    class="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer hover:opacity-80"
+                  >
+                    <Show when={charOpt()}>
+                      {(opt) => (
+                        <img
+                          src={getImageUrl(opt(), "icon")}
+                          alt=""
+                          class="w-8 h-8 rounded-full object-cover border border-[var(--gi-editor-border)] shrink-0"
+                        />
+                      )}
+                    </Show>
+                    <div class="min-w-0">
+                      <div class="text-[13px] font-medium truncate">
+                        {charOpt()?.name ??
+                          t("characterFallback", { id: charDefId })}
+                      </div>
+                      <div class="flex flex-wrap gap-1 mt-0.5">
+                        <For each={skillBadges()}>
+                          {(label) => <Badge>{label}</Badge>}
+                        </For>
+                      </div>
+                    </div>
+                  </button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={t("delete")}
+                    onClick={() => {
+                      const who = props.who;
+                      updateState((draft) => {
+                        updateRoundSkillLog(draft.players[who], (next) => {
+                          next.delete(charDefId);
+                        });
+                      });
+                    }}
+                  >
+                    <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
+                  </Button>
+                </div>
+              );
+            }}
+          </For>
         </Show>
 
         <AddRowButton
-          variant="row"
           label={t("addSkillLog")}
-          onClick={openAddSkillModal}
+          onClick={() => {
+            const who = props.who;
+            openModal(() => (
+              <RoundSkillLogModal
+                who={who}
+                disabledCharacterIds={Array.from(
+                  gameState().players[who].roundSkillLog.keys(),
+                )}
+                onSubmit={(characterId, skillIds) =>
+                  updateState((draft) => {
+                    updateRoundSkillLog(draft.players[who], (next) => {
+                      next.set(characterId, [...skillIds]);
+                    });
+                  })
+                }
+              />
+            ));
+          }}
         />
       </GroupedSection>
 
       <DisclosureSection
         title={`${t("removedEntities")} & ${t("phaseLogs")}`}
-        summary={t("countItems", { count: diagnosticCount() })}
+        badge={<Badge>{diagnosticCount()}</Badge>}
       >
         <FormRow
           label={t("removedEntities")}
-          hint={
+          description={
             player().removedEntities.length > 0
               ? player()
                   .removedEntities.slice(0, 6)
@@ -286,9 +452,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
           }
         >
           <div class="flex items-center gap-2">
-            <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
-              {player().removedEntities.length}
-            </span>
+            <Badge>{player().removedEntities.length}</Badge>
             <Button
               size="sm"
               variant="danger"
@@ -306,9 +470,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
         </FormRow>
         <FormRow label={t("phaseDamageLogLabel")}>
           <div class="flex items-center gap-2">
-            <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
-              {player().phaseDamageLog.length}
-            </span>
+            <Badge>{player().phaseDamageLog.length}</Badge>
             <Button
               size="sm"
               variant="danger"
@@ -326,9 +488,7 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
         </FormRow>
         <FormRow label={t("phaseReactionLogLabel")}>
           <div class="flex items-center gap-2">
-            <span class="text-[12px] text-[var(--gi-editor-text-secondary)] gi-tabular">
-              {player().phaseReactionLog.length}
-            </span>
+            <Badge>{player().phaseReactionLog.length}</Badge>
             <Button
               size="sm"
               variant="danger"

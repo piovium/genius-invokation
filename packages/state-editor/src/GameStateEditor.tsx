@@ -21,6 +21,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   omit,
   onSettled,
   untrack,
@@ -28,39 +29,42 @@ import {
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { makePersisted } from "@solid-primitives/storage";
 import { CURRENT_VERSION, type GameState } from "@gi-tcg/core";
-import { EditorToolbar } from "./EditorToolbar";
 import { BoardCanvas } from "./board/BoardCanvas";
-import {
-  StateEditorContext,
-  type SelectSectionOptions,
-} from "./context";
+import { StateEditorContext, type SelectSectionOptions } from "./context";
 import { createEditorHistory } from "./hooks/createEditorHistory";
-import { attachEditorShortcuts } from "./hooks/createEditorShortcuts";
-import { createInspectorResizer } from "./hooks/createInspectorResizer";
 import { createEditorTranslator, type Locale } from "./i18n";
-import { CardCollectionInspector } from "./inspector/CardCollectionInspector";
 import { CharacterInspector } from "./inspector/CharacterInspector";
 import { DeckImportInspector } from "./inspector/DeckImportInspector";
 import { DiceInspector } from "./inspector/DiceInspector";
-import { EntityAreaInspector } from "./inspector/EntityAreaInspector";
+import { EntityListPanel } from "./inspector/EntityListPanel";
 import { GlobalInspector } from "./inspector/GlobalInspector";
 import { PlayerInfoInspector } from "./inspector/PlayerInfoInspector";
-import { ShortcutsModal } from "./inspector/modals/ShortcutsModal";
+import { SnapshotModal } from "./inspector/SnapshotModal";
 import { buildBaseEditorCatalog, prioritizeEditorCatalog } from "./state/catalog";
 import { cloneGameState, createDefaultGameState } from "./state/factory";
-import { prepareNewRound, swapPlayers } from "./state/mutations";
-import { formatSectionLabel, sectionKey } from "./state/section";
-import { encodeStateUrlWithMeta } from "./state/url";
+import {
+  formatSectionLabel,
+  prepareNewRound,
+  sectionKey,
+  swapPlayers,
+} from "./state/ops";
+import { encodeStateUrlToken } from "./state/serialization";
 import type {
-  EditorDragItem,
   EditorSection,
   EditorThemeMode,
-  PlayerIndex,
   UpdateGameState,
 } from "./state/types";
-import { validateGameState } from "./state/validator";
-import { SegmentedControl } from "./ui/Controls";
-import { ModalContextProvider } from "./ui/Modal";
+import { normalizeGameState, validateGameState } from "./state/validate";
+import { Button, DropdownMenu, SegmentedControl } from "./ui/Controls";
+import { ModalHost, type ModalEntry } from "./ui/Dialog";
+import {
+  CodeIcon,
+  LinkIcon,
+  NextRoundIcon,
+  RedoIcon,
+  SwapIcon,
+  UndoIcon,
+} from "./ui/Icons";
 
 export interface GameStateEditorProps
   extends Omit<ComponentProps<"div">, "onSubmit"> {
@@ -80,7 +84,6 @@ export interface GameStateEditorProps
 const THEME_STORAGE_KEY = "gi-tcg-state-editor-theme";
 const LOCALE_STORAGE_KEY = "gi-tcg-state-editor-locale";
 const TOAST_DURATION_MS = 3500;
-const LONG_SHARE_URL_THRESHOLD = 8000;
 
 function getDefaultLocale(): Locale {
   if (typeof navigator !== "undefined") {
@@ -112,7 +115,6 @@ export function GameStateEditor(props: GameStateEditorProps) {
     "children",
     "class",
   );
-  // Uncontrolled session seed: read initialValue once on mount so external hosts remount via key.
   const hasInitialValue = untrack(() => Boolean(props.initialValue));
   const initialState = cloneGameState(
     untrack(() => props.initialValue) ?? createDefaultGameState(),
@@ -123,9 +125,8 @@ export function GameStateEditor(props: GameStateEditorProps) {
     createSignal<Locale>(defaultLocale),
     {
       name: LOCALE_STORAGE_KEY,
-      serialize: (value) => value,
-      deserialize: (value) =>
-        value === "zh-CN" || value === "en" ? value : defaultLocale,
+      serialize: (v) => v,
+      deserialize: (v) => (v === "zh-CN" || v === "en" ? v : defaultLocale),
     },
   );
   const locale = createMemo(() => props.locale ?? internalLocale());
@@ -135,11 +136,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
     createSignal<EditorThemeMode>("system"),
     {
       name: THEME_STORAGE_KEY,
-      serialize: (value) => value,
-      deserialize: (value) =>
-        value === "light" || value === "dark" || value === "system"
-          ? value
-          : "system",
+      serialize: (v) => v,
+      deserialize: (v) =>
+        v === "light" || v === "dark" || v === "system" ? v : "system",
     },
   );
 
@@ -149,8 +148,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [mobilePane, setMobilePane] = createSignal<"board" | "inspector">(
     "board",
   );
-  const [dragItem, setDragItem] = createSignal<EditorDragItem | null>(null);
-  const [modalStack, setModalStack] = createSignal<(() => JSX.Element)[]>([]);
+  const [modals, setModals] = createSignal<ModalEntry[]>([]);
   const [showIssuesPopover, setShowIssuesPopover] = createSignal(false);
   const [toast, setToast] = createSignal<{
     readonly id: number;
@@ -159,8 +157,8 @@ export function GameStateEditor(props: GameStateEditorProps) {
   const [formValid, setFormValid] = createSignal(true);
 
   let formRef!: HTMLFormElement;
-  let splitRef!: HTMLDivElement;
   let inspectorRef!: HTMLElement;
+  let validationAnchorRef: HTMLDivElement | undefined;
   let toastSeq = 0;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -196,26 +194,12 @@ export function GameStateEditor(props: GameStateEditorProps) {
     queueMicrotask(refreshFormValidity);
   };
 
-  const replaceState = (nextState: GameState, version?: string) => {
-    history.replaceState(nextState, version);
-  };
-
-  const undo = () => {
-    history.undo();
-  };
-
-  const redo = () => {
-    history.redo();
-  };
-
   const baseCatalog = createMemo(() =>
     buildBaseEditorCatalog(history.state.data, locale()),
   );
   const activeCharacterDefKey = createMemo(() =>
     history.state.players
-      .flatMap((player) =>
-        player.characters.map((character) => character?.definition.id ?? -1),
-      )
+      .flatMap((p) => p.characters.map((c) => c?.definition.id ?? -1))
       .join(","),
   );
   const catalog = createMemo(() => {
@@ -235,7 +219,14 @@ export function GameStateEditor(props: GameStateEditorProps) {
   createEffect(history.isDirty, (dirty) => {
     props.onDirtyChange?.(dirty);
   });
-
+  createEffect(
+    () => issues().length === 0 && formValid(),
+    (clear) => {
+      if (clear) {
+        setShowIssuesPopover(false);
+      }
+    },
+  );
   onSettled(() => queueMicrotask(refreshFormValidity));
 
   const notify = (message: string) => {
@@ -265,27 +256,15 @@ export function GameStateEditor(props: GameStateEditorProps) {
     queueMicrotask(refreshFormValidity);
   };
 
-  const resetToInitial = () => {
-    if (history.resetToInitial()) {
-      notify(t("toast.resetInitial"));
-    }
+  const openModal = (component: () => JSX.Element) => {
+    setShowIssuesPopover(false);
+    const id = createUniqueId();
+    setModals((prev) => [...prev, { id, component }]);
   };
 
-  const handleSwapPlayers = () => {
-    updateState((draft) => swapPlayers(draft));
-    const current = selectedSection();
-    if ("who" in current) {
-      selectSection({
-        ...current,
-        who: current.who === 0 ? 1 : 0,
-      });
-    }
-    notify(t("toast.swappedPlayers"));
-  };
-
-  const handlePrepareNewRound = () => {
-    updateState((draft) => prepareNewRound(draft));
-    notify(t("toast.newRound"));
+  const closeModal = (id: string) => {
+    setModals((prev) => prev.filter((m) => m.id !== id));
+    queueMicrotask(refreshFormValidity);
   };
 
   const copyShareLink = async () => {
@@ -297,163 +276,105 @@ export function GameStateEditor(props: GameStateEditorProps) {
       notify(t("toast.clipboardFailed"));
       return;
     }
-    let urlLength = 0;
-    let usedV0 = false;
-    let buildFailed = false;
-    const resolveUrl = async () => {
-      try {
-        const result = await encodeStateUrlWithMeta(
-          history.snapshotState(),
-          history.snapshotVersion(),
-        );
-        const url = builder(result.token);
-        urlLength = url.length;
-        usedV0 = result.format === "v0";
-        return url;
-      } catch (error) {
-        buildFailed = true;
-        throw error;
-      }
-    };
     try {
-      if (
-        typeof ClipboardItem !== "undefined" &&
-        typeof navigator.clipboard.write === "function"
-      ) {
-        const item = new ClipboardItem({
-          "text/plain": resolveUrl().then(
-            (url) => new Blob([url], { type: "text/plain" }),
-          ),
-        });
-        await navigator.clipboard.write([item]);
-      } else {
-        await navigator.clipboard.writeText(await resolveUrl());
-      }
-      if (urlLength > LONG_SHARE_URL_THRESHOLD) {
-        notify(t("toast.copiedShareLinkLong", { length: urlLength }));
-      } else if (usedV0) {
-        notify(t("toast.copiedShareLinkV0", { length: urlLength }));
-      } else {
-        notify(t("toast.copiedShareLink", { length: urlLength }));
-      }
-    } catch {
-      notify(t(buildFailed ? "toast.shareLinkFailed" : "toast.clipboardFailed"));
-    }
-  };
-
-  createEffect(
-    () => issues().length === 0 && formValid(),
-    (allClear) => {
-      if (allClear) {
-        setShowIssuesPopover(false);
-      }
-    },
-  );
-
-  const openModal = (modalCode: () => JSX.Element) => {
-    setShowIssuesPopover(false);
-    function Wrapper() {
-      return (
-        <ModalContextProvider
-          value={{
-            removeSelf: () => {
-              setModalStack((stack) => stack.filter((item) => item !== Wrapper));
-              queueMicrotask(refreshFormValidity);
-            },
-          }}
-        >
-          {modalCode()}
-        </ModalContextProvider>
+      const token = await encodeStateUrlToken(
+        history.snapshotState(),
+        history.snapshotVersion(),
       );
+      const url = builder(token);
+      await navigator.clipboard.writeText(url);
+      notify(t("toast.copiedShareLink", { length: url.length }));
+    } catch {
+      notify(t("toast.clipboardFailed"));
     }
-    setModalStack((stack) => [...stack, Wrapper]);
   };
 
   const submit = () => {
-    const currentFormValid = formRef ? formRef.reportValidity() : true;
-    setFormValid(currentFormValid);
-    if (!currentFormValid || issues().length > 0) {
+    const valid = formRef ? formRef.reportValidity() : true;
+    setFormValid(valid);
+    if (!valid || issues().length > 0) {
       setShowIssuesPopover(true);
       return;
     }
     props.onSubmit(history.snapshotState());
   };
 
-  const resizer = createInspectorResizer({
-    getSplitEl: () => splitRef,
-    getInspectorEl: () => inspectorRef,
-  });
-
-  attachEditorShortcuts({
-    hasOpenModals: () => modalStack().length > 0,
-    getContextPlayer: (): PlayerIndex => {
-      const current = selectedSection();
-      return "who" in current ? current.who : history.state.currentTurn;
-    },
-    onSubmit: submit,
-    onUndo: undo,
-    onRedo: redo,
-    onSelectSection: selectSection,
-    onOpenShortcutsHelp: () => openModal(() => <ShortcutsModal />),
-  });
-
   onSettled(() => {
-    const onDragEnd = () => {
-      setDragItem(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (modals().length > 0) {
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "z") {
+        const el = e.target as HTMLElement | null;
+        if (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") {
+          return;
+        }
+        e.preventDefault();
+        if (e.shiftKey) {
+          history.redo();
+        } else {
+          history.undo();
+        }
+      } else if (mod && e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      } else if (e.key === "Escape" && showIssuesPopover()) {
+        e.preventDefault();
+        setShowIssuesPopover(false);
+      }
     };
-    window.addEventListener("dragend", onDragEnd);
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        showIssuesPopover() &&
+        validationAnchorRef &&
+        !validationAnchorRef.contains(e.target as Node)
+      ) {
+        setShowIssuesPopover(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pointerdown", onPointerDown);
     return () => {
-      window.removeEventListener("dragend", onDragEnd);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown);
       if (typeof toastTimer !== "undefined") {
         clearTimeout(toastTimer);
       }
     };
   });
 
-  const mobilePaneOptions = createMemo(() => [
-    { value: "board" as const, label: t("paneBoard") },
-    { value: "inspector" as const, label: t("paneInspector") },
-  ]);
-
-  const selectedSectionLabel = createMemo(() =>
-    formatSectionLabel(selectedSection(), history.state, locale(), t),
-  );
+  const hasFixableIssues = () => issues().some((issue) => issue.fixable);
 
   return (
     <div
       {...rest}
       data-theme={theme()}
-      data-dragging={dragItem() ? "true" : "false"}
-      data-drag-kind={dragItem()?.kind ?? ""}
-      data-resizing={resizer.isResizing() ? "true" : "false"}
-      style={
-        resizer.inspectorWidth() !== null
-          ? { "--gi-inspector-custom-w": `${resizer.inspectorWidth()}px` }
-          : undefined
-      }
       class={["gi-state-editor", props.class]}
     >
       <StateEditorContext
         value={{
           gameState,
           updateState,
-          replaceState,
+          replaceState: history.replaceState,
           snapshotVersion: history.snapshotVersion,
           catalog,
           selectedSection,
           selectSection,
-          dragItem,
-          setDragItem,
           openModal,
           locale,
           setLocale: setInternalLocale,
           t,
-          undo,
-          redo,
+          undo: history.undo,
+          redo: history.redo,
           canUndo: history.canUndo,
           canRedo: history.canRedo,
           isDirty: history.isDirty,
-          resetToInitial,
+          resetToInitial: () => {
+            if (history.resetToInitial()) {
+              notify(t("toast.resetInitial"));
+            }
+          },
           notify,
           shareUrlBuilder: props.shareUrlBuilder,
           copyShareLink: props.shareUrlBuilder ? copyShareLink : undefined,
@@ -462,63 +383,226 @@ export function GameStateEditor(props: GameStateEditorProps) {
         <form
           ref={formRef}
           class="gi-editor-frame flex flex-col"
-          onSubmit={(event) => event.preventDefault()}
+          onSubmit={(e) => e.preventDefault()}
           onInput={refreshFormValidity}
           onChange={refreshFormValidity}
-          onFocusOut={() => queueMicrotask(refreshFormValidity)}
         >
-          <EditorToolbar
-            fixedLocale={props.locale}
-            theme={theme}
-            setTheme={setTheme}
-            issues={issues}
-            formValid={formValid}
-            showIssuesPopover={showIssuesPopover}
-            setShowIssuesPopover={setShowIssuesPopover}
-            onSwapPlayers={handleSwapPlayers}
-            onPrepareNewRound={handlePrepareNewRound}
-            onSubmit={submit}
-          >
-            {props.children}
-          </EditorToolbar>
+          <header class="gi-editor-toolbar relative z-20 flex-none min-h-[44px] border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-md px-3 py-1.5 sm:px-4 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <Show when={props.children}>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  {props.children}
+                  <div class="h-4 w-px bg-[var(--gi-editor-separator)]" />
+                </div>
+              </Show>
+              <h1 class="flex items-center gap-1.5 text-[14px] sm:text-[15px] font-semibold truncate">
+                <span>{t("editorTitle")}</span>
+                <Show when={history.isDirty()}>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0" />
+                </Show>
+              </h1>
+              <div class="h-4 w-px bg-[var(--gi-editor-separator)]" />
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!history.canUndo()}
+                onClick={history.undo}
+                aria-label={t("undo")}
+                title={t("undoTooltip")}
+                class="!px-1.5"
+              >
+                <UndoIcon />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!history.canRedo()}
+                onClick={history.redo}
+                aria-label={t("redo")}
+                title={t("redoTooltip")}
+                class="!px-1.5"
+              >
+                <RedoIcon />
+              </Button>
+            </div>
 
-          {/* Compact Pane Switcher (< 960px container) */}
+            <div class="flex items-center gap-1.5 shrink-0">
+              <Show when={issues().length > 0 || !formValid()}>
+                <div ref={validationAnchorRef} class="relative">
+                  <button
+                    type="button"
+                    aria-expanded={showIssuesPopover() ? "true" : "false"}
+                    onClick={() => setShowIssuesPopover((v) => !v)}
+                    class="rounded-[8px] border border-[var(--gi-editor-danger)]/35 bg-[var(--gi-editor-danger-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-danger-text)] cursor-pointer gi-tabular"
+                  >
+                    {issues().length > 0
+                      ? t("validationIssuesCount", { count: issues().length })
+                      : t("validationFormIncomplete")}
+                  </button>
+                  <Show when={showIssuesPopover()}>
+                    <div class="absolute right-0 top-full mt-2 w-[min(22rem,calc(100vw-1.5rem))] max-h-[20rem] overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-xl p-2 space-y-1 z-30 gi-editor-scroll">
+                      <div class="flex items-center justify-between gap-2 px-2 py-1">
+                        <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
+                          {t("validationPopoverTitle")}
+                        </span>
+                        <Show when={hasFixableIssues()}>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              const currentCatalog = catalog();
+                              updateState((draft) => {
+                                normalizeGameState(draft, currentCatalog);
+                              });
+                            }}
+                          >
+                            {t("fixAll")}
+                          </Button>
+                        </Show>
+                      </div>
+                      <Show when={!formValid() && issues().length === 0}>
+                        <div class="px-2 py-1.5 text-[12px] text-[var(--gi-editor-danger-text)]">
+                          {t("validationFormInvalidHint")}
+                        </div>
+                      </Show>
+                      <For each={issues()}>
+                        {(issue) => (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (issue.section) {
+                                selectSection(issue.section);
+                              }
+                              setShowIssuesPopover(false);
+                            }}
+                            class="w-full text-left px-2.5 py-1.5 rounded-[8px] text-[12px] text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)] cursor-pointer transition"
+                          >
+                            {issue.message}
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
+              </Show>
+
+              <DropdownMenu
+                items={[
+                  {
+                    label: t("swapPlayers"),
+                    icon: <SwapIcon />,
+                    onClick: () => {
+                      updateState((draft) => swapPlayers(draft));
+                      const cur = selectedSection();
+                      if ("who" in cur) {
+                        selectSection({ ...cur, who: cur.who === 0 ? 1 : 0 });
+                      }
+                      notify(t("toast.swappedPlayers"));
+                    },
+                  },
+                  {
+                    label: t("prepareNewRound"),
+                    icon: <NextRoundIcon />,
+                    onClick: () => {
+                      updateState((draft) => prepareNewRound(draft));
+                      notify(t("toast.newRound"));
+                    },
+                  },
+                  ...(props.shareUrlBuilder
+                    ? [
+                        {
+                          label: t("copyShareLink"),
+                          icon: <LinkIcon />,
+                          onClick: () => void copyShareLink(),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: t("openSnapshotModal"),
+                    icon: <CodeIcon />,
+                    onClick: () => openModal(() => <SnapshotModal />),
+                  },
+                  {
+                    label: t("resetToInitial"),
+                    tone: "danger",
+                    disabled: !history.isDirty(),
+                    onClick: () => {
+                      if (history.resetToInitial()) {
+                        notify(t("toast.resetInitial"));
+                      }
+                    },
+                  },
+                ]}
+                footer={
+                  <>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] text-[var(--gi-editor-text-secondary)]">
+                        {t("appearance")}
+                      </span>
+                      <SegmentedControl
+                        size="sm"
+                        value={theme()}
+                        options={[
+                          { value: "system" as const, label: t("themeAuto") },
+                          { value: "light" as const, label: t("themeLight") },
+                          { value: "dark" as const, label: t("themeDark") },
+                        ]}
+                        onChange={setTheme}
+                      />
+                    </div>
+                    <Show when={!props.locale}>
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-[var(--gi-editor-text-secondary)]">
+                          {t("language")}
+                        </span>
+                        <SegmentedControl
+                          size="sm"
+                          value={locale()}
+                          options={[
+                            { value: "zh-CN" as const, label: t("localeZh") },
+                            { value: "en" as const, label: t("localeEn") },
+                          ]}
+                          onChange={setInternalLocale}
+                        />
+                      </div>
+                    </Show>
+                  </>
+                }
+              />
+
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!formValid() || issues().length > 0}
+                onClick={submit}
+              >
+                {t("done")}
+              </Button>
+            </div>
+          </header>
+
           <div class="gi-editor-mobile-bar flex-none items-center justify-between gap-2 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-surface)] px-3 py-1.5">
             <SegmentedControl
               size="sm"
               value={mobilePane()}
-              options={mobilePaneOptions()}
+              options={[
+                { value: "board" as const, label: t("paneBoard") },
+                { value: "inspector" as const, label: t("paneInspector") },
+              ]}
               onChange={setMobilePane}
             />
             <button
               type="button"
               onClick={() => setMobilePane("inspector")}
-              class="min-w-0 truncate rounded-[7px] bg-[var(--gi-editor-zone-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] cursor-pointer transition"
+              class="min-w-0 truncate rounded-[7px] bg-[var(--gi-editor-zone-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-text-secondary)] cursor-pointer"
             >
-              {selectedSectionLabel()}
+              {formatSectionLabel(selectedSection(), history.state, locale(), t)}
             </button>
           </div>
 
-          {/* Main Split View */}
-          <div
-            ref={splitRef}
-            class="gi-editor-split"
-            data-mobile-pane={mobilePane()}
-          >
+          <div class="gi-editor-split" data-mobile-pane={mobilePane()}>
             <main class="gi-editor-board bg-[var(--gi-editor-bg-canvas)]">
               <BoardCanvas issues={issues()} />
             </main>
-
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={t("board.resizerAria")}
-              tabindex={0}
-              onPointerDown={resizer.handlePointerDown}
-              onDblClick={resizer.resetWidth}
-              onKeyDown={resizer.handleKeyDown}
-              class="gi-editor-resizer"
-            />
 
             <aside
               ref={inspectorRef}
@@ -526,91 +610,71 @@ export function GameStateEditor(props: GameStateEditorProps) {
             >
               <For each={[sectionKey(selectedSection())]}>
                 {() => (
-                  <div class="gi-inspector-enter">
-                    <Switch>
-                      <Match when={sectionOfKind(selectedSection(), "global")}>
-                        <GlobalInspector hasInitialValue={hasInitialValue} />
-                      </Match>
-                      <Match when={sectionOfKind(selectedSection(), "pile")}>
-                        {(sec) => (
-                          <CardCollectionInspector
-                            who={sec().who}
-                            area="pile"
-                          />
-                        )}
-                      </Match>
-                      <Match when={sectionOfKind(selectedSection(), "hands")}>
-                        {(sec) => (
-                          <CardCollectionInspector
-                            who={sec().who}
-                            area="hands"
-                          />
-                        )}
-                      </Match>
-                      <Match
-                        when={sectionOfKind(selectedSection(), "character")}
-                      >
-                        {(sec) => (
-                          <CharacterInspector
-                            who={sec().who}
-                            characterIndex={sec().characterIndex}
-                            onSelectSection={selectSection}
-                          />
-                        )}
-                      </Match>
-                      <Match
-                        when={sectionOfKind(selectedSection(), "supports")}
-                      >
-                        {(sec) => (
-                          <EntityAreaInspector
-                            who={sec().who}
-                            area="supports"
-                          />
-                        )}
-                      </Match>
-                      <Match when={sectionOfKind(selectedSection(), "summons")}>
-                        {(sec) => (
-                          <EntityAreaInspector
-                            who={sec().who}
-                            area="summons"
-                          />
-                        )}
-                      </Match>
-                      <Match
-                        when={sectionOfKind(
-                          selectedSection(),
-                          "combatStatuses",
-                        )}
-                      >
-                        {(sec) => (
-                          <EntityAreaInspector
-                            who={sec().who}
-                            area="combatStatuses"
-                          />
-                        )}
-                      </Match>
-                      <Match when={sectionOfKind(selectedSection(), "dice")}>
-                        {(sec) => <DiceInspector who={sec().who} />}
-                      </Match>
-                      <Match
-                        when={sectionOfKind(selectedSection(), "playerInfo")}
-                      >
-                        {(sec) => <PlayerInfoInspector who={sec().who} />}
-                      </Match>
-                      <Match
-                        when={sectionOfKind(selectedSection(), "deckImport")}
-                      >
-                        {(sec) => <DeckImportInspector who={sec().who} />}
-                      </Match>
-                    </Switch>
-                  </div>
+                  <Switch>
+                    <Match when={sectionOfKind(selectedSection(), "global")}>
+                      <GlobalInspector hasInitialValue={hasInitialValue} />
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "pile")}>
+                      {(sec) => (
+                        <EntityListPanel
+                          target={{ kind: "collection", who: sec().who, area: "pile" }}
+                        />
+                      )}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "hands")}>
+                      {(sec) => (
+                        <EntityListPanel
+                          target={{ kind: "collection", who: sec().who, area: "hands" }}
+                        />
+                      )}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "character")}>
+                      {(sec) => (
+                        <CharacterInspector
+                          who={sec().who}
+                          characterIndex={sec().characterIndex}
+                          onSelectSection={selectSection}
+                        />
+                      )}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "supports")}>
+                      {(sec) => (
+                        <EntityListPanel
+                          target={{ kind: "area", who: sec().who, area: "supports" }}
+                        />
+                      )}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "summons")}>
+                      {(sec) => (
+                        <EntityListPanel
+                          target={{ kind: "area", who: sec().who, area: "summons" }}
+                        />
+                      )}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "combatStatuses")}>
+                      {(sec) => (
+                        <EntityListPanel
+                          target={{ kind: "area", who: sec().who, area: "combatStatuses" }}
+                        />
+                      )}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "dice")}>
+                      {(sec) => <DiceInspector who={sec().who} />}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "playerInfo")}>
+                      {(sec) => <PlayerInfoInspector who={sec().who} />}
+                    </Match>
+                    <Match when={sectionOfKind(selectedSection(), "deckImport")}>
+                      {(sec) => <DeckImportInspector who={sec().who} />}
+                    </Match>
+                  </Switch>
                 )}
               </For>
             </aside>
           </div>
         </form>
 
-        <For each={modalStack()}>{(modal) => modal()}</For>
+        <ModalHost modals={modals()} onClose={closeModal} />
 
         <Show when={toast()}>
           {(current) => (
@@ -618,12 +682,9 @@ export function GameStateEditor(props: GameStateEditorProps) {
               role="status"
               aria-live="polite"
               onClick={() => setToast(null)}
-              class="gi-editor-toast flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--gi-editor-text)] cursor-pointer"
+              class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] shadow-lg px-3.5 py-1.5 text-[12px] font-medium cursor-pointer"
             >
-              <span
-                aria-hidden="true"
-                class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0"
-              />
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0" />
               <span class="truncate">{current().message}</span>
             </div>
           )}

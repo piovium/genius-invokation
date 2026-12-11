@@ -23,24 +23,29 @@ import {
 } from "@gi-tcg/core";
 import { Aura, DiceType } from "@gi-tcg/typings";
 import {
-  addAttachment,
-  addEntity,
-  buildStateShareUrl,
+  parseDeckShareCode,
+} from "../src/state/catalog";
+import {
   cloneGameState,
   createAttachmentState,
   createCharacterState,
   createDefaultGameState,
   createEntityState,
-  decodeStateUrlToken,
-  encodeStateUrlToken,
-  encodeStateUrlWithMeta,
-  extractStateTokenFromInput,
-  readStateHashParam,
+} from "../src/state/factory";
+import {
+  addAttachment,
+  addEntity,
   removeCharacter,
   setDicePreset,
-  type MutableDraft,
-} from "../src/state";
-import { parseDeckShareCode } from "../src/state/assets";
+} from "../src/state/ops";
+import {
+  buildStateShareUrl,
+  decodeStateUrlToken,
+  encodeStateUrlToken,
+  extractStateTokenFromInput,
+  readStateHashParam,
+} from "../src/state/serialization";
+import type { MutableDraft } from "../src/state/types";
 
 const SAMPLE_DECK_0 =
   "FZDByRUNGRCB0WoNFlGgWpEPE0AB9TAPFGCB9kgWGIERCoEQDLFADcQQDPFgacYWDJAA";
@@ -81,9 +86,9 @@ describe("compact shareable URL state encoding", () => {
       randomSeed: 424242,
     });
 
-    const compactTokenOnly = await encodeStateUrlToken(fullDeckState);
-    expect(compactTokenOnly.startsWith("v1.")).toBe(true);
-    expect(compactTokenOnly.length).toBeLessThan(1500);
+    const tokenOnly = await encodeStateUrlToken(fullDeckState);
+    expect(tokenOnly.startsWith("v0.")).toBe(true);
+    expect(tokenOnly.length).toBeLessThan(16_000);
 
     const equipDef = Array.from(base.data.entities.values()).find(
       (def) => def.type === "equipment" && def.tags.includes("artifact"),
@@ -178,7 +183,7 @@ describe("compact shareable URL state encoding", () => {
     });
 
     const token = await encodeStateUrlToken(rich, CURRENT_VERSION);
-    expect(token.startsWith("v1.")).toBe(true);
+    expect(token.startsWith("v0.")).toBe(true);
 
     const decoded = await decodeStateUrlToken(token, base.data);
     expect(decoded.ok).toBe(true);
@@ -248,7 +253,7 @@ describe("compact shareable URL state encoding", () => {
     }
   });
 
-  test("falls back to v0 format when phase logs are present and warns on unknown gv", async () => {
+  test("preserves phase logs and warns on unknown gv", async () => {
     const base = createDefaultGameState();
     const withPhaseLog = mutate(base, (draft) => {
       draft.players[0].phaseDamageLog = [{ sample: 123 }];
@@ -268,28 +273,15 @@ describe("compact shareable URL state encoding", () => {
     }
   });
 
-  test("warns and falls back cleanly on unsupported gv in v1 tokens", async () => {
-    const base = createDefaultGameState();
-    const token = await encodeStateUrlToken(base, "v99.0.0");
-    expect(token.startsWith("v1.")).toBe(true);
-
-    const decoded = await decodeStateUrlToken(token, base.data);
-    expect(decoded.ok).toBe(true);
-    if (decoded.ok) {
-      expect(decoded.version).toBe("v99.0.0");
-      expect(decoded.versionWarning).toBe("v99.0.0");
-    }
-  });
-
   test("builds and extracts tokens from share URLs and location hashes", () => {
-    const token = "v1.abc_DEF-123";
+    const token = "v0.abc_DEF-123";
     const editorUrl = buildStateShareUrl(
       "https://example.com/standalone/?x=1",
       token,
       "editor",
     );
     expect(editorUrl).toBe(
-      "https://example.com/standalone/?x=1#editor=v1.abc_DEF-123",
+      "https://example.com/standalone/?x=1#editor=v0.abc_DEF-123",
     );
 
     const playUrl = buildStateShareUrl(
@@ -302,7 +294,7 @@ describe("compact shareable URL state encoding", () => {
     expect(extractStateTokenFromInput(editorUrl)).toBe(token);
     expect(extractStateTokenFromInput(playUrl)).toBe(token);
     expect(extractStateTokenFromInput(`#state=${token}`)).toBe(token);
-    expect(extractStateTokenFromInput(`v0.xyz`)).toBe("v0.xyz");
+    expect(extractStateTokenFromInput("v0.xyz")).toBe("v0.xyz");
     expect(extractStateTokenFromInput("{}")).toBeNull();
     expect(extractStateTokenFromInput("   ")).toBeNull();
 
@@ -326,10 +318,10 @@ describe("compact shareable URL state encoding", () => {
 
     expect((await decodeStateUrlToken("", data)).ok).toBe(false);
     expect((await decodeStateUrlToken("v9.abcd", data)).ok).toBe(false);
-    expect((await decodeStateUrlToken("v1.not$valid!", data)).ok).toBe(false);
-    expect((await decodeStateUrlToken("v1.AAAA", data)).ok).toBe(false);
+    expect((await decodeStateUrlToken("v0.not$valid!", data)).ok).toBe(false);
+    expect((await decodeStateUrlToken("v0.AAAA", data)).ok).toBe(false);
     expect(
-      (await decodeStateUrlToken(`v1.${"a".repeat(130_000)}`, data)).ok,
+      (await decodeStateUrlToken(`v0.${"a".repeat(130_000)}`, data)).ok,
     ).toBe(false);
 
     // Highly compressible payload exceeding MAX_DECOMPRESSED_BYTES (1 MB)
@@ -344,31 +336,10 @@ describe("compact shareable URL state encoding", () => {
       const start = index * 8192;
       return String.fromCharCode(...bombBytes.subarray(start, start + 8192));
     }).join("");
-    const bombToken = `v1.${btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
+    const bombToken = `v0.${btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
     expect(bombToken.length).toBeLessThan(20_000);
 
     const bombResult = await decodeStateUrlToken(bombToken, data);
     expect(bombResult.ok).toBe(false);
-  });
-
-  test("encodeStateUrlWithMeta reports format and v0 fallback reason", async () => {
-    const base = createDefaultGameState();
-    const v1Meta = await encodeStateUrlWithMeta(base, CURRENT_VERSION);
-    expect(v1Meta.format).toBe("v1");
-    expect(v1Meta.fallbackReason).toBeUndefined();
-    expect(v1Meta.length).toBe(v1Meta.token.length);
-
-    const withLog = mutate(base, (draft) => {
-      draft.players[0].phaseDamageLog.push({
-        source: base.players[0].characters[0]!,
-        target: base.players[1].characters[0]!,
-        damage: 2,
-        element: 0,
-        bySkill: false,
-      });
-    });
-    const v0Meta = await encodeStateUrlWithMeta(withLog, CURRENT_VERSION);
-    expect(v0Meta.format).toBe("v0");
-    expect(v0Meta.fallbackReason).toBe("phaseLogs");
   });
 });

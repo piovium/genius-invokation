@@ -14,29 +14,29 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { describe, expect, test } from "vitest";
-import type { MutableDraft } from "../src/state";
+import type { MutableDraft } from "../src/state/types";
 import type { GameState } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import { createTranslator } from "../src/i18n";
 import enDict from "../src/i18n/locales/en";
 import zhCnDict from "../src/i18n/locales/zh-CN";
-import { getSafeName, matchesSearch } from "../src/state/assets";
-import { buildEditorCatalog } from "../src/state/catalog";
+import { buildEditorCatalog, getSafeName, matchesSearch } from "../src/state/catalog";
 import { getPhaseLabel, getPhaseShortLabel } from "../src/state/constants";
 import {
   cloneGameState,
   createDefaultGameState,
   createEntityState,
 } from "../src/state/factory";
-import { addEntity, removeCharacter, transformCharacterDefinition } from "../src/state/mutations";
-import { parseEditableSchema, validateEditableSchemaValue } from "../src/state/schema";
 import {
+  addEntity,
   formatSectionLabel,
   getEntityCounterValue,
   isSameSection,
+  removeCharacter,
   sectionKey,
-} from "../src/state";
-import { validateGameState } from "../src/state/validator";
+  transformCharacterDefinition,
+} from "../src/state/ops";
+import { normalizeGameState, validateGameState } from "../src/state/validate";
 
 function mutate(
   state: GameState,
@@ -101,26 +101,11 @@ describe("state-editor validator, catalog, and i18n", () => {
     expect(issuesEn.map((i) => i.message)).toContain(tEn("val.roundOutOfRange"));
     expect(issuesEn.map((i) => i.message)).toContain(tEn("val.winnerMustBeNull"));
     expect(issuesZh.some((i) => i.message.includes("回合数"))).toBe(true);
-    if (base.extensions[0]?.definition.schema) {
-      expect(
-        issuesEn.some((i) => i.message.includes("Extension")),
-      ).toBe(true);
-    }
 
-    // Apply all repairs except extension state (which requires manual value edit).
     const repaired = mutate(invalid, (draft) => {
-      issuesEn.forEach((issue) => issue.repair?.(draft));
+      normalizeGameState(draft, catalog);
     });
-    const afterRepair = validateGameState(repaired, catalog, tEn);
-    expect(
-      afterRepair.some((i) => i.message === tEn("val.roundOutOfRange")),
-    ).toBe(false);
-    expect(
-      afterRepair.some((i) => i.message === tEn("val.duplicateIds")),
-    ).toBe(false);
-    expect(
-      afterRepair.some((i) => i.message === tEn("val.iteratorsIdCollision")),
-    ).toBe(false);
+    expect(validateGameState(repaired, catalog, tEn)).toEqual([]);
   });
 
   test("validateGameState detects HP/alive mismatch, 0 alive chars, iterators.id collision, and conflictWith", () => {
@@ -151,7 +136,7 @@ describe("state-editor validator, catalog, and i18n", () => {
     );
 
     const fixed = mutate(broken, (draft) => {
-      issues.forEach((issue) => issue.repair?.(draft));
+      normalizeGameState(draft, catalog);
     });
     expect(validateGameState(fixed, catalog, tEn)).toEqual([]);
 
@@ -166,6 +151,10 @@ describe("state-editor validator, catalog, and i18n", () => {
         i.message.includes("no alive characters"),
       ),
     ).toBe(true);
+    const fixedZeroAlive = mutate(zeroAlive, (draft) => {
+      normalizeGameState(draft, catalog);
+    });
+    expect(validateGameState(fixedZeroAlive, catalog, tEn)).toEqual([]);
   });
 
   test("allows initHands/initActives with round 0 and activeCharacterId 0", () => {
@@ -221,75 +210,6 @@ describe("state-editor validator, catalog, and i18n", () => {
 
     expect(getSafeName(1301, "en")).toBe("Diluc");
     expect(getSafeName(1301, "zh-CN")).toBe("迪卢克");
-  });
-
-  test("validateEditableSchemaValue checks all schema kinds and nested paths", () => {
-    const tEn = createTranslator("en");
-    const runValidation = (rawSchema: unknown, value: unknown) => {
-      const issues: ReturnType<typeof validateGameState> = [];
-      validateEditableSchemaValue(
-        parseEditableSchema(rawSchema),
-        value,
-        999,
-        "",
-        issues,
-        tEn,
-      );
-      return issues.map((issue) => issue.message);
-    };
-
-    expect(runValidation({ type: "string" }, "ok")).toEqual([]);
-    expect(runValidation({ type: "string" }, 123)).toHaveLength(1);
-
-    expect(runValidation({ enum: ["a", "b"] }, "a")).toEqual([]);
-    expect(runValidation({ enum: ["a", "b"] }, "c")).toHaveLength(1);
-
-    expect(
-      runValidation({ type: "integer", minimum: 1, maximum: 5 }, 3),
-    ).toEqual([]);
-    expect(
-      runValidation({ type: "integer", minimum: 1, maximum: 5 }, 2.5),
-    ).toHaveLength(1);
-    expect(
-      runValidation({ type: "integer", minimum: 1, maximum: 5 }, Number.NaN),
-    ).toHaveLength(1);
-    expect(
-      runValidation({ type: "number", minimum: 0, maximum: 10 }, 12),
-    ).toHaveLength(1);
-
-    expect(runValidation({ type: "boolean" }, true)).toEqual([]);
-    expect(runValidation({ type: "boolean" }, "true")).toHaveLength(1);
-
-    const complexSchema = {
-      type: "object",
-      properties: {
-        pair: {
-          type: "array",
-          prefixItems: [{ type: "integer" }, { type: "boolean" }],
-        },
-        tags: {
-          type: "array",
-          items: { type: "string" },
-        },
-        opaque: {},
-      },
-    };
-    expect(
-      runValidation(complexSchema, {
-        pair: [1, false],
-        tags: ["x", "y"],
-        opaque: { anything: 1 },
-      }),
-    ).toEqual([]);
-
-    const nestedErrors = runValidation(complexSchema, {
-      pair: [1],
-      tags: ["ok", 42],
-      opaque: null,
-    });
-    expect(nestedErrors.some((msg) => msg.includes("pair"))).toBe(true);
-    expect(nestedErrors.some((msg) => msg.includes("pair[1]"))).toBe(true);
-    expect(nestedErrors.some((msg) => msg.includes("tags[1]"))).toBe(true);
   });
 
   test("getEntityCounterValue and section helpers produce stable keys and localized labels", () => {
@@ -395,6 +315,6 @@ describe("state-editor validator, catalog, and i18n", () => {
     const varBoundsIssue = issues.find((i) =>
       i.message.includes("out of bounds"),
     );
-    expect(varBoundsIssue?.target?.kind).toBe("entity");
+    expect(varBoundsIssue?.section).toEqual({ kind: "supports", who: 0 });
   });
 });

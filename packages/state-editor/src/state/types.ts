@@ -50,25 +50,15 @@ export type MutableDraft<T> = T extends AtomicDraftType
             : T;
 
 export type PlayerIndex = 0 | 1;
-
 export type CharacterSlotIndex = 0 | 1 | 2;
-
-export type CapacityArea =
-  | "hands"
-  | "pile"
-  | "supports"
-  | "summons"
-  | "dice";
-
+export type CapacityArea = "hands" | "pile" | "supports" | "summons" | "dice";
 export type EditablePhase =
   | "initHands"
   | "initActives"
   | "roll"
   | "action"
   | "end";
-
 export type EditorThemeMode = "system" | "light" | "dark";
-
 export type EditorEntityArea =
   | "combatStatuses"
   | "supports"
@@ -76,30 +66,11 @@ export type EditorEntityArea =
   | "hands"
   | "pile"
   | "characterEntities";
-
 export type PlayerEntityArea = "combatStatuses" | "supports" | "summons";
-
 export type CardCollectionArea = "hands" | "pile";
 
 export type EntityListTarget =
   | { readonly kind: "characterEntities"; readonly characterId: number }
-  | {
-      readonly kind: "area";
-      readonly who: PlayerIndex;
-      readonly area: PlayerEntityArea;
-    }
-  | {
-      readonly kind: "collection";
-      readonly who: PlayerIndex;
-      readonly area: CardCollectionArea;
-    };
-
-export type EditorDropDestination =
-  | {
-      readonly kind: "character";
-      readonly who: PlayerIndex;
-      readonly characterIndex: number;
-    }
   | {
       readonly kind: "area";
       readonly who: PlayerIndex;
@@ -128,7 +99,7 @@ export type PlayerBooleanFlag = {
 /** Editable player-level status keys. */
 export type PlayerFlagKey = PlayerBooleanFlag | "plungingStatus";
 
-/** Known core keys present on every character's variable table, derived from {@link CharacterVariables}. */
+/** Known core keys present on every character's variable table. */
 export type CoreCharacterVariableKey = keyof {
   [K in keyof CharacterVariables as string extends K
     ? never
@@ -156,51 +127,15 @@ export type EditorSection =
   | { readonly kind: "playerInfo"; readonly who: PlayerIndex }
   | { readonly kind: "deckImport"; readonly who: PlayerIndex };
 
-/** Drag-and-drop payload carried across board zones and inspector lists. */
-export type EditorDragItem =
-  | {
-      readonly kind: "character";
-      readonly who: PlayerIndex;
-      readonly index: number;
-    }
-  | {
-      readonly kind: "entity";
-      readonly target: EntityListTarget;
-      readonly index: number;
-      readonly entityId: number;
-    }
-  | {
-      readonly kind: "attachment";
-      readonly entityId: number;
-      readonly index: number;
-    };
-
 export type UpdateGameState = (
   updater: (draft: MutableDraft<GameState>) => boolean | void,
   options?: { readonly coalesceKey?: string },
 ) => void;
 
-export type ValidationIssueTarget =
-  | {
-      readonly kind: "entity";
-      readonly listTarget: EntityListTarget;
-      readonly entityId: number;
-    }
-  | {
-      readonly kind: "attachment";
-      readonly entityId: number;
-      readonly attachmentId: number;
-    }
-  | {
-      readonly kind: "extension";
-      readonly extensionId: number;
-    };
-
 export interface ValidationIssue {
   readonly message: string;
   readonly section?: EditorSection;
-  readonly target?: ValidationIssueTarget;
-  readonly repair?: (draft: MutableDraft<GameState>) => void;
+  readonly fixable?: boolean;
 }
 
 export type EquipFailureReason =

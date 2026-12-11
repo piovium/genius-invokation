@@ -13,23 +13,16 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type { PlayerState } from "@gi-tcg/core";
 import { describe, expect, test } from "vitest";
 import { DiceType } from "@gi-tcg/typings";
-import {
-  createCharacterState,
-  createDefaultGameState,
-  createEntityState,
-} from "../src/state/factory";
-import { getEntityListLimit } from "../src/state/lookup";
+import { createCharacterState, createDefaultGameState, createEntityState } from "../src/state/factory";
 import { WEAPON_TAGS } from "../src/state/constants";
 import {
-  canDropDragItem,
   canEquipToCharacter,
-  computeReorderDelta,
   filterValidCharacterEntities,
   findDuplicateDefinitionIndex,
   findExistingCategoryConflict,
+  getEntityListLimit,
   getEquipmentCategory,
   getEquipmentInvalidity,
   getRelatedCharacterIdFromEntityId,
@@ -38,7 +31,7 @@ import {
   shuffleList,
   sortDiceList,
   sortImportedCards,
-} from "../src/state/rules";
+} from "../src/state/ops";
 
 describe("state-editor pure domain rules", () => {
   test("sortDiceList sorts dice in canonical core dice order", () => {
@@ -167,17 +160,13 @@ describe("state-editor pure domain rules", () => {
     expect(input[0]).toBe(regularCard);
   });
 
-  test("moveInArray and computeReorderDelta reorder elements cleanly", () => {
+  test("moveInArray reorders elements cleanly and getEntityListLimit resolves area caps", () => {
     expect(moveInArray(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
     expect(moveInArray(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
-
-    const items = ["a", "b", "c", "d"];
+    const base = createDefaultGameState();
     expect(
-      moveInArray(items, 0, computeReorderDelta(0, 2, "before")),
-    ).toEqual(["b", "a", "c", "d"]);
-    expect(
-      moveInArray(items, 3, computeReorderDelta(3, 1, "after")),
-    ).toEqual(["a", "b", "d", "c"]);
+      getEntityListLimit(base, { kind: "area", who: 0, area: "supports" }),
+    ).toBe(base.config.maxSupportsCount);
   });
 
   test("shuffleList preserves multiset without mutating input", () => {
@@ -185,130 +174,5 @@ describe("state-editor pure domain rules", () => {
     const shuffled = shuffleList(original);
     expect([...shuffled].sort((a, b) => a - b)).toEqual(original);
     expect(original).toEqual([1, 2, 3, 4, 5, 6]);
-  });
-
-  test("canDropDragItem supports cross-player moves, unequipping equipment, and moving statuses across characters", () => {
-    const base = createDefaultGameState();
-    const bowDef = Array.from(base.data.entities.values()).find(
-      (def) => def.tags.includes("weapon") && def.tags.includes("bow"),
-    )!;
-    const claymoreDef = Array.from(base.data.entities.values()).find(
-      (def) => def.tags.includes("weapon") && def.tags.includes("claymore"),
-    )!;
-    const supportDef = Array.from(base.data.entities.values()).find(
-      (def) => def.type === "support",
-    )!;
-    const statusDef = Array.from(base.data.entities.values()).find(
-      (def) => def.type === "status",
-    )!;
-    const summonDef = Array.from(base.data.entities.values()).find(
-      (def) => def.type === "summon",
-    )!;
-    const handsTarget = { kind: "collection", who: 0, area: "hands" } as const;
-
-    expect(
-      getEntityListLimit(base, { kind: "area", who: 0, area: "supports" }),
-    ).toBe(base.config.maxSupportsCount);
-
-    const char0 = base.players[0].characters[0];
-    const players: readonly [PlayerState, PlayerState] = [
-      {
-        ...base.players[0],
-        characters: [
-          {
-            ...char0,
-            entities: [
-              createEntityState(claymoreDef, -9010),
-              createEntityState(statusDef, -9011),
-            ],
-          },
-          base.players[0].characters[1],
-          base.players[0].characters[2],
-        ],
-        hands: [
-          createEntityState(claymoreDef, -9001),
-          createEntityState(bowDef, -9002),
-          createEntityState(supportDef, -9003),
-        ],
-        summons: [createEntityState(summonDef, -9020)],
-      },
-      base.players[1],
-    ];
-    const state = {
-      ...base,
-      players,
-    };
-
-    expect(
-      canDropDragItem(
-        state,
-        { kind: "entity", target: handsTarget, index: 0, entityId: -9001 },
-        { kind: "character", who: 0, characterIndex: 0 },
-      ),
-    ).toBe(true);
-    expect(
-      canDropDragItem(
-        state,
-        { kind: "entity", target: handsTarget, index: 1, entityId: -9002 },
-        { kind: "character", who: 0, characterIndex: 0 },
-      ),
-    ).toBe(false);
-
-    // Cross-player moves
-    expect(
-      canDropDragItem(
-        state,
-        { kind: "entity", target: handsTarget, index: 0, entityId: -9001 },
-        { kind: "collection", who: 1, area: "hands" },
-      ),
-    ).toBe(true);
-    expect(
-      canDropDragItem(
-        state,
-        {
-          kind: "entity",
-          target: { kind: "area", who: 0, area: "summons" },
-          index: 0,
-          entityId: -9020,
-        },
-        { kind: "area", who: 1, area: "summons" },
-      ),
-    ).toBe(true);
-
-    // Unequip equipment back to hand, but disallow unequipping status to hand
-    const charEntitiesTarget = {
-      kind: "characterEntities",
-      characterId: char0.id,
-    } as const;
-    expect(
-      canDropDragItem(
-        state,
-        { kind: "entity", target: charEntitiesTarget, index: 0, entityId: -9010 },
-        { kind: "collection", who: 0, area: "hands" },
-      ),
-    ).toBe(true);
-    expect(
-      canDropDragItem(
-        state,
-        { kind: "entity", target: charEntitiesTarget, index: 1, entityId: -9011 },
-        { kind: "collection", who: 0, area: "hands" },
-      ),
-    ).toBe(false);
-
-    // Move status across characters
-    expect(
-      canDropDragItem(
-        state,
-        { kind: "entity", target: charEntitiesTarget, index: 1, entityId: -9011 },
-        { kind: "character", who: 0, characterIndex: 1 },
-      ),
-    ).toBe(true);
-    expect(
-      canDropDragItem(
-        state,
-        { kind: "entity", target: charEntitiesTarget, index: 1, entityId: -9011 },
-        { kind: "character", who: 0, characterIndex: 0 },
-      ),
-    ).toBe(false);
   });
 });

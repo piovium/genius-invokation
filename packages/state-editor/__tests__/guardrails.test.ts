@@ -23,7 +23,7 @@ import {
   CHARACTER_FORM_GROUPS,
   getBaseCharacterId,
   getCharacterTransformFormIds,
-} from "../src/state/rules";
+} from "../src/state/ops";
 
 function extractPlaceholders(template: string): string[] {
   return Array.from(

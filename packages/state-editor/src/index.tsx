@@ -26,11 +26,9 @@ export {
   decodeStateUrlToken,
   encodeStateUrlToken,
   extractStateTokenFromInput,
-  readStateHashParam,
-} from "./state/url";
-export {
   normalizeGameVersion,
+  readStateHashParam,
   resolveSnapshotGameData,
   type ResolvedSnapshotVersion,
-} from "./state/version";
+} from "./state/serialization";
 export type { Locale } from "./i18n";

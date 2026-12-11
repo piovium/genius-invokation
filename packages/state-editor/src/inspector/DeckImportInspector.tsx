@@ -19,15 +19,21 @@ import { useStateEditorContext } from "../context";
 import { formatDeckImportError } from "../i18n";
 import {
   encodePlayerDeckShareCode,
+  getDefinitionName,
   getImageUrl,
   parseDeckShareCode,
-} from "../state/assets";
-import { getDefinitionName } from "../state/catalog";
-import { importDeck } from "../state/mutations";
+} from "../state/catalog";
+import { importDeck } from "../state/ops";
 import type { PlayerIndex } from "../state/types";
-import { Button, FormRow, SegmentedControl, Switch } from "../ui/Controls";
+import {
+  Button,
+  FormRow,
+  GroupedSection,
+  InspectorHeader,
+  SegmentedControl,
+  Switch,
+} from "../ui/Controls";
 import { CopyIcon } from "../ui/Icons";
-import { GroupedSection, InspectorHeader } from "../ui/Surface";
 
 export function DeckImportInspector(props: { who: PlayerIndex }) {
   const { gameState, updateState, locale, notify, t } = useStateEditorContext();
@@ -51,10 +57,6 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
   );
 
   const player = () => gameState().players[props.who];
-  const exportSourceOptions = createMemo(() => [
-    { value: "initialPile" as const, label: t("exportSourceInitial") },
-    { value: "currentCards" as const, label: t("exportSourceCurrent") },
-  ]);
   const exportedDeck = createMemo(() =>
     encodePlayerDeckShareCode(player(), exportSource()),
   );
@@ -90,19 +92,16 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
     }
   };
 
-  const parsedResult = createMemo(() => {
-    const code = shareCode().trim();
-    return code
-      ? parseDeckShareCode(code, gameState().data, {
-          validateCharacters: false,
-          validateCards: false,
-        })
-      : null;
-  });
-
   const parsedDeck = createMemo(() => {
-    const result = parsedResult();
-    return result?.ok ? result.value : null;
+    const code = shareCode().trim();
+    if (!code) {
+      return null;
+    }
+    const res = parseDeckShareCode(code, gameState().data, {
+      validateCharacters: false,
+      validateCards: false,
+    });
+    return res.ok ? res.value : null;
   });
 
   const characterDefinitions = createMemo(() => {
@@ -130,13 +129,11 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
     if (!deck) {
       return 0;
     }
-    const missingChars = deck.characters.filter(
-      (id) => !gameState().data.characters.has(id),
-    ).length;
-    const missingCards = deck.cards.filter(
-      (id) => !gameState().data.entities.has(id),
-    ).length;
-    return missingChars + missingCards;
+    return (
+      deck.characters.filter((id) => !gameState().data.characters.has(id))
+        .length +
+      deck.cards.filter((id) => !gameState().data.entities.has(id)).length
+    );
   });
 
   const handleImport = () => {
@@ -168,43 +165,38 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       <InspectorHeader title={t("deckImportTitle", { who: props.who })} />
 
       <GroupedSection title={t("shareCodeTitle")}>
-        <textarea
-          class="w-full min-h-[84px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] shadow-[var(--gi-editor-input-shadow)] px-3 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y"
-          value={shareCode()}
-          placeholder={t("shareCodePlaceholder")}
-          onInput={(event) => {
-            setShareCode(event.currentTarget.value);
-            setImportError(null);
-            setImportSuccess(false);
-          }}
-        />
+        <div class="p-3">
+          <textarea
+            class="w-full min-h-[84px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] px-3 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-2 focus:ring-[var(--gi-editor-accent-ring)] resize-y"
+            value={shareCode()}
+            placeholder={t("shareCodePlaceholder")}
+            onInput={(e) => {
+              setShareCode(e.currentTarget.value);
+              setImportError(null);
+              setImportSuccess(false);
+            }}
+          />
+        </div>
       </GroupedSection>
 
       <Show when={parsedDeck()}>
         <GroupedSection
-          title={t("previewTitle")}
-          description={t("previewDesc", {
-            characters: characterDefinitions().length,
-            cards: cardDefinitions().length,
-          })}
+          title={`${t("previewTitle")} (${characterDefinitions().length} / ${cardDefinitions().length})`}
         >
-          <div class="space-y-3">
+          <div class="p-3 space-y-3">
             <Show when={characterDefinitions().length > 0}>
               <div class="flex items-center justify-center gap-3">
                 <For each={characterDefinitions()}>
-                  {(character) => {
-                    const name = () => getDefinitionName(character, locale());
+                  {(char) => {
+                    const name = () => getDefinitionName(char, locale());
                     return (
                       <div class="flex flex-col items-center gap-1">
-                        <div class="w-12 h-12 rounded-full overflow-hidden border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-subtle)]">
-                          <img
-                            src={getImageUrl(character, "icon")}
-                            alt={name()}
-                            title={name()}
-                            class="w-full h-full object-cover block"
-                            loading="lazy"
-                          />
-                        </div>
+                        <img
+                          src={getImageUrl(char, "icon")}
+                          alt={name()}
+                          title={name()}
+                          class="w-12 h-12 rounded-full object-cover border border-[var(--gi-editor-border-strong)]"
+                        />
                         <span class="text-[11px] text-[var(--gi-editor-text-secondary)] truncate max-w-[72px]">
                           {name()}
                         </span>
@@ -222,22 +214,16 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
             </Show>
 
             <Show when={cardDefinitions().length > 0}>
-              <div class="grid grid-cols-[repeat(auto-fill,minmax(clamp(34px,7.5cqi,56px),1fr))] gap-1">
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(38px,1fr))] gap-1">
                 <For each={cardDefinitions()}>
-                  {(card) => {
-                    const name = () => getDefinitionName(card, locale());
-                    return (
-                      <div class="aspect-[7/12] rounded-[4px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
-                        <img
-                          src={getImageUrl(card, "card")}
-                          alt={name()}
-                          title={name()}
-                          class="w-full h-full object-cover object-center block"
-                          loading="lazy"
-                        />
-                      </div>
-                    );
-                  }}
+                  {(card) => (
+                    <img
+                      src={getImageUrl(card, "card")}
+                      alt={getDefinitionName(card, locale())}
+                      title={getDefinitionName(card, locale())}
+                      class="aspect-[7/12] w-full rounded-[4px] object-cover border border-[var(--gi-editor-border)]"
+                    />
+                  )}
                 </For>
               </div>
             </Show>
@@ -294,28 +280,30 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       </Show>
 
       <GroupedSection title={t("exportShareCodeTitle")}>
-        <div class="py-2 space-y-2.5">
+        <div class="p-3 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <SegmentedControl
               size="sm"
               value={exportSource()}
-              options={exportSourceOptions()}
+              options={[
+                { value: "initialPile" as const, label: t("exportSourceInitial") },
+                { value: "currentCards" as const, label: t("exportSourceCurrent") },
+              ]}
               onChange={setExportSource}
             />
             <Button
               size="sm"
-              variant="accentSoft"
               disabled={!exportedDeck().ok}
               onClick={handleCopyShareCode}
             >
-              <CopyIcon class="w-3.5 h-3.5" />
+              <CopyIcon />
               <span>{t("copyShareCode")}</span>
             </Button>
           </div>
           <Show
             when={(() => {
-              const result = exportedDeck();
-              return result.ok ? result.code : null;
+              const res = exportedDeck();
+              return res.ok ? res.code : null;
             })()}
             fallback={
               <div class="text-[12px] text-[var(--gi-editor-text-tertiary)]">
@@ -328,8 +316,8 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
                 type="text"
                 readonly
                 value={code()}
-                onClick={(event) => event.currentTarget.select()}
-                class="w-full h-[32px] rounded-[7px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] px-2.5 text-[12px] font-mono text-[var(--gi-editor-text)] outline-none focus:border-[var(--gi-editor-accent)]"
+                onClick={(e) => e.currentTarget.select()}
+                class="w-full h-8 rounded-[7px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] px-2.5 text-[12px] font-mono"
               />
             )}
           </Show>

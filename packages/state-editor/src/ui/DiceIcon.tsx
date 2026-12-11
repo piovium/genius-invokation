@@ -15,7 +15,7 @@
 
 import { createMemo, useContext } from "solid-js";
 import { StateEditorContext } from "../context";
-import { getDiceIconUrl, getDiceLabel } from "../state/assets";
+import { getDiceIconUrl, getDiceLabel } from "../state/catalog";
 
 export function DiceIcon(props: { type: number; class?: string }) {
   const editorCtx = useContext(StateEditorContext);

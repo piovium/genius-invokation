@@ -16,41 +16,36 @@
 import { For, Show, createMemo } from "solid-js";
 import { useStateEditorContext } from "../context";
 import { formatCharacterEnergyLabels } from "../i18n";
-import { getImageUrl } from "../state/assets";
-import { getDefinitionName } from "../state/catalog";
+import { getDefinitionName, getImageUrl } from "../state/catalog";
 import { AURA_META, AURA_OPTIONS, getAuraLabel } from "../state/constants";
 import {
   CORE_CHARACTER_VARIABLE_KEYS,
+  defeatCharacter,
   getCharacter,
   getCharacterEnergy,
+  getCharacterTransformFormIds,
   getExtraCharacterVariables,
-} from "../state/lookup";
-import {
-  defeatCharacter,
   removeCharacter,
+  replaceCharacter,
   reviveCharacter,
-} from "../state/mutations";
-import { getCharacterTransformFormIds } from "../state/rules";
+  swapCharacters,
+  transformCharacterDefinition,
+} from "../state/ops";
 import type { EditorSection, PlayerIndex } from "../state/types";
 import {
-  ActionMenu,
   AddRowButton,
   Badge,
   Button,
-  FormRow,
-  NumberStepper,
-} from "../ui/Controls";
-import { TrashIcon } from "../ui/Icons";
-import { ConfirmModal } from "../ui/Modal";
-import {
   DisclosureSection,
+  DropdownMenu,
+  FormRow,
   GroupedSection,
   InspectorHeader,
-} from "../ui/Surface";
-import { CharacterEntitiesSection } from "./CharacterEntitiesSection";
-import { CharacterSlotTabs } from "./CharacterSlotTabs";
-import { VariableGrid } from "./VariableGrid";
-import { openCharacterPickerModal } from "./actions";
+  NumberStepper,
+} from "../ui/Controls";
+import { ConfirmModal } from "../ui/Dialog";
+import { CatalogPickerModal } from "./CatalogPickerModal";
+import { EntityListPanel } from "./EntityListPanel";
 
 export function CharacterInspector(props: {
   who: PlayerIndex;
@@ -62,21 +57,94 @@ export function CharacterInspector(props: {
   const player = () => gameState().players[props.who];
   const character = () => player().characters[props.characterIndex] ?? null;
 
-  const openCharacterPicker = (mode: "replace" | "transform" = "replace") =>
-    openCharacterPickerModal(
-      { gameState, updateState, openModal },
-      props.who,
-      props.characterIndex,
-      mode,
-    );
+  const openCharacterPicker = (mode: "replace" | "transform" = "replace") => {
+    const who = props.who;
+    const slot = props.characterIndex;
+    const current = character();
+    const allowedDefinitionIds =
+      mode === "transform" && current
+        ? getCharacterTransformFormIds(current.definition.id)
+        : undefined;
+    openModal(() => (
+      <CatalogPickerModal
+        kind="character"
+        title={t(mode === "transform" ? "transformFormTitle" : "selectCharacter")}
+        allowedDefinitionIds={allowedDefinitionIds}
+        onSelect={(def) =>
+          updateState((draft) => {
+            if (mode === "transform") {
+              transformCharacterDefinition(draft, who, slot, def);
+            } else {
+              replaceCharacter(draft, who, slot, def);
+            }
+          })
+        }
+      />
+    ));
+  };
 
   return (
     <div class="space-y-4">
-      <CharacterSlotTabs
-        who={props.who}
-        characterIndex={props.characterIndex}
-        onSelectSection={props.onSelectSection}
-      />
+      <div class="grid grid-cols-3 gap-1.5">
+        <For each={[0, 1, 2]}>
+          {(slot) => {
+            const slotChar = () => player().characters[slot] ?? null;
+            const selected = () => props.characterIndex === slot;
+            const isActive = () =>
+              Boolean(slotChar() && slotChar()?.id === player().activeCharacterId);
+            return (
+              <button
+                type="button"
+                onClick={() =>
+                  props.onSelectSection({
+                    kind: "character",
+                    who: props.who,
+                    characterIndex: slot,
+                  })
+                }
+                class={[
+                  "px-2.5 py-2 rounded-[10px] border text-left transition flex items-center gap-2 cursor-pointer",
+                  selected()
+                    ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+                    : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-border-strong)]",
+                ]}
+              >
+                <Show
+                  when={slotChar()}
+                  fallback={
+                    <span class="w-6 h-6 rounded-full border border-dashed border-[var(--gi-editor-border-strong)] flex items-center justify-center text-[11px] text-[var(--gi-editor-text-secondary)] shrink-0">
+                      +
+                    </span>
+                  }
+                >
+                  {(ch) => (
+                    <img
+                      src={getImageUrl(ch().definition, "icon")}
+                      alt=""
+                      class="w-6 h-6 rounded-full object-cover border border-[var(--gi-editor-border)] shrink-0"
+                    />
+                  )}
+                </Show>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[11px] font-semibold truncate">
+                    {(() => {
+                      const ch = slotChar();
+                      return ch
+                        ? getDefinitionName(ch.definition, locale())
+                        : t("characterSlotShort", { index: slot + 1 });
+                    })()}
+                  </div>
+                  <Show when={isActive()}>
+                    <div class="text-[10px] text-[var(--gi-editor-success-text)] font-medium">
+                      {t("board.activeCharacter")}
+                    </div>
+                  </Show>
+                </div>
+              </button>
+            );
+          }}
+        </For>
+      </div>
 
       <Show
         when={character()}
@@ -104,10 +172,7 @@ export function CharacterInspector(props: {
           const isActive = () => player().activeCharacterId === current().id;
           const energyInfo = createMemo(() => {
             const info = getCharacterEnergy(current());
-            return {
-              ...info,
-              ...formatCharacterEnergyLabels(info, t),
-            };
+            return { ...info, ...formatCharacterEnergyLabels(info, t) };
           });
           const extraVariables = createMemo(() =>
             getExtraCharacterVariables(current()),
@@ -121,47 +186,27 @@ export function CharacterInspector(props: {
               ),
             );
           });
-          const hasMissingExtraVars = createMemo(() => {
+          const missingExtraVars = createMemo(() => {
             const existing = new Set(extraVariables().map(([key]) => key));
-            return Object.keys(extraVarConfigs()).some(
+            return Object.keys(extraVarConfigs()).filter(
               (key) => !existing.has(key),
             );
           });
           const characterName = () =>
             getDefinitionName(current().definition, locale());
 
-          const setCharacterVar = (key: string, value: number) => {
+          const setCharVar = (key: string, value: number) => {
             const targetId = current().id;
             updateState(
               (draft) => {
                 const target = getCharacter(draft, targetId);
-                if (!target) {
-                  return false;
-                }
-                if (target.variables[key] === value) {
+                if (!target || target.variables[key] === value) {
                   return false;
                 }
                 target.variables[key] = value;
               },
               { coalesceKey: `char:${targetId}:var:${key}` },
             );
-          };
-
-          const openDefeatConfirm = () => {
-            const targetId = current().id;
-            const name = characterName();
-            openModal(() => (
-              <ConfirmModal
-                title={t("defeatConfirmTitle")}
-                message={t("defeatConfirmMessage", { name })}
-                confirmText={t("defeatConfirmButton")}
-                onConfirm={() => {
-                  updateState((draft) => {
-                    defeatCharacter(draft, targetId);
-                  });
-                }}
-              />
-            ));
           };
 
           const canTransform = createMemo(
@@ -176,10 +221,7 @@ export function CharacterInspector(props: {
                   index: props.characterIndex + 1,
                   name: characterName(),
                 })}
-                subtitle={`${t("characterSideSubtitle", {
-                  who: props.who,
-                  side: t(props.who === 0 ? "selfSide" : "opponentSide"),
-                })} · #${current().id} · Def ${current().definition.id}`}
+                subtitle={`#${current().id} · Def ${current().definition.id}`}
                 actions={
                   <div class="flex items-center gap-1">
                     <Show when={canTransform()}>
@@ -190,23 +232,59 @@ export function CharacterInspector(props: {
                         {t("transformForm")}
                       </Button>
                     </Show>
-                    <ActionMenu
+                    <DropdownMenu
                       items={[
                         {
                           label: t("changeCharacter"),
                           onClick: () => openCharacterPicker("replace"),
                         },
+                        ...(props.characterIndex > 0
+                          ? [
+                              {
+                                label: t("moveLeft"),
+                                onClick: () => {
+                                  const who = props.who;
+                                  const from = props.characterIndex;
+                                  updateState((draft) => {
+                                    swapCharacters(draft, who, from, from - 1);
+                                  });
+                                  props.onSelectSection({
+                                    kind: "character",
+                                    who,
+                                    characterIndex: from - 1,
+                                  });
+                                },
+                              },
+                            ]
+                          : []),
+                        ...(props.characterIndex < 2
+                          ? [
+                              {
+                                label: t("moveRight"),
+                                onClick: () => {
+                                  const who = props.who;
+                                  const from = props.characterIndex;
+                                  updateState((draft) => {
+                                    swapCharacters(draft, who, from, from + 1);
+                                  });
+                                  props.onSelectSection({
+                                    kind: "character",
+                                    who,
+                                    characterIndex: from + 1,
+                                  });
+                                },
+                              },
+                            ]
+                          : []),
                         {
                           label: t("removeCharacter"),
-                          icon: <TrashIcon class="w-3.5 h-3.5" />,
                           tone: "danger",
-                          dividerBefore: true,
                           onClick: () => {
                             const who = props.who;
-                            const slotIndex = props.characterIndex;
-                            updateState((draft) =>
-                              removeCharacter(draft, who, slotIndex),
-                            );
+                            const slot = props.characterIndex;
+                            updateState((draft) => {
+                              removeCharacter(draft, who, slot);
+                            });
                           },
                         },
                       ]}
@@ -215,261 +293,142 @@ export function CharacterInspector(props: {
                 }
               />
 
-              <div class="flex items-center gap-3 rounded-[10px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] p-3">
-                <button
-                  type="button"
-                  title={t("changeCharacter")}
-                  onClick={() => openCharacterPicker("replace")}
-                  class="group relative w-[clamp(52px,10cqi,80px)] aspect-[7/12] shrink-0 rounded-[8px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] cursor-pointer"
-                >
-                  <img
-                    src={getImageUrl(current().definition, "card")}
-                    alt={characterName()}
-                    class={[
-                      "w-full h-full object-cover object-center block transition-transform duration-150 group-hover:scale-105",
-                      defeated() ? "grayscale opacity-55" : "",
-                    ]}
-                  />
-                  <span class="pointer-events-none absolute inset-x-0 bottom-0 bg-black/65 py-0.5 text-center text-[10px] font-medium text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
-                    {t("changeCharacterShort")}
-                  </span>
-                </button>
-
-                <div class="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex flex-wrap items-center gap-1.5">
+              <GroupedSection title={t("characterStatusTitle")}>
+                <FormRow label={t("activeCharacterLabel")}>
+                  <div class="flex items-center gap-2">
                     <Show when={isActive()}>
-                      <Badge tone="success">{t("activeCharacter")}</Badge>
-                    </Show>
-                    <Show when={defeated()}>
-                      <Badge tone="danger">{t("defeatedFull")}</Badge>
+                      <Badge tone="success">{t("board.activeCharacter")}</Badge>
                     </Show>
                     <Show when={!isActive() && !defeated()}>
                       <Button
                         size="sm"
-                        variant="accentSoft"
+                        variant="primary"
                         onClick={() => {
                           const who = props.who;
-                          const targetId = current().id;
+                          const id = current().id;
                           updateState((draft) => {
-                            draft.players[who].activeCharacterId = targetId;
+                            draft.players[who].activeCharacterId = id;
                           });
                         }}
                       >
-                        {t("setActive")}
+                        {t("setActiveCharacter")}
                       </Button>
                     </Show>
-                  </div>
-
-                  <Show
-                    when={defeated()}
-                    fallback={
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={openDefeatConfirm}
-                      >
-                        {t("markDefeated")}
-                      </Button>
-                    }
-                  >
-                    <Button
-                      size="sm"
-                      variant="accentSoft"
-                      onClick={() => {
-                        const targetId = current().id;
-                        updateState((draft) => {
-                          reviveCharacter(draft, targetId);
-                        });
-                      }}
-                    >
-                      {t("reviveCharacter")}
-                    </Button>
-                  </Show>
-                </div>
-              </div>
-
-              <GroupedSection title={t("baseAttributes")}>
-                <FormRow label={t("health")}>
-                  <div class="flex items-center gap-1.5">
                     <Show
-                      when={
-                        !defeated() &&
-                        current().variables.health <
-                          current().variables.maxHealth
+                      when={defeated()}
+                      fallback={
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => {
+                            const targetId = current().id;
+                            const name = characterName();
+                            openModal(() => (
+                              <ConfirmModal
+                                title={t("defeatConfirmTitle")}
+                                message={t("defeatConfirmMessage", { name })}
+                                confirmLabel={t("defeatConfirmButton")}
+                                confirmTone="danger"
+                                onConfirm={() =>
+                                  updateState((draft) => {
+                                    defeatCharacter(draft, targetId);
+                                  })
+                                }
+                              />
+                            ));
+                          }}
+                        >
+                          {t("defeatAction")}
+                        </Button>
                       }
                     >
                       <Button
                         size="sm"
-                        variant="subtle"
-                        onClick={() =>
-                          setCharacterVar("health", current().variables.maxHealth)
-                        }
+                        variant="primary"
+                        onClick={() => {
+                          const targetId = current().id;
+                          updateState((draft) => {
+                            reviveCharacter(draft, targetId);
+                          });
+                        }}
                       >
-                        {t("fullHealth")}
+                        {t("reviveAction")}
                       </Button>
                     </Show>
-                    <NumberStepper
-                      ariaLabel={t("health")}
-                      value={current().variables.health}
-                      min={defeated() ? 0 : 1}
-                      disabled={defeated()}
-                      onChange={(value) => setCharacterVar("health", value)}
-                    />
                   </div>
                 </FormRow>
-                <FormRow label={t("maxHealth")}>
+
+                <FormRow label={t("healthLabel")}>
                   <NumberStepper
-                    ariaLabel={t("maxHealth")}
-                    value={current().variables.maxHealth}
-                    min={1}
                     disabled={defeated()}
-                    onChange={(value) => setCharacterVar("maxHealth", value)}
+                    value={current().variables.health}
+                    min={defeated() ? 0 : 1}
+                    max={current().definition.varConfigs.health.upperBound}
+                    onChange={(val) => setCharVar("health", val)}
                   />
                 </FormRow>
-                <FormRow
-                  label={energyInfo().label}
-                  hint={
-                    energyInfo().isSpecial
-                      ? t("maxHint", { max: energyInfo().max })
-                      : t("currentMaxHint", {
-                          max: current().variables.maxEnergy,
-                        })
-                  }
-                >
-                  <div class="flex flex-wrap items-center justify-end gap-2">
-                    <Show
-                      when={energyInfo().max >= 1 && energyInfo().max <= 5}
-                      fallback={
-                        <Show when={energyInfo().max > 5}>
-                          <Button
-                            size="sm"
-                            variant="subtle"
-                            disabled={
-                              defeated() ||
-                              energyInfo().current >= energyInfo().max
-                            }
-                            onClick={() =>
-                              setCharacterVar(
-                                energyInfo().variableName,
-                                energyInfo().max,
-                              )
-                            }
-                          >
-                            {t("fullEnergy")}
-                          </Button>
-                        </Show>
-                      }
-                    >
-                      <div
-                        class="flex items-center gap-1"
-                        role="group"
-                        aria-label={energyInfo().label}
-                      >
-                        <For
-                          each={Array.from(
-                            { length: energyInfo().max },
-                            (_, idx) => idx + 1,
-                          )}
-                          keyed={(level) => level}
-                        >
-                          {(level) => {
-                            const filled = () =>
-                              energyInfo().current >= level();
-                            const nextValue = () =>
-                              energyInfo().current === level()
-                                ? level() - 1
-                                : level();
-                            return (
-                              <button
-                                type="button"
-                                disabled={defeated()}
-                                aria-label={t("energyPipAria", {
-                                  value: nextValue(),
-                                  label: energyInfo().label,
-                                })}
-                                title={t("energyPipAria", {
-                                  value: nextValue(),
-                                  label: energyInfo().label,
-                                })}
-                                onClick={() =>
-                                  setCharacterVar(
-                                    energyInfo().variableName,
-                                    nextValue(),
-                                  )
-                                }
-                                class={[
-                                  "w-4 h-4 rounded-full border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
-                                  filled()
-                                    ? energyInfo().isSpecial
-                                      ? "border-[var(--gi-editor-special-text)] bg-[var(--gi-editor-special-text)]"
-                                      : "border-[var(--gi-editor-energy-text)] bg-[var(--gi-editor-energy-text)]"
-                                    : "border-[var(--gi-editor-border-strong)] bg-transparent hover:border-[var(--gi-editor-text-secondary)]",
-                                ]}
-                              />
-                            );
-                          }}
-                        </For>
-                      </div>
-                    </Show>
-                    <NumberStepper
-                      ariaLabel={energyInfo().label}
-                      hideSteppers={
-                        energyInfo().max >= 1 && energyInfo().max <= 5
-                      }
-                      widthClass={
-                        energyInfo().max >= 1 && energyInfo().max <= 5
-                          ? "w-10"
-                          : undefined
-                      }
-                      value={energyInfo().current}
-                      min={0}
-                      disabled={defeated()}
-                      onChange={(value) =>
-                        setCharacterVar(energyInfo().variableName, value)
-                      }
-                    />
-                  </div>
+
+                <FormRow label={t("maxHealthLabel")}>
+                  <NumberStepper
+                    value={current().variables.maxHealth}
+                    min={current().definition.varConfigs.maxHealth.lowerBound}
+                    max={current().definition.varConfigs.maxHealth.upperBound}
+                    onChange={(val) => setCharVar("maxHealth", val)}
+                  />
                 </FormRow>
+
+                <FormRow label={energyInfo().label}>
+                  <NumberStepper
+                    disabled={defeated()}
+                    value={energyInfo().current}
+                    min={0}
+                    max={energyInfo().max}
+                    onChange={(val) =>
+                      setCharVar(energyInfo().variableName, val)
+                    }
+                  />
+                </FormRow>
+
                 <Show when={!energyInfo().isSpecial}>
-                  <FormRow label={t("maxEnergy")}>
+                  <FormRow label={t("maxEnergyLabel")}>
                     <NumberStepper
-                      ariaLabel={t("maxEnergy")}
                       value={current().variables.maxEnergy}
-                      min={0}
-                      disabled={defeated()}
-                      onChange={(value) => setCharacterVar("maxEnergy", value)}
+                      min={current().definition.varConfigs.maxEnergy.lowerBound}
+                      max={current().definition.varConfigs.maxEnergy.upperBound}
+                      onChange={(val) => setCharVar("maxEnergy", val)}
                     />
                   </FormRow>
                 </Show>
-                <FormRow label={t("elementAura")} stacked>
-                  <div class="flex flex-wrap gap-1.5">
-                    <For each={AURA_OPTIONS} keyed={(aura) => aura}>
+
+                <FormRow label={t("auraLabel")}>
+                  <div class="flex flex-wrap justify-end gap-1">
+                    <For each={AURA_OPTIONS}>
                       {(aura) => {
-                        const selected = () =>
-                          current().variables.aura === aura();
-                        const icons = () => AURA_META[aura()].iconIds;
+                        const selected = () => current().variables.aura === aura;
+                        const icons = AURA_META[aura].iconIds;
                         return (
                           <button
                             type="button"
                             disabled={defeated()}
-                            onClick={() => setCharacterVar("aura", aura())}
+                            title={getAuraLabel(aura, t)}
+                            onClick={() => setCharVar("aura", aura)}
                             class={[
-                              "inline-flex items-center gap-1 rounded-[8px] border px-2 py-1 text-[12px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
+                              "px-2 py-1 rounded-[7px] border text-[11px] font-medium flex items-center gap-1 cursor-pointer transition disabled:opacity-45",
                               selected()
                                 ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
-                                : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)]",
+                                : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]",
                             ]}
                           >
-                            <For each={icons()} keyed={(id) => id}>
-                              {(id) => (
+                            <For each={icons}>
+                              {(iconId) => (
                                 <img
-                                  src={getImageUrl({ id: id() }, "icon")}
+                                  src={getImageUrl({ id: iconId }, "icon")}
                                   alt=""
-                                  class="w-3.5 h-3.5 rounded-full object-cover block"
+                                  class="w-3.5 h-3.5 object-contain"
                                 />
                               )}
                             </For>
-                            <span>{getAuraLabel(aura(), t)}</span>
+                            <span>{getAuraLabel(aura, t)}</span>
                           </button>
                         );
                       }}
@@ -478,36 +437,57 @@ export function CharacterInspector(props: {
                 </FormRow>
               </GroupedSection>
 
-              <Show when={extraVariables().length > 0 || hasMissingExtraVars()}>
-                <DisclosureSection
-                  title={t("extraVariables")}
-                  summary={t("countItems", { count: extraVariables().length })}
-                  defaultOpen
-                >
-                  <VariableGrid
-                    entries={extraVariables()}
-                    varConfigs={extraVarConfigs()}
-                    disabled={defeated()}
-                    onChange={setCharacterVar}
-                    onRestoreDefaults={(defaults) => {
-                      const targetId = current().id;
-                      updateState((draft) => {
-                        const target = getCharacter(draft, targetId);
-                        if (!target) {
-                          return false;
-                        }
-                        Object.entries(defaults).forEach(([key, value]) => {
-                          target.variables[key] = value;
-                        });
-                      });
+              <Show when={extraVariables().length > 0 || missingExtraVars().length > 0}>
+                <DisclosureSection title={t("extraVariablesTitle")}>
+                  <For each={extraVariables()}>
+                    {([key, value]) => {
+                      const config = () => extraVarConfigs()[key];
+                      return (
+                        <FormRow
+                          label={key}
+                          description={(() => {
+                            const cfg = config();
+                            return cfg
+                              ? `${cfg.lowerBound} .. ${cfg.upperBound}`
+                              : undefined;
+                          })()}
+                        >
+                          <NumberStepper
+                            value={value}
+                            min={config()?.lowerBound}
+                            max={config()?.upperBound}
+                            onChange={(val) => setCharVar(key, val)}
+                          />
+                        </FormRow>
+                      );
                     }}
-                  />
+                  </For>
+                  <Show when={missingExtraVars().length > 0}>
+                    <div class="p-3 flex flex-wrap gap-1.5">
+                      <For each={missingExtraVars()}>
+                        {(key) => (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              setCharVar(
+                                key,
+                                extraVarConfigs()[key]?.initialValue ?? 0,
+                              )
+                            }
+                          >
+                            + {key}
+                          </Button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
                 </DisclosureSection>
               </Show>
 
-              <CharacterEntitiesSection
-                character={current()}
-                defeated={defeated()}
+              <EntityListPanel
+                target={{ kind: "characterEntities", characterId: current().id }}
+                characterContext={current()}
+                disabled={defeated()}
               />
             </div>
           );

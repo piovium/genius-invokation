@@ -17,9 +17,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, test } from "vitest";
 import { CURRENT_VERSION } from "@gi-tcg/core";
 import { createEditorHistory } from "../src/hooks/createEditorHistory";
-import { moveGridIndex } from "../src/inspector/modals/pickerNavigation";
 import { createDefaultGameState } from "../src/state/factory";
-import { computeDropPositionFromRect } from "../src/ui/dnd";
 
 describe("createEditorHistory", () => {
   test("restores snapshotVersion across replaceState, undo, and redo", () => {
@@ -118,33 +116,5 @@ describe("createEditorHistory", () => {
     } finally {
       dispose();
     }
-  });
-});
-
-describe("computeDropPositionFromRect & moveGridIndex", () => {
-  test("computes before/after drop position along both axes", () => {
-    const rect = { left: 100, top: 200, width: 80, height: 40 };
-    expect(computeDropPositionFromRect(rect, 130, 210, "horizontal")).toBe(
-      "before",
-    );
-    expect(computeDropPositionFromRect(rect, 150, 210, "horizontal")).toBe(
-      "after",
-    );
-    expect(computeDropPositionFromRect(rect, 130, 210, "vertical")).toBe(
-      "before",
-    );
-    expect(computeDropPositionFromRect(rect, 130, 225, "vertical")).toBe(
-      "after",
-    );
-  });
-
-  test("navigates 2D grids with wrapping and ragged last row", () => {
-    expect(moveGridIndex(0, 3, 5, "ArrowRight", true)).toBe(1);
-    expect(moveGridIndex(0, 3, 5, "ArrowRight", false)).toBeNull();
-    expect(moveGridIndex(0, 3, 5, "ArrowLeft", true)).toBe(4);
-    expect(moveGridIndex(2, 3, 5, "ArrowDown", true)).toBe(4);
-    expect(moveGridIndex(2, 3, 5, "ArrowUp", true)).toBe(2);
-    expect(moveGridIndex(1, 3, 5, "ArrowUp", true)).toBe(4);
-    expect(moveGridIndex(0, 3, 0, "ArrowDown", true)).toBeNull();
   });
 });

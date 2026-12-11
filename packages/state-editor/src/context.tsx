@@ -19,7 +19,6 @@ import type { GameState } from "@gi-tcg/core";
 import { createTranslator, type Locale, type Translator } from "./i18n";
 import type {
   EditorCatalog,
-  EditorDragItem,
   EditorSection,
   UpdateGameState,
 } from "./state/types";
@@ -39,8 +38,6 @@ export interface StateEditorContextValue {
     section: EditorSection,
     options?: SelectSectionOptions,
   ) => void;
-  readonly dragItem: Accessor<EditorDragItem | null>;
-  readonly setDragItem: (item: EditorDragItem | null) => void;
   readonly openModal: (modalCode: () => JSX.Element) => void;
   readonly locale: Accessor<Locale>;
   readonly setLocale: (locale: Locale) => void;

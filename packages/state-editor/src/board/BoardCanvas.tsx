@@ -14,89 +14,134 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { For, Show, createMemo } from "solid-js";
+import type { EntityState } from "@gi-tcg/core";
 import { useStateEditorContext } from "../context";
-import {
-  equipEntityWithConfirm,
-  openCharacterPickerModal,
-} from "../inspector/actions";
-import {
-  EDITABLE_PHASES,
-  EDITABLE_PHASE_SET,
-  getPhaseLabel,
-} from "../state/constants";
-import { getEntityList } from "../state/lookup";
-import { drawTopCard, moveEntity, swapCharacters } from "../state/mutations";
-import { canDropDragItem } from "../state/rules";
-import { isSameSection, sectionKey } from "../state/section";
-import type {
-  EditablePhase,
-  EditorDragItem,
-  EditorSection,
-  PlayerIndex,
-  ValidationIssue,
-} from "../state/types";
+import { getDefinitionName, getImageUrl } from "../state/catalog";
+import { getPhaseShortLabel } from "../state/constants";
+import { getEntityCounterValue, isSameSection, sectionKey } from "../state/ops";
+import type { EditorSection, PlayerIndex, ValidationIssue } from "../state/types";
 import { Badge, IssueBadge } from "../ui/Controls";
-import { CharacterTile, createWheelStepper } from "./CharacterTile";
-import {
-  CombatStatusZoneCard,
-  DiceRailCard,
-  EntityGridZoneCard,
-  HandsDockCard,
-  PileStackCard,
-} from "./ZoneCards";
+import { DiceIcon } from "../ui/DiceIcon";
+import { CharacterTile } from "./CharacterTile";
 
-function PlayerEdgeDock(props: {
+function ZoneGridCard(props: {
+  title: string;
+  items: readonly EntityState[];
+  maxCount: number;
+  selected: boolean;
+  issueCount: number;
+  onSelect: () => void;
+}) {
+  const { locale, t } = useStateEditorContext();
+  const visible = () => props.items.slice(0, 4);
+  const emptyCount = () => Math.max(0, Math.min(4, props.maxCount) - visible().length);
+
+  return (
+    <button
+      type="button"
+      onClick={() => props.onSelect()}
+      class={[
+        "w-full h-full min-h-[92px] p-2 rounded-[12px] border text-left transition flex flex-col justify-between gap-1.5 cursor-pointer",
+        props.selected
+          ? "border-[var(--gi-editor-accent)] ring-2 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] shadow-sm"
+          : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+      ]}
+    >
+      <div class="flex items-center justify-between gap-1 w-full">
+        <span class="text-[11px] font-semibold truncate">{props.title}</span>
+        <div class="flex items-center gap-1 shrink-0">
+          <IssueBadge count={props.issueCount} />
+          <Badge class="text-[10px]">
+            {props.items.length}/{props.maxCount}
+          </Badge>
+        </div>
+      </div>
+
+      <div class="gi-zone-entity-grid mx-auto w-full">
+        <For each={visible()}>
+          {(entity) => {
+            const counter = () => getEntityCounterValue(entity);
+            return (
+              <div
+                title={getDefinitionName(entity.definition, locale())}
+                class="relative aspect-[7/10] rounded-[6px] overflow-hidden border border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-elevated)]"
+              >
+                <img
+                  src={getImageUrl(entity.definition, "card")}
+                  alt={getDefinitionName(entity.definition, locale())}
+                  draggable="false"
+                  class="w-full h-full object-cover"
+                />
+                <Show when={typeof counter() === "number"}>
+                  <span class="absolute right-0.5 bottom-0.5 min-w-4 h-4 px-1 rounded-full bg-black/85 border border-white/30 text-white text-[10px] font-bold flex items-center justify-center gi-tabular">
+                    {counter()}
+                  </span>
+                </Show>
+              </div>
+            );
+          }}
+        </For>
+        <For each={Array.from({ length: emptyCount() })}>
+          {() => (
+            <div
+              aria-hidden="true"
+              class="aspect-[7/10] rounded-[6px] border border-dashed border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] flex items-center justify-center text-[11px] text-[var(--gi-editor-text-tertiary)]"
+            >
+              +
+            </div>
+          )}
+        </For>
+      </div>
+
+      <Show when={props.items.length > 4}>
+        <div class="text-[10px] text-[var(--gi-editor-text-secondary)] text-center gi-tabular">
+          {t("board.moreCount", { count: props.items.length - 4 })}
+        </div>
+      </Show>
+    </button>
+  );
+}
+
+function PlayerHalfBoard(props: {
   who: PlayerIndex;
   mirrored?: boolean;
   issueCounts: ReadonlyMap<string, number>;
 }) {
-  const {
-    gameState,
-    updateState,
-    selectedSection,
-    selectSection,
-    notify,
-    t,
-  } = useStateEditorContext();
+  const { gameState, updateState, selectedSection, selectSection, locale, t } =
+    useStateEditorContext();
   const player = () => gameState().players[props.who];
   const isCurrentTurn = () => gameState().currentTurn === props.who;
-  const isActive = (section: EditorSection) =>
+  const isSelected = (section: EditorSection) =>
     isSameSection(selectedSection(), section);
   const issueCount = (section: EditorSection) =>
     props.issueCounts.get(sectionKey(section)) ?? 0;
 
-  const canDropToCollection = (
-    item: EditorDragItem,
-    area: "hands" | "pile",
-  ) =>
-    canDropDragItem(gameState(), item, {
-      kind: "collection",
-      who: props.who,
-      area,
-    });
+  const openChar = (characterIndex: number) => {
+    const mobile =
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 959.98px)").matches;
+    selectSection(
+      { kind: "character", who: props.who, characterIndex },
+      { openInspector: !mobile ? false : false },
+    );
+  };
 
-  const canDrawOne = () =>
-    player().pile.length > 0 &&
-    player().hands.length < gameState().config.maxHandsCount;
-
-  const playerInfoSelected = () => isActive({ kind: "playerInfo", who: props.who });
-
-  return (
-    <div class="gi-player-edge-dock flex items-center gap-2 min-w-0">
+  const edgeDock = (
+    <div class="flex items-center gap-2 flex-wrap min-w-0">
       <div
         class={[
-          "gi-player-identity inline-flex items-center gap-1 rounded-full px-2 py-1 border transition-all shrink-0 min-w-0",
-          playerInfoSelected()
+          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 border transition shrink-0",
+          isSelected({ kind: "playerInfo", who: props.who })
             ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] ring-1 ring-[var(--gi-editor-accent)]"
-            : "border-transparent bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
         ]}
       >
         <button
           type="button"
           title={t("board.flipTurnTitle")}
           aria-label={t("board.flipTurnTitle")}
-          onClick={(event) => {
-            event.stopPropagation();
+          onClick={(e) => {
+            e.stopPropagation();
             const who = props.who;
             updateState((draft) => {
               if (draft.currentTurn === who) {
@@ -110,385 +155,238 @@ function PlayerEdgeDock(props: {
           <span
             aria-hidden="true"
             class={[
-              "w-2 h-2 rounded-full transition-all",
+              "w-2.5 h-2.5 rounded-full transition",
               isCurrentTurn()
-                ? "gi-turn-dot-active bg-[var(--gi-editor-success)]"
+                ? "bg-[var(--gi-editor-success)] ring-2 ring-[var(--gi-editor-success-soft)]"
                 : "bg-[var(--gi-editor-border-strong)]",
             ]}
           />
         </button>
-
         <button
           type="button"
-          aria-pressed={playerInfoSelected() ? "true" : "false"}
-          title={t("board.playerPillHint")}
           onClick={() => selectSection({ kind: "playerInfo", who: props.who })}
-          class="gi-player-identity-btn inline-flex items-center gap-1.5 min-w-0 cursor-pointer text-left"
+          class="text-[12px] font-semibold cursor-pointer flex items-center gap-1.5"
         >
-          <span class="gi-board-player-title text-[12px] font-semibold text-[var(--gi-editor-text)] whitespace-nowrap">
-            {t("playerLabel", { who: props.who })}
-          </span>
-          <span class="gi-board-meta text-[11px] font-normal text-[var(--gi-editor-text-tertiary)] whitespace-nowrap">
-            {props.who === 0 ? t("selfSide") : t("opponentSide")}
-          </span>
-          <IssueBadge
-            count={issueCount({ kind: "playerInfo", who: props.who })}
-          />
+          <span>{t("playerShort", { who: props.who })}</span>
           <Show when={player().declaredEnd}>
-            <Badge tone="warning">{t("declaredEnd")}</Badge>
+            <Badge tone="warning">{t("endedBadge")}</Badge>
           </Show>
-          <Show when={player().hasDefeated}>
-            <Badge tone="danger">{t("hasDefeated")}</Badge>
-          </Show>
-          <Show when={player().legendUsed}>
-            <Badge tone="special">{t("legendUsed")}</Badge>
-          </Show>
-          <Show when={player().roundSkillLog.size > 0}>
-            <span class="text-[10px] text-[var(--gi-editor-text-tertiary)] gi-tabular whitespace-nowrap">
-              {t("skillLogCount", { count: player().roundSkillLog.size })}
-            </span>
-          </Show>
+          <IssueBadge count={issueCount({ kind: "playerInfo", who: props.who })} />
         </button>
       </div>
 
-      <HandsDockCard
-        who={props.who}
-        mirrored={props.mirrored}
-        items={player().hands}
-        max={gameState().config.maxHandsCount}
-        issueCount={issueCount({ kind: "hands", who: props.who })}
-        isSelected={isActive({ kind: "hands", who: props.who })}
-        onClick={() => selectSection({ kind: "hands", who: props.who })}
-        canAcceptDrop={(item) => canDropToCollection(item, "hands")}
-        onDropItem={(item) => {
-          if (item.kind === "entity") {
-            const who = props.who;
-            updateState((draft) => {
-              moveEntity(draft, item.target, item.index, {
-                kind: "collection",
-                who,
-                area: "hands",
-              });
-            });
-          }
-        }}
-      />
-
-      <PileStackCard
-        who={props.who}
-        items={player().pile}
-        max={gameState().config.maxPileCount}
-        issueCount={issueCount({ kind: "pile", who: props.who })}
-        canDrawOne={canDrawOne()}
-        onDrawOne={() => {
-          const who = props.who;
-          updateState((draft) => {
-            drawTopCard(draft, who, 1);
-          });
-          notify(t("toast.drewCard", { who }));
-        }}
-        isSelected={isActive({ kind: "pile", who: props.who })}
-        onClick={() => selectSection({ kind: "pile", who: props.who })}
-        canAcceptDrop={(item) => canDropToCollection(item, "pile")}
-        onDropItem={(item) => {
-          if (item.kind === "entity") {
-            const who = props.who;
-            updateState((draft) => {
-              moveEntity(draft, item.target, item.index, {
-                kind: "collection",
-                who,
-                area: "pile",
-              });
-            });
-          }
-        }}
-      />
-    </div>
-  );
-}
-
-function PlayerBattlefield(props: {
-  who: PlayerIndex;
-  mirrored?: boolean;
-  issueCounts: ReadonlyMap<string, number>;
-}) {
-  const {
-    gameState,
-    updateState,
-    openModal,
-    locale,
-    selectedSection,
-    selectSection,
-    t,
-  } = useStateEditorContext();
-  const player = () => gameState().players[props.who];
-  const isActive = (section: EditorSection) =>
-    isSameSection(selectedSection(), section);
-  const issueCount = (section: EditorSection) =>
-    props.issueCounts.get(sectionKey(section)) ?? 0;
-
-  const canDropToCharacter = (item: EditorDragItem, characterIndex: number) =>
-    canDropDragItem(gameState(), item, {
-      kind: "character",
-      who: props.who,
-      characterIndex,
-    });
-
-  const handleDropToCharacter = (
-    item: EditorDragItem,
-    characterIndex: number,
-  ) => {
-    const who = props.who;
-    if (item.kind === "character") {
-      updateState((draft) =>
-        swapCharacters(draft, who, item.index, characterIndex),
-      );
-      selectSection({ kind: "character", who, characterIndex });
-      return;
-    }
-    if (item.kind !== "entity") {
-      return;
-    }
-    const targetCharacter = player().characters[characterIndex];
-    const entity = getEntityList(gameState(), item.target)?.[item.index];
-    if (!targetCharacter || !entity) {
-      return;
-    }
-    if (entity.definition.type === "equipment") {
-      equipEntityWithConfirm(
-        { gameState, updateState, openModal, locale, t },
-        item.target,
-        entity,
-        item.index,
-        who,
-        targetCharacter.id,
-      );
-      return;
-    }
-    updateState((draft) => {
-      moveEntity(draft, item.target, item.index, {
-        kind: "characterEntities",
-        characterId: targetCharacter.id,
-      });
-    });
-  };
-
-  const canDropToArea = (
-    item: EditorDragItem,
-    area: "supports" | "summons" | "combatStatuses",
-  ) =>
-    canDropDragItem(gameState(), item, {
-      kind: "area",
-      who: props.who,
-      area,
-    });
-
-  const handleDropToArea = (
-    item: EditorDragItem,
-    area: "supports" | "summons" | "combatStatuses",
-  ) => {
-    if (item.kind !== "entity") {
-      return;
-    }
-    const who = props.who;
-    updateState((draft) => {
-      moveEntity(draft, item.target, item.index, {
-        kind: "area",
-        who,
-        area,
-      });
-    });
-  };
-
-  const combatStatusCard = () => (
-    <CombatStatusZoneCard
-      who={props.who}
-      items={player().combatStatuses}
-      issueCount={issueCount({ kind: "combatStatuses", who: props.who })}
-      isSelected={isActive({ kind: "combatStatuses", who: props.who })}
-      onClick={() => selectSection({ kind: "combatStatuses", who: props.who })}
-      canAcceptDrop={(item) => canDropToArea(item, "combatStatuses")}
-      onDropItem={(item) => handleDropToArea(item, "combatStatuses")}
-    />
-  );
-
-  const charactersGrid = () => (
-    <div class="gi-board-chars-grid">
-      <For each={[0, 1, 2]}>
-        {(characterIndex) => {
-          const character = () => player().characters[characterIndex] ?? null;
-          return (
-            <CharacterTile
-              who={props.who}
-              index={characterIndex}
-              mirrored={props.mirrored}
-              character={character()}
-              isActive={Boolean(
-                character() && player().activeCharacterId === character()?.id,
-              )}
-              issueCount={issueCount({
-                kind: "character",
-                who: props.who,
-                characterIndex,
-              })}
-              isSelected={isActive({
-                kind: "character",
-                who: props.who,
-                characterIndex,
-              })}
-              onClick={() => {
-                const section = {
-                  kind: "character",
-                  who: props.who,
-                  characterIndex,
-                } as const;
-                selectSection(section, {
-                  openInspector: isSameSection(selectedSection(), section),
-                });
-              }}
-              onDoubleClick={() => {
-                const current = character();
-                const who = props.who;
-                if (!current) {
-                  openCharacterPickerModal(
-                    { gameState, updateState, openModal },
-                    who,
-                    characterIndex,
-                    "replace",
-                  );
-                  return;
-                }
-                if (
-                  current.variables.alive !== 0 &&
-                  player().activeCharacterId !== current.id
-                ) {
-                  updateState((draft) => {
-                    draft.players[who].activeCharacterId = current.id;
-                  });
-                }
-              }}
-              canAcceptDrop={(item) => canDropToCharacter(item, characterIndex)}
-              onDropItem={(item) => handleDropToCharacter(item, characterIndex)}
-            />
-          );
-        }}
-      </For>
-    </div>
-  );
-
-  return (
-    <div
-      class={[
-        "gi-board-battlefield min-h-0 flex-1",
-        props.mirrored ? "gi-board-battlefield-mirrored" : "",
-      ]}
-    >
-      <div class="gi-board-supports min-w-0 min-h-0">
-        <EntityGridZoneCard
-          who={props.who}
-          area="supports"
-          title={t("supports")}
-          items={player().supports}
-          max={gameState().config.maxSupportsCount}
-          issueCount={issueCount({ kind: "supports", who: props.who })}
-          isSelected={isActive({ kind: "supports", who: props.who })}
-          onClick={() => selectSection({ kind: "supports", who: props.who })}
-          canAcceptDrop={(item) => canDropToArea(item, "supports")}
-          onDropItem={(item) => handleDropToArea(item, "supports")}
-        />
-      </div>
-
-      <div class="gi-board-center flex flex-col justify-between gap-1.5 min-w-0 min-h-0">
-        <Show
-          when={props.mirrored}
-          fallback={
-            <>
-              {combatStatusCard()}
-              {charactersGrid()}
-            </>
-          }
-        >
-          {charactersGrid()}
-          {combatStatusCard()}
-        </Show>
-      </div>
-
-      <div class="gi-board-summons min-w-0 min-h-0">
-        <EntityGridZoneCard
-          who={props.who}
-          area="summons"
-          title={t("summons")}
-          items={player().summons}
-          max={gameState().config.maxSummonsCount}
-          issueCount={issueCount({ kind: "summons", who: props.who })}
-          isSelected={isActive({ kind: "summons", who: props.who })}
-          onClick={() => selectSection({ kind: "summons", who: props.who })}
-          canAcceptDrop={(item) => canDropToArea(item, "summons")}
-          onDropItem={(item) => handleDropToArea(item, "summons")}
-        />
-      </div>
-
-      <div class="gi-board-dice min-w-0 min-h-0 flex">
-        <DiceRailCard
-          dice={player().dice}
-          max={gameState().config.maxDiceCount}
-          issueCount={issueCount({ kind: "dice", who: props.who })}
-          isSelected={isActive({ kind: "dice", who: props.who })}
-          onClick={() => selectSection({ kind: "dice", who: props.who })}
-        />
-      </div>
-    </div>
-  );
-}
-
-function PlayerBoardPanel(props: {
-  who: PlayerIndex;
-  mirrored?: boolean;
-  issueCounts: ReadonlyMap<string, number>;
-}) {
-  const { gameState } = useStateEditorContext();
-  const isCurrentTurn = () => gameState().currentTurn === props.who;
-
-  return (
-    <div
-      class="gi-player-panel min-h-0"
-      data-side={props.who === 0 ? "self" : "opp"}
-      data-current-turn={isCurrentTurn() ? "true" : "false"}
-    >
-      <Show
-        when={props.mirrored}
-        fallback={
-          <>
-            <PlayerBattlefield
-              who={props.who}
-              issueCounts={props.issueCounts}
-            />
-            <PlayerEdgeDock
-              who={props.who}
-              issueCounts={props.issueCounts}
-            />
-          </>
-        }
+      <button
+        type="button"
+        onClick={() => selectSection({ kind: "deckImport", who: props.who })}
+        class={[
+          "px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition",
+          isSelected({ kind: "deckImport", who: props.who })
+            ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)]"
+            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)] text-[var(--gi-editor-text-secondary)]",
+        ]}
       >
-        <PlayerEdgeDock
-          who={props.who}
-          mirrored
-          issueCounts={props.issueCounts}
-        />
-        <PlayerBattlefield
-          who={props.who}
-          mirrored
-          issueCounts={props.issueCounts}
-        />
-      </Show>
+        {t("deck")}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => selectSection({ kind: "hands", who: props.who })}
+        class={[
+          "flex-1 min-w-[140px] px-2.5 py-1 rounded-[10px] border flex items-center justify-between gap-2 cursor-pointer transition",
+          isSelected({ kind: "hands", who: props.who })
+            ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+        ]}
+      >
+        <div class="flex items-center gap-1 overflow-x-auto gi-editor-scroll min-h-[28px]">
+          <Show
+            when={player().hands.length > 0}
+            fallback={
+              <span class="text-[11px] text-[var(--gi-editor-text-tertiary)]">
+                {t("hands")} · 0
+              </span>
+            }
+          >
+            <For each={player().hands.slice(0, 8)}>
+              {(card) => (
+                <img
+                  src={getImageUrl(card.definition, "card")}
+                  alt={getDefinitionName(card.definition, locale())}
+                  draggable="false"
+                  class="gi-hand-thumb aspect-[7/12] rounded-[4px] object-cover border border-[var(--gi-editor-border)] shrink-0"
+                />
+              )}
+            </For>
+            <Show when={player().hands.length > 8}>
+              <Badge>+{player().hands.length - 8}</Badge>
+            </Show>
+          </Show>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <IssueBadge count={issueCount({ kind: "hands", who: props.who })} />
+          <Badge>
+            {player().hands.length}/{gameState().config.maxHandsCount}
+          </Badge>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => selectSection({ kind: "pile", who: props.who })}
+        class={[
+          "px-2.5 py-1 rounded-[10px] border flex items-center gap-1.5 cursor-pointer transition shrink-0",
+          isSelected({ kind: "pile", who: props.who })
+            ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+        ]}
+      >
+        <span class="text-[11px] font-medium">{t("pile")}</span>
+        <IssueBadge count={issueCount({ kind: "pile", who: props.who })} />
+        <Badge>{player().pile.length}</Badge>
+      </button>
+    </div>
+  );
+
+  const battlefield = (
+    <div class="gi-board-battlefield">
+      <ZoneGridCard
+        title={t("supports")}
+        items={player().supports}
+        maxCount={gameState().config.maxSupportsCount}
+        selected={isSelected({ kind: "supports", who: props.who })}
+        issueCount={issueCount({ kind: "supports", who: props.who })}
+        onSelect={() => selectSection({ kind: "supports", who: props.who })}
+      />
+
+      <div class="gi-board-center flex flex-col justify-between gap-2 min-w-0">
+        <div class="gi-board-chars-grid">
+          <For each={[0, 1, 2]}>
+            {(index) => {
+              const ch = () => player().characters[index] ?? null;
+              const charSection = (): EditorSection => ({
+                kind: "character",
+                who: props.who,
+                characterIndex: index,
+              });
+              return (
+                <CharacterTile
+                  who={props.who}
+                  index={index}
+                  mirrored={props.mirrored}
+                  character={ch()}
+                  isActive={Boolean(ch() && ch()?.id === player().activeCharacterId)}
+                  isSelected={isSelected(charSection())}
+                  issueCount={issueCount(charSection())}
+                  onClick={() => openChar(index)}
+                  onDoubleClick={() => {
+                    const target = ch();
+                    if (target && target.variables.alive !== 0) {
+                      const who = props.who;
+                      updateState((draft) => {
+                        draft.players[who].activeCharacterId = target.id;
+                      });
+                    }
+                    selectSection(charSection(), { openInspector: true });
+                  }}
+                />
+              );
+            }}
+          </For>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => selectSection({ kind: "combatStatuses", who: props.who })}
+          class={[
+            "px-2.5 py-1.5 rounded-[10px] border flex items-center justify-between gap-2 cursor-pointer transition",
+            isSelected({ kind: "combatStatuses", who: props.who })
+              ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+              : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+          ]}
+        >
+          <span class="text-[11px] font-semibold shrink-0">
+            {t("combatStatuses")}
+          </span>
+          <div class="flex items-center gap-1 overflow-x-auto gi-editor-scroll">
+            <Show
+              when={player().combatStatuses.length > 0}
+              fallback={
+                <span class="text-[11px] text-[var(--gi-editor-text-tertiary)]">
+                  0
+                </span>
+              }
+            >
+              <For each={player().combatStatuses.slice(0, 6)}>
+                {(entity) => (
+                  <img
+                    src={getImageUrl(entity.definition, "icon")}
+                    alt={getDefinitionName(entity.definition, locale())}
+                    draggable="false"
+                    class="gi-status-icon rounded-[4px] object-contain border border-[var(--gi-editor-border)] bg-black/25 shrink-0"
+                  />
+                )}
+              </For>
+              <Show when={player().combatStatuses.length > 6}>
+                <Badge>+{player().combatStatuses.length - 6}</Badge>
+              </Show>
+            </Show>
+          </div>
+          <IssueBadge count={issueCount({ kind: "combatStatuses", who: props.who })} />
+        </button>
+      </div>
+
+      <ZoneGridCard
+        title={t("summons")}
+        items={player().summons}
+        maxCount={gameState().config.maxSummonsCount}
+        selected={isSelected({ kind: "summons", who: props.who })}
+        issueCount={issueCount({ kind: "summons", who: props.who })}
+        onSelect={() => selectSection({ kind: "summons", who: props.who })}
+      />
+
+      <button
+        type="button"
+        onClick={() => selectSection({ kind: "dice", who: props.who })}
+        class={[
+          "gi-dice-rail p-1.5 rounded-[12px] border flex flex-col items-center justify-between gap-1 cursor-pointer transition",
+          isSelected({ kind: "dice", who: props.who })
+            ? "border-[var(--gi-editor-accent)] ring-2 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+            : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)]",
+        ]}
+      >
+        <div class="gi-dice-rail-list flex flex-col items-center">
+          <For each={player().dice.slice(0, 8)}>
+            {(dice) => <DiceIcon type={dice} class="gi-dice-strip-icon shrink-0" />}
+          </For>
+          <Show when={player().dice.length === 0}>
+            <span class="text-[11px] text-[var(--gi-editor-text-tertiary)] py-2">
+              0
+            </span>
+          </Show>
+        </div>
+        <div class="flex items-center gap-0.5">
+          <IssueBadge count={issueCount({ kind: "dice", who: props.who })} />
+          <Badge class="text-[10px]">{player().dice.length}</Badge>
+        </div>
+      </button>
+    </div>
+  );
+
+  return (
+    <div
+      data-side={props.mirrored ? "opp" : "self"}
+      data-current-turn={isCurrentTurn()}
+      class="gi-player-panel"
+    >
+      {props.mirrored ? edgeDock : battlefield}
+      {props.mirrored ? battlefield : edgeDock}
     </div>
   );
 }
 
 export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
-  const { gameState, updateState, selectedSection, selectSection, t } =
+  const { gameState, selectedSection, selectSection, t } =
     useStateEditorContext();
-  const globalSelected = () => selectedSection().kind === "global";
 
   const issueCounts = createMemo(() => {
     const map = new Map<string, number>();
@@ -502,148 +400,34 @@ export function BoardCanvas(props: { issues: readonly ValidationIssue[] }) {
     return map;
   });
 
-  const minRound = () =>
-    gameState().phase === "initHands" || gameState().phase === "initActives"
-      ? 0
-      : 1;
-  const maxRound = () => Math.max(1, gameState().config.maxRoundsCount - 1);
-
-  const adjustRound = (delta: number, coalesce = false) => {
-    const floor = minRound();
-    const ceiling = maxRound();
-    updateState(
-      (draft) => {
-        const next = Math.min(ceiling, Math.max(floor, draft.roundNumber + delta));
-        if (next === draft.roundNumber) {
-          return false;
-        }
-        draft.roundNumber = next;
-      },
-      coalesce ? { coalesceKey: "global:round" } : undefined,
-    );
-  };
-
-  const onRoundWheel = createWheelStepper((delta) => adjustRound(delta, true));
-
-  const cyclePhase = (reverse = false) => {
-    const current = gameState().phase;
-    const idx = EDITABLE_PHASE_SET.has(current)
-      ? EDITABLE_PHASES.indexOf(current as EditablePhase)
-      : -1;
-    const nextIndex = reverse
-      ? (idx <= 0 ? EDITABLE_PHASES.length - 1 : idx - 1)
-      : (idx + 1) % EDITABLE_PHASES.length;
-    const nextPhase = EDITABLE_PHASES[nextIndex];
-    updateState((draft) => {
-      draft.phase = nextPhase;
-    });
-  };
+  const globalSelected = () =>
+    isSameSection(selectedSection(), { kind: "global" });
 
   return (
-    <div class="gi-board-inner">
-      <PlayerBoardPanel who={1} mirrored issueCounts={issueCounts()} />
+    <div class="gi-board-inner gi-editor-scroll">
+      <PlayerHalfBoard who={1} mirrored issueCounts={issueCounts()} />
 
       <div class="gi-global-divider">
-        <div
+        <button
+          type="button"
+          onClick={() => selectSection({ kind: "global" })}
           class={[
-            "gi-global-bar inline-flex flex-wrap items-center justify-center gap-1 rounded-full border px-2.5 py-0.5 shadow-[var(--gi-editor-shadow)] transition-all",
+            "px-3.5 py-1 rounded-full border backdrop-blur-md flex items-center gap-2.5 text-[12px] font-semibold transition cursor-pointer shadow-sm",
             globalSelected()
-              ? "gi-global-bar-selected border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)]"
-              : "border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92",
+              ? "border-[var(--gi-editor-accent)] ring-2 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)]"
+              : "border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)] hover:border-[var(--gi-editor-accent)]",
           ]}
         >
-          <button
-            type="button"
-            aria-pressed={globalSelected() ? "true" : "false"}
-            onClick={() => selectSection({ kind: "global" })}
-            class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[12px] font-semibold text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-zone-hover)] transition-colors cursor-pointer"
-          >
-            <span class="gi-board-player-title whitespace-nowrap">
-              {t("globalTitle")}
-            </span>
-            <IssueBadge count={issueCounts().get("global") ?? 0} />
-          </button>
-
-          <span
-            aria-hidden="true"
-            class="h-3.5 w-px bg-[var(--gi-editor-separator)]"
-          />
-
-          <div
-            title={t("board.roundScrollHint")}
-            onWheel={onRoundWheel}
-            class="gi-round-capsule inline-flex items-center rounded-full px-1 py-0.5 hover:bg-[var(--gi-editor-zone-hover)] transition-colors gi-tabular"
-          >
-            <button
-              type="button"
-              aria-label={t("decrease")}
-              disabled={gameState().roundNumber <= minRound()}
-              onClick={() => adjustRound(-1)}
-              class="gi-round-step text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              onClick={() => selectSection({ kind: "global" })}
-              class="px-1.5 py-0.5 text-[11px] font-medium text-[var(--gi-editor-text)] whitespace-nowrap cursor-pointer"
-            >
-              {t("roundBadge", { round: gameState().roundNumber })}
-            </button>
-            <button
-              type="button"
-              aria-label={t("increase")}
-              disabled={gameState().roundNumber >= maxRound()}
-              onClick={() => adjustRound(1)}
-              class="gi-round-step text-[11px] font-semibold text-[var(--gi-editor-text-secondary)] hover:text-[var(--gi-editor-text)] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-            >
-              +
-            </button>
-          </div>
-
-          <span
-            aria-hidden="true"
-            class="h-3.5 w-px bg-[var(--gi-editor-separator)]"
-          />
-
-          <button
-            type="button"
-            title={t("board.cyclePhaseTitle")}
-            onClick={(event) => cyclePhase(event.shiftKey)}
-            class="px-2 py-1 rounded-full text-[11px] font-medium text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-zone-hover)] hover:text-[var(--gi-editor-text)] cursor-pointer transition-colors"
-          >
-            {getPhaseLabel(gameState().phase, t)}
-          </button>
-
-          <span
-            aria-hidden="true"
-            class="h-3.5 w-px bg-[var(--gi-editor-separator)]"
-          />
-
-          <button
-            type="button"
-            title={t("board.flipTurnTitle")}
-            onClick={() =>
-              updateState((draft) => {
-                draft.currentTurn = draft.currentTurn === 0 ? 1 : 0;
-              })
-            }
-            class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium text-[var(--gi-editor-text-secondary)] hover:bg-[var(--gi-editor-zone-hover)] hover:text-[var(--gi-editor-text)] cursor-pointer transition-colors"
-          >
-            <span
-              aria-hidden="true"
-              class="text-[9px] text-[var(--gi-editor-success-text)]"
-            >
-              {gameState().currentTurn === 1 ? "▲" : "▼"}
-            </span>
-            <span>
-              {t("currentTurnSummary", { who: gameState().currentTurn })}
-            </span>
-          </button>
-        </div>
+          <span class="gi-tabular">
+            {t("roundBadge", { round: gameState().roundNumber })}
+          </span>
+          <span class="text-[var(--gi-editor-border-strong)]">·</span>
+          <span>{getPhaseShortLabel(gameState().phase, t)}</span>
+          <IssueBadge count={issueCounts().get("global") ?? 0} />
+        </button>
       </div>
 
-      <PlayerBoardPanel who={0} issueCounts={issueCounts()} />
+      <PlayerHalfBoard who={0} issueCounts={issueCounts()} />
     </div>
   );
 }

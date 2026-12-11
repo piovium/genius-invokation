@@ -24,21 +24,17 @@ import getData from "@gi-tcg/data";
 import { CURRENT_VERSION, Game, type GameState } from "@gi-tcg/core";
 import { Aura, DiceType } from "@gi-tcg/typings";
 import { GameStateEditor } from "./GameStateEditor";
+import { cloneGameState, createDefaultGameState, normalizeEditableInitialState } from "./state/factory";
+import { addEntity, canEquipToCharacter, setDicePreset } from "./state/ops";
+import { createEntityState } from "./state/factory";
 import {
-  addEntity,
   buildStateShareUrl,
-  canEquipToCharacter,
-  cloneGameState,
-  createDefaultGameState,
-  createEntityState,
   decodeStateUrlToken,
-  normalizeEditableInitialState,
   parseStateSnapshot,
   readStateHashParam,
   serializeStateSnapshot,
-  setDicePreset,
-  type MutableDraft,
-} from "./state";
+} from "./state/serialization";
+import type { MutableDraft } from "./state/types";
 import { Button } from "./ui/Controls";
 
 const STORAGE_KEY = "gi-tcg-state-editor-latest";
@@ -261,10 +257,10 @@ function App() {
           }
         >
           <div class="flex items-center gap-1">
-            <Button size="sm" variant="accentSoft" onClick={loadSample}>
+            <Button size="sm" variant="primary" onClick={loadSample}>
               示例对局
             </Button>
-            <Button size="sm" variant="subtle" onClick={resetBlank}>
+            <Button size="sm" variant="ghost" onClick={resetBlank}>
               空白
             </Button>
           </div>

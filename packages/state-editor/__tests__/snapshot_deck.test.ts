@@ -22,24 +22,22 @@ import {
 } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
 import {
-  addAttachment,
-  addEntity,
-  buildTeamPresetDice,
+  encodePlayerDeckShareCode,
+  parseDeckShareCode,
+} from "../src/state/catalog";
+import { buildTeamPresetDice, getPlayerTeamDiceTypes } from "../src/state/constants";
+import {
   cloneGameState,
   createCharacterState,
   createDefaultGameState,
   createEntityState,
-  getPlayerTeamDiceTypes,
-  importDeck,
-  parseStateSnapshot,
-  removeCharacter,
-  serializeStateSnapshot,
-  type MutableDraft,
-} from "../src/state";
+} from "../src/state/factory";
+import { addAttachment, addEntity, importDeck, removeCharacter } from "../src/state/ops";
 import {
-  encodePlayerDeckShareCode,
-  parseDeckShareCode,
-} from "../src/state/assets";
+  parseStateSnapshot,
+  serializeStateSnapshot,
+} from "../src/state/serialization";
+import type { MutableDraft } from "../src/state/types";
 
 const SAMPLE_DECK_CODE =
   "FZDByRUNGRCB0WoNFlGgWpEPE0AB9TAPFGCB9kgWGIERCoEQDLFADcQQDPFgacYWDJAA";

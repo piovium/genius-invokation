@@ -26,24 +26,22 @@ import {
   clearBattlefield,
   fillAllEnergy,
   healAllCharacters,
-} from "../state/mutations";
+} from "../state/ops";
 import {
   Button,
+  DisclosureSection,
   EmptyState,
   FormRow,
+  GroupedSection,
+  InspectorHeader,
   NumberStepper,
+  RawJsonEditor,
   SegmentedControl,
   SelectField,
   Switch,
 } from "../ui/Controls";
-import { EntityRow } from "../ui/EntityRow";
-import { ConfirmModal } from "../ui/Modal";
-import {
-  DisclosureSection,
-  GroupedSection,
-  InspectorHeader,
-} from "../ui/Surface";
-import { ExtensionModal } from "./modals/ExtensionModal";
+import { ConfirmModal, Modal, useModalContext } from "../ui/Dialog";
+import { ChevronRightIcon } from "../ui/Icons";
 
 type NumericConfigKey = {
   [K in keyof GameConfig]: GameConfig[K] extends number ? K : never;
@@ -64,17 +62,62 @@ const NUMERIC_CONFIG_FIELDS: readonly {
   { key: "maxDiceCount", min: 0 },
 ];
 
+function ExtensionJsonModal(props: { extensionId: number }) {
+  const { gameState, updateState, t } = useStateEditorContext();
+  const { close } = useModalContext();
+  const extension = () =>
+    gameState().extensions.find((ext) => ext.definition.id === props.extensionId);
+  return (
+    <Show
+      when={extension()}
+      fallback={
+        <Modal
+          title={t("extensionFallback", { id: props.extensionId })}
+          size="sm"
+          footer={<Button onClick={close}>{t("close")}</Button>}
+        >
+          <EmptyState title={t("entityNotFound")} />
+        </Modal>
+      }
+    >
+      {(ext) => (
+        <Modal
+          title={
+            ext().definition.description ||
+            t("extensionFallback", { id: props.extensionId })
+          }
+          subtitle={`Extension #${props.extensionId}`}
+          size="md"
+          footer={<Button variant="primary" onClick={close}>{t("done")}</Button>}
+        >
+          <RawJsonEditor
+            value={ext().state}
+            rows={12}
+            onChange={(nextVal) => {
+              const extId = props.extensionId;
+              updateState((draft) => {
+                const target = draft.extensions.find(
+                  (item) => item.definition.id === extId,
+                );
+                if (!target) {
+                  return false;
+                }
+                target.state = nextVal;
+              });
+            }}
+          />
+        </Modal>
+      )}
+    </Show>
+  );
+}
+
 export function GlobalInspector(props: { hasInitialValue: boolean }) {
   const { gameState, updateState, openModal, notify, t } =
     useStateEditorContext();
   const [scenarioTarget, setScenarioTarget] = createSignal<"both" | 0 | 1>(
     "both",
   );
-  const scenarioTargetOptions = createMemo(() => [
-    { value: "both" as const, label: t("targetBoth") },
-    { value: 0 as const, label: t("targetPlayer0") },
-    { value: 1 as const, label: t("targetPlayer1") },
-  ]);
 
   const phaseOptions = createMemo(() =>
     EDITABLE_PHASES.map((phase) => ({
@@ -82,25 +125,15 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       label: getPhaseShortLabel(phase, t),
     })),
   );
-
-  const prevPhaseOptions = createMemo(() => [
-    { value: "" as const, label: t("none") },
-    ...EDITABLE_PHASES.map((phase) => ({
-      value: phase,
-      label: getPhaseLabel(phase, t),
-    })),
-  ]);
-
   const playerOptions = createMemo(() => [
     { value: 0 as const, label: t("playerLabel", { who: 0 }) },
     { value: 1 as const, label: t("playerLabel", { who: 1 }) },
   ]);
-
-  const recreateBehaviorOptions = createMemo(() => [
-    { value: "takeMax" as const, label: "takeMax" },
-    { value: "overwrite" as const, label: "overwrite" },
+  const scenarioTargetOptions = createMemo(() => [
+    { value: "both" as const, label: t("targetBoth") },
+    { value: 0 as const, label: t("targetPlayer0") },
+    { value: 1 as const, label: t("targetPlayer1") },
   ]);
-
   const insufficientDiceOptions = createMemo(() =>
     getInsufficientDiceOptions(t),
   );
@@ -126,6 +159,10 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       draft.versionBehavior = { ...draft.versionBehavior, [key]: value };
     });
 
+  const openExtensionModal = (extensionId: number) => {
+    openModal(() => <ExtensionJsonModal extensionId={extensionId} />);
+  };
+
   return (
     <div class="space-y-5">
       <InspectorHeader title={t("globalInspectorTitle")} />
@@ -145,15 +182,20 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
 
         <FormRow label={t("prevPhase")}>
           <SelectField
-            ariaLabel={t("prevPhase")}
+            aria-label={t("prevPhase")}
             value={gameState().prevPhase ?? ""}
-            options={prevPhaseOptions()}
-            onChange={(value) =>
+            onChange={(e) => {
+              const val = e.currentTarget.value;
               updateState((draft) => {
-                draft.prevPhase = value === "" ? null : (value as PhaseType);
-              })
-            }
-          />
+                draft.prevPhase = val === "" ? null : (val as PhaseType);
+              });
+            }}
+          >
+            <option value="">{t("none")}</option>
+            <For each={EDITABLE_PHASES}>
+              {(phase) => <option value={phase}>{getPhaseLabel(phase, t)}</option>}
+            </For>
+          </SelectField>
         </FormRow>
 
         <FormRow label={t("currentTurn")}>
@@ -170,7 +212,6 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
 
         <FormRow label={t("roundNumber")}>
           <NumberStepper
-            ariaLabel={t("roundNumber")}
             value={gameState().roundNumber}
             min={minRound()}
             max={Math.max(1, gameState().config.maxRoundsCount - 1)}
@@ -183,11 +224,8 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         </FormRow>
 
         <FormRow label={t("randomSeed")}>
-          <div class="flex flex-wrap items-center justify-end gap-1.5">
+          <div class="flex items-center gap-1.5">
             <NumberStepper
-              ariaLabel={t("randomSeed")}
-              hideSteppers
-              widthClass="w-40"
               value={gameState().config.randomSeed}
               onChange={(seed) => updateConfig("randomSeed", seed)}
             />
@@ -209,13 +247,19 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       <GroupedSection title={t("settlementConfig")}>
         <FormRow label={t("insufficientDice")}>
           <SelectField
-            ariaLabel={t("insufficientDice")}
+            aria-label={t("insufficientDice")}
             value={gameState().config.unexpectedInsufficientDice}
-            options={insufficientDiceOptions()}
-            onChange={(behavior) =>
-              updateConfig("unexpectedInsufficientDice", behavior)
+            onChange={(e) =>
+              updateConfig(
+                "unexpectedInsufficientDice",
+                e.currentTarget.value as GameConfig["unexpectedInsufficientDice"],
+              )
             }
-          />
+          >
+            <For each={insufficientDiceOptions()}>
+              {(opt) => <option value={opt.value}>{opt.label}</option>}
+            </For>
+          </SelectField>
         </FormRow>
 
         <FormRow label={t("hostRelatedExecution")}>
@@ -240,21 +284,17 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       </GroupedSection>
 
       <DisclosureSection title={t("advancedConfigTitle")}>
-          <For each={NUMERIC_CONFIG_FIELDS} keyed={(field) => field.key}>
-            {(field) => {
-              const key = () => field().key;
-              return (
-                <FormRow label={key()}>
-                  <NumberStepper
-                    ariaLabel={key()}
-                    min={field().min}
-                    value={gameState().config[key()]}
-                    onChange={(val) => updateConfig(key(), val)}
-                  />
-                </FormRow>
-              );
-            }}
-          </For>
+        <For each={NUMERIC_CONFIG_FIELDS}>
+          {(field) => (
+            <FormRow label={field.key}>
+              <NumberStepper
+                min={field.min}
+                value={gameState().config[field.key]}
+                onChange={(val) => updateConfig(field.key, val)}
+              />
+            </FormRow>
+          )}
+        </For>
         <FormRow label="randomElementIncludesOmni">
           <Switch
             ariaLabel="randomElementIncludesOmni"
@@ -268,7 +308,10 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           <SegmentedControl
             size="sm"
             value={gameState().versionBehavior.defaultRecreateBehavior}
-            options={recreateBehaviorOptions()}
+            options={[
+              { value: "takeMax" as const, label: "takeMax" },
+              { value: "overwrite" as const, label: "overwrite" },
+            ]}
             onChange={(value) =>
               updateVersionBehavior("defaultRecreateBehavior", value)
             }
@@ -286,9 +329,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         <FormRow label="discardMaxCostHandsAbortPreview">
           <Switch
             ariaLabel="discardMaxCostHandsAbortPreview"
-            checked={
-              gameState().versionBehavior.discardMaxCostHandsAbortPreview
-            }
+            checked={gameState().versionBehavior.discardMaxCostHandsAbortPreview}
             onChange={(checked) =>
               updateVersionBehavior("discardMaxCostHandsAbortPreview", checked)
             }
@@ -307,7 +348,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
 
       <GroupedSection
         title={t("scenarioToolsTitle")}
-        headerRight={
+        actions={
           <SegmentedControl
             size="sm"
             value={scenarioTarget()}
@@ -316,7 +357,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           />
         }
       >
-        <div class="py-2 flex flex-wrap gap-1.5">
+        <div class="p-3 flex flex-wrap gap-1.5">
           <Button
             size="sm"
             class="flex-1 min-w-[5.5rem]"
@@ -352,7 +393,8 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
                 <ConfirmModal
                   title={t("clearBattlefieldConfirmTitle")}
                   message={t("clearBattlefieldConfirmMessage")}
-                  confirmText={t("clearBattlefield")}
+                  confirmLabel={t("clearBattlefield")}
+                  confirmTone="danger"
                   onConfirm={() => {
                     updateState((draft) => clearBattlefield(draft, who));
                     notify(t("toast.clearedBattlefield"));
@@ -371,39 +413,30 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           when={gameState().extensions.length > 0}
           fallback={<EmptyState title={t("extensionsEmpty")} />}
         >
-          <div>
-            <For
-              each={gameState().extensions}
-              keyed={(ext) => ext.definition.id}
-            >
-              {(extension) => (
-                <EntityRow
-                  title={
-                    extension().definition.description ||
-                    t("extensionFallback", { id: extension().definition.id })
-                  }
-                  subtitle={
-                    extension().definition.description
-                      ? t("extensionFallback", { id: extension().definition.id })
-                      : t("noDescription")
-                  }
-                  onInspect={() => {
-                    const extensionId = extension().definition.id;
-                    openModal(() => (
-                      <ExtensionModal extensionId={extensionId} />
-                    ));
-                  }}
-                />
-              )}
-            </For>
-          </div>
+          <For each={gameState().extensions}>
+            {(extension) => (
+              <button
+                type="button"
+                onClick={() => openExtensionModal(extension.definition.id)}
+                class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--gi-editor-control-bg)] transition cursor-pointer"
+              >
+                <div class="min-w-0">
+                  <div class="text-[13px] font-medium truncate">
+                    {extension.definition.description ||
+                      t("extensionFallback", { id: extension.definition.id })}
+                  </div>
+                  <div class="text-[11px] text-[var(--gi-editor-text-secondary)]">
+                    #{extension.definition.id}
+                  </div>
+                </div>
+                <ChevronRightIcon class="w-4 h-4 text-[var(--gi-editor-text-tertiary)] shrink-0" />
+              </button>
+            )}
+          </For>
         </Show>
       </GroupedSection>
 
-      <DisclosureSection
-        title={t("metadata")}
-        summary={t("nextIdSummary", { id: gameState().iterators.id })}
-      >
+      <DisclosureSection title={t("metadata")}>
         <FormRow label={t("dataSource")}>
           <span class="text-[13px] text-[var(--gi-editor-text-secondary)]">
             {props.hasInitialValue
@@ -418,9 +451,6 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         </FormRow>
         <FormRow label={t("randomIterator")}>
           <NumberStepper
-            ariaLabel={t("randomIterator")}
-            hideSteppers
-            widthClass="w-32"
             min={0}
             value={gameState().iterators.random}
             onChange={(value) =>
