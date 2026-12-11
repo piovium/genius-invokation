@@ -18,7 +18,7 @@
 
 ## ORM 迁移
 
-修改 `src/infra/db/schema.ts` 后，在 `packages/server` 执行：
+修改 `src/schema.ts` 后，在 `packages/server` 执行：
 
 ```sh
 pnpm db:generate
@@ -34,8 +34,6 @@ pnpm db:migrate
 | `DATABASE_URL` | 生产环境必填 | PostgreSQL 连接串；开发环境下未设置时自动回退到本地 PGlite。 |
 | `DATABASE_CONNECTION_LIMIT` | 否 | PostgreSQL 连接池最大连接数。 |
 | `PGLITE_DATA_DIR` | 否 | 本地 PGlite 数据目录（默认 `packages/server/.pglite`）。 |
-| `REDIS_URL` | 否 | Redis 连接串，用于多实例滚动部署协同与防新房分配门控。 |
-| `HEALTHZ_HOST` | 否 | 命中该 `Host` 头时在 `GET /api/healthz` 校验活跃对局是否清空。 |
 | `GH_CLIENT_ID` / `GH_CLIENT_SECRET` | 否 | GitHub OAuth 应用凭证。 |
 | `GH_CODE_EXCHANGE_URL` / `GH_GET_USER_API_URL` | 否 | 自定义 GitHub OAuth token 交换与用户信息接口地址（可用于代理或测试）。 |
 | `S3_ENDPOINT` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | 否 | S3 兼容对象存储，用于归档对局回放日志（配置 `S3_ENDPOINT` 时后三项均为必填）。 |
@@ -51,7 +49,7 @@ pnpm db:migrate
   docker compose up -d --build
   ```
 
-  会依次启动 PostgreSQL 17、运行数据库迁移，并在 `${PORT:-3000}` 暴露对战平台服务。如需启用 Redis 滚动部署协同，可在 `.env` 中额外配置 `REDIS_URL`。
+  会依次启动 PostgreSQL 17、运行数据库迁移，并在 `${PORT:-3000}` 暴露对战平台服务。
 
 - **Docker**：在 Monorepo 根目录执行 `docker build -f packages/server/Dockerfile -t genius-invokation-server .` 构建镜像，先执行数据库迁移再启动服务：
 

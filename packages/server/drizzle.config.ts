@@ -24,14 +24,14 @@ export default defineConfig(
   process.env.DATABASE_URL
     ? {
         dialect: "postgresql",
-        schema: "./src/infra/db/schema.ts",
+        schema: "./src/schema.ts",
         out: "./drizzle",
         dbCredentials: { url: process.env.DATABASE_URL },
       }
     : {
         dialect: "postgresql",
         driver: "pglite",
-        schema: "./src/infra/db/schema.ts",
+        schema: "./src/schema.ts",
         out: "./drizzle",
         dbCredentials: { url: process.env.PGLITE_DATA_DIR || "./.pglite" },
       },

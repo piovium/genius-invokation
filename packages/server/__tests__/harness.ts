@@ -15,13 +15,13 @@
 
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { CURRENT_VERSION } from "@gi-tcg/core";
+import type { Deck } from "@gi-tcg/typings";
 import { expect } from "vitest";
-import type { DeckWithDeckModel } from "../src/domains/decks/index.ts";
-import type { VerifiedDeck } from "../src/domains/decks/verify.ts";
-import { officialProfile } from "../src/domains/profiles/compiler.ts";
-import type { SessionClock } from "../src/domains/rooms/player_session.ts";
-import type { RoomConfig } from "../src/domains/rooms/types.ts";
-import { DomainError } from "../src/infra/errors.ts";
+import type { DeckWithDeckModel } from "../src/decks/index.ts";
+import { DomainError } from "../src/http.ts";
+import { officialProfile } from "../src/profiles/index.ts";
+import type { SessionClock } from "../src/rooms/session.ts";
+import type { RoomConfig } from "../src/rooms/types.ts";
 
 await DEFAULT_ASSETS_MANAGER.prepareForSync();
 
@@ -45,10 +45,10 @@ export const SAMPLE_CARDS = [
   312702, 312001, 312001,
 ];
 
-export const SAMPLE_DECK = {
+export const SAMPLE_DECK: Deck = {
   characters: [1208, 2504, 1511],
   cards: SAMPLE_CARDS,
-} as VerifiedDeck;
+};
 
 export const SAMPLE_DECK_MODEL: DeckWithDeckModel = {
   id: 1,

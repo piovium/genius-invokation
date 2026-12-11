@@ -17,7 +17,6 @@ import console from "node:console";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { PgliteDatabase } from "drizzle-orm/pglite";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
 
@@ -34,30 +33,24 @@ export interface DatabaseTarget {
 
 const DEFAULT_MIGRATIONS_FOLDER = path.resolve(
   import.meta.dirname,
-  "../../../drizzle",
+  "../drizzle",
 );
 
-async function migratePglite(
-  db: PgliteDatabase,
-  migrationsFolder = DEFAULT_MIGRATIONS_FOLDER,
-): Promise<void> {
-  const { migrate } = await import("drizzle-orm/pglite/migrator");
-  await migrate(db, { migrationsFolder });
-}
-
-export async function connectDatabase(
-  env: DatabaseTarget,
-): Promise<DatabaseHandle> {
-  const { db, close } = await openConnection(env);
-  try {
-    await db.execute(sql`select 1`);
-  } catch (error) {
-    await close();
-    throw error;
-  }
+async function openPglite(pgliteDataDir?: string) {
+  const [{ PGlite }, { drizzle }] = await Promise.all([
+    import("@electric-sql/pglite"),
+    import("drizzle-orm/pglite"),
+  ]);
+  const client =
+    pgliteDataDir === "memory://"
+      ? new PGlite()
+      : new PGlite(
+          pgliteDataDir ?? path.resolve(import.meta.dirname, "../.pglite"),
+        );
   return {
-    db,
-    [Symbol.asyncDispose]: close,
+    db: drizzle({ client }),
+    close: () => client.close(),
+    [Symbol.asyncDispose]: () => client.close(),
   };
 }
 
@@ -79,7 +72,8 @@ export async function runMigrations(
   }
   if (!target.isProduction) {
     await using handle = await openPglite(target.pgliteDataDir);
-    await migratePglite(handle.db, migrationsFolder);
+    const { migrate } = await import("drizzle-orm/pglite/migrator");
+    await migrate(handle.db, { migrationsFolder });
     return;
   }
   throw new Error(
@@ -87,25 +81,12 @@ export async function runMigrations(
   );
 }
 
-async function openPglite(pgliteDataDir?: string) {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const { drizzle } = await import("drizzle-orm/pglite");
-  const client =
-    pgliteDataDir === "memory://"
-      ? new PGlite()
-      : new PGlite(
-          pgliteDataDir ?? path.resolve(import.meta.dirname, "../../../.pglite"),
-        );
-  return {
-    db: drizzle({ client }),
-    close: () => client.close(),
-    [Symbol.asyncDispose]: () => client.close(),
-  };
-}
-
-async function openConnection(
+export async function connectDatabase(
   env: DatabaseTarget,
-): Promise<{ db: Database; close: () => Promise<void> }> {
+): Promise<DatabaseHandle> {
+  let db: Database;
+  let close: () => Promise<void>;
+
   if (env.databaseUrl) {
     const [{ drizzle }, { default: pg }] = await Promise.all([
       import("drizzle-orm/node-postgres"),
@@ -117,27 +98,31 @@ async function openConnection(
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 30_000,
     });
-    // Swallow idle disconnect errors on the pool emitter so cloud Postgres resets do not crash Node.
     pool.on("error", (error) => {
       console.error("Unexpected PostgreSQL pool error:", error);
     });
-    return {
-      db: drizzle({ client: pool }),
-      close: () => pool.end(),
-    };
-  }
-  if (!env.isProduction) {
+    db = drizzle({ client: pool });
+    close = () => pool.end();
+  } else if (!env.isProduction) {
     const handle = await openPglite(env.pgliteDataDir);
     try {
-      await migratePglite(handle.db);
+      const { migrate } = await import("drizzle-orm/pglite/migrator");
+      await migrate(handle.db, { migrationsFolder: DEFAULT_MIGRATIONS_FOLDER });
     } catch (error) {
       await handle.close();
       throw error;
     }
-    return {
-      db: handle.db,
-      close: handle.close,
-    };
+    db = handle.db;
+    close = handle.close;
+  } else {
+    throw new Error("DATABASE_URL is not set");
   }
-  throw new Error("DATABASE_URL is not set");
+
+  try {
+    await db.execute(sql`select 1`);
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  return { db, [Symbol.asyncDispose]: close };
 }

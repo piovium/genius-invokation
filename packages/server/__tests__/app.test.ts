@@ -24,16 +24,19 @@ import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { hc } from "hono/client";
 import { describe, expect, it } from "vitest";
 import { renderSchemas, SCHEMA_DIR } from "../scripts/generate-schemas.ts";
-import { type ApiApp, createApiApp, createApp } from "../src/app.ts";
+import {
+  type ApiApp,
+  createApiApp,
+  createApp,
+  createFrontendApp,
+  createRuntime,
+} from "../src/app.ts";
+import { signUserToken } from "../src/auth.ts";
 import type { ApiErrorBody } from "../src/contract.ts";
-import { signUserToken } from "../src/domains/auth.ts";
-import { loadReference } from "../src/domains/profiles/reference.ts";
-import { presetSchema } from "../src/domains/profiles/schema.ts";
-import { runMigrations } from "../src/infra/db/client.ts";
-import { loadEnv } from "../src/infra/env.ts";
-import { createFrontendApp } from "../src/infra/frontend.ts";
-import { asUserId } from "../src/infra/ids.ts";
-import { createRuntime } from "../src/runtime.ts";
+import { runMigrations } from "../src/db.ts";
+import { loadEnv } from "../src/env.ts";
+import { loadReference, ProfileRegistry } from "../src/profiles/index.ts";
+import { presetSchema } from "../src/profiles/schema.ts";
 
 const sampleCards = [
   312101, 312101, 312201, 312201, 312301, 312301, 312401, 312401, 312501,
@@ -65,7 +68,7 @@ describe("Hono v5 app", () => {
     });
     const runtime = await createRuntime(env);
     runtime.github = {
-      exchangeCode: async () => ({ id: asUserId(1), ghToken: "token" }),
+      exchangeCode: async () => ({ id: 1, ghToken: "token" }),
       fetchUser: async () => null,
     };
 
@@ -79,6 +82,9 @@ describe("Hono v5 app", () => {
       const hello = await app.request(`${apiBase}/hello`);
       expect(hello.status).toBe(200);
       expect(await hello.text()).toBe("Hello World!");
+
+      const healthz = await app.request(`${apiBase}/healthz`);
+      expect(healthz.status).toBe(200);
 
       const teapot = await app.request(`${apiBase}/teapot`);
       expect(teapot.status).toBe(418);
@@ -194,7 +200,7 @@ describe("Hono v5 app", () => {
       expect(callbackHtml).toContain('"http://localhost:5173"');
       expect(callbackHtml).not.toContain('"*"');
 
-      const userToken = await signUserToken(asUserId(1), env.jwtSecret);
+      const userToken = await signUserToken(1, env.jwtSecret);
       const overflowUser = await app.request(`${apiBase}/users/3000000000`, {
         headers: { Authorization: `Bearer ${userToken}` },
       });
@@ -434,6 +440,15 @@ describe("Profile presets & generated JSON Schemas", () => {
       );
       expect(loaded.value.id).toContain("/");
     }
+
+    const registry = await ProfileRegistry.load();
+    expect(registry.get("piovium/lianyu-live").profile.id).toBe(
+      "piovium/lianyu-live",
+    );
+    expect(registry.get("piovium/lianyu-s1").profile.id).toBe(
+      "piovium/lianyu-s1",
+    );
+    expect(registry.get("piovium/moyu-s7").profile.id).toBe("piovium/moyu-s7");
   });
 
   it("keeps checked-in JSON Schemas in sync with ArkType definitions", async () => {

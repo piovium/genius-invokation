@@ -11,12 +11,23 @@
 // GNU Affero General Public License for more details.
 //
 // You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { AssetsManagerOption } from "@gi-tcg/assets-manager";
+import {
+  CURRENT_VERSION,
+  type GameConfig,
+  type GameData,
+  type Version,
+  type VersionBehavior,
+  VERSIONS,
+} from "@gi-tcg/core";
 import { type, type Type } from "arktype";
-import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
-import type { ProfileGameConfig } from "./types.ts";
-import type { VersionBehavior } from "@gi-tcg/core";
+
+export type ProfileGameConfig = Omit<
+  GameConfig,
+  "randomSeed" | "hostWho" | "hostRelatedExecution"
+>;
 
 const versionSchema = type
   .enumerated(...VERSIONS, "latest")
@@ -63,10 +74,7 @@ export const versionMapSchema = type({
 }).narrow((map, ctx) => {
   for (const key of Object.keys(map)) {
     if (!Number.isSafeInteger(Number(key))) {
-      return ctx.reject({
-        path: [key],
-        expected: "a safe integer key",
-      });
+      return ctx.reject({ path: [key], expected: "a safe integer key" });
     }
   }
   return true;
@@ -154,3 +162,48 @@ export const presetSchema = type({
   "config?": configSchema,
   "plugins?": type.string.or(inlinePluginSchema).array(),
 });
+
+export type ModSource = typeof modSchema.infer;
+export type PluginConfig = typeof inlinePluginSchema.infer;
+export type Preset = typeof presetSchema.infer;
+
+export interface PluginContext {
+  preset: Preset;
+  baseVersion: Version;
+  gameConfig: ProfileGameConfig;
+}
+
+export interface ProfileDeckConfig {
+  blacklist?: number[];
+  whitelist?: number[];
+}
+
+export interface Profile {
+  id: string;
+  name: string;
+  baseVersion: Version;
+  officialDeckCompatible: boolean;
+  deck?: ProfileDeckConfig;
+  gameConfig: ProfileGameConfig;
+  versionBehavior: VersionBehavior;
+  versionMap: Record<number, Version>;
+  mods: ModSource[];
+  assets: Pick<
+    AssetsManagerOption,
+    "version" | "customData" | "overrideData" | "officialDeckCompatible"
+  >;
+}
+
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  baseVersion: Version;
+  profileHash: string;
+  officialDeckCompatible: boolean;
+}
+
+export interface CompiledProfile {
+  profile: Profile;
+  summary: ProfileSummary;
+  data: GameData;
+}

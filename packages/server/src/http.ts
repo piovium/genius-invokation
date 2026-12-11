@@ -15,24 +15,76 @@
 
 import console from "node:console";
 import { STATUS_CODES } from "node:http";
+import { createId as createCuid, isCuid } from "@paralleldrive/cuid2";
+import { DrizzleQueryError } from "drizzle-orm";
 import type { Context, ErrorHandler, TypedResponse } from "hono";
 import { createFactory } from "hono/factory";
 import type { StandardSchema } from "hono/handler";
-import { DrizzleQueryError } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { JSONParsed } from "hono/utils/types";
 import { type } from "arktype";
-import { DomainError, type DomainErrorKind } from "./errors.ts";
-import {
-  asDeckId,
-  asGameId,
-  asRoomId,
-  asUserId,
-  type GuestId,
-  type PlayerId,
-  type UserId,
-} from "./ids.ts";
+
+export type PlayerId = number | string;
+
+export const createGuestId = () => `guest-${createCuid()}`;
+
+export function isGuestId(id: unknown): id is string {
+  return (
+    typeof id === "string" && id.startsWith("guest-") && isCuid(id.slice(6))
+  );
+}
+
+export type DomainErrorKind =
+  | "bad_request"
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "conflict"
+  | "service_unavailable"
+  | "internal";
+
+export class DomainError extends Error {
+  readonly kind: DomainErrorKind;
+  readonly code?: string;
+
+  constructor(
+    kind: DomainErrorKind,
+    message?: string,
+    options?: ErrorOptions & { readonly code?: string },
+  ) {
+    super(message, options);
+    this.kind = kind;
+    this.code = options?.code;
+    this.name = new.target.name;
+  }
+}
+
+/** Structured concurrency scope that tracks spawned background tasks and drains them on disposal. */
+export class TaskScope implements AsyncDisposable {
+  private readonly pending = new Set<Promise<void>>();
+
+  spawn(label: string, work: () => Promise<void>): void {
+    const task = Promise.try(work)
+      .catch((error) => {
+        console.error(`Background task "${label}" failed:`, error);
+      })
+      .finally(() => {
+        this.pending.delete(task);
+      });
+    this.pending.add(task);
+  }
+
+  async drain(): Promise<void> {
+    while (this.pending.size > 0) {
+      await Promise.allSettled([...this.pending]);
+    }
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.drain();
+  }
+}
 
 export interface ApiValidationIssue {
   readonly slot: string;
@@ -46,53 +98,6 @@ export interface ApiErrorBody {
   readonly issues?: ApiValidationIssue[];
 }
 
-interface RawValidationIssue {
-  readonly message: string;
-  readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>;
-}
-
-interface RawValidationSlot {
-  readonly slot: string;
-  readonly issues: ReadonlyArray<RawValidationIssue>;
-}
-
-interface RawValidationCause {
-  readonly issues?: ReadonlyArray<RawValidationSlot>;
-}
-
-function formatIssuePath(
-  path: RawValidationIssue["path"],
-): string | undefined {
-  if (!path || path.length === 0) {
-    return undefined;
-  }
-  return path
-    .map((segment) =>
-      String(typeof segment === "object" ? segment.key : segment),
-    )
-    .join(".");
-}
-
-function extractValidationIssues(
-  cause: unknown,
-): ApiValidationIssue[] | null {
-  if (!cause || typeof cause !== "object" || !("issues" in cause)) {
-    return null;
-  }
-  const rawSlots = (cause as RawValidationCause).issues;
-  if (!Array.isArray(rawSlots) || rawSlots.length === 0) {
-    return null;
-  }
-  return (rawSlots as ReadonlyArray<RawValidationSlot>).flatMap((slotEntry) =>
-    slotEntry.issues.map((issue) => {
-      const path = formatIssuePath(issue.path);
-      return path
-        ? { slot: slotEntry.slot, message: issue.message, path }
-        : { slot: slotEntry.slot, message: issue.message };
-    }),
-  );
-}
-
 const STATUS_BY_KIND = {
   bad_request: 400,
   unauthorized: 401,
@@ -102,6 +107,32 @@ const STATUS_BY_KIND = {
   service_unavailable: 503,
   internal: 500,
 } as const satisfies Record<DomainErrorKind, ContentfulStatusCode>;
+
+function extractValidationIssues(cause: unknown): ApiValidationIssue[] | null {
+  if (!cause || typeof cause !== "object" || !("issues" in cause)) {
+    return null;
+  }
+  const slots = cause.issues as Array<{
+    slot: string;
+    issues: Array<{
+      message: string;
+      path?: ReadonlyArray<PropertyKey | { key: PropertyKey }>;
+    }>;
+  }>;
+  if (!Array.isArray(slots) || slots.length === 0) {
+    return null;
+  }
+  return slots.flatMap((slotEntry) =>
+    slotEntry.issues.map((issue) => {
+      const issuePath = issue.path
+        ?.map((seg) => String(typeof seg === "object" ? seg.key : seg))
+        .join(".");
+      return issuePath
+        ? { slot: slotEntry.slot, message: issue.message, path: issuePath }
+        : { slot: slotEntry.slot, message: issue.message };
+    }),
+  );
+}
 
 export const handleError: ErrorHandler = (error, c) => {
   if (error instanceof DomainError) {
@@ -150,22 +181,14 @@ export const handleError: ErrorHandler = (error, c) => {
 
 export const intParam = type.string.pipe((value, ctx) => {
   const trimmed = value.trim();
-  if (!/^-?\d+$/.test(trimmed)) {
-    return ctx.error({ message: "Expected an integer" });
-  }
   const parsed = Number(trimmed);
-  if (!Number.isSafeInteger(parsed)) {
+  if (!/^-?\d+$/.test(trimmed) || !Number.isSafeInteger(parsed)) {
     return ctx.error({ message: "Expected an integer" });
   }
   return parsed;
 });
 
-const pgInt4Id = intParam.to("1 <= number.integer <= 2147483647");
-
-export const userIdParam = pgInt4Id.pipe(asUserId);
-export const deckIdParam = pgInt4Id.pipe(asDeckId);
-export const gameIdParam = pgInt4Id.pipe(asGameId);
-export const roomIdParam = pgInt4Id.pipe(asRoomId);
+export const pgIdParam = intParam.to("1 <= number.integer <= 2147483647");
 
 export function unicodeLength(min: number, max: number) {
   return type.string.narrow((value, ctx) => {
@@ -186,47 +209,20 @@ export const paginationQuery = type({
 export type PaginationQuery = typeof paginationQuery.infer;
 
 export type Principal =
-  | { readonly kind: "user"; readonly userId: UserId }
-  | { readonly kind: "guest"; readonly guestId: GuestId };
+  | { readonly kind: "user"; readonly userId: number }
+  | { readonly kind: "guest"; readonly guestId: string };
 
 export interface AppVariables {
   principal: Principal | null;
 }
 
-export type AppEnv = {
-  Variables: AppVariables;
-};
-
+export type AppEnv = { Variables: AppVariables };
+export type UserEnv = { Variables: AppVariables & { userId: number } };
+export type PlayerEnv = { Variables: AppVariables & { playerId: PlayerId } };
 export const apiFactory = createFactory<AppEnv>();
 
-export type UserEnv = {
-  Variables: AppVariables & {
-    userId: UserId;
-  };
-};
-
-export type PlayerEnv = {
-  Variables: AppVariables & {
-    playerId: PlayerId;
-  };
-};
-
-export function etagMatches(header: string | undefined, etag: string): boolean {
-  if (!header) {
-    return false;
-  }
-  const trimmed = header.trim();
-  if (trimmed === "*") {
-    return true;
-  }
-  return trimmed.split(",").some((candidate) => {
-    const tag = candidate.trim();
-    return tag === etag || tag === `W/${etag}`;
-  });
-}
-
 export function parseInput<T>(
-  schema: (data: unknown) => T | InstanceType<typeof type.errors>,
+  schema: { (data: unknown): unknown; assert(data: unknown): T },
   payload: unknown,
 ): T {
   const result = schema(payload);
@@ -236,7 +232,7 @@ export function parseInput<T>(
       result.map((issue) => issue.message).join("; "),
     );
   }
-  return result;
+  return result as T;
 }
 
 // Convert ArkErrors into a plain array so Hono's `issues.map(...)` does not trigger
@@ -260,11 +256,7 @@ export function validate<In, Out>(
 }
 
 export function typedJsonInput<In>(): StandardSchema<In, unknown> {
-  return {
-    "~standard": {
-      validate: (value) => ({ value }),
-    },
-  };
+  return { "~standard": { validate: (value) => ({ value }) } };
 }
 
 export function rawJsonResponse<T, S extends ContentfulStatusCode = 200>(
@@ -275,4 +267,18 @@ export function rawJsonResponse<T, S extends ContentfulStatusCode = 200>(
   c.header("Content-Type", "application/json; charset=UTF-8");
   return c.body(json, status) as unknown as Response &
     TypedResponse<JSONParsed<T>, S, "json">;
+}
+
+export function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) {
+    return false;
+  }
+  const trimmed = header.trim();
+  if (trimmed === "*") {
+    return true;
+  }
+  return trimmed.split(",").some((candidate) => {
+    const tag = candidate.trim();
+    return tag === etag || tag === `W/${etag}`;
+  });
 }

@@ -17,21 +17,20 @@
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { type } from "arktype";
-import { DomainError } from "../../infra/errors.ts";
+import type { AuthMiddleware } from "../auth.ts";
 import {
   apiFactory,
+  DomainError,
+  isGuestId,
   parseInput,
+  pgIdParam,
   type Principal,
   rawJsonResponse,
-  roomIdParam,
   typedJsonInput,
   validate,
-} from "../../infra/http.ts";
-import { asUserId, isGuestId } from "../../infra/ids.ts";
-import type { AuthMiddleware } from "../auth.ts";
-import type { RoomManager } from "./manager.ts";
-import type { SseFrame } from "./player_session.ts";
-import type { Room } from "./room.ts";
+} from "../http.ts";
+import type { Room, RoomManager } from "./manager.ts";
+import type { SseFrame } from "./session.ts";
 import {
   guestCreateRoomSchema,
   guestJoinRoomSchema,
@@ -57,7 +56,7 @@ const playerIdParam = type.string.pipe((value, ctx) => {
   if (/^-?\d+$/.test(trimmed)) {
     const parsed = Number(trimmed);
     if (Number.isSafeInteger(parsed)) {
-      return asUserId(parsed);
+      return parsed;
     }
   }
   if (isGuestId(trimmed)) {
@@ -66,7 +65,7 @@ const playerIdParam = type.string.pipe((value, ctx) => {
   return ctx.error({ message: `Expected a valid playerId, got ${trimmed}` });
 });
 
-const roomParamSchema = type({ roomId: roomIdParam });
+const roomParamSchema = type({ roomId: pgIdParam });
 const playerParamSchema = roomParamSchema.merge({
   targetPlayerId: playerIdParam,
 });

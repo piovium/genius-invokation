@@ -13,8 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type { PluginContext } from "../../../src/profiles/types";
-import versions from "./versions";
+import type { PluginContext } from "../../../src/profiles/schema.ts";
+import versions from "./versions.ts";
 
 export default function plugin({ baseVersion }: PluginContext) {
   return {

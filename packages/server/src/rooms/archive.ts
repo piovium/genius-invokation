@@ -17,12 +17,12 @@
 import console from "node:console";
 import { CORE_VERSION, type Game as InternalGame } from "@gi-tcg/core";
 import { AwsClient } from "aws4fetch";
-import type { S3Config, ServerEnv } from "../../infra/env.ts";
-import type { UserId } from "../../infra/ids.ts";
-import type { TaskScope } from "../../infra/tasks.ts";
-import type { GamesService } from "../games.ts";
-import type { PlayerSession } from "./player_session.ts";
-import type { Room } from "./room.ts";
+import type { Database } from "../db.ts";
+import type { S3Config, ServerEnv } from "../env.ts";
+import { addGame } from "../games.ts";
+import type { TaskScope } from "../http.ts";
+import type { CompiledProfile } from "../profiles/schema.ts";
+import type { PlayerSession } from "./session.ts";
 
 const DEBUG_LOG_TIMEOUT_MS = 10_000;
 const S3_UPLOAD_TIMEOUT_MS = 15_000;
@@ -41,10 +41,10 @@ function buildObjectUrl(config: S3Config, key: string) {
 
 export function createRoomArchiver(deps: {
   env: ServerEnv;
-  games: Pick<GamesService, "addGame">;
+  db: Database;
   tasks: TaskScope;
 }) {
-  const { env, games, tasks } = deps;
+  const { env, db, tasks } = deps;
   const { debugLogReceiveUrl, s3: s3Config } = env;
   const s3Client = s3Config
     ? new AwsClient({
@@ -79,22 +79,24 @@ export function createRoomArchiver(deps: {
       });
     },
 
-    archiveFinishedRoom(
-      room: Room,
-      game: InternalGame,
-      players: readonly [PlayerSession, PlayerSession],
-      endedAt: Date,
-    ) {
+    archiveFinishedRoom(params: {
+      roomId: number;
+      compiledProfile: CompiledProfile;
+      gameData: string;
+      game: InternalGame;
+      players: readonly [PlayerSession, PlayerSession];
+      endedAt: Date;
+    }) {
+      const { roomId, compiledProfile, gameData, game, players, endedAt } =
+        params;
       const [player0, player1] = players;
-      const registeredPlayerIds: readonly [UserId, UserId] | null =
+      const registeredIds: readonly [number, number] | null =
         !player0.info.isGuest && !player1.info.isGuest
           ? [player0.info.id, player1.info.id]
           : null;
-      if (!s3Client && !registeredPlayerIds) {
+      if (!s3Client && !registeredIds) {
         return;
       }
-
-      const gameData = room.getSerializedStateLog();
 
       if (s3Client && s3Config) {
         const timestamp = endedAt.toISOString();
@@ -103,9 +105,9 @@ export function createRoomArchiver(deps: {
         const keyPrefix = s3Config.prefix ? `${s3Config.prefix}/` : "";
         const url = buildObjectUrl(
           s3Config,
-          `${keyPrefix}logs/${date}/${time}-${room.id}.json`,
+          `${keyPrefix}logs/${date}/${time}-${roomId}.json`,
         );
-        tasks.spawn(`s3-archive:${room.id}`, async () => {
+        tasks.spawn(`s3-archive:${roomId}`, async () => {
           const response = await s3Client.fetch(url, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -114,7 +116,7 @@ export function createRoomArchiver(deps: {
           });
           if (!response.ok) {
             console.warn(
-              `Failed to upload room ${room.id} game log: HTTP ${response.status} ${await response.text()}`,
+              `Failed to upload room ${roomId} game log: HTTP ${response.status} ${await response.text()}`,
             );
             return;
           }
@@ -122,22 +124,20 @@ export function createRoomArchiver(deps: {
         });
       }
 
-      if (!registeredPlayerIds) {
+      if (!registeredIds) {
         return;
       }
 
       const winnerWho = game.state.winner;
-      const winnerId =
-        winnerWho === null ? null : registeredPlayerIds[winnerWho];
-
-      tasks.spawn(`db-archive:${room.id}`, async () => {
-        await games.addGame({
+      const winnerId = winnerWho === null ? null : registeredIds[winnerWho]!;
+      tasks.spawn(`db-archive:${roomId}`, async () => {
+        await addGame(db, {
           coreVersion: CORE_VERSION,
-          gameVersion: room.compiledProfile.profile.id,
-          profile: room.compiledProfile.profile,
+          gameVersion: compiledProfile.profile.id,
+          profile: compiledProfile.profile,
           data: gameData,
           winnerId,
-          playerIds: [...registeredPlayerIds],
+          playerIds: [...registeredIds],
         });
       });
     },

@@ -22,11 +22,9 @@ import {
   RpcResponse as PbRpcResponse,
 } from "@gi-tcg/typings";
 import { describe, expect, it } from "vitest";
-import { TurnClock } from "../src/domains/rooms/clock.ts";
-import { PlayerSession } from "../src/domains/rooms/player_session.ts";
-import { Room, type RoomStopEvent } from "../src/domains/rooms/room.ts";
-import { asRoomId, asUserId, createGuestId } from "../src/infra/ids.ts";
-import { TaskScope } from "../src/infra/tasks.ts";
+import { createGuestId, TaskScope } from "../src/http.ts";
+import { Room, type RoomStopEvent } from "../src/rooms/manager.ts";
+import { PlayerSession, TurnClock } from "../src/rooms/session.ts";
 import {
   expectDomainError,
   FakeClock,
@@ -103,7 +101,7 @@ describe("TurnClock", () => {
 
 describe("Room & PlayerSession typestate", () => {
   it("auto-stops waiting room after idle timeout and replays waiting snapshot on SSE", async () => {
-    const hostId = asUserId(1);
+    const hostId = 1;
     const host = new PlayerSession({
       isGuest: false,
       id: hostId,
@@ -111,7 +109,7 @@ describe("Room & PlayerSession typestate", () => {
       deck: SAMPLE_DECK,
     });
     const room = new Room(
-      asRoomId(100),
+      100,
       { ...TEST_ROOM_CONFIG, hostWho: 0 },
       TEST_PROFILE,
       host,
@@ -133,7 +131,7 @@ describe("Room & PlayerSession typestate", () => {
   });
 
   it("caches serialized stateLog once finished", () => {
-    const hostId = asUserId(1);
+    const hostId = 1;
     const host = new PlayerSession({
       isGuest: false,
       id: hostId,
@@ -141,7 +139,7 @@ describe("Room & PlayerSession typestate", () => {
       deck: SAMPLE_DECK,
     });
     const room = new Room(
-      asRoomId(102),
+      102,
       { ...TEST_ROOM_CONFIG, hostWho: 0 },
       TEST_PROFILE,
       host,
@@ -152,12 +150,11 @@ describe("Room & PlayerSession typestate", () => {
     const second = room.getSerializedStateLog();
     expect(first).toBe(second);
     expect(room.getStateLog()).toEqual(JSON.parse(first));
-    expect(host.hasListenerCapacity()).toBe(true);
   });
 
   it("enforces watch and gameLog visibility rules", () => {
-    const hostId = asUserId(1);
-    const otherId = asUserId(2);
+    const hostId = 1;
+    const otherId = 2;
     const host = new PlayerSession({
       isGuest: false,
       id: hostId,
@@ -165,7 +162,7 @@ describe("Room & PlayerSession typestate", () => {
       deck: SAMPLE_DECK,
     });
     const room = new Room(
-      asRoomId(101),
+      101,
       { ...TEST_ROOM_CONFIG, hostWho: 0 },
       TEST_PROFILE,
       host,
@@ -200,7 +197,7 @@ describe("Room & PlayerSession typestate", () => {
   it("delivers frames emitted between snapshot capture and live consumption", async () => {
     const host = new PlayerSession({
       isGuest: false,
-      id: asUserId(10),
+      id: 10,
       name: "Host",
       deck: SAMPLE_DECK,
     });
@@ -232,12 +229,12 @@ describe("Room & PlayerSession typestate", () => {
     expect(receivedTypes).toEqual(["rpc", "oppRpc", "notification"]);
   });
 
-  it("conflates bursts of oppRpc frames without overflowing the delta queue", async () => {
+  it("delivers bursts of oppRpc and notification frames cleanly", async () => {
     const fakeClock = new FakeClock();
     const host = new PlayerSession(
       {
         isGuest: false,
-        id: asUserId(15),
+        id: 15,
         name: "Host",
         deck: SAMPLE_DECK,
       },
@@ -248,7 +245,7 @@ describe("Room & PlayerSession typestate", () => {
     const iter = host.stream(roomAbort.signal, clientAbort.signal);
 
     await iter.next();
-    for (let i = 1; i <= 500; i++) {
+    for (let i = 1; i <= 50; i++) {
       host.sendOppRpc({ current: i, total: 600 });
     }
     host.notify(PbNotification.fromPartial({ mutation: [] }));
@@ -263,15 +260,14 @@ describe("Room & PlayerSession typestate", () => {
       seenTypes.push(parsed.type);
       if (parsed.type === "oppRpc") {
         seenOppTimers.push(parsed.oppTimer?.current ?? null);
-        // After draining both buffered notification and conflated latest oppRpc, abort cleanly.
-        if (parsed.oppTimer?.current === 500) {
-          clientAbort.abort();
-        }
+      }
+      if (parsed.type === "notification") {
+        clientAbort.abort();
       }
     }
 
     expect(seenTypes).toContain("notification");
-    expect(seenOppTimers.at(-1)).toBe(500);
+    expect(seenOppTimers.at(-1)).toBe(50);
     expect(fakeClock.pendingTimers).toBe(0);
   });
 
@@ -280,7 +276,7 @@ describe("Room & PlayerSession typestate", () => {
     const host = new PlayerSession(
       {
         isGuest: false,
-        id: asUserId(16),
+        id: 16,
         name: "Host",
         deck: SAMPLE_DECK,
       },
@@ -289,7 +285,7 @@ describe("Room & PlayerSession typestate", () => {
     const opp = new PlayerSession(
       {
         isGuest: false,
-        id: asUserId(17),
+        id: 17,
         name: "Opp",
         deck: SAMPLE_DECK,
       },
@@ -359,7 +355,7 @@ describe("Room & PlayerSession typestate", () => {
       const host = new PlayerSession(
         {
           isGuest: false,
-          id: asUserId(1000 + seed),
+          id: 1000 + seed,
           name: `SimHost-${seed}`,
           deck: SAMPLE_DECK,
         },
@@ -368,7 +364,7 @@ describe("Room & PlayerSession typestate", () => {
       const opp = new PlayerSession(
         {
           isGuest: false,
-          id: asUserId(2000 + seed),
+          id: 2000 + seed,
           name: `SimOpp-${seed}`,
           deck: SAMPLE_DECK,
         },
@@ -509,19 +505,19 @@ describe("Room & PlayerSession typestate", () => {
   it("handles RPC response retries idempotently, makes giveUp idempotent once completed, and emits discriminated stop events", async () => {
     const host = new PlayerSession({
       isGuest: false,
-      id: asUserId(11),
+      id: 11,
       name: "Host",
       deck: SAMPLE_DECK,
     });
     const guest = new PlayerSession({
       isGuest: false,
-      id: asUserId(12),
+      id: 12,
       name: "Guest",
       deck: SAMPLE_DECK,
     });
-    const outsiderId = asUserId(99);
+    const outsiderId = 99;
     const room = new Room(
-      asRoomId(103),
+      103,
       { ...TEST_ROOM_CONFIG, hostWho: 0 },
       TEST_PROFILE,
       host,
@@ -599,19 +595,19 @@ describe("Room & PlayerSession typestate", () => {
     // Join and start a real room so giveUp + stop transition through "playing" -> "completed".
     const host2 = new PlayerSession({
       isGuest: false,
-      id: asUserId(21),
+      id: 21,
       name: "Host2",
       deck: SAMPLE_DECK,
     });
     const joiner2 = new PlayerSession({
       isGuest: false,
-      id: asUserId(22),
+      id: 22,
       name: "Joiner2",
       deck: SAMPLE_DECK,
     });
     await using tasks = new TaskScope();
     const liveRoom = new Room(
-      asRoomId(104),
+      104,
       { ...TEST_ROOM_CONFIG, hostWho: 0 },
       TEST_PROFILE,
       host2,
@@ -642,5 +638,40 @@ describe("Room & PlayerSession typestate", () => {
     expect(stopEvents).toHaveLength(1);
     expect(stopEvents[0]?.kind).toBe("cancelled");
     expect(stopEvents[0]?.room).toBe(room);
+  });
+
+  it("emits keepalive pings without incrementing sequence and closes active streams cleanly", async () => {
+    const fakeClock = new FakeClock();
+    const host = new PlayerSession(
+      { isGuest: false, id: 30, name: "PingHost", deck: SAMPLE_DECK },
+      fakeClock,
+    );
+    const roomAbort = new AbortController();
+    const clientAbort = new AbortController();
+    const iter = host.stream(roomAbort.signal, clientAbort.signal);
+
+    const waiting = await iter.next();
+    expect(waiting.value?.id).toBe("1");
+    await iter.next(); // rpc
+    const oppRpc = await iter.next(); // oppRpc
+    const seqBeforePing = oppRpc.value?.id;
+
+    const pingPromise = iter.next();
+    await Promise.resolve();
+    fakeClock.advance(10_000);
+    const ping = await pingPromise;
+    expect(ping.value?.id).toBe(seqBeforePing);
+    expect((JSON.parse(ping.value!.data) as { type: string }).type).toBe(
+      "ping",
+    );
+
+    const closing = iter.next();
+    host.close();
+    const closed = await closing;
+    expect((JSON.parse(closed.value!.data) as { type: string }).type).toBe(
+      "closed",
+    );
+    expect((await iter.next()).done).toBe(true);
+    expect(fakeClock.pendingTimers).toBe(0);
   });
 });

@@ -13,7 +13,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { once } from "node:events";
 import {
   mkdirSync,
   mkdtempSync,
@@ -21,50 +20,42 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { describe, expect, it } from "vitest";
-import {
-  signGuestToken,
-  signUserToken,
-  verifyToken,
-} from "../src/domains/auth.ts";
-import { updateDeckSchema } from "../src/domains/decks/index.ts";
+import { signGuestToken, signUserToken, verifyToken } from "../src/auth.ts";
+import { updateDeckSchema } from "../src/decks/index.ts";
 import {
   DeckVerificationError,
   DeckVerificationErrorCode,
   verifyDeck,
-} from "../src/domains/decks/verify.ts";
-import { loadReference, resolveReference } from "../src/domains/profiles/reference.ts";
-import { presetSchema } from "../src/domains/profiles/schema.ts";
+} from "../src/decks/verify.ts";
+import { loadEnv } from "../src/env.ts";
 import {
-  guestCreateRoomSchema,
-  playerActionResponseSchema,
-  userCreateRoomSchema,
-} from "../src/domains/rooms/types.ts";
-import { loadEnv } from "../src/infra/env.ts";
-import { DomainError } from "../src/infra/errors.ts";
-import {
-  deckIdParam,
-  gameIdParam,
+  createGuestId,
+  DomainError,
   intParam,
+  isGuestId,
   paginationQuery,
   parseInput,
-  roomIdParam,
+  pgIdParam,
+  TaskScope,
   unicodeLength,
-  userIdParam,
-} from "../src/infra/http.ts";
-import { asDeckId, asUserId, createGuestId, isGuestId } from "../src/infra/ids.ts";
-import { TaskScope } from "../src/infra/tasks.ts";
+} from "../src/http.ts";
+import { loadReference, resolveReference } from "../src/profiles/index.ts";
+import { presetSchema } from "../src/profiles/schema.ts";
 import {
   isSsePayloadType,
   RPC_GRACE_SECONDS,
   SSE_PAYLOAD_TYPES,
 } from "../src/protocol.ts";
+import {
+  guestCreateRoomSchema,
+  playerActionResponseSchema,
+  userCreateRoomSchema,
+} from "../src/rooms/types.ts";
 
 describe("TaskScope", () => {
   it("drains nested spawned tasks via AsyncDisposable", async () => {
@@ -142,7 +133,7 @@ describe("loadEnv", () => {
 
 describe("auth JWT boundary", () => {
   it("round-trips user and guest tokens and rejects invalid secrets", async () => {
-    const userId = asUserId(1001);
+    const userId = 1001;
     const guestId = createGuestId();
     const userToken = await signUserToken(userId, "secret");
     const guestToken = await signGuestToken(guestId, "secret");
@@ -167,11 +158,9 @@ describe("http & ArkType schemas", () => {
     expect(() => intParam.assert("99999999999999999999999")).toThrow(
       /Expected an integer/,
     );
-    for (const schema of [userIdParam, deckIdParam, gameIdParam, roomIdParam]) {
-      expect(() => schema.assert("0")).toThrow();
-      expect(() => schema.assert("-1")).toThrow();
-      expect(() => schema.assert("3000000000")).toThrow();
-    }
+    expect(() => pgIdParam.assert("0")).toThrow();
+    expect(() => pgIdParam.assert("-1")).toThrow();
+    expect(() => pgIdParam.assert("3000000000")).toThrow();
     expect(() =>
       parseInput(userCreateRoomSchema, { hostDeckId: 3_000_000_000 }),
     ).toThrow();
@@ -194,7 +183,7 @@ describe("http & ArkType schemas", () => {
       hostDeckId: 5,
       actionTime: 60,
     });
-    expect(userRoom.hostDeckId).toBe(asDeckId(5));
+    expect(userRoom.hostDeckId).toBe(5);
 
     try {
       parseInput(guestCreateRoomSchema, {
@@ -287,23 +276,15 @@ describe("deck & reference boundaries", () => {
     });
   });
 
-  it("enforces remote vs local rules in resolveReference", () => {
+  it("enforces local-only and native package resolution in resolveReference", () => {
     const localParent = new URL("file:///tmp/presets/live/preset.yml");
     expect(resolveReference("./mod.gts", localParent).href).toBe(
       "file:///tmp/presets/live/mod.gts",
     );
+    expect(() =>
+      resolveReference("https://example.com/presets/live/preset.yml", localParent),
+    ).toThrow(/Unsupported configuration protocol/);
 
-    const remoteParent = new URL("https://example.com/presets/live/preset.yml");
-    expect(resolveReference("./plugin.yml", remoteParent).href).toBe(
-      "https://example.com/presets/live/plugin.yml",
-    );
-    expect(resolveReference("/shared/base.yml", remoteParent).href).toBe(
-      "https://example.com/shared/base.yml",
-    );
-    expect(() => resolveReference("/etc/passwd", remoteParent)).not.toThrow();
-    expect(() => resolveReference("file:///etc/passwd", remoteParent)).toThrow(
-      /Unsupported remote configuration protocol/,
-    );
     const tempPkgRoot = mkdtempSync(path.join(tmpdir(), "gi-ref-resolve-"));
     try {
       const pkgDir = path.join(tempPkgRoot, "node_modules", "custom-preset-pkg");
@@ -328,57 +309,6 @@ describe("deck & reference boundaries", () => {
       );
     } finally {
       rmSync(tempPkgRoot, { recursive: true, force: true });
-    }
-    expect(() => resolveReference("@gi-tcg/core", remoteParent)).toThrow(
-      /Remote configuration cannot resolve local packages/,
-    );
-  });
-
-  it("uses post-redirect extension and blocks redirects to remote executable configs", async () => {
-    const server = createServer((req, res) => {
-      if (req.url === "/latest") {
-        res.statusCode = 302;
-        res.setHeader("Location", "/v1/preset.yml");
-        res.end();
-        return;
-      }
-      if (req.url === "/v1/preset.yml") {
-        res.statusCode = 200;
-        res.setHeader("Content-Type", "application/yaml");
-        res.end(
-          "$schema_version: 1\nid: example/redirected\nname: Redirected\nversion: v5.8.0\n",
-        );
-        return;
-      }
-      if (req.url === "/sneaky") {
-        res.statusCode = 302;
-        res.setHeader("Location", "/evil.js");
-        res.end();
-        return;
-      }
-      if (req.url === "/evil.js") {
-        res.statusCode = 200;
-        res.end("export default {};\n");
-        return;
-      }
-      res.statusCode = 404;
-      res.end();
-    });
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const { port } = server.address() as AddressInfo;
-    const base = new URL(`http://127.0.0.1:${port}/`);
-    try {
-      const loaded = await loadReference("/latest", base, presetSchema);
-      expect(loaded.value.id).toBe("example/redirected");
-      expect(loaded.source.pathname).toBe("/v1/preset.yml");
-
-      await expect(loadReference("/sneaky", base, presetSchema)).rejects.toThrow(
-        /Remote executable configuration is not supported/,
-      );
-    } finally {
-      server.close();
-      await once(server, "close");
     }
   });
 });

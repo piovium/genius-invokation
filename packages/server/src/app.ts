@@ -15,66 +15,112 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { promisify } from "node:util";
-import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
-import { CORE_VERSION, CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
-import { Hono } from "hono";
+import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
+import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import {
+  CORE_VERSION,
+  CURRENT_VERSION,
+  setAsyncContext,
+  VERSIONS,
+} from "@gi-tcg/core";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
+import { etag } from "hono/etag";
 import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { methodNotAllowed } from "hono/method-not-allowed";
 import { timeout } from "hono/timeout";
-import { createAuthMiddleware, createAuthRoutes } from "./domains/auth.ts";
-import { createDecksRoutes } from "./domains/decks/index.ts";
-import type { RailwayMetadata } from "./infra/env.ts";
-import { DomainError } from "./infra/errors.ts";
-import { createGamesRoutes } from "./domains/games.ts";
-import { apiFactory, handleError } from "./infra/http.ts";
-import { createProfilesRoutes } from "./domains/profiles/index.ts";
-import { createRoomsRoutes } from "./domains/rooms/routes.ts";
-import type { ServerRuntime } from "./runtime.ts";
-import { createUsersRoutes } from "./domains/users.ts";
+import {
+  createAuthMiddleware,
+  createAuthRoutes,
+  createGitHubClient,
+} from "./auth.ts";
+import { connectDatabase } from "./db.ts";
+import { createDecksRoutes, getDeck } from "./decks/index.ts";
+import { loadEnv, type RailwayMetadata, type ServerEnv } from "./env.ts";
+import { createGamesRoutes } from "./games.ts";
+import { apiFactory, handleError, TaskScope } from "./http.ts";
+import { createProfilesRoutes, ProfileRegistry } from "./profiles/index.ts";
+import { createRoomArchiver } from "./rooms/archive.ts";
+import { RoomManager } from "./rooms/manager.ts";
+import { createRoomsRoutes } from "./rooms/routes.ts";
+import { createUsersRoutes, createUsersService } from "./users.ts";
 
 const execFileAsync = promisify(execFile);
+const PUBLIC_DIR = path.resolve(import.meta.dirname, "../public");
 
-interface GitRevision {
-  hash: string;
-  message: string;
-  author_email: string;
-  author_name: string;
-  body: string;
-  date: string;
-  refs: string;
-}
+export async function createRuntime(env: ServerEnv = loadEnv()) {
+  await using stack = new AsyncDisposableStack();
+  await setAsyncContext(true);
 
-function fallbackGitRevision(railway: RailwayMetadata | null): GitRevision {
-  if (railway) {
-    return {
-      message: railway.commitMessage,
-      hash: railway.commitSha,
-      author_email: `${railway.serviceName}@${railway.publicDomain}`,
-      author_name: railway.author,
-      body: "",
-      date: new Date().toISOString(),
-      refs: `HEAD -> ${railway.branch}, origin/${railway.branch}`,
-    };
-  }
+  const [, dbHandle, profiles] = await Promise.all([
+    DEFAULT_ASSETS_MANAGER.prepareForSync(),
+    connectDatabase(env).then((handle) => stack.use(handle)),
+    ProfileRegistry.load(),
+  ]);
+
+  const tasks = stack.use(new TaskScope());
+  const github = createGitHubClient(env.github);
+  const users = createUsersService({
+    db: dbHandle.db,
+    github,
+    allowDevTokens: !env.isProduction,
+  });
+  const archiver = createRoomArchiver({ env, db: dbHandle.db, tasks });
+  const rooms = new RoomManager({
+    profiles,
+    users,
+    getDeck: (userId, deckId) => getDeck(dbHandle.db, userId, deckId),
+    archiver,
+    tasks,
+    jwtSecret: env.jwtSecret,
+    drainOnShutdown: env.isProduction,
+  });
+
   return {
-    message: "",
-    hash: "unknown",
-    author_email: "unknown@.local",
-    author_name: "unknown",
-    body: "",
-    date: new Date().toISOString(),
-    refs: "",
+    env,
+    db: dbHandle.db,
+    tasks,
+    github,
+    profiles,
+    users,
+    rooms,
+    disposeStack: stack.move(),
   };
 }
 
-async function readGitRevision(
-  railway: RailwayMetadata | null,
-): Promise<GitRevision> {
+export type ServerRuntime = Awaited<ReturnType<typeof createRuntime>>;
+
+function fallbackGitRevision(railway: RailwayMetadata | null) {
+  return railway
+    ? {
+        message: railway.commitMessage,
+        hash: railway.commitSha,
+        author_email: `${railway.serviceName}@${railway.publicDomain}`,
+        author_name: railway.author,
+        body: "",
+        date: new Date().toISOString(),
+        refs: `HEAD -> ${railway.branch}, origin/${railway.branch}`,
+      }
+    : {
+        message: "",
+        hash: "unknown",
+        author_email: "unknown@.local",
+        author_name: "unknown",
+        body: "",
+        date: new Date().toISOString(),
+        refs: "",
+      };
+}
+
+async function readGitRevision(railway: RailwayMetadata | null) {
   const { stdout } = await execFileAsync("git", [
     "log",
     "-1",
@@ -103,33 +149,68 @@ async function readGitRevision(
   };
 }
 
-export function createApiApp(runtime: ServerRuntime) {
-  const {
-    env,
-    coordinator,
-    github,
-    profiles,
-    users,
-    decks,
-    games,
-    rooms,
-  } = runtime;
+export async function createFrontendApp(isProduction: boolean) {
+  const app = new Hono();
+  if (!isProduction) {
+    return app;
+  }
 
+  const rawIndex = await readFile(
+    path.join(PUBLIC_DIR, "index.html"),
+    "utf8",
+  ).catch((cause) => {
+    throw new Error(
+      `Cannot read frontend index.html in ${PUBLIC_DIR}; build server and its dependencies before starting production.`,
+      { cause },
+    );
+  });
+
+  const indexHtml = rawIndex
+    .replace(
+      "<!-- server:head -->",
+      IS_BETA ? '<meta name="robots" content="noindex">' : "",
+    )
+    .replace("<!-- server:body -->", "");
+
+  const serveIndex = (c: Context) => {
+    c.header("Cache-Control", "public, no-cache, must-revalidate");
+    return c.html(indexHtml);
+  };
+
+  app.use(`${WEB_CLIENT_BASE_PATH}*`, compress(), etag());
+  app.use(`${WEB_CLIENT_BASE_PATH}assets/*`, async (c, next) => {
+    await next();
+    if (c.res.ok) {
+      c.header("Cache-Control", "public, max-age=31536000, immutable");
+    }
+  });
+
+  app.get(`${WEB_CLIENT_BASE_PATH}index.html`, serveIndex);
+  app.use(
+    `${WEB_CLIENT_BASE_PATH}*`,
+    serveStatic({
+      root: PUBLIC_DIR,
+      index: "",
+      rewriteRequestPath: (reqPath) =>
+        reqPath.startsWith(WEB_CLIENT_BASE_PATH)
+          ? reqPath.slice(WEB_CLIENT_BASE_PATH.length)
+          : reqPath,
+    }),
+  );
+
+  const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
+  app.get(baseNoSuffix, serveIndex);
+  app.get(`${WEB_CLIENT_BASE_PATH}*`, serveIndex);
+  return app;
+}
+
+export function createApiApp(runtime: ServerRuntime) {
+  const { env, db, github, profiles, users, rooms } = runtime;
   const auth = createAuthMiddleware(env.jwtSecret);
-  let cachedGitRevision: Promise<GitRevision> | undefined;
+  let cachedGitRevision:
+    | Promise<ReturnType<typeof fallbackGitRevision>>
+    | undefined;
   let cachedAnalyzerJson: Promise<string> | undefined;
-  const getGitRevision = () => {
-    cachedGitRevision ??= readGitRevision(env.railway).catch(() =>
-      fallbackGitRevision(env.railway),
-    );
-    return cachedGitRevision;
-  };
-  const getAnalyzerJson = () => {
-    cachedAnalyzerJson ??= import("@gi-tcg/data-code-analyzer").then(
-      ({ analyzeResult }) => JSON.stringify(analyzeResult),
-    );
-    return cachedAnalyzerJson;
-  };
 
   const api = apiFactory.createApp();
   const routes = api
@@ -143,15 +224,14 @@ export function createApiApp(runtime: ServerRuntime) {
           }),
       }),
     )
-    .use(
-      // Exclude long-lived SSE streams from the 30s request timeout.
-      except((c) => c.req.path.endsWith("/notification"), timeout(30_000)),
-    )
+    .use(except((c) => c.req.path.endsWith("/notification"), timeout(30_000)))
     .use(auth.resolveAuth)
     .get(
       "/version",
       apiFactory.defineHandler(async () => ({
-        revision: await getGitRevision(),
+        revision: await (cachedGitRevision ??= readGitRevision(
+          env.railway,
+        ).catch(() => fallbackGitRevision(env.railway))),
         supportedGameVersions: VERSIONS,
         currentGameVersion: CURRENT_VERSION,
         coreVersion: CORE_VERSION,
@@ -160,33 +240,25 @@ export function createApiApp(runtime: ServerRuntime) {
     .get("/data_code_analyzer_result", async (c) => {
       c.header("Access-Control-Allow-Origin", "*");
       c.header("Content-Type", "application/json; charset=UTF-8");
-      return c.body(await getAnalyzerJson());
+      return c.body(
+        await (cachedAnalyzerJson ??= import("@gi-tcg/data-code-analyzer").then(
+          ({ analyzeResult }) => JSON.stringify(analyzeResult),
+        )),
+      );
     })
     .get("/teapot", () => {
       throw new HTTPException(418, { message: "I'm a teapot~" });
     })
     .get("/hello", (c) => c.text("Hello World!"))
-    .get("/healthz", async (c) => {
-      if (env.healthzHost && c.req.header("host") === env.healthzHost) {
-        const probe = await coordinator.probeHealthz();
-        if (!probe.ok) {
-          throw new DomainError(
-            "service_unavailable",
-            `There are still ${probe.activeRooms} active rooms.`,
-          );
-        }
-      }
-      return c.body(null, 200);
-    })
+    .get("/healthz", (c) => c.body(null, 200))
     .route("/auth", createAuthRoutes({ env, github, users }))
     .route("/users", createUsersRoutes({ users, auth }))
     .route("/profiles", createProfilesRoutes(profiles))
-    .route("/games", createGamesRoutes({ games, auth }))
-    .route("/decks", createDecksRoutes({ decks, profiles, auth }))
+    .route("/games", createGamesRoutes({ db, auth }))
+    .route("/decks", createDecksRoutes({ db, profiles, auth }))
     .route("/rooms", createRoomsRoutes({ rooms, auth }));
 
-  // Return 404 directly (without setting c.error) so methodNotAllowed still upgrades 404 to 405
-  // and unknown /api/* paths do not fall through to the frontend SPA fallback.
+  // Return 404 directly so methodNotAllowed upgrades 404 to 405 without hitting SPA fallback.
   routes.all("*", (c) => c.json({ error: "Not Found" }, 404));
   return routes;
 }

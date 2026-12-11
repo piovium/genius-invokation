@@ -246,13 +246,13 @@ importers:
         version: 0.8.0(prettier@3.9.5)
       '@gi-tcg/unplugin-gts':
         specifier: 'catalog:'
-        version: 0.8.0(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.104.1(@swc/core@1.15.33)(esbuild@0.23.1))
+        version: 0.8.0(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.104.1(@swc/core@1.15.33)(esbuild@0.23.1))
       '@microsoft/api-extractor':
         specifier: ^7.58.2
-        version: 7.58.2(@types/node@26.6.11)
+        version: 7.58.2(@types/node@26.6.12)
       '@types/node':
         specifier: latest
-        version: 26.6.11
+        version: 26.6.12
       '@typescript-eslint/eslint-plugin':
         specifier: ^8.57.2
         version: 8.57.2(@typescript-eslint/parser@8.57.2(eslint@10.1.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3))(eslint@10.1.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
@@ -285,7 +285,7 @@ importers:
         version: 0.21.7(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(typescript@6.0.3)
       tsup:
         specifier: ^8.3.0
-        version: 8.3.0(@microsoft/api-extractor@7.58.2(@types/node@26.6.11))(@swc/core@1.15.33)(jiti@2.7.0)(postcss@8.5.9)(supports-color@8.1.1)(tsx@4.21.0)(typescript@6.0.3)(yaml@2.9.1)
+        version: 8.3.0(@microsoft/api-extractor@7.58.2(@types/node@26.6.12))(@swc/core@1.15.33)(jiti@2.7.0)(postcss@8.5.9)(supports-color@8.1.1)(tsx@4.21.0)(typescript@6.0.3)(yaml@2.9.1)
       type-fest:
         specifier: ^4.26.1
         version: 4.41.0
@@ -294,7 +294,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.6
-        version: 4.1.6(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(vite@8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))
+        version: 4.1.6(@opentelemetry/api@1.9.0)(@types/node@26.6.12)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))
 
   packages/assets-manager:
     dependencies:
@@ -669,12 +669,6 @@ importers:
       hono:
         specifier: ^5.0.0
         version: 5.0.0
-      ioredis:
-        specifier: ^5.10.1
-        version: 5.10.1(supports-color@8.1.1)
-      jiti:
-        specifier: ^2.7.0
-        version: 2.7.0
       json5:
         specifier: ^2.2.3
         version: 2.2.3
@@ -687,9 +681,6 @@ importers:
       semver:
         specifier: ^7.8.0
         version: 7.8.0
-      smol-toml:
-        specifier: ^1.9.1
-        version: 1.9.1
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -2697,9 +2688,6 @@ packages:
   '@iconify/utils@2.3.0':
     resolution: {integrity: sha512-GmQ78prtwYW6EtzXRU1rY+KwOKfz32PD7iJh6Iyqw68GiKuoZ2A6pRtzWONz5VQJbp50mEjXh/7NkumtrAgRKA==}
 
-  '@ioredis/commands@1.5.1':
-    resolution: {integrity: sha512-JH8ZL/ywcJyR9MmJ5BNqZllXNZQqQbnVZOqpPQqE1vHiFgAw4NHbvE0FOduNU8IX9babitBT46571OnPTT0Zcw==}
-
   '@isaacs/cliui@8.0.2':
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
     engines: {node: '>=12'}
@@ -3566,6 +3554,9 @@ packages:
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
+  '@types/node@26.6.12':
+    resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
   '@types/node@26.6.3':
     resolution: {integrity: sha512-dsqMQQoeTLqu9wynDD00q573mNzso3IdQOAfHRJqLCcmCFPoGo9A1bDpUcv/9tnKpErQWv9uKeGfl37EIS02Yg==}
 
@@ -4253,10 +4244,6 @@ packages:
   cliui@8.0.1:
     resolution: {integrity: sha512-BSeNnyus75C4//NQ9gQt1/csTXyo/8Sb+afLAkzAptFuMsod9HFokGNudZpi/oQV73hnVK+sR+5PVRMd+Dr7YQ==}
     engines: {node: '>=12'}
-
-  cluster-key-slot@1.1.2:
-    resolution: {integrity: sha512-RMr0FhtfXemyinomL4hrWcYJxmX6deFdCxpJzhDttxgO1+bcCnkk+9drydLVDmAMG7NE6aN/fl4F7ucU/90gAA==}
-    engines: {node: '>=0.10.0'}
 
   color-convert@2.0.1:
     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
@@ -5001,10 +4988,6 @@ packages:
   inline-style-parser@0.2.7:
     resolution: {integrity: sha512-Nb2ctOyNR8DqQoR0OwRG95uNWIC0C1lCgf5Naz5H6Ji72KZ8OcFZLz2P5sNgwlyoJ8Yif11oMuYs5pBQa86csA==}
 
-  ioredis@5.10.1:
-    resolution: {integrity: sha512-HuEDBTI70aYdx1v6U97SbNx9F1+svQKBDo30o0b9fw055LMepzpOOd0Ccg9Q6tbqmBSJaMuY0fB7yw9/vjBYCA==}
-    engines: {node: '>=12.22.0'}
-
   is-binary-path@2.1.0:
     resolution: {integrity: sha512-ZMERYes6pDydyuGidse7OsHxtbI7WVeUEozgR/g7rd0xUimYNlvZRE/K2MgZTjWy725IfelLeVcEM97mmtRGXw==}
     engines: {node: '>=8'}
@@ -5264,12 +5247,6 @@ packages:
 
   lodash.debounce@4.0.8:
     resolution: {integrity: sha512-FT1yDzDYEoYWhnSGnpE/4Kj1fLZkDFyqRb7fNt6FdYOSxlUWAtp42Eh6Wb0rGIv/m9Bgo7x4GhQbm5Ys4SG5ow==}
-
-  lodash.defaults@4.2.0:
-    resolution: {integrity: sha512-qjxPLHd3r5DnsdGacqOMU6pb/avJzdh9tFX2ymgoZE27BmjXrNy/y4LoaiTeAb+O3gL8AfpJGtqfX/ae2leYYQ==}
-
-  lodash.isarguments@3.1.0:
-    resolution: {integrity: sha512-chi4NHZlZqZD18a0imDHnZPrDeBbTtVN7GXMwuGdRH9qotxAjYs3aVLKc7zNOG9eddR5Ksd8rvFEBc9SsggPpg==}
 
   lodash.sortby@4.7.0:
     resolution: {integrity: sha512-HDWXG8isMntAyRF5vZ7xKuEvOhT4AhlRt/3czTSjvGUxjYCBVRQY48ViDHyfYz9VIoBkW4TMGQNapx+l3RUwdA==}
@@ -5743,14 +5720,6 @@ packages:
     resolution: {integrity: sha512-/YYmIi0V+vlg2B/QwwOr/SAirVKYdI9iF+KFRPMK5y2QqGq7Ky6PgxNBVXcuVq9E2o0clC4j2EyC1eigpbW8bA==}
     engines: {node: '>=18.18.0'}
 
-  redis-errors@1.2.0:
-    resolution: {integrity: sha512-1qny3OExCf0UvUV/5wpYKf2YwPcOqXzkwKKSmKHiE6ZMQs5heeE/c8eXK+PNllPvmjgAbfnsbpkGZWy8cBpn9w==}
-    engines: {node: '>=4'}
-
-  redis-parser@3.0.0:
-    resolution: {integrity: sha512-DJnGAeenTdpMEH6uAJRK/uiyEIH9WVsUmoLwzudwGJUwZPp80PDBWPHXSAGNPwNvIXAbe7MSUB1zQFugFml66A==}
-    engines: {node: '>=4'}
-
   regenerate-unicode-properties@10.2.2:
     resolution: {integrity: sha512-m03P+zhBeQd1RGnYxrGyDAPpWX/epKirLrp8e3qevZdVkKtnCrjjWczIbYc8+xd6vcTStVlqfycTx1KR4LOr0g==}
     engines: {node: '>=4'}
@@ -5932,10 +5901,6 @@ packages:
     resolution: {integrity: sha512-FoqMu0NCGBLCcAkS1qA+XJIQTR6/JHfQXl+uGteNCQ76T91DMUjPa9xfmeqMY3z80nLSg9yQmNjK0Px6RWsH/A==}
     engines: {node: '>=18'}
 
-  smol-toml@1.9.1:
-    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
-    engines: {node: '>= 18'}
-
   solid-js@2.0.1:
     resolution: {integrity: sha512-5bBwRCblIZ672y2H2aB5KIOfeP/N+acx1YoCjNCWYFc4ZI/Y7y7n/6N1kei8AgWmcJJQ1m5SV90rs3V8CPAnYQ==}
     engines: {node: '>=22.12.0'}
@@ -5969,9 +5934,6 @@ packages:
 
   stackback@0.0.2:
     resolution: {integrity: sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==}
-
-  standard-as-callback@2.1.0:
-    resolution: {integrity: sha512-qoRRSyROncaz1z0mvYqIE4lCd9p2R90i6GxW3uZv5ucSu8tU7B5HXUP1gG8pVZsYNVaXjk8ClXHPttLyxAL48A==}
 
   std-env@4.1.0:
     resolution: {integrity: sha512-Rq7ybcX2RuC55r9oaPVEW7/xu3tj8u4GeBYHBWCychFtzMIr86A7e3PPEBPT37sHStKX3+TiX/Fr/ACmJLVlLQ==}
@@ -8236,7 +8198,7 @@ snapshots:
     transitivePeerDependencies:
       - babel-plugin-macros
 
-  '@gi-tcg/unplugin-gts@0.8.0(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.104.1(@swc/core@1.15.33)(esbuild@0.23.1))':
+  '@gi-tcg/unplugin-gts@0.8.0(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.104.1(@swc/core@1.15.33)(esbuild@0.23.1))':
     dependencies:
       '@gi-tcg/gts-transpiler': 0.8.0
       '@types/bun': 1.3.14
@@ -8246,7 +8208,7 @@ snapshots:
       esbuild: 0.23.1
       rolldown: 1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       unloader: 0.9.0
-      vite: 8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
+      vite: 8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
       webpack: 5.104.1(@swc/core@1.15.33)(esbuild@0.23.1)
     transitivePeerDependencies:
       - babel-plugin-macros
@@ -8291,8 +8253,6 @@ snapshots:
       mlly: 1.7.4
     transitivePeerDependencies:
       - supports-color
-
-  '@ioredis/commands@1.5.1': {}
 
   '@isaacs/cliui@8.0.2':
     dependencies:
@@ -8342,11 +8302,11 @@ snapshots:
     dependencies:
       jsbi: 4.3.2
 
-  '@microsoft/api-extractor-model@7.33.6(@types/node@26.6.11)':
+  '@microsoft/api-extractor-model@7.33.6(@types/node@26.6.12)':
     dependencies:
       '@microsoft/tsdoc': 0.16.0
       '@microsoft/tsdoc-config': 0.18.1
-      '@rushstack/node-core-library': 5.22.0(@types/node@26.6.11)
+      '@rushstack/node-core-library': 5.22.0(@types/node@26.6.12)
     transitivePeerDependencies:
       - '@types/node'
 
@@ -8359,15 +8319,15 @@ snapshots:
       - '@types/node'
     optional: true
 
-  '@microsoft/api-extractor@7.58.2(@types/node@26.6.11)':
+  '@microsoft/api-extractor@7.58.2(@types/node@26.6.12)':
     dependencies:
-      '@microsoft/api-extractor-model': 7.33.6(@types/node@26.6.11)
+      '@microsoft/api-extractor-model': 7.33.6(@types/node@26.6.12)
       '@microsoft/tsdoc': 0.16.0
       '@microsoft/tsdoc-config': 0.18.1
-      '@rushstack/node-core-library': 5.22.0(@types/node@26.6.11)
+      '@rushstack/node-core-library': 5.22.0(@types/node@26.6.12)
       '@rushstack/rig-package': 0.7.2
-      '@rushstack/terminal': 0.22.5(@types/node@26.6.11)
-      '@rushstack/ts-command-line': 5.3.5(@types/node@26.6.11)
+      '@rushstack/terminal': 0.22.5(@types/node@26.6.12)
+      '@rushstack/ts-command-line': 5.3.5(@types/node@26.6.12)
       diff: 8.0.4
       lodash: 4.18.1
       minimatch: 10.2.3
@@ -8710,7 +8670,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.46.2':
     optional: true
 
-  '@rushstack/node-core-library@5.22.0(@types/node@26.6.11)':
+  '@rushstack/node-core-library@5.22.0(@types/node@26.6.12)':
     dependencies:
       ajv: 8.18.0
       ajv-draft-04: 1.0.0(ajv@8.18.0)
@@ -8721,7 +8681,7 @@ snapshots:
       resolve: 1.22.11
       semver: 7.5.4
     optionalDependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
 
   '@rushstack/node-core-library@5.22.0(@types/node@26.6.6)':
     dependencies:
@@ -8737,9 +8697,9 @@ snapshots:
       '@types/node': 26.6.6
     optional: true
 
-  '@rushstack/problem-matcher@0.2.1(@types/node@26.6.11)':
+  '@rushstack/problem-matcher@0.2.1(@types/node@26.6.12)':
     optionalDependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
 
   '@rushstack/problem-matcher@0.2.1(@types/node@26.6.6)':
     optionalDependencies:
@@ -8751,13 +8711,13 @@ snapshots:
       resolve: 1.22.11
       strip-json-comments: 3.1.1
 
-  '@rushstack/terminal@0.22.5(@types/node@26.6.11)':
+  '@rushstack/terminal@0.22.5(@types/node@26.6.12)':
     dependencies:
-      '@rushstack/node-core-library': 5.22.0(@types/node@26.6.11)
-      '@rushstack/problem-matcher': 0.2.1(@types/node@26.6.11)
+      '@rushstack/node-core-library': 5.22.0(@types/node@26.6.12)
+      '@rushstack/problem-matcher': 0.2.1(@types/node@26.6.12)
       supports-color: 8.1.1
     optionalDependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
 
   '@rushstack/terminal@0.22.5(@types/node@26.6.6)':
     dependencies:
@@ -8768,9 +8728,9 @@ snapshots:
       '@types/node': 26.6.6
     optional: true
 
-  '@rushstack/ts-command-line@5.3.5(@types/node@26.6.11)':
+  '@rushstack/ts-command-line@5.3.5(@types/node@26.6.12)':
     dependencies:
-      '@rushstack/terminal': 0.22.5(@types/node@26.6.11)
+      '@rushstack/terminal': 0.22.5(@types/node@26.6.12)
       '@types/argparse': 1.0.38
       argparse: 1.0.10
       string-argv: 0.3.2
@@ -9025,6 +8985,11 @@ snapshots:
       undici-types: 7.24.6
 
   '@types/node@26.6.11':
+    dependencies:
+      undici-types: 8.9.0
+    optional: true
+
+  '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
 
@@ -9477,13 +9442,13 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.1.0
 
-  '@vitest/mocker@4.1.6(vite@8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))':
+  '@vitest/mocker@4.1.6(vite@8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))':
     dependencies:
       '@vitest/spy': 4.1.6
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
+      vite: 8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.1.6':
     dependencies:
@@ -9998,8 +9963,6 @@ snapshots:
       strip-ansi: 6.0.1
       wrap-ansi: 7.0.0
 
-  cluster-key-slot@1.1.2: {}
-
   color-convert@2.0.1:
     dependencies:
       color-name: 1.1.4
@@ -10099,7 +10062,8 @@ snapshots:
 
   defu@6.1.7: {}
 
-  denque@2.1.0: {}
+  denque@2.1.0:
+    optional: true
 
   dependency-graph@1.0.0: {}
 
@@ -10681,20 +10645,6 @@ snapshots:
 
   inline-style-parser@0.2.7: {}
 
-  ioredis@5.10.1(supports-color@8.1.1):
-    dependencies:
-      '@ioredis/commands': 1.5.1
-      cluster-key-slot: 1.1.2
-      debug: 4.4.3(supports-color@8.1.1)
-      denque: 2.1.0
-      lodash.defaults: 4.2.0
-      lodash.isarguments: 3.1.0
-      redis-errors: 1.2.0
-      redis-parser: 3.0.0
-      standard-as-callback: 2.1.0
-    transitivePeerDependencies:
-      - supports-color
-
   is-binary-path@2.1.0:
     dependencies:
       binary-extensions: 2.3.0
@@ -10890,10 +10840,6 @@ snapshots:
       p-locate: 5.0.0
 
   lodash.debounce@4.0.8: {}
-
-  lodash.defaults@4.2.0: {}
-
-  lodash.isarguments@3.1.0: {}
 
   lodash.sortby@4.7.0: {}
 
@@ -11389,12 +11335,6 @@ snapshots:
     dependencies:
       is-plain-obj: 4.1.0
 
-  redis-errors@1.2.0: {}
-
-  redis-parser@3.0.0:
-    dependencies:
-      redis-errors: 1.2.0
-
   regenerate-unicode-properties@10.2.2:
     dependencies:
       regenerate: 1.4.2
@@ -11622,8 +11562,6 @@ snapshots:
       mrmime: 2.0.0
       totalist: 3.0.1
 
-  smol-toml@1.9.1: {}
-
   solid-js@2.0.1:
     dependencies:
       '@solidjs/signals': 2.0.1
@@ -11652,8 +11590,6 @@ snapshots:
     optional: true
 
   stackback@0.0.2: {}
-
-  standard-as-callback@2.1.0: {}
 
   std-env@4.1.0: {}
 
@@ -11876,7 +11812,7 @@ snapshots:
   tslib@2.8.1:
     optional: true
 
-  tsup@8.3.0(@microsoft/api-extractor@7.58.2(@types/node@26.6.11))(@swc/core@1.15.33)(jiti@2.7.0)(postcss@8.5.9)(supports-color@8.1.1)(tsx@4.21.0)(typescript@6.0.3)(yaml@2.9.1):
+  tsup@8.3.0(@microsoft/api-extractor@7.58.2(@types/node@26.6.12))(@swc/core@1.15.33)(jiti@2.7.0)(postcss@8.5.9)(supports-color@8.1.1)(tsx@4.21.0)(typescript@6.0.3)(yaml@2.9.1):
     dependencies:
       bundle-require: 5.0.0(esbuild@0.23.1)
       cac: 6.7.14
@@ -11895,7 +11831,7 @@ snapshots:
       tinyglobby: 0.2.15
       tree-kill: 1.2.2
     optionalDependencies:
-      '@microsoft/api-extractor': 7.58.2(@types/node@26.6.11)
+      '@microsoft/api-extractor': 7.58.2(@types/node@26.6.12)
       '@swc/core': 1.15.33
       postcss: 8.5.9
       typescript: 6.0.3
@@ -12131,7 +12067,7 @@ snapshots:
       tinyglobby: 0.2.15
       vite: 8.0.8(@types/node@26.6.6)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
 
-  vite@8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1):
+  vite@8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.4
@@ -12139,7 +12075,7 @@ snapshots:
       rolldown: 1.0.0-rc.15
       tinyglobby: 0.2.15
     optionalDependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       esbuild: 0.23.1
       fsevents: 2.3.3
       jiti: 2.7.0
@@ -12167,10 +12103,10 @@ snapshots:
     optionalDependencies:
       vite: 8.0.8(@types/node@26.6.6)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
 
-  vitest@4.1.6(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(vite@8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)):
+  vitest@4.1.6(@opentelemetry/api@1.9.0)(@types/node@26.6.12)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.6
-      '@vitest/mocker': 4.1.6(vite@8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))
+      '@vitest/mocker': 4.1.6(vite@8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1))
       '@vitest/pretty-format': 4.1.6
       '@vitest/runner': 4.1.6
       '@vitest/snapshot': 4.1.6
@@ -12187,11 +12123,11 @@ snapshots:
       tinyexec: 1.1.1
       tinyglobby: 0.2.15
       tinyrainbow: 3.1.0
-      vite: 8.0.8(@types/node@26.6.11)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
+      vite: 8.0.8(@types/node@26.6.12)(esbuild@0.23.1)(jiti@2.7.0)(terser@5.31.1)(tsx@4.21.0)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.0
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
     transitivePeerDependencies:
       - msw
 

@@ -15,20 +15,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { GameConfig } from "@gi-tcg/core";
+import type { Deck } from "@gi-tcg/typings";
 import { type } from "arktype";
-import {
-  asDeckId,
-  type GuestId,
-  type PlayerId,
-  type RoomId,
-  type UserId,
-} from "../../infra/ids.ts";
-import { unicodeLength } from "../../infra/http.ts";
-import type { SSEPayloadType } from "../../protocol.ts";
-import { deckSchema, type VerifiedDeck } from "../decks/verify.ts";
-import type { ProfileSummary } from "../profiles/types.ts";
-
-const deckIdField = type("1 <= number.integer <= 2147483647").pipe(asDeckId);
+import { deckSchema } from "../decks/verify.ts";
+import { type PlayerId, unicodeLength } from "../http.ts";
+import type { ProfileSummary } from "../profiles/schema.ts";
+import type { SSEPayloadType } from "../protocol.ts";
 
 export const createRoomSchema = type({
   "hostFirst?": "boolean",
@@ -44,7 +36,7 @@ export const createRoomSchema = type({
 });
 
 export const userCreateRoomSchema = createRoomSchema.merge({
-  hostDeckId: deckIdField,
+  hostDeckId: "1 <= number.integer <= 2147483647",
 });
 
 export const guestJoinRoomSchema = type({
@@ -57,7 +49,7 @@ export const guestCreateRoomSchema =
   createRoomSchema.merge(guestJoinRoomSchema);
 
 export const userJoinRoomSchema = type({
-  deckId: deckIdField,
+  deckId: "1 <= number.integer <= 2147483647",
 });
 
 export const playerActionResponseSchema = type({
@@ -87,17 +79,11 @@ export interface CreateRoomConfig extends RoomConfig {
 }
 
 export type PlayerInfo = (
-  | {
-      isGuest: true;
-      id: GuestId;
-    }
-  | {
-      isGuest: false;
-      id: UserId;
-    }
+  | { isGuest: true; id: string }
+  | { isGuest: false; id: number }
 ) & {
   name: string;
-  deck: VerifiedDeck;
+  deck: Deck;
   avatarUrl?: string | null;
 };
 
@@ -174,7 +160,7 @@ void _assertSsePayloadTypes;
 export type RoomStatus = "waiting" | "playing" | "finished";
 
 export interface RoomInfo {
-  id: RoomId;
+  id: number;
   profile: ProfileSummary;
   config: RoomConfig;
   status: RoomStatus;
@@ -188,7 +174,7 @@ export interface UserCreateRoomResult {
 
 export interface GuestCreateRoomResult {
   accessToken: string;
-  playerId: GuestId;
+  playerId: string;
   room: RoomInfo;
 }
 
@@ -196,9 +182,9 @@ export type CreateRoomResult = UserCreateRoomResult | GuestCreateRoomResult;
 
 export interface GuestJoinRoomResult {
   accessToken: string;
-  playerId: GuestId;
+  playerId: string;
 }
 
 export type JoinRoomResult = GuestJoinRoomResult | null;
 
-export type { GuestId, PlayerId, RoomId };
+export type { PlayerId };

@@ -25,9 +25,9 @@ import type { Deck } from "@gi-tcg/typings";
 import { and, lte, sql } from "drizzle-orm";
 import { compare as semverCompare } from "semver";
 import { type } from "arktype";
-import { decks } from "../../infra/db/schema.ts";
-import { DomainError } from "../../infra/errors.ts";
-import type { CompiledProfile } from "../profiles/types.ts";
+import { DomainError } from "../http.ts";
+import type { CompiledProfile } from "../profiles/schema.ts";
+import { decks } from "../schema.ts";
 
 const positiveInteger = type("number.integer > 0");
 
@@ -35,9 +35,6 @@ export const deckSchema = type({
   characters: positiveInteger.array().exactlyLength(3),
   cards: positiveInteger.array().exactlyLength(30),
 });
-
-declare const VerifiedDeckBrand: unique symbol;
-export type VerifiedDeck = Deck & { readonly [VerifiedDeckBrand]: true };
 
 export const DeckVerificationErrorCode = {
   SizeError: "SizeError",
@@ -229,7 +226,7 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
 export async function verifyDeckForProfile(
   deck: Deck,
   profile: CompiledProfile,
-): Promise<VerifiedDeck> {
+): Promise<Deck> {
   const version = await verifyDeck(deck);
   if (semverCompare(version, profile.profile.baseVersion) > 0) {
     throw new DeckVerificationError(
@@ -251,7 +248,7 @@ export async function verifyDeckForProfile(
       "Deck contains cards in the profile blacklist",
     );
   }
-  return deck as VerifiedDeck;
+  return deck;
 }
 
 export async function deckMatchesProfile(

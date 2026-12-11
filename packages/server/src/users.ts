@@ -17,19 +17,19 @@
 import { eq } from "drizzle-orm";
 import { LRUCache } from "lru-cache";
 import { type } from "arktype";
-import type { AuthMiddleware } from "./auth.ts";
-import type { Database } from "../infra/db/client.ts";
-import { users } from "../infra/db/schema.ts";
-import { DomainError } from "../infra/errors.ts";
-import type { GitHubClient, GitHubUser } from "../infra/github.ts";
-import { apiFactory, unicodeLength, userIdParam, validate } from "../infra/http.ts";
-import { asUserId, type UserId } from "../infra/ids.ts";
-
-const GITHUB_USER_CACHE_TTL_MS = 5 * 60 * 1000;
-const GITHUB_USER_CACHE_MAX_ENTRIES = 2048;
+import type { AuthMiddleware, GitHubClient, GitHubUser } from "./auth.ts";
+import type { Database } from "./db.ts";
+import {
+  apiFactory,
+  DomainError,
+  pgIdParam,
+  unicodeLength,
+  validate,
+} from "./http.ts";
+import { users } from "./schema.ts";
 
 export interface UserInfo {
-  id: UserId;
+  id: number;
   login: string;
   name?: string;
   avatarUrl: string;
@@ -40,8 +40,7 @@ const updateUserInfoSchema = type({
   "chessboardColor?": type(/^#[0-9a-fA-F]{6}$/).or("null"),
   "name?": unicodeLength(1, 64),
 });
-
-const userParamSchema = type({ id: userIdParam });
+const userParamSchema = type({ id: pgIdParam });
 
 export function createUsersService(deps: {
   db: Database;
@@ -49,14 +48,14 @@ export function createUsersService(deps: {
   allowDevTokens?: boolean;
 }) {
   const { db, github, allowDevTokens = false } = deps;
-  const ghUserCache = new LRUCache<UserId, GitHubUser, string>({
-    max: GITHUB_USER_CACHE_MAX_ENTRIES,
-    ttl: GITHUB_USER_CACHE_TTL_MS,
+  const ghUserCache = new LRUCache<number, GitHubUser, string>({
+    max: 2048,
+    ttl: 5 * 60 * 1000,
     fetchMethod: async (_id, _stale, { context }) =>
       (await github.fetchUser(context)) ?? undefined,
   });
 
-  async function findById(id: UserId): Promise<UserInfo | null> {
+  async function findById(id: number): Promise<UserInfo | null> {
     const [row] = await db
       .select()
       .from(users)
@@ -67,7 +66,7 @@ export function createUsersService(deps: {
     }
     if (allowDevTokens && row.ghToken === "dev") {
       return {
-        id: asUserId(row.id),
+        id: row.id,
         login: row.name ?? `dev-${row.id}`,
         name: row.name ?? `Dev ${row.id}`,
         avatarUrl: "",
@@ -79,7 +78,7 @@ export function createUsersService(deps: {
       return null;
     }
     return {
-      id: asUserId(row.id),
+      id: row.id,
       login: ghUser.login,
       name: row.name || ghUser.name || undefined,
       avatarUrl: ghUser.avatarUrl,
@@ -87,7 +86,7 @@ export function createUsersService(deps: {
     };
   }
 
-  async function upsertUser(id: UserId, ghToken: string, name?: string) {
+  async function upsertUser(id: number, ghToken: string, name?: string) {
     ghUserCache.delete(id);
     const patch = typeof name === "string" ? { ghToken, name } : { ghToken };
     await db
@@ -97,7 +96,7 @@ export function createUsersService(deps: {
   }
 
   async function updateUserInfo(
-    id: UserId,
+    id: number,
     patch: typeof updateUserInfoSchema.infer,
   ) {
     if (

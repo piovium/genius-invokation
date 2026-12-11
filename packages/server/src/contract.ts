@@ -14,13 +14,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { JSONParsed } from "hono/utils/types";
-import type { DeckWithDeckModel as ServerDeckWithDeckModel } from "./domains/decks/index.ts";
+import type { DeckWithDeckModel as ServerDeckWithDeckModel } from "./decks/index.ts";
 import type {
   ProfileDetail as ServerProfileDetail,
   ProfileList as ServerProfileList,
-} from "./domains/profiles/index.ts";
-import type { ProfileSummary as ServerProfileSummary } from "./domains/profiles/types.ts";
-import type { RoomGameLog as ServerRoomGameLog } from "./domains/rooms/routes.ts";
+} from "./profiles/index.ts";
+import type { ProfileSummary as ServerProfileSummary } from "./profiles/schema.ts";
+import type { RoomGameLog as ServerRoomGameLog } from "./rooms/routes.ts";
 import type {
   CreateRoomResult as ServerCreateRoomResult,
   GuestCreateRoomResult as ServerGuestCreateRoomResult,
@@ -30,12 +30,13 @@ import type {
   RoomInfo as ServerRoomInfo,
   SSEInitialized as ServerSSEInitialized,
   UserCreateRoomResult as ServerUserCreateRoomResult,
-} from "./domains/rooms/types.ts";
-import type { UserInfo as ServerUserInfo } from "./domains/users.ts";
+} from "./rooms/types.ts";
+import type { UserInfo as ServerUserInfo } from "./users.ts";
 
 export type { ApiApp } from "./app.ts";
-export type { DeckVerificationErrorCode } from "./domains/decks/verify.ts";
-export type { ApiErrorBody, ApiValidationIssue } from "./infra/http.ts";
+export type { DeckVerificationErrorCode } from "./decks/verify.ts";
+export type { ApiErrorBody, ApiValidationIssue } from "./http.ts";
+export type { SSEPayloadType } from "./protocol.ts";
 export type {
   RoomStatus,
   RpcTimer,
@@ -48,8 +49,7 @@ export type {
   SSERpc,
   SSERpcData,
   SSEWaiting,
-} from "./domains/rooms/types.ts";
-export type { SSEPayloadType } from "./protocol.ts";
+} from "./rooms/types.ts";
 
 export type CreateRoomResult = JSONParsed<ServerCreateRoomResult>;
 export type DeckWithDeckModel = JSONParsed<ServerDeckWithDeckModel>;
