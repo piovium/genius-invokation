@@ -1,12 +1,12 @@
 # 结算流程设计
 
-本文描述当前 `@gi-tcg/core` 的实现，主要对应 `game.ts`、`skill_executor.ts`、`runtime/context/skill.ts` 和 `mutator.ts`。实现以不可变 `GameState` 和 `Mutation` 为基础：技能在私有的 `SkillContext` 中收集状态变更与事件，随后由 `SkillExecutor` 递归结算事件和请求。
+本文描述 `@gi-tcg/core` 的结算流程，主要对应 `game/game.ts`、`engine/skill_resolver.ts`、`engine/event_batch.ts` 和 `engine/state_mutator.ts`。技能以不可变 `GameState` 和 `Mutation` 为基础收集状态变更与事件，随后由 `SkillResolver` 递归结算事件和请求。
 
 ```text
 Game 阶段 / 玩家行动
         │
         ▼
-SkillExecutor.finalizeSkill
+SkillResolver.resolveSkill
   ├─ 执行技能定义，提交状态变更
   ├─ 处理技能产生的事件和请求（递归）
   └─ 若本次技能确实造成倒下，处理双方强制切人
@@ -23,10 +23,10 @@ StateMutator 通知前端、请求 Player IO、记录 Mutation 与详细日志
 
 | 阶段          | 当前实现                                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `initHands`   | 双方依次抓初始手牌并处理入手牌事件；暂停后双方并行选择换牌，再处理产生的事件。                                |
-| `initActives` | 双方并行选择初始出战角色；依次执行切换及其事件，触发 `onBattleBegin`，随后回合数加一。                        |
+| `initHands`   | 双方依次抓初始手牌，暂停后并行选择换牌。初始手牌的入手牌事件延后收集。                                        |
+| `initActives` | 双方并行选择初始出战角色，核心依次执行切换及其事件，随后回合数加一。                                            |
 | `roll`        | 触发 `onRoundBegin`；双方依次处理 `modifyRoll`，随后并行生成骰子并重投。                                      |
-| `action`      | 首次进入时触发 `onActionPhase`。当前玩家处理准备技能或选择行动，直到双方都宣布结束。                          |
+| `action`      | 每回合进入时触发 `onActionPhase`。首个行动阶段在此结算初始角色激活和手牌入场。玩家处理准备技能或选择行动，直到双方都宣布结束。 |
 | `end`         | 触发 `onEndPhase`；按当前行动方、另一方的顺序各抓 2 张牌；触发 `onRoundEnd`，清理轮次状态并进入下一掷骰阶段。 |
 | `gameEnd`     | 结束对局，解析胜者或平局。                                                                                    |
 
@@ -34,10 +34,10 @@ StateMutator 通知前端、请求 Player IO、记录 Mutation 与详细日志
 
 ## 执行一个技能
 
-`SkillExecutor.finalizeSkill(skillInfo, arg)` 的顺序如下：
+`SkillResolver.resolveSkill(skillInfo, arg)` 按以下步骤执行。
 
-1. `executeSkill` 调用技能定义的 `action`。对于角色主动技能，先清除本回合的下落攻击资格。
-2. 技能在 `SkillContext` 内产生新状态、事件列表和前端 mutation 通知；执行器提交这些结果，并记录 `skillUsed` 日志事件。
+1. 调用技能定义的 `action`，技能通过 `SkillContext` 产生状态变更和事件。
+2. 结算最后一个事件批次并提交状态变更，按技能类型和状态变化发送 `skillUsed` 通知。角色主动技能在此时消耗可用的下落攻击资格。
 3. 若为角色主动技能，记录本回合技能使用次数；在角色仍存活且技能允许时，获得 1 点充能，并在此处执行一次暂停回调。
 4. 按技能上下文排好的顺序递归处理其事件列表。
 5. 仅当**该次**技能的结果标记为造成了未被免除的倒下时，处理强制切换出战角色。
@@ -46,17 +46,20 @@ StateMutator 通知前端、请求 Player IO、记录 Mutation 与详细日志
 
 ## 技能返回事件的预处理
 
-`StateMutator` 和 `SkillContext` 将事件写入同一个 `EventQueue`。同一批次中，对同一目标的伤害事件在入队时合并。技能可以调用 `eventBoundary()` 立即结算当前批次，技能正常结束时会自动结算最后一个批次。内联技能使用 `simple` 模式，其事件并入父技能的当前批次。标准结算按以下顺序处理。
+`EventBatch` 收集技能产生的事件和伤害记录。同一批次内，每个受伤目标生成一个伤害事件。技能可以调用 `eventBoundary()` 结算当前批次，技能正常结束时会自动结算最后一个批次。内联技能产生的事件并入所在批次。标准结算按以下顺序处理。
 
-1. 对每个伤害事件，若其 `causeDefeated` 为真，立即以内联方式广播 `modifyZeroHealth`。
-2. 若没有技能调用 `immune(...)`，立即将目标标记为倒下、清空其能量和元素附着、清除该角色的本回合技能记录，并设置玩家的 `hasDefeated` 标志。若一方已无存活角色，立即切换到 `gameEnd` 并设置胜者；双方同时无存活角色则为平局。
-3. 被 `immune(...)` 拦截的伤害，以及其他未致命伤害，归入“安全伤害”列表；真正致命的伤害归入“致命伤害”列表。
-4. `onHandCardInserted` （HCI 事件）会单独归类；若卡牌已因后续操作移入其它区域且并未爆牌，该 HCI 事件会被丢弃。
-5. 每个队列内的最终事件顺序固定为：其他事件 → HCI 事件 → 安全伤害事件 → 致命伤害事件；随后按队列顺序串接。
+1. 对每个可能击倒角色的伤害，先以内联方式广播 `modifyZeroHealth`。若没有技能调用 `immune(...)`，立即将目标标记为倒下、清空其能量和元素附着、清除该角色的本回合技能记录，并设置玩家的 `hasDefeated` 标志。伤害事件按是否造成倒下分别暂存。
+2. 收集待激活角色的 `onCharacterActivated`，再收集 `onHandCardInserted`（HCI）。两种事件均按照 `GameConfig.hostWho` 指定的房主一方、另一方的顺序收集，`hostWho` 默认为 `0`。角色按阵容顺序遍历。HCI 先遍历双方手牌，再遍历双方的 `removedEntities`，其中待处理的爆牌仍可触发 `drawCard`。收集到事件的角色和卡牌随即标记为 `EntryStatus.Settled`。
+3. 若任一方已无存活角色，切换到 `gameEnd` 并设置胜者。双方同时无存活角色时为平局。
+4. 每批事件依次追加到技能的返回列表，顺序为已入队的事件 → 角色激活 → HCI → 未致命伤害 → 致命伤害。`SkillResolver` 在技能提交后递归处理该列表。
+
+`initHands`、`initActives` 和 `roll` 阶段跳过第 2 步。官方数据的 `BattleStartExtension` 响应 `onActionPhase`，在首个行动阶段开始时推动事件批次结算，从而收集初始角色和换牌后留在手牌区的待处理卡牌。
+
+迁移旧配置时，删除 `hostRelatedExecution`，通过 `hostWho` 指定房主。
 
 ## 事件与请求
 
-`SkillExecutor.handleEvent(...events)` 按列表顺序逐个处理，子事件会在当前位置递归完成后才继续后续事件。
+`SkillResolver.resolveEvents(...events)` 按列表顺序逐个处理，子事件会在当前位置递归完成后才继续后续事件。
 
 - 对普通核心事件：先收集该事件的所有监听技能，再按 `allSkills` 的当前实体顺序逐一检查 filter 并结算。`onDispose` 会额外让刚被弃置的实体自身响应。
 - 对 `requestReroll`、`requestSwitchHands`、`requestSelectCard`：调用相应 Player IO，再立即递归处理操作产生的事件；选牌完成后额外触发 `onSelectCard`。

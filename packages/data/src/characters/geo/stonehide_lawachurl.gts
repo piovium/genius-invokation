@@ -113,7 +113,8 @@ define skill {
 define skill {
   id 26014 as InfusedStonehide;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :characterStatus(Stonehide);
       :characterStatus(StoneForce);
     };

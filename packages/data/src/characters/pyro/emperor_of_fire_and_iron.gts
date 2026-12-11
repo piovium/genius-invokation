@@ -135,7 +135,8 @@ define skill {
 define skill {
   id 23044 as ImperialPanoply;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :characterStatus(ArmoredCrabCarapace, :self, {
         overrideVariables: {
           shield: 5,

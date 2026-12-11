@@ -137,7 +137,8 @@ define skill {
 define skill {
   id 24034 as PearlArmor;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :characterStatus(FontemerPearl);
     };
   };

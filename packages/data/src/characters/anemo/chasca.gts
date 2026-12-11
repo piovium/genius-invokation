@@ -249,7 +249,8 @@ define skill {
 define skill {
   id 15114 as ShadowhuntShellPassive;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :createPileCards(ShadowhuntShell, 6, "random");
     };
   };

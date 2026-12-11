@@ -173,6 +173,7 @@ function initPlayerState(
       [StateSymbol]: "character",
       id: idIter.id,
       definition,
+      entryStatus: EntryStatus.Pending,
       variables: Object.fromEntries(
         Object.entries(definition.varConfigs).map(
           ([name, { initialValue }]) => [name, initialValue],
@@ -619,7 +620,6 @@ export class Game {
     const [a0, a1] = await this.imOps.chooseActive(0, 1);
     await this.switchActive(0, a0, null);
     await this.switchActive(1, a1, null);
-    await this.resolveEvent("onBattleBegin", new EventArg(this.state));
     this.mutate({
       type: "stepRound",
     });

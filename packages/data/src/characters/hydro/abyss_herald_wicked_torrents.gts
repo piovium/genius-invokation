@@ -175,7 +175,8 @@ define skill {
 define skill {
   id 22034 as WateryRebirth;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :characterStatus(WateryRebirthStatus);
     };
   };

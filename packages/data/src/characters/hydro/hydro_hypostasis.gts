@@ -125,7 +125,8 @@ define skill {
 define skill {
   id 22084 as HydroCrystalCorePassive;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :characterStatus(HydroCrystalCore, :self);
     };
     on entityDispose {

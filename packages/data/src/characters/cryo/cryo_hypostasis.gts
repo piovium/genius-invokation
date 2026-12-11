@@ -122,7 +122,8 @@ define skill {
 define skill {
   id 21034 as CryoCrystalCoreSkill;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :characterStatus(CryoCrystalCore);
     };
   };

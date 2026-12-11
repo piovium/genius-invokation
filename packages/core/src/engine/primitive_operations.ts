@@ -255,8 +255,9 @@ export class PrimitiveOperations {
     });
     // 舍弃和弃置标记已入场，但爆牌不标记，从而正确响应爆牌的 HCI
     this.mutator.mutate({
-      type: "markEntrySettled",
+      type: "markEntryStatus",
       value: target as EntityState,
+      status: EntryStatus.Settled,
     });
   }
 
@@ -390,7 +391,11 @@ export class PrimitiveOperations {
           value: 1,
           direction: "increase",
         });
-        this.#events.enqueue("onRevive", this.state, targetState);
+        this.mutator.mutate({
+          type: "markEntryStatus",
+          value: targetState,
+          status: EntryStatus.Pending,
+        });
       } else {
         // Cannot apply non-revive heal on a dead character
         return;

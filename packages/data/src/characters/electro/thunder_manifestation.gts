@@ -159,7 +159,8 @@ define skill {
 define skill {
   id 24024 as LightningProbe;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :combatStatus(LightningStrikeProbe, "opp");
     };
   };

@@ -153,10 +153,7 @@ define skill {
 define skill {
   id 12044 as TideWithholder;
   skillType passive {
-    on battleBegin {
-      :characterStatus(RangedStance);
-    };
-    on revive {
+    on selfActivated {
       :characterStatus(RangedStance);
     };
     on entityDispose {

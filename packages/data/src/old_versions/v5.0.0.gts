@@ -295,7 +295,8 @@ define skill {
   until "v5.0.0";
   skillType passive {
     variable organismCount, 0;
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :createPileCards(AwakenMyKindred, 6, "random");
       :combatStatus(HeartOfOasis);
     };

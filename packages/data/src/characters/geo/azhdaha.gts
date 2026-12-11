@@ -218,14 +218,7 @@ define skill {
   id 26025 as StoneFacets;
   skillType passive {
     associateExtension AbsorbedCountExtension;
-    on battleBegin {
-      :characterStatus(StoneFacetsElementalAbsorption, :self, {
-        overrideVariables: {
-          absorbedCount: :getExtensionState().absorbed[:self.who].length,
-        },
-      });
-    };
-    on revive {
+    on selfActivated {
       :characterStatus(StoneFacetsElementalAbsorption, :self, {
         overrideVariables: {
           absorbedCount: :getExtensionState().absorbed[:self.who].length,
