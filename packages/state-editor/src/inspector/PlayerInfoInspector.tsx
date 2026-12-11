@@ -116,7 +116,8 @@ function RoundSkillLogModal(props: {
                 {(ch) => (
                   <Button
                     size="sm"
-                    variant={selectedCharId() === ch.id ? "primary" : "default"}
+                    variant={selectedCharId() === ch.id ? "accentSoft" : "default"}
+                    aria-pressed={selectedCharId() === ch.id ? "true" : "false"}
                     disabled={
                       ch.id !== props.editingCharacterId &&
                       props.disabledCharacterIds.includes(ch.id)
@@ -129,8 +130,13 @@ function RoundSkillLogModal(props: {
               </For>
             </div>
             <SelectField
+              aria-label={t("otherCharactersOption")}
               class="w-full"
-              value={selectedCharId() ?? ""}
+              value={
+                otherChars().some((c) => c.id === selectedCharId())
+                  ? String(selectedCharId())
+                  : ""
+              }
               onChange={(e) => {
                 const v = Number(e.currentTarget.value);
                 if (Number.isFinite(v) && v > 0) {
@@ -173,21 +179,26 @@ function RoundSkillLogModal(props: {
                 placeholder={t("searchOtherSkillsPlaceholder")}
               />
               <Show when={skillQuery().trim().length > 0}>
-                <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto gi-editor-scroll">
-                  <For each={filteredAllSkills()}>
-                    {(skill) => (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setSkillIds((prev) => [...prev, skill.id])
-                        }
-                      >
-                        + {skill.name} (#{skill.id})
-                      </Button>
-                    )}
-                  </For>
-                </div>
+                <Show
+                  when={filteredAllSkills().length > 0}
+                  fallback={<EmptyState title={t("noMatches")} />}
+                >
+                  <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto gi-editor-scroll">
+                    <For each={filteredAllSkills()}>
+                      {(skill) => (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setSkillIds((prev) => [...prev, skill.id])
+                          }
+                        >
+                          + {skill.name} (#{skill.id})
+                        </Button>
+                      )}
+                    </For>
+                  </div>
+                </Show>
               </Show>
             </div>
           </GroupedSection>
@@ -207,6 +218,8 @@ function RoundSkillLogModal(props: {
                     <Button
                       size="sm"
                       variant="ghost"
+                      aria-label={t("remove")}
+                      title={t("remove")}
                       onClick={() =>
                         setSkillIds((prev) =>
                           prev.filter((_, idx) => idx !== index()),
@@ -307,9 +320,10 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
             onChange={(v) => updateBoolFlag("defeatedSwitching", v)}
           />
         </FormRow>
-        <FormRow label={t("plungingStatus")}>
+        <FormRow stacked label={t("plungingStatus")}>
           <SegmentedControl
             size="sm"
+            ariaLabel={t("plungingStatus")}
             value={player().plungingStatus}
             options={plungingOptions()}
             onChange={(value) => {
@@ -378,7 +392,13 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
                       )}
                     </Show>
                     <div class="min-w-0">
-                      <div class="text-[13px] font-medium truncate">
+                      <div
+                        title={
+                          charOpt()?.name ??
+                          t("characterFallback", { id: charDefId })
+                        }
+                        class="text-[13px] font-medium truncate"
+                      >
                         {charOpt()?.name ??
                           t("characterFallback", { id: charDefId })}
                       </div>
@@ -439,17 +459,20 @@ export function PlayerInfoInspector(props: { who: PlayerIndex }) {
       >
         <FormRow
           label={t("removedEntities")}
-          description={
-            player().removedEntities.length > 0
-              ? player()
-                  .removedEntities.slice(0, 6)
-                  .map(
-                    (item) =>
-                      `${getDefinitionName(item.definition, locale())}(#${item.id})`,
-                  )
-                  .join(", ")
-              : undefined
-          }
+          description={(() => {
+            const list = player().removedEntities;
+            if (list.length === 0) {
+              return undefined;
+            }
+            const head = list
+              .slice(0, 6)
+              .map(
+                (item) =>
+                  `${getDefinitionName(item.definition, locale())}(#${item.id})`,
+              )
+              .join(", ");
+            return list.length > 6 ? `${head}, … (+${list.length - 6})` : head;
+          })()}
         >
           <div class="flex items-center gap-2">
             <Badge>{player().removedEntities.length}</Badge>

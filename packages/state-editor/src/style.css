@@ -176,14 +176,22 @@
 }
 .gi-state-editor .gi-inspector-header-flush { margin-top: calc(var(--gi-inspector-pad) * -1); }
 
+.gi-state-editor .gi-dice-adjust-grid > * + * {
+  border-top: 1px solid var(--gi-editor-separator);
+}
+
 @container gi-inspector (min-width: 480px) {
   .gi-state-editor .gi-dice-adjust-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.25rem 1rem;
+    gap: 0.125rem 0.5rem;
+  }
+  .gi-state-editor .gi-dice-adjust-grid > * + * {
+    border-top: none;
   }
   .gi-state-editor .gi-dice-adjust-grid > div {
-    border-top: none !important;
+    padding-inline: 0.625rem;
+    gap: 0.5rem;
   }
 }
 
@@ -330,13 +338,23 @@
 }
 
 .gi-state-editor .gi-board-card {
-  box-shadow: inset 0 0 0 0.5px light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.16));
+  position: relative;
   transition: transform 180ms var(--gi-ease-spring), box-shadow 180ms ease;
 }
+.gi-state-editor .gi-board-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: inset 0 0 0 0.5px light-dark(rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.18));
+}
 .gi-state-editor .gi-zone-shell:hover .gi-board-card {
-  box-shadow:
-    0 3px 10px rgba(0, 0, 0, 0.14),
-    inset 0 0 0 0.5px light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.22));
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+}
+.gi-state-editor .gi-zone-shell:hover .gi-board-card::after {
+  box-shadow: inset 0 0 0 0.5px light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.24));
 }
 
 .gi-state-editor .gi-entity-counter {
@@ -529,12 +547,14 @@
   animation: gi-popover-fade 160ms var(--gi-ease-spring) backwards;
 }
 .gi-state-editor .gi-editor-toast {
-  position: absolute;
+  position: fixed;
+  inset: auto;
   bottom: 1rem;
   left: 50%;
+  margin: 0;
   transform: translateX(-50%);
-  z-index: 40;
-  max-width: calc(100% - 2rem);
+  z-index: 60;
+  max-width: calc(100vw - 2rem);
   animation: gi-toast-enter 220ms var(--gi-ease-spring) both;
 }
 

@@ -17,7 +17,11 @@ import { createMemo, useContext } from "solid-js";
 import { StateEditorContext } from "../context";
 import { getDiceIconUrl, getDiceLabel } from "../state/catalog";
 
-export function DiceIcon(props: { type: number; class?: string }) {
+export function DiceIcon(props: {
+  type: number;
+  class?: string;
+  decorative?: boolean;
+}) {
   const editorCtx = useContext(StateEditorContext);
   const src = createMemo(() => getDiceIconUrl(props.type));
   const label = createMemo(() =>
@@ -27,8 +31,8 @@ export function DiceIcon(props: { type: number; class?: string }) {
   return (
     <img
       src={src()}
-      alt={label()}
-      title={label()}
+      alt={props.decorative ? "" : label()}
+      title={props.decorative ? undefined : label()}
       draggable="false"
       class={["block aspect-square object-contain", props.class ?? "w-6 h-6"]}
     />

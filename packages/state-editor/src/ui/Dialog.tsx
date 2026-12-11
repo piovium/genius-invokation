@@ -70,9 +70,25 @@ export function Modal(props: {
   let dialogRef!: HTMLDialogElement;
 
   onSettled(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (!dialogRef.hasAttribute("tabindex")) {
+      dialogRef.setAttribute("tabindex", "-1");
+    }
     if (!dialogRef.open) {
       dialogRef.showModal();
     }
+    queueMicrotask(() => {
+      if (!dialogRef.isConnected) {
+        return;
+      }
+      const preferred =
+        dialogRef.querySelector<HTMLElement>("[data-modal-autofocus]") ??
+        dialogRef.querySelector<HTMLElement>("[autofocus]");
+      (preferred ?? dialogRef).focus();
+    });
     const onCancel = (e: Event) => {
       e.preventDefault();
       close();
@@ -90,6 +106,9 @@ export function Modal(props: {
       if (dialogRef.open) {
         dialogRef.close();
       }
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
     };
   });
 
@@ -105,7 +124,7 @@ export function Modal(props: {
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={props.subtitle ? subtitleId : undefined}
-      class={["gi-editor-sheet", sizeClass()]}
+      class={["gi-editor-sheet focus:outline-none", sizeClass()]}
     >
       <div class="flex items-start justify-between gap-4 px-5 py-3.5 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-toolbar)] backdrop-blur-xl shrink-0">
         <div class="min-w-0">
@@ -135,7 +154,7 @@ export function Modal(props: {
       </div>
 
       <Show when={props.footer}>
-        <div class="px-5 py-3 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-surface-subtle)] flex items-center justify-end gap-2 shrink-0">
+        <div class="px-5 py-3 border-t border-[var(--gi-editor-separator)] bg-[var(--gi-editor-surface-subtle)] flex flex-wrap items-center justify-end gap-2 shrink-0">
           {props.footer}
         </div>
       </Show>
@@ -154,6 +173,7 @@ export function ConfirmModal(props: {
 }) {
   const { close } = useModalContext();
   const t = useEditorTranslator();
+  const isDanger = () => props.confirmTone === "danger";
 
   return (
     <Modal
@@ -162,11 +182,18 @@ export function ConfirmModal(props: {
       footer={
         <>
           <Show when={!props.hideCancel}>
-            <Button onClick={close}>{props.cancelLabel ?? t("cancel")}</Button>
+            <Button
+              autofocus={isDanger()}
+              data-modal-autofocus={isDanger() ? "true" : undefined}
+              onClick={close}
+            >
+              {props.cancelLabel ?? t("cancel")}
+            </Button>
           </Show>
           <Button
-            autofocus
-            variant={props.confirmTone === "danger" ? "danger" : "primary"}
+            autofocus={!isDanger()}
+            data-modal-autofocus={!isDanger() ? "true" : undefined}
+            variant={isDanger() ? "dangerSolid" : "primary"}
             onClick={() => {
               props.onConfirm?.();
               close();

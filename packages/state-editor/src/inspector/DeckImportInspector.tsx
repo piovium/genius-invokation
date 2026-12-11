@@ -167,7 +167,8 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       <GroupedSection title={t("shareCodeTitle")}>
         <div class="p-3">
           <textarea
-            class="w-full min-h-[84px] rounded-[7px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] px-3 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-2 focus:ring-[var(--gi-editor-accent-ring)] resize-y"
+            aria-label={t("shareCodeTitle")}
+            class="w-full min-h-[84px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] px-3 py-2 text-[12px] font-mono text-[var(--gi-editor-text)] placeholder:text-[var(--gi-editor-text-tertiary)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y"
             value={shareCode()}
             placeholder={t("shareCodePlaceholder")}
             onInput={(e) => {
@@ -197,7 +198,10 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
                           title={name()}
                           class="w-12 h-12 rounded-full object-cover border border-[var(--gi-editor-border-strong)]"
                         />
-                        <span class="text-[11px] text-[var(--gi-editor-text-secondary)] truncate max-w-[72px]">
+                        <span
+                          title={name()}
+                          class="text-[11px] text-[var(--gi-editor-text-secondary)] truncate max-w-[72px]"
+                        >
                           {name()}
                         </span>
                       </div>
@@ -256,8 +260,8 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       </GroupedSection>
 
       <Button
-        variant="primary"
-        class="w-full py-2"
+        variant="accentSoft"
+        class="w-full"
         disabled={
           shareCode().trim().length === 0 ||
           (!importCharacters() && !importInitialPile() && !importPile())
@@ -268,13 +272,19 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
       </Button>
 
       <Show when={importError()}>
-        <div class="rounded-[10px] border border-[var(--gi-editor-danger)]/30 bg-[var(--gi-editor-danger-soft)] px-3 py-2 text-[12px] text-[var(--gi-editor-danger-text)]">
+        <div
+          role="alert"
+          class="rounded-[10px] border border-[var(--gi-editor-danger)]/30 bg-[var(--gi-editor-danger-soft)] px-3 py-2 text-[12px] text-[var(--gi-editor-danger-text)]"
+        >
           {importError()}
         </div>
       </Show>
 
       <Show when={importSuccess()}>
-        <div class="rounded-[10px] border border-[var(--gi-editor-success)]/30 bg-[var(--gi-editor-success-soft)] px-3 py-2 text-[12px] text-[var(--gi-editor-success-text)]">
+        <div
+          role="status"
+          class="rounded-[10px] border border-[var(--gi-editor-success)]/30 bg-[var(--gi-editor-success-soft)] px-3 py-2 text-[12px] text-[var(--gi-editor-success-text)]"
+        >
           {t("importSuccess", { who: props.who })}
         </div>
       </Show>
@@ -284,6 +294,7 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <SegmentedControl
               size="sm"
+              ariaLabel={t("exportShareCodeTitle")}
               value={exportSource()}
               options={[
                 { value: "initialPile" as const, label: t("exportSourceInitial") },
@@ -315,9 +326,10 @@ export function DeckImportInspector(props: { who: PlayerIndex }) {
               <input
                 type="text"
                 readonly
+                aria-label={t("exportShareCodeTitle")}
                 value={code()}
                 onClick={(e) => e.currentTarget.select()}
-                class="w-full h-8 rounded-[7px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] px-2.5 text-[12px] font-mono"
+                class="w-full h-8 rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] px-2.5 text-[12px] font-mono outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition"
               />
             )}
           </Show>

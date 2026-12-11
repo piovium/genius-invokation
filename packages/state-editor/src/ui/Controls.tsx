@@ -22,7 +22,7 @@ import {
   omit,
   onCleanup,
 } from "solid-js";
-import type { ComponentProps, JSX } from "@solidjs/web";
+import { Portal, type ComponentProps, type JSX } from "@solidjs/web";
 import { useEditorTranslator } from "../context";
 import { ChevronDownIcon, CloseIcon, MinusIcon, MoreHorizontalIcon, PlusIcon, SearchIcon } from "./Icons";
 
@@ -32,6 +32,7 @@ export type ButtonVariant =
   | "accentSoft"
   | "subtle"
   | "danger"
+  | "dangerSolid"
   | "ghost";
 export type ButtonSize = "sm" | "md";
 
@@ -41,11 +42,13 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
     "bg-[var(--gi-editor-accent)] text-white border border-transparent hover:bg-[var(--gi-editor-accent-hover)] shadow-[var(--gi-editor-control-shadow)]",
   accentSoft:
-    "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] border border-[var(--gi-editor-accent)]/25 hover:opacity-90",
+    "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] border border-[var(--gi-editor-accent)]/25 hover:bg-[var(--gi-editor-accent-ring)]",
   subtle:
     "bg-[var(--gi-editor-control-bg)] text-[var(--gi-editor-text)] border border-transparent hover:bg-[var(--gi-editor-control-hover)]",
   danger:
-    "bg-[var(--gi-editor-danger-soft)] text-[var(--gi-editor-danger-text)] border border-[var(--gi-editor-danger-ring)] hover:opacity-90",
+    "bg-[var(--gi-editor-danger-soft)] text-[var(--gi-editor-danger-text)] border border-[var(--gi-editor-danger-ring)] hover:bg-[var(--gi-editor-danger-ring)]",
+  dangerSolid:
+    "bg-[var(--gi-editor-danger)] text-white border border-transparent hover:brightness-95 shadow-[var(--gi-editor-control-shadow)]",
   ghost:
     "bg-transparent text-[var(--gi-editor-text-secondary)] border border-transparent hover:bg-[var(--gi-editor-control-bg)] hover:text-[var(--gi-editor-text)]",
 };
@@ -67,7 +70,7 @@ export function Button(
       {...others}
       type={props.type ?? "button"}
       class={[
-        "gi-editor-control inline-flex items-center justify-center gap-1.5 font-medium transition cursor-pointer select-none disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap",
+        "gi-editor-control inline-flex items-center justify-center gap-1.5 font-medium transition active:scale-[0.98] disabled:active:scale-100 cursor-pointer select-none disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap",
         sizeClass(),
         BUTTON_VARIANTS[props.variant ?? "default"],
         props.class,
@@ -136,11 +139,19 @@ export function FormRow(props: {
   label: JSX.Element;
   description?: string;
   for?: string;
+  stacked?: boolean;
   children: JSX.Element;
 }) {
   return (
-    <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 min-h-[42px]">
-      <div class="min-w-0 flex-1">
+    <div
+      class={[
+        "px-3.5 py-2.5",
+        props.stacked
+          ? "flex flex-col gap-2"
+          : "flex items-center justify-between gap-4 min-h-[42px]",
+      ]}
+    >
+      <div class="min-w-0 flex-1 break-words">
         <Show
           when={props.for}
           fallback={
@@ -162,13 +173,16 @@ export function FormRow(props: {
           </div>
         </Show>
       </div>
-      <div class="shrink-0">{props.children}</div>
+      <div class={["min-w-0", props.stacked ? "w-full" : "shrink-0"]}>
+        {props.children}
+      </div>
     </div>
   );
 }
 
 export function NumberStepper(props: {
   id?: string;
+  ariaLabel?: string;
   value: number | undefined;
   onChange: (value: number) => void;
   min?: number;
@@ -192,23 +206,42 @@ export function NumberStepper(props: {
       : "";
   };
 
-  const clampAndCommit = (raw: string) => {
+  const handleInput = (raw: string) => {
+    setDraft(raw);
     const trimmed = raw.trim();
-    if (!trimmed) {
-      inputRef.setCustomValidity(t("validation.enterFiniteNumber"));
-      return;
-    }
     const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      inputRef.setCustomValidity(t("validation.enterFiniteNumber"));
-      return;
-    }
     const min = props.min ?? Number.NEGATIVE_INFINITY;
     const max = props.max ?? Number.POSITIVE_INFINITY;
-    const clamped = Math.min(max, Math.max(min, Math.trunc(parsed)));
-    inputRef.setCustomValidity("");
+    if (
+      trimmed !== "" &&
+      Number.isFinite(parsed) &&
+      parsed >= min &&
+      parsed <= max
+    ) {
+      inputRef.setCustomValidity("");
+      props.onChange(Math.trunc(parsed));
+    } else if (trimmed === "" || !Number.isFinite(parsed)) {
+      inputRef.setCustomValidity(t("validation.enterFiniteNumber"));
+    } else {
+      inputRef.setCustomValidity("");
+    }
+  };
+
+  const commitDraft = () => {
+    const raw = draft();
+    if (raw === null) {
+      inputRef.setCustomValidity("");
+      return;
+    }
+    const trimmed = raw.trim();
+    const parsed = Number(trimmed);
     setDraft(null);
-    props.onChange(clamped);
+    inputRef.setCustomValidity("");
+    if (trimmed !== "" && Number.isFinite(parsed)) {
+      const min = props.min ?? Number.NEGATIVE_INFINITY;
+      const max = props.max ?? Number.POSITIVE_INFINITY;
+      props.onChange(Math.min(max, Math.max(min, Math.trunc(parsed))));
+    }
   };
 
   const bump = (direction: -1 | 1, shift: boolean) => {
@@ -221,6 +254,7 @@ export function NumberStepper(props: {
     const max = props.max ?? Number.POSITIVE_INFINITY;
     const next = Math.min(max, Math.max(min, base + delta));
     setDraft(null);
+    inputRef.setCustomValidity("");
     props.onChange(next);
   };
 
@@ -243,23 +277,21 @@ export function NumberStepper(props: {
       <input
         ref={inputRef}
         id={props.id}
+        aria-label={props.ariaLabel}
         type="text"
         inputmode="numeric"
         disabled={props.disabled}
         value={displayValue()}
-        onInput={(e) => {
-          setDraft(e.currentTarget.value);
-          clampAndCommit(e.currentTarget.value);
-        }}
-        onBlur={() => {
-          setDraft(null);
-          inputRef.setCustomValidity("");
-        }}
+        onInput={(e) => handleInput(e.currentTarget.value)}
+        onBlur={commitDraft}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             setDraft(null);
             inputRef.setCustomValidity("");
             e.currentTarget.blur();
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            commitDraft();
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
             bump(1, e.shiftKey);
@@ -309,20 +341,46 @@ export function SegmentedControl<T extends string | number>(props: {
     <div
       role="radiogroup"
       aria-label={props.ariaLabel}
-      class="inline-flex items-center p-0.5 rounded-[8px] bg-[var(--gi-editor-control-bg)] border border-[var(--gi-editor-border)]"
+      class="inline-flex max-w-full items-center p-0.5 rounded-[8px] bg-[var(--gi-editor-control-bg)] border border-[var(--gi-editor-border)]"
     >
       <For each={props.options}>
-        {(option) => {
+        {(option, index) => {
           const active = () => props.value === option.value;
+          const selectAt = (targetIndex: number, container: HTMLElement | null) => {
+            const count = props.options.length;
+            if (count === 0) {
+              return;
+            }
+            const wrapped = ((targetIndex % count) + count) % count;
+            props.onChange(props.options[wrapped].value);
+            const radios = container?.querySelectorAll<HTMLButtonElement>("[role='radio']");
+            radios?.[wrapped]?.focus();
+          };
           return (
             <button
               type="button"
               role="radio"
+              tabindex={active() ? 0 : -1}
               aria-checked={active() ? "true" : "false"}
               title={option.title ?? option.label}
               onClick={() => props.onChange(option.value)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  selectAt(index() + 1, e.currentTarget.parentElement);
+                } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  selectAt(index() - 1, e.currentTarget.parentElement);
+                } else if (e.key === "Home") {
+                  e.preventDefault();
+                  selectAt(0, e.currentTarget.parentElement);
+                } else if (e.key === "End") {
+                  e.preventDefault();
+                  selectAt(props.options.length - 1, e.currentTarget.parentElement);
+                }
+              }}
               class={[
-                "px-2.5 font-medium rounded-[6px] transition cursor-pointer whitespace-nowrap",
+                "px-2.5 font-medium rounded-[6px] transition cursor-pointer whitespace-nowrap min-w-0 truncate",
                 props.size === "sm" ? "h-6 text-[11px]" : "h-7 text-[12px]",
                 active()
                   ? "bg-[var(--gi-editor-surface-elevated)] text-[var(--gi-editor-text)] shadow-sm"
@@ -355,7 +413,7 @@ export function Switch(props: {
       disabled={props.disabled}
       onClick={() => props.onChange(!props.checked)}
       class={[
-        "relative inline-flex h-[22px] w-[38px] shrink-0 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
+        "relative inline-flex h-[22px] w-[38px] shrink-0 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--gi-editor-accent-ring)]",
         props.checked ? "bg-[var(--gi-editor-accent)]" : "bg-[var(--gi-editor-switch-off)]",
       ]}
     >
@@ -373,13 +431,13 @@ export function Switch(props: {
 export function SelectField(props: ComponentProps<"select">) {
   const others = omit(props, "class");
   return (
-    <select
-      {...others}
-      class={[
-        "gi-editor-control h-[30px] px-2.5 text-[13px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] text-[var(--gi-editor-text)] shadow-[var(--gi-editor-input-shadow)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition",
-        props.class,
-      ]}
-    />
+    <div class={["relative inline-flex items-center max-w-full min-w-0", props.class]}>
+      <select
+        {...others}
+        class="gi-editor-control appearance-none w-full h-[30px] pl-2.5 pr-7 text-[13px] rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] text-[var(--gi-editor-text)] shadow-[var(--gi-editor-input-shadow)] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition cursor-pointer truncate"
+      />
+      <ChevronDownIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-secondary)] absolute right-2 pointer-events-none" />
+    </div>
   );
 }
 
@@ -443,9 +501,17 @@ export function EmptyState(props: {
   title: string;
   description?: string;
   action?: JSX.Element;
+  framed?: boolean;
 }) {
   return (
-    <div class="px-4 py-6 text-center rounded-[12px] border border-dashed border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]">
+    <div
+      class={[
+        "px-4 py-7 text-center",
+        props.framed
+          ? "rounded-[12px] border border-dashed border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)]"
+          : "",
+      ]}
+    >
       <div class="text-[13px] font-medium text-[var(--gi-editor-text-secondary)]">
         {props.title}
       </div>
@@ -477,13 +543,19 @@ export function InspectorHeader(props: {
     >
       <div class="min-w-0">
         <div class="flex items-center gap-2 min-w-0">
-          <h2 class="text-[15px] font-semibold tracking-[-0.01em] leading-tight truncate">
+          <h2
+            title={props.title}
+            class="text-[15px] font-semibold tracking-[-0.01em] leading-tight truncate"
+          >
             {props.title}
           </h2>
           {props.badge}
         </div>
         <Show when={props.subtitle}>
-          <p class="text-[12px] text-[var(--gi-editor-text-secondary)] mt-0.5 truncate">
+          <p
+            title={props.subtitle}
+            class="text-[12px] text-[var(--gi-editor-text-secondary)] mt-0.5 truncate"
+          >
             {props.subtitle}
           </p>
         </Show>
@@ -504,7 +576,7 @@ export function GroupedSection(props: {
   return (
     <section class={["space-y-1.5", props.class]}>
       <Show when={props.title || props.actions}>
-        <div class="flex items-center justify-between gap-2 px-1">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
           <Show when={props.title}>
             <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--gi-editor-text-secondary)]">
               {props.title}
@@ -540,12 +612,12 @@ export function DisclosureSection(props: {
         class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--gi-editor-control-bg)] transition cursor-pointer"
       >
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-[13px] font-semibold">{props.title}</span>
+          <span class="text-[13px] font-semibold truncate">{props.title}</span>
           {props.badge}
         </div>
         <ChevronDownIcon
           class={[
-            "w-3.5 h-3.5 text-[var(--gi-editor-text-secondary)] transition-transform",
+            "w-3.5 h-3.5 text-[var(--gi-editor-text-secondary)] transition-transform shrink-0",
             { "rotate-180": open() },
           ]}
         />
@@ -581,33 +653,116 @@ export function DropdownMenu(props: {
 }) {
   const t = useEditorTranslator();
   const [open, setOpen] = createSignal(false);
+  const [menuPos, setMenuPos] = createSignal<{
+    readonly top?: number;
+    readonly bottom?: number;
+    readonly right: number;
+    readonly flipped: boolean;
+  }>({ top: 0, right: 8, flipped: false });
   let rootRef!: HTMLDivElement;
+  let triggerBtnRef: HTMLButtonElement | undefined;
+  let menuRef: HTMLDivElement | undefined;
+
+  const updateMenuPosition = () => {
+    const rect = rootRef.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipped = spaceBelow < 220 && rect.top > spaceBelow;
+    const right = Math.max(8, window.innerWidth - rect.right);
+    if (flipped) {
+      setMenuPos({
+        bottom: Math.max(8, window.innerHeight - rect.top + 6),
+        right,
+        flipped: true,
+      });
+    } else {
+      setMenuPos({
+        top: Math.max(8, rect.bottom + 6),
+        right,
+        flipped: false,
+      });
+    }
+  };
 
   createEffect(open, (isOpen) => {
     if (!isOpen) {
       return;
     }
+    updateMenuPosition();
     const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.contains(e.target as Node)) {
-        setOpen(false);
+      const target = e.target as Node | null;
+      if (target && (rootRef.contains(target) || menuRef?.contains(target))) {
+        return;
       }
+      setOpen(false);
+    };
+    const onScrollOrResize = (e: Event) => {
+      if (e.target instanceof Node && menuRef?.contains(e.target)) {
+        return;
+      }
+      setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
+        triggerBtnRef?.focus();
+        return;
+      }
+      if (
+        e.key === "ArrowDown" ||
+        e.key === "ArrowUp" ||
+        e.key === "Home" ||
+        e.key === "End"
+      ) {
+        const items = Array.from(
+          menuRef?.querySelectorAll<HTMLButtonElement>(
+            "[role='menuitem']:not(:disabled)",
+          ) ?? [],
+        );
+        if (items.length === 0) {
+          return;
+        }
+        e.preventDefault();
+        const activeIdx = items.indexOf(
+          document.activeElement as HTMLButtonElement,
+        );
+        if (e.key === "Home") {
+          items[0].focus();
+        } else if (e.key === "End") {
+          items[items.length - 1].focus();
+        } else if (e.key === "ArrowDown") {
+          items[activeIdx === -1 ? 0 : (activeIdx + 1) % items.length].focus();
+        } else {
+          items[
+            activeIdx === -1
+              ? items.length - 1
+              : (activeIdx - 1 + items.length) % items.length
+          ].focus();
+        }
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
     onCleanup(() => {
       document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
     });
   });
+
+  const mountTarget = (): Element =>
+    rootRef.closest("dialog") ??
+    rootRef.closest(".gi-state-editor") ??
+    document.body;
 
   return (
     <div ref={rootRef} class="relative inline-flex">
       <Button
+        ref={triggerBtnRef}
         size={props.size ?? "sm"}
         variant={props.triggerVariant ?? "default"}
         aria-haspopup="menu"
@@ -619,47 +774,62 @@ export function DropdownMenu(props: {
         <MoreHorizontalIcon class="w-3.5 h-3.5" />
       </Button>
       <Show when={open()}>
-        <div
-          role="menu"
-          class="gi-popover-enter absolute right-0 top-full mt-1.5 min-w-[192px] max-h-[min(22rem,70dvh)] overflow-y-auto gi-editor-scroll z-30 p-1 rounded-[11px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/95 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)]"
-        >
-          <For each={props.items}>
-            {(item) => (
-              <>
-                <Show when={item.dividerBefore}>
-                  <div class="my-1 border-t border-[var(--gi-editor-separator)]" />
-                </Show>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={item.disabled}
-                  onClick={() => {
-                    setOpen(false);
-                    item.onClick();
-                  }}
-                  class={[
-                    "w-full px-2.5 py-1.5 rounded-[7px] text-left text-[12px] font-medium flex items-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
-                    item.tone === "danger"
-                      ? "text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)]"
-                      : item.tone === "accent"
-                        ? "text-[var(--gi-editor-accent-text)] hover:bg-[var(--gi-editor-accent-soft)]"
-                        : "text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-control-bg)]",
-                  ]}
-                >
-                  <Show when={item.icon}>
-                    <span class="shrink-0">{item.icon}</span>
+        <Portal mount={mountTarget()}>
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              ...(typeof menuPos().top === "number"
+                ? { top: `${menuPos().top}px` }
+                : {}),
+              ...(typeof menuPos().bottom === "number"
+                ? { bottom: `${menuPos().bottom}px` }
+                : {}),
+              right: `${menuPos().right}px`,
+            }}
+            class={[
+              "gi-popover-enter fixed min-w-[192px] max-w-[calc(100vw-1rem)] max-h-[min(22rem,70dvh)] overflow-y-auto gi-editor-scroll z-[60] p-1 rounded-[11px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/95 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)]",
+              menuPos().flipped ? "origin-bottom-right" : "origin-top-right",
+            ]}
+          >
+            <For each={props.items}>
+              {(item) => (
+                <>
+                  <Show when={item.dividerBefore}>
+                    <div class="my-1 border-t border-[var(--gi-editor-separator)]" />
                   </Show>
-                  <span class="truncate">{item.label}</span>
-                </button>
-              </>
-            )}
-          </For>
-          <Show when={props.footer}>
-            <div class="mt-1 pt-1.5 border-t border-[var(--gi-editor-separator)] px-2 py-1 space-y-2">
-              {props.footer}
-            </div>
-          </Show>
-        </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={item.disabled}
+                    onClick={() => {
+                      setOpen(false);
+                      item.onClick();
+                    }}
+                    class={[
+                      "w-full px-2.5 py-1.5 rounded-[7px] text-left text-[12px] font-medium flex items-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
+                      item.tone === "danger"
+                        ? "text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)]"
+                        : item.tone === "accent"
+                          ? "text-[var(--gi-editor-accent-text)] hover:bg-[var(--gi-editor-accent-soft)]"
+                          : "text-[var(--gi-editor-text)] hover:bg-[var(--gi-editor-control-bg)]",
+                    ]}
+                  >
+                    <Show when={item.icon}>
+                      <span class="shrink-0">{item.icon}</span>
+                    </Show>
+                    <span class="truncate">{item.label}</span>
+                  </button>
+                </>
+              )}
+            </For>
+            <Show when={props.footer}>
+              <div class="mt-1 pt-1.5 border-t border-[var(--gi-editor-separator)] px-2 py-1 space-y-2">
+                {props.footer}
+              </div>
+            </Show>
+          </div>
+        </Portal>
       </Show>
     </div>
   );
@@ -668,6 +838,7 @@ export function DropdownMenu(props: {
 export function RawJsonEditor(props: {
   value: unknown;
   onChange: (value: unknown) => void;
+  ariaLabel?: string;
   rows?: number;
 }) {
   const t = useEditorTranslator();
@@ -700,6 +871,7 @@ export function RawJsonEditor(props: {
     <div class="space-y-1.5">
       <textarea
         rows={props.rows ?? 8}
+        aria-label={props.ariaLabel}
         value={draftText()}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

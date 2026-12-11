@@ -172,6 +172,14 @@ export function EntityListPanel(props: {
       setFilterQuery("");
     },
   );
+  createEffect(
+    () => items().length,
+    (len) => {
+      if (len === 0 && filterQuery()) {
+        setFilterQuery("");
+      }
+    },
+  );
 
   const items = () => getEntityList(gameState(), props.target) ?? [];
   const limit = () => getEntityListLimit(gameState(), props.target);
@@ -253,7 +261,7 @@ export function EntityListPanel(props: {
             }
           />
         ));
-        return true;
+        return false;
       }
       const conflict = findExistingCategoryConflict(items(), definition);
       if (conflict) {
@@ -288,7 +296,7 @@ export function EntityListPanel(props: {
             }
           />
         ));
-        return true;
+        return false;
       }
     }
 
@@ -320,7 +328,7 @@ export function EntityListPanel(props: {
             }
           />
         ));
-        return true;
+        return false;
       }
     }
 
@@ -511,6 +519,7 @@ export function EntityListPanel(props: {
       {
         label: t("clear"),
         tone: "danger",
+        dividerBefore: true,
         disabled: items().length === 0,
         onClick: () =>
           updateState((draft) => {
@@ -576,7 +585,7 @@ export function EntityListPanel(props: {
                     }
                   }}
                 >
-                  {isPile() ? t("drawTopCard") : t("drawFromPile")}
+                  {t("drawTopCard")}
                 </Button>
                 <Button
                   size="sm"
@@ -624,6 +633,17 @@ export function EntityListPanel(props: {
                     ? t("noMatches")
                     : t("emptyListLabel")
                 }
+                action={
+                  normalizedQuery() ? (
+                    <Button
+                      size="sm"
+                      variant="accentSoft"
+                      onClick={() => setFilterQuery("")}
+                    >
+                      {t("clearFilters")}
+                    </Button>
+                  ) : undefined
+                }
               />
             }
           >
@@ -631,7 +651,10 @@ export function EntityListPanel(props: {
               <For each={indexedItems()}>
                 {({ entity, originalIndex }) => {
                   const mode =
-                    entity.definition.type === "status" ? "icon" : "card";
+                    entity.definition.type === "status" ||
+                    entity.definition.type === "combatStatus"
+                      ? "icon"
+                      : "card";
                   const canEquip =
                     isHands() && entity.definition.type === "equipment";
                   const isDraggingSelf = () => {
@@ -781,9 +804,19 @@ export function EntityListPanel(props: {
                     },
                   },
                 ];
+                  const rowTitle = () => getDefinitionName(entity.definition, locale());
                   return (
                     <div
                       draggable={!props.disabled ? "true" : "false"}
+                      onClick={(e) => {
+                        const targetEl = e.target as Element | null;
+                        if (targetEl?.closest("[data-no-row-click], button, [role='menu']")) {
+                          return;
+                        }
+                        openModal(() => (
+                          <DetailModal kind="entity" entityId={entity.id} />
+                        ));
+                      }}
                       onDragStart={(e) => {
                         if (props.disabled || isNoDragTarget(e.target)) {
                           e.preventDefault();
@@ -816,11 +849,6 @@ export function EntityListPanel(props: {
                       <div
                         role="button"
                         tabindex={0}
-                        onClick={() =>
-                          openModal(() => (
-                            <DetailModal kind="entity" entityId={entity.id} />
-                          ))
-                        }
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
@@ -838,12 +866,12 @@ export function EntityListPanel(props: {
                           class={
                             mode === "icon"
                               ? "w-8 h-8 rounded-[7px] object-contain bg-black/15 shrink-0"
-                              : "w-8 aspect-[7/10] rounded-[5px] object-cover border border-[var(--gi-editor-border)] shrink-0"
+                              : "w-8 aspect-[7/12] rounded-[5px] object-cover border border-[var(--gi-editor-border)] shrink-0"
                           }
                         />
                         <div class="min-w-0 flex-1">
-                          <div class="text-[13px] font-medium truncate">
-                            {getDefinitionName(entity.definition, locale())}
+                          <div title={rowTitle()} class="text-[13px] font-medium truncate">
+                            {rowTitle()}
                           </div>
                           <div class="flex items-center flex-wrap gap-1 mt-0.5">
                             <span class="text-[11px] text-[var(--gi-editor-text-secondary)] gi-tabular">
@@ -864,7 +892,7 @@ export function EntityListPanel(props: {
                       </div>
 
                       <div class="flex items-center gap-1 shrink-0">
-                        <div class="gi-row-hover-actions flex items-center gap-0.5">
+                        <div data-no-row-click class="gi-row-hover-actions flex items-center gap-0.5">
                           <Button
                             size="sm"
                             variant="ghost"
@@ -881,11 +909,13 @@ export function EntityListPanel(props: {
                             <TrashIcon class="text-[var(--gi-editor-danger-text)]" />
                           </Button>
                         </div>
-                        <DropdownMenu
-                          triggerVariant="ghost"
-                          triggerClass="gi-row-menu-btn"
-                          items={rowMenuItems()}
-                        />
+                        <div data-no-row-click class="inline-flex">
+                          <DropdownMenu
+                            triggerVariant="ghost"
+                            triggerClass="gi-row-menu-btn"
+                            items={rowMenuItems()}
+                          />
+                        </div>
                         <ChevronRightIcon class="w-3.5 h-3.5 text-[var(--gi-editor-text-tertiary)] shrink-0 pointer-events-none" />
                       </div>
                     </div>
@@ -901,7 +931,13 @@ export function EntityListPanel(props: {
             when={isPile()}
             fallback={
               <AddRowButton
-                label={t("appendEntity")}
+                label={
+                  isCollection()
+                    ? t("addCard")
+                    : isArea()
+                      ? t("addItem")
+                      : t("appendEntity")
+                }
                 onClick={() => openPicker("end")}
               />
             }
@@ -912,7 +948,7 @@ export function EntityListPanel(props: {
                 onClick={() => openPicker("start")}
               />
               <AddRowButton
-                label={t("appendEntity")}
+                label={t("addCard")}
                 onClick={() => openPicker("end")}
               />
             </div>
@@ -942,7 +978,10 @@ export function EntityListPanel(props: {
                 <For each={initialPile()}>
                   {(def, index) => (
                     <div class="gi-entity-row px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-[var(--gi-editor-control-bg)]/45 transition">
-                      <span class="text-[13px] truncate">
+                      <span
+                        title={getDefinitionName(def, locale())}
+                        class="text-[13px] truncate"
+                      >
                         {getDefinitionName(def, locale())}
                       </span>
                       <div class="gi-row-hover-actions flex items-center shrink-0">
@@ -966,13 +1005,14 @@ export function EntityListPanel(props: {
                 </For>
               </Show>
               <AddRowButton
-                label={t("appendEntity")}
+                label={t("addCard")}
                 onClick={() =>
                   openModal(() => (
                     <CatalogPickerModal
                       kind="entity"
                       entityType="cardEntities"
                       multiSelect
+                      showTagFilter
                       availableTags={CARD_ENTITY_FILTER_TAGS}
                       onSelect={(def) => {
                         updateState((draft) => {

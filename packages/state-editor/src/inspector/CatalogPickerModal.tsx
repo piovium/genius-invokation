@@ -37,7 +37,7 @@ import {
   getRelatedCharacterIdFromEntityId,
 } from "../state/ops";
 import type { AssetOption } from "../state/types";
-import { Badge, Button, EmptyState, SearchInput } from "../ui/Controls";
+import { Badge, Button, EmptyState, SearchInput, Switch } from "../ui/Controls";
 import { Modal, useModalContext } from "../ui/Dialog";
 
 export type CatalogPickerProps =
@@ -256,14 +256,19 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
       footer={
         <>
           <Show when={props.kind === "entity" && !props.multiSelect}>
-            <label class="mr-auto inline-flex items-center gap-1.5 text-[12px] text-[var(--gi-editor-text-secondary)] cursor-pointer select-none">
-              <input
-                type="checkbox"
+            <div class="mr-auto inline-flex items-center gap-2">
+              <Switch
+                ariaLabel={t("keepOpenMultiAdd")}
                 checked={keepOpen()}
-                onChange={(e) => setKeepOpen(e.currentTarget.checked)}
+                onChange={setKeepOpen}
               />
-              <span>{t("keepOpenMultiAdd")}</span>
-            </label>
+              <span
+                onClick={() => setKeepOpen((v) => !v)}
+                class="text-[12px] text-[var(--gi-editor-text-secondary)] cursor-pointer select-none"
+              >
+                {t("keepOpenMultiAdd")}
+              </span>
+            </div>
           </Show>
           <Show
             when={
@@ -281,13 +286,13 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
               {t("showAllCharacters")}
             </Button>
           </Show>
-          <Show when={props.kind === "entity" && props.multiSelect}>
+          <Show
+            when={(props.kind === "entity" && props.multiSelect) || (keepOpen() && totalAdded() > 0)}
+            fallback={<Button onClick={close}>{t("cancel")}</Button>}
+          >
             <Button variant="primary" onClick={close}>
               {t("done")}
             </Button>
-          </Show>
-          <Show when={props.kind !== "entity" || !props.multiSelect}>
-            <Button onClick={close}>{t("cancel")}</Button>
           </Show>
         </>
       }
@@ -305,7 +310,8 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
             <Show when={(props.kind === "entity" && props.showTypeFilter !== false) && entityTypes().length > 1}>
               <Button
                 size="sm"
-                variant={selectedType() === null ? "primary" : "default"}
+                aria-pressed={selectedType() === null ? "true" : "false"}
+                variant={selectedType() === null ? "accentSoft" : "default"}
                 onClick={() => setSelectedType(null)}
               >
                 {t("all")}
@@ -314,7 +320,8 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
                 {(et) => (
                   <Button
                     size="sm"
-                    variant={selectedType() === et ? "primary" : "default"}
+                    aria-pressed={selectedType() === et ? "true" : "false"}
+                    variant={selectedType() === et ? "accentSoft" : "default"}
                     onClick={() => setSelectedType(selectedType() === et ? null : et)}
                   >
                     {formatEntityTypeLabel(et, t)}
@@ -325,7 +332,8 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
 
             <Button
               size="sm"
-              variant={teamRelatedOnly() ? "primary" : "default"}
+              aria-pressed={teamRelatedOnly() ? "true" : "false"}
+              variant={teamRelatedOnly() ? "accentSoft" : "default"}
               onClick={() => setTeamRelatedOnly((v) => !v)}
             >
               {t("teamRelatedOnly")}
@@ -338,6 +346,7 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
                   return (
                     <button
                       type="button"
+                      aria-pressed={active() ? "true" : "false"}
                       onClick={() =>
                         setSelectedTags((prev) => {
                           const next = new Set(prev);
@@ -350,9 +359,9 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
                         })
                       }
                       class={[
-                        "px-2 py-0.5 rounded-full text-[11px] font-medium border transition cursor-pointer",
+                        "px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition cursor-pointer",
                         active()
-                          ? "bg-[var(--gi-editor-accent)] text-white border-transparent"
+                          ? "bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] border-[var(--gi-editor-accent)]/35"
                           : "bg-[var(--gi-editor-surface)] text-[var(--gi-editor-text-secondary)] border-[var(--gi-editor-border)] hover:border-[var(--gi-editor-border-strong)]",
                       ]}
                     >
@@ -367,7 +376,28 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
 
         <Show
           when={displayedItems().length > 0}
-          fallback={<EmptyState title={t("noMatches")} />}
+          fallback={
+            <EmptyState
+              framed
+              title={t("noMatches")}
+              action={
+                isFiltered() ? (
+                  <Button
+                    size="sm"
+                    variant="accentSoft"
+                    onClick={() => {
+                      setQuery("");
+                      setSelectedType(null);
+                      setSelectedTags(new Set<EntityTag>());
+                      setTeamRelatedOnly(false);
+                    }}
+                  >
+                    {t("clearFilters")}
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
         >
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
             <For each={displayedItems()}>
@@ -375,7 +405,8 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
                 const isStatusOrAttach = () =>
                   props.kind === "attachment" ||
                   (props.kind === "entity" &&
-                    (option.definition as EntityDefinition).type === "status");
+                    ((option.definition as EntityDefinition).type === "status" ||
+                      (option.definition as EntityDefinition).type === "combatStatus"));
                 const incompatibility = () =>
                   props.kind === "entity" &&
                   props.characterContext &&
@@ -402,7 +433,7 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
                     <div
                       class={[
                         "w-full rounded-[6px] overflow-hidden bg-black/15 flex items-center justify-center",
-                        isStatusOrAttach() ? "h-16" : "aspect-[7/11]",
+                        isStatusOrAttach() ? "h-16" : "aspect-[7/12]",
                       ]}
                     >
                       <img
@@ -419,7 +450,10 @@ export function CatalogPickerModal(props: CatalogPickerProps) {
                         }
                       />
                     </div>
-                    <div class="text-[12px] font-semibold leading-tight truncate">
+                    <div
+                      title={option.name}
+                      class="text-[12px] font-semibold leading-tight truncate"
+                    >
                       {option.name}
                     </div>
                     <div class="flex items-center flex-wrap gap-1">

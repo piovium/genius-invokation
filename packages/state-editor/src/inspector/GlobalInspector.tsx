@@ -92,6 +92,10 @@ function ExtensionJsonModal(props: { extensionId: number }) {
         >
           <RawJsonEditor
             value={ext().state}
+            ariaLabel={
+              ext().definition.description ||
+              t("extensionFallback", { id: props.extensionId })
+            }
             rows={12}
             onChange={(nextVal) => {
               const extId = props.extensionId;
@@ -168,8 +172,10 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
       <InspectorHeader title={t("globalInspectorTitle")} />
 
       <GroupedSection title={t("matchProgress")}>
-        <FormRow label={t("currentPhase")}>
+        <FormRow stacked label={t("currentPhase")}>
           <SegmentedControl
+            size="sm"
+            ariaLabel={t("currentPhase")}
             value={gameState().phase}
             options={phaseOptions()}
             onChange={(phase) =>
@@ -200,6 +206,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
 
         <FormRow label={t("currentTurn")}>
           <SegmentedControl
+            ariaLabel={t("currentTurn")}
             value={gameState().currentTurn}
             options={playerOptions()}
             onChange={(who) =>
@@ -212,6 +219,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
 
         <FormRow label={t("roundNumber")}>
           <NumberStepper
+            ariaLabel={t("roundNumber")}
             value={gameState().roundNumber}
             min={minRound()}
             max={Math.max(1, gameState().config.maxRoundsCount - 1)}
@@ -223,9 +231,10 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           />
         </FormRow>
 
-        <FormRow label={t("randomSeed")}>
-          <div class="flex items-center gap-1.5">
+        <FormRow stacked label={t("randomSeed")}>
+          <div class="flex items-center justify-between gap-2">
             <NumberStepper
+              ariaLabel={t("randomSeed")}
               hideSteppers
               widthClass="w-36"
               value={gameState().config.randomSeed}
@@ -277,6 +286,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         <Show when={gameState().config.hostRelatedExecution}>
           <FormRow label={t("hostWho")}>
             <SegmentedControl
+              ariaLabel={t("hostWho")}
               value={gameState().config.hostWho}
               options={playerOptions()}
               onChange={(who) => updateConfig("hostWho", who)}
@@ -290,6 +300,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
           {(field) => (
             <FormRow label={field.key}>
               <NumberStepper
+                ariaLabel={field.key}
                 min={field.min}
                 value={gameState().config[field.key]}
                 onChange={(val) => updateConfig(field.key, val)}
@@ -309,6 +320,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         <FormRow label="defaultRecreateBehavior">
           <SegmentedControl
             size="sm"
+            ariaLabel="defaultRecreateBehavior"
             value={gameState().versionBehavior.defaultRecreateBehavior}
             options={[
               { value: "takeMax" as const, label: "takeMax" },
@@ -353,6 +365,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         actions={
           <SegmentedControl
             size="sm"
+            ariaLabel={t("scenarioToolsTitle")}
             value={scenarioTarget()}
             options={scenarioTargetOptions()}
             onChange={setScenarioTarget}
@@ -423,7 +436,13 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
                 class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--gi-editor-control-bg)] transition cursor-pointer"
               >
                 <div class="min-w-0">
-                  <div class="text-[13px] font-medium truncate">
+                  <div
+                    title={
+                      extension.definition.description ||
+                      t("extensionFallback", { id: extension.definition.id })
+                    }
+                    class="text-[13px] font-medium truncate"
+                  >
                     {extension.definition.description ||
                       t("extensionFallback", { id: extension.definition.id })}
                   </div>
@@ -453,6 +472,7 @@ export function GlobalInspector(props: { hasInitialValue: boolean }) {
         </FormRow>
         <FormRow label={t("randomIterator")}>
           <NumberStepper
+            ariaLabel={t("randomIterator")}
             hideSteppers
             widthClass="w-28"
             min={0}

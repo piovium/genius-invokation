@@ -106,6 +106,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                 {
                   label: t("clear"),
                   tone: "danger",
+                  dividerBefore: true,
                   disabled: player().dice.length === 0,
                   onClick: () => {
                     const who = props.who;
@@ -130,6 +131,9 @@ export function DiceInspector(props: { who: PlayerIndex }) {
               {(diceType) => (
                 <button
                   type="button"
+                  aria-label={t("removeDieTitle", {
+                    label: getDiceLabel(diceType, t),
+                  })}
                   title={t("removeDieTitle", {
                     label: getDiceLabel(diceType, t),
                   })}
@@ -149,7 +153,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                   }}
                   class="p-1 rounded-[7px] hover:bg-[var(--gi-editor-danger-soft)] hover:scale-105 active:scale-95 transition cursor-pointer"
                 >
-                  <DiceIcon type={diceType} class="w-6 h-6" />
+                  <DiceIcon type={diceType} decorative class="w-6 h-6" />
                 </button>
               )}
             </For>
@@ -174,6 +178,7 @@ export function DiceInspector(props: { who: PlayerIndex }) {
                   }
                 >
                   <NumberStepper
+                    ariaLabel={getDiceLabel(diceType, t)}
                     value={count()}
                     min={0}
                     max={count() + remaining()}

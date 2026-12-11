@@ -159,10 +159,18 @@ export function CharacterInspector(props: {
                 who: props.who,
                 characterIndex: slot,
               });
+            const slotTitle = () => {
+              const ch = slotChar();
+              return ch
+                ? getDefinitionName(ch.definition, locale())
+                : t("characterSlotShort", { index: slot + 1 });
+            };
             return (
               <div
                 role="button"
                 tabindex={0}
+                aria-current={selected() ? "true" : undefined}
+                title={slotTitle()}
                 draggable={slotChar() ? "true" : "false"}
                 onClick={selectSlot}
                 onKeyDown={(e) => {
@@ -194,12 +202,14 @@ export function CharacterInspector(props: {
                 onDragLeave={slotDrop.onDragLeave}
                 onDrop={slotDrop.onDrop}
                 class={[
-                  "px-2.5 py-2 rounded-[10px] border text-left transition flex items-center gap-2 cursor-pointer",
-                  slotChar() ? "cursor-grab active:cursor-grabbing" : "",
+                  "px-2.5 py-2 rounded-[10px] border text-left transition flex items-center gap-2",
+                  slotChar()
+                    ? "cursor-grab active:cursor-grabbing"
+                    : "cursor-pointer",
                   selected()
                     ? "border-[var(--gi-editor-accent)] ring-1 ring-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] shadow-[var(--gi-editor-control-shadow)]"
                     : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface)] hover:border-[var(--gi-editor-border-strong)]",
-                  slotChar()?.variables.health === 0 ? "opacity-55" : "",
+                  slotChar()?.variables.alive === 0 ? "opacity-55" : "",
                   isDraggingSelf() ? "gi-dragging" : "",
                   slotDrop.dropClass(),
                 ]}
@@ -223,12 +233,7 @@ export function CharacterInspector(props: {
                 </Show>
                 <div class="min-w-0 flex-1">
                   <div class="text-[11px] font-semibold truncate">
-                    {(() => {
-                      const ch = slotChar();
-                      return ch
-                        ? getDefinitionName(ch.definition, locale())
-                        : t("characterSlotShort", { index: slot + 1 });
-                    })()}
+                    {slotTitle()}
                   </div>
                   <Show when={slotChar()}>
                     {(ch) => (
@@ -263,10 +268,12 @@ export function CharacterInspector(props: {
                 side: t(props.who === 0 ? "selfSide" : "opponentSide"),
               })}
             />
-            <AddRowButton
-              label={t("selectCharacter")}
-              onClick={() => openCharacterPicker("replace")}
-            />
+            <GroupedSection>
+              <AddRowButton
+                label={t("selectCharacter")}
+                onClick={() => openCharacterPicker("replace")}
+              />
+            </GroupedSection>
           </div>
         }
       >
@@ -383,6 +390,7 @@ export function CharacterInspector(props: {
                         {
                           label: t("removeCharacter"),
                           tone: "danger",
+                          dividerBefore: true,
                           onClick: () => {
                             const who = props.who;
                             const slot = props.characterIndex;
@@ -446,6 +454,9 @@ export function CharacterInspector(props: {
                         </Button>
                       }
                     >
+                      <Show when={defeated()}>
+                        <Badge tone="danger">{t("defeated")}</Badge>
+                      </Show>
                       <Button
                         size="sm"
                         variant="accentSoft"
@@ -464,6 +475,7 @@ export function CharacterInspector(props: {
 
                 <FormRow label={t("healthLabel")}>
                   <NumberStepper
+                    ariaLabel={t("healthLabel")}
                     disabled={defeated()}
                     value={current().variables.health}
                     min={defeated() ? 0 : 1}
@@ -474,6 +486,7 @@ export function CharacterInspector(props: {
 
                 <FormRow label={t("maxHealthLabel")}>
                   <NumberStepper
+                    ariaLabel={t("maxHealthLabel")}
                     value={current().variables.maxHealth}
                     min={current().definition.varConfigs.maxHealth.lowerBound}
                     max={current().definition.varConfigs.maxHealth.upperBound}
@@ -483,6 +496,7 @@ export function CharacterInspector(props: {
 
                 <FormRow label={energyInfo().label}>
                   <NumberStepper
+                    ariaLabel={energyInfo().label}
                     disabled={defeated()}
                     value={energyInfo().current}
                     min={0}
@@ -496,6 +510,7 @@ export function CharacterInspector(props: {
                 <Show when={!energyInfo().isSpecial}>
                   <FormRow label={t("maxEnergyLabel")}>
                     <NumberStepper
+                      ariaLabel={t("maxEnergyLabel")}
                       value={current().variables.maxEnergy}
                       min={current().definition.varConfigs.maxEnergy.lowerBound}
                       max={current().definition.varConfigs.maxEnergy.upperBound}
@@ -521,11 +536,12 @@ export function CharacterInspector(props: {
                         return (
                           <button
                             type="button"
+                            aria-pressed={selected() ? "true" : "false"}
                             disabled={defeated()}
                             title={getAuraLabel(aura, t)}
                             onClick={() => setCharVar("aura", aura)}
                             class={[
-                              "px-2.5 py-1 rounded-[8px] border text-[11px] font-medium flex items-center gap-1.5 cursor-pointer transition disabled:opacity-45",
+                              "px-2.5 py-1 rounded-[8px] border text-[11px] font-medium flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition disabled:opacity-45",
                               selected()
                                 ? "border-[var(--gi-editor-accent)] bg-[var(--gi-editor-accent-soft)] text-[var(--gi-editor-accent-text)] shadow-[var(--gi-editor-control-shadow)]"
                                 : "border-[var(--gi-editor-border)] bg-[var(--gi-editor-surface-subtle)] hover:border-[var(--gi-editor-border-strong)]",
@@ -565,6 +581,7 @@ export function CharacterInspector(props: {
                           })()}
                         >
                           <NumberStepper
+                            ariaLabel={key}
                             value={value}
                             min={config()?.lowerBound}
                             max={config()?.upperBound}

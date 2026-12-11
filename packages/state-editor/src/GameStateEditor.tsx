@@ -404,10 +404,14 @@ export function GameStateEditor(props: GameStateEditorProps) {
                   <div class="h-4 w-px bg-[var(--gi-editor-separator)]" />
                 </div>
               </Show>
-              <h1 class="flex items-center gap-1.5 text-[14px] sm:text-[15px] font-semibold truncate">
-                <span>{t("editorTitle")}</span>
+              <h1 class="flex items-center gap-1.5 text-[14px] sm:text-[15px] font-semibold min-w-0">
+                <span class="truncate">{t("editorTitle")}</span>
                 <Show when={history.isDirty()}>
-                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0" />
+                  <span
+                    title={t("unsavedChanges")}
+                    aria-label={t("unsavedChanges")}
+                    class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0"
+                  />
                 </Show>
               </h1>
               <div class="h-4 w-px bg-[var(--gi-editor-separator)]" />
@@ -440,16 +444,21 @@ export function GameStateEditor(props: GameStateEditorProps) {
                 <div ref={validationAnchorRef} class="gi-editor-validation-anchor">
                   <button
                     type="button"
+                    aria-haspopup="dialog"
                     aria-expanded={showIssuesPopover() ? "true" : "false"}
                     onClick={() => setShowIssuesPopover((v) => !v)}
-                    class="rounded-[8px] border border-[var(--gi-editor-danger)]/35 bg-[var(--gi-editor-danger-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-danger-text)] cursor-pointer gi-tabular"
+                    class="gi-editor-control h-7 inline-flex items-center rounded-[7px] border border-[var(--gi-editor-danger)]/35 bg-[var(--gi-editor-danger-soft)] px-2.5 text-[12px] font-medium text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-ring)] transition cursor-pointer gi-tabular whitespace-nowrap"
                   >
                     {issues().length > 0
                       ? t("validationIssuesCount", { count: issues().length })
                       : t("validationFormIncomplete")}
                   </button>
                   <Show when={showIssuesPopover()}>
-                    <div class="gi-editor-validation-popover gi-popover-enter max-h-[min(20rem,calc(100dvh-5rem))] overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/95 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll">
+                    <div
+                      role="dialog"
+                      aria-label={t("validationPopoverTitle")}
+                      class="gi-editor-validation-popover gi-popover-enter max-h-[min(20rem,calc(100dvh-5rem))] overflow-y-auto rounded-[12px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/95 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] p-2 space-y-1 z-30 gi-editor-scroll"
+                    >
                       <div class="flex items-center justify-between gap-2 px-2 py-1">
                         <span class="text-[11px] font-semibold text-[var(--gi-editor-text-secondary)]">
                           {t("validationPopoverTitle")}
@@ -475,18 +484,27 @@ export function GameStateEditor(props: GameStateEditorProps) {
                       </Show>
                       <For each={issues()}>
                         {(issue) => (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (issue.section) {
-                                selectSection(issue.section);
-                              }
-                              setShowIssuesPopover(false);
-                            }}
-                            class="w-full text-left px-2.5 py-1.5 rounded-[8px] text-[12px] text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)] cursor-pointer transition"
+                          <Show
+                            when={issue.section}
+                            fallback={
+                              <div class="w-full text-left px-2.5 py-1.5 rounded-[8px] text-[12px] text-[var(--gi-editor-danger-text)]">
+                                {issue.message}
+                              </div>
+                            }
                           >
-                            {issue.message}
-                          </button>
+                            {(sec) => (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  selectSection(sec());
+                                  setShowIssuesPopover(false);
+                                }}
+                                class="w-full text-left px-2.5 py-1.5 rounded-[8px] text-[12px] text-[var(--gi-editor-danger-text)] hover:bg-[var(--gi-editor-danger-soft)] cursor-pointer transition"
+                              >
+                                {issue.message}
+                              </button>
+                            )}
+                          </Show>
                         )}
                       </For>
                     </div>
@@ -533,6 +551,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                   {
                     label: t("resetToInitial"),
                     tone: "danger",
+                    dividerBefore: true,
                     disabled: !history.isDirty(),
                     onClick: () => {
                       if (history.resetToInitial()) {
@@ -549,6 +568,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                       </span>
                       <SegmentedControl
                         size="sm"
+                        ariaLabel={t("appearance")}
                         value={theme()}
                         options={[
                           { value: "system" as const, label: t("themeAuto") },
@@ -565,6 +585,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
                         </span>
                         <SegmentedControl
                           size="sm"
+                          ariaLabel={t("language")}
                           value={locale()}
                           options={[
                             { value: "zh-CN" as const, label: t("localeZh") },
@@ -592,6 +613,7 @@ export function GameStateEditor(props: GameStateEditorProps) {
           <div class="gi-editor-mobile-bar flex-none items-center justify-between gap-2 border-b border-[var(--gi-editor-separator)] bg-[var(--gi-editor-surface)] px-3 py-1.5">
             <SegmentedControl
               size="sm"
+              ariaLabel={`${t("paneBoard")} / ${t("paneInspector")}`}
               value={mobilePane()}
               options={[
                 { value: "board" as const, label: t("paneBoard") },
@@ -599,13 +621,26 @@ export function GameStateEditor(props: GameStateEditorProps) {
               ]}
               onChange={setMobilePane}
             />
-            <button
-              type="button"
-              onClick={() => setMobilePane("inspector")}
-              class="min-w-0 truncate rounded-[7px] bg-[var(--gi-editor-zone-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-text-secondary)] cursor-pointer"
+            <Show
+              when={mobilePane() !== "inspector"}
+              fallback={
+                <span
+                  title={formatSectionLabel(selectedSection(), history.state, locale(), t)}
+                  class="min-w-0 truncate rounded-[7px] bg-[var(--gi-editor-zone-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-text-secondary)]"
+                >
+                  {formatSectionLabel(selectedSection(), history.state, locale(), t)}
+                </span>
+              }
             >
-              {formatSectionLabel(selectedSection(), history.state, locale(), t)}
-            </button>
+              <button
+                type="button"
+                title={formatSectionLabel(selectedSection(), history.state, locale(), t)}
+                onClick={() => setMobilePane("inspector")}
+                class="min-w-0 truncate rounded-[7px] bg-[var(--gi-editor-zone-bg)] hover:bg-[var(--gi-editor-zone-hover)] px-2.5 py-1 text-[12px] font-medium text-[var(--gi-editor-text-secondary)] cursor-pointer transition"
+              >
+                {formatSectionLabel(selectedSection(), history.state, locale(), t)}
+              </button>
+            </Show>
           </div>
 
           <div class="gi-editor-split" data-mobile-pane={mobilePane()}>
@@ -689,15 +724,26 @@ export function GameStateEditor(props: GameStateEditorProps) {
 
         <Show when={toast()}>
           {(current) => (
-            <div
+            <button
+              type="button"
+              popover="manual"
               role="status"
               aria-live="polite"
+              ref={(el) => {
+                if (typeof el.showPopover === "function") {
+                  queueMicrotask(() => {
+                    if (el.isConnected && !el.matches(":popover-open")) {
+                      el.showPopover();
+                    }
+                  });
+                }
+              }}
               onClick={() => setToast(null)}
               class="gi-editor-toast flex items-center gap-2 rounded-full border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-surface-elevated)]/92 backdrop-blur-xl shadow-[var(--gi-editor-sheet-shadow)] px-3.5 py-1.5 text-[12px] font-medium cursor-pointer"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[var(--gi-editor-accent)] shrink-0" />
               <span class="truncate">{current().message}</span>
-            </div>
+            </button>
           )}
         </Show>
       </StateEditorContext>

@@ -218,7 +218,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
           when={tab() === "export"}
           fallback={
             <>
-              <Button size="sm" onClick={() => fileInputRef.click()}>
+              <Button onClick={() => fileInputRef.click()}>
                 <UploadIcon />
                 <span>{t("snapshot.uploadJson")}</span>
               </Button>
@@ -254,6 +254,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
     >
       <div class="space-y-4">
         <SegmentedControl
+          ariaLabel={t("snapshot.title")}
           value={tab()}
           options={[
             { value: "export" as const, label: t("snapshot.tabExport") },
@@ -283,6 +284,7 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
               />
               <textarea
                 rows={10}
+                aria-label={t("snapshot.tabImport")}
                 value={importText()}
                 placeholder={t("snapshot.placeholder")}
                 onDragOver={(e) => {
@@ -308,7 +310,10 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
               </div>
               <Show when={fileError()}>
                 {(err) => (
-                  <div class="p-2.5 rounded-[8px] bg-[var(--gi-editor-danger-soft)] text-[12px] text-[var(--gi-editor-danger-text)]">
+                  <div
+                    role="alert"
+                    class="p-2.5 rounded-[8px] bg-[var(--gi-editor-danger-soft)] text-[12px] text-[var(--gi-editor-danger-text)]"
+                  >
                     {err()}
                   </div>
                 )}
@@ -350,7 +355,10 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
                 })()}
               >
                 {(err) => (
-                  <div class="p-2.5 rounded-[8px] bg-[var(--gi-editor-danger-soft)] text-[12px] text-[var(--gi-editor-danger-text)]">
+                  <div
+                    role="alert"
+                    class="p-2.5 rounded-[8px] bg-[var(--gi-editor-danger-soft)] text-[12px] text-[var(--gi-editor-danger-text)]"
+                  >
                     {err()}
                   </div>
                 )}
@@ -384,19 +392,21 @@ export function SnapshotModal(props: { initialTab?: "export" | "import" }) {
                   <input
                     type="text"
                     readonly
+                    aria-label={t("snapshot.shareLinkTitle")}
                     value={url()}
                     onClick={(e) => e.currentTarget.select()}
-                    class="w-full h-8 rounded-[6px] border border-[var(--gi-editor-border)] bg-[var(--gi-editor-input-bg)] px-2 text-[11px] font-mono"
+                    class="w-full h-8 rounded-[8px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] px-2.5 text-[11px] font-mono outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition"
                   />
                 </div>
               )}
             </Show>
             <textarea
               readonly
+              aria-label={t("snapshot.tabExport")}
               rows={11}
               value={serializedJson()}
               onClick={(e) => e.currentTarget.select()}
-              class="w-full p-3 rounded-[9px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] font-mono text-[11px] outline-none resize-y"
+              class="w-full p-3 rounded-[9px] border border-[var(--gi-editor-border-strong)] bg-[var(--gi-editor-input-bg)] font-mono text-[11px] outline-none focus:border-[var(--gi-editor-accent)] focus:ring-[3px] focus:ring-[var(--gi-editor-accent-ring)] transition resize-y"
             />
           </div>
         </Show>

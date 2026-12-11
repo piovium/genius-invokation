@@ -121,6 +121,15 @@ export function DetailModal(
           return `${typeLabel} · #${current().id} · Def ${def.id}`;
         };
 
+        const isIconOnly = () => {
+          const def = current().definition;
+          return (
+            props.kind === "attachment" ||
+            def.type === "status" ||
+            def.type === "combatStatus"
+          );
+        };
+
         return (
           <Modal
             title={title()}
@@ -133,18 +142,20 @@ export function DetailModal(
                 <img
                   src={getImageUrl(
                     current().definition,
-                    props.kind === "attachment" ? "icon" : "card",
+                    isIconOnly() ? "icon" : "card",
                   )}
                   alt={title()}
                   class={
-                    props.kind === "attachment"
-                      ? "w-12 h-12 rounded-[8px] object-contain bg-black/20"
-                      : "w-14 aspect-[7/10] rounded-[6px] object-cover border border-[var(--gi-editor-border)]"
+                    isIconOnly()
+                      ? "w-12 h-12 rounded-[8px] object-contain bg-black/20 shrink-0"
+                      : "w-14 aspect-[7/12] rounded-[6px] object-cover border border-[var(--gi-editor-border)] shrink-0"
                   }
                 />
                 <div class="min-w-0">
-                  <div class="text-[14px] font-semibold truncate">{title()}</div>
-                  <div class="text-[12px] text-[var(--gi-editor-text-secondary)]">
+                  <div title={title()} class="text-[14px] font-semibold truncate">
+                    {title()}
+                  </div>
+                  <div title={subtitle()} class="text-[12px] text-[var(--gi-editor-text-secondary)] truncate">
                     {subtitle()}
                   </div>
                 </div>
@@ -166,6 +177,7 @@ export function DetailModal(
                         }
                       >
                         <NumberStepper
+                          ariaLabel={entry.key}
                           value={entry.value}
                           min={entry.config?.lowerBound}
                           max={entry.config?.upperBound}
@@ -289,7 +301,13 @@ export function DetailModal(
                                     class="w-8 h-8 rounded-[6px] object-contain bg-black/15 shrink-0"
                                   />
                                   <div class="min-w-0">
-                                    <div class="text-[13px] font-medium truncate">
+                                    <div
+                                      title={getDefinitionName(
+                                        attachment.definition,
+                                        locale(),
+                                      )}
+                                      class="text-[13px] font-medium truncate"
+                                    >
                                       {getDefinitionName(
                                         attachment.definition,
                                         locale(),
@@ -306,6 +324,7 @@ export function DetailModal(
                                     variant="ghost"
                                     disabled={index() === 0}
                                     aria-label={t("moveUpTitle")}
+                                    title={t("moveUpTitle")}
                                     onClick={() => {
                                       const entityId = entity().id;
                                       const idx = index();
@@ -328,6 +347,7 @@ export function DetailModal(
                                       index() >= entity().attachments.length - 1
                                     }
                                     aria-label={t("moveDownTitle")}
+                                    title={t("moveDownTitle")}
                                     onClick={() => {
                                       const entityId = entity().id;
                                       const idx = index();
@@ -347,6 +367,7 @@ export function DetailModal(
                                     size="sm"
                                     variant="ghost"
                                     aria-label={t("remove")}
+                                    title={t("remove")}
                                     onClick={() => {
                                       const entityId = entity().id;
                                       const idx = index();
