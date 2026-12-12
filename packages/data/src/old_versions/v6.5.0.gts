@@ -246,7 +246,15 @@ define equipment {
   id 313006 as private Qucusaurus;
   until "v6.5.0";
   cost DiceType.Aligned, 1;
-  technique;
+  technique {
+    skill {
+      id 3130063 as private SwiftGlide;
+      usage 2;
+      cost DiceType.Aligned, 1;
+      :switchActive($.my.next);
+      :characterStatus(Target, $.opp.active);
+    };
+  };
   variable deductDiceTriggered, 0 {
     visible false;
   };
@@ -272,13 +280,6 @@ define equipment {
     when :( :variables.deductDiceTriggered ); // 将此次切换视为「快速行动」
     :variables.deductDiceTriggered = 0;
     :e.setFastAction();
-  };
-  skill {
-    id 3130063 as private SwiftGlide;
-    usage 2;
-    cost DiceType.Aligned, 1;
-    :switchActive($.my.next);
-    :characterStatus(Target, $.opp.active);
   };
 };
 

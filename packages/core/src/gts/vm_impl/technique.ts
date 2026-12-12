@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type { AR } from "@gi-tcg/gts-runtime";
+import type { CardModel } from "./card";
+import { defineViewModel, type AR } from "@gi-tcg/gts-runtime";
 import { ListenTo, type ReadonlySkillContextMeta } from "../../runtime/skill";
 import {
   type EntityModel,
@@ -28,7 +29,6 @@ import {
   InitiativeSkillViewModel,
   TriggeredSkillModel,
   type InitiativeSkillVMMeta,
-  type AttributeHelper,
 } from "./skill";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
 import type { AnyState, InitiativeSkillDefinition } from "../../base/state";
@@ -193,7 +193,6 @@ export const TechniqueSkillViewModel = InitiativeSkillViewModel
 
 export type TechniqueVMMeta = EntityVMMeta & {
   type: "equipment";
-  technique: true;
 };
 
 type TechniqueGtsSkillMeta<Meta extends TechniqueVMMeta> = {
@@ -209,10 +208,13 @@ type CharacterQueryResult = {
   type: "character";
 };
 
-export function techniqueAttributes<
-  T extends EntityModel & { playSkill: InitiativeSkillModel },
->(h: AttributeHelper<T>) {
-  return {
+class TechniqueModel {
+  constructor(readonly equipment: CardModel) {}
+}
+
+export const TechniqueViewModel = defineViewModel(
+  TechniqueModel,
+  (h) => ({
     target: h.attribute<{
       <Meta extends TechniqueVMMeta, Q extends IQuery>(
         this: AR.This<Meta>,
@@ -227,7 +229,7 @@ export function techniqueAttributes<
         ) => Ret[number] extends { type: "character" } ? Ret : never,
       ): AR.Done;
       uniqueKey(): "target";
-    }>((model, [query]: any) => {
+    }>(({ equipment: model }, [query]: any) => {
       if (toExpression in query) {
         const queryObj = query;
         query = (c: SkillContext<any>) =>
@@ -236,10 +238,8 @@ export function techniqueAttributes<
       model.playSkill.targetGetters = [(ctx) => query(ctx)];
     }),
     nightsoul: h.attribute<{
-      <Meta extends TechniqueVMMeta>(
-        this: AR.This<Meta>,
-      ): AR.With<typeof TechniqueNightsoulVM>;
-    }>((model, [], subView) => {
+      (): AR.With<typeof TechniqueNightsoulVM>;
+    }>(({ equipment: model }, [], subView) => {
       const { alsoDisposeNightsoulsBlessing = true } =
         TechniqueNightsoulVM.parse(subView);
       model.obtainable = false;
@@ -293,9 +293,7 @@ export function techniqueAttributes<
           Meta["associatedExtension"]
         >
       >;
-      required<Meta>(
-        this: AR.This<Meta>,
-      ): Meta extends { technique: true } ? true : false;
+      required(): true;
       mergeMeta<
         Meta extends TechniqueVMMeta,
         InnerMeta extends TechniqueSkillVMMeta,
@@ -303,11 +301,12 @@ export function techniqueAttributes<
         meta: Meta,
         innerMeta: InnerMeta,
       ): PushMetaVar<Meta, InnerMeta["variables"]>;
-    }>((model, [], subView) => {
+    }>(({ equipment: model }, [], subView) => {
       const skillModel = TechniqueSkillViewModel.parse(subView, model);
       skillModel.id ??= model.getSubId();
       const skillDef = skillModel.buildSkillDefinition();
       model.skillList.push(skillDef);
     }, TechniqueSkillViewModel.bind(null!)),
-  };
-}
+  }),
+  null! as TechniqueVMMeta,
+);

@@ -66,23 +66,24 @@ define equipment {
   id 127032 as SpiritOfOmenDendroSpiritserpent;
   since "v5.1.0";
   undiscoverable;
-  technique;
-  skill {
-    id 1270321 as VinyRazorscale;
-    cost DiceType.Aligned, 1;
-    cost DiceType.Energy, 1;
-    usage 2 {
-      autoDecrease false;
-    };
-    :damage(DamageType.Dendro, 1);
-    const blessing = :query($.my.combatStatus.def(SpiritserpentsBlessing));
-    if (blessing) {
-      if (blessing.variables.usage <= 0) {
-        blessing.dispose();
+  technique {
+    skill {
+      id 1270321 as VinyRazorscale;
+      cost DiceType.Aligned, 1;
+      cost DiceType.Energy, 1;
+      usage 2 {
+        autoDecrease false;
+      };
+      :damage(DamageType.Dendro, 1);
+      const blessing = :query($.my.combatStatus.def(SpiritserpentsBlessing));
+      if (blessing) {
+        if (blessing.variables.usage <= 0) {
+          blessing.dispose();
+        }
+      } else {
+        :consumeUsage(1);
       }
-    } else {
-      :consumeUsage(1);
-    }
+    };
   };
   on switchActive {
     when :<boolean>(

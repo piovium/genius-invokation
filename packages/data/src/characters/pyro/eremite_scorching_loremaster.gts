@@ -56,7 +56,14 @@ define equipment {
   id 123031 as SpiritOfOmenPyroScorpion;
   since "v4.3.0";
   undiscoverable;
-  technique;
+  technique {
+    skill {
+      id 1230311 as BurningAssault;
+      cost DiceType.Aligned, 2;
+      usage 1;
+      :damage(DamageType.Pyro, 2);
+    };
+  };
   tags barrier;
   variable barrierUsage, 0; // no io hint for now
   on decreaseDamaged {
@@ -65,12 +72,6 @@ define equipment {
     :self.master.loseEnergy(1);
     :e.decreaseDamage(1);
     :combatStatus(ScorpionBlessing);
-  };
-  skill {
-    id 1230311 as BurningAssault;
-    cost DiceType.Aligned, 2;
-    usage 1;
-    :damage(DamageType.Pyro, 2);
   };
 };
 

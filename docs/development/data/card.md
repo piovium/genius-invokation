@@ -80,7 +80,7 @@ define support {
 - `weapon <武器标签>;`：装备给对应武器类型的角色；
 - `artifact;`：装备给我方角色；
 - `talent <角色>[, action | actionSkill | none];`：装备给指定角色；
-- `technique; skill { ... };`：定义特技装备及其可使用的特技；
+- `technique { skill { ... }; };`：定义特技装备及其可使用的特技；
 - `define support { tags <ally | item | place>; ... }`：打出后进入支援区。
 
 这些实体中的事件、变量和操作与独立 `status`、`summon` 定义相同，见[实体](./entity.md)。

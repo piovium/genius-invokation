@@ -81,14 +81,15 @@ define equipment {
   id 313005 as Iktomisaurus;
   description "$[K58]：$[S3130051]\n<color=#FFFFFFFF>$[K3]：2</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 2;
-  technique;
-  skill {
-    id 3130051 as SpiritualSupport;
-    usage 2;
-    cost DiceType.Aligned, 1;
-    // 线上简化为抓1张支援牌
-    :drawCards(1, { withType: "support" });
-    :heal(1, :self.master);
+  technique {
+    skill {
+      id 3130051 as SpiritualSupport;
+      usage 2;
+      cost DiceType.Aligned, 1;
+      // 线上简化为抓1张支援牌
+      :drawCards(1, { withType: "support" });
+      :heal(1, :self.master);
+    };
   };
 };
 
@@ -249,21 +250,22 @@ define equipment {
   id 313002 as Yumkasaurus;
   description "$[K58]：$[S3130021]\n<color=#FFFFFFFF>$[K3]：2</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 1;
-  technique;
   on deductOmniDiceTechnique {
     when :(
       :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
     );
     :e.deductOmniCost(1);
   };
-  skill {
-    id 3130021 as ArtfulGrapple;
-    cost DiceType.Aligned, 2;
-    usage 2;
-    :damage(DamageType.Physical, 1);
-    :abortPreview();
-    :discard(:random(:oppPlayer.hands));
-    :drawCards(1, { who: "opp" });
+  technique {
+    skill {
+      id 3130021 as ArtfulGrapple;
+      cost DiceType.Aligned, 2;
+      usage 2;
+      :damage(DamageType.Physical, 1);
+      :abortPreview();
+      :discard(:random(:oppPlayer.hands));
+      :drawCards(1, { who: "opp" });
+    };
   };
 };
 
@@ -364,13 +366,14 @@ define equipment {
   id 313004 as Tepetlisaurus;
   description "$[K58]：$[S3130041]\n<color=#FFFFFFFF>$[K3]：2</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 2;
-  technique;
-  skill {
-    id 3130041 as BurrowingAssault;
-    usage 2;
-    cost DiceType.Void, 2;
-    :drawCards(2);
-    :heal(1, :self.master);
+  technique {
+    skill {
+      id 3130041 as BurrowingAssault;
+      usage 2;
+      cost DiceType.Void, 2;
+      :drawCards(2);
+      :heal(1, :self.master);
+    };
   };
 };
 
@@ -653,7 +656,6 @@ define equipment {
   id 313006 as Qucusaurus;
   description "<color=#FFFFFFFF>附属角色切换为出战角色时：</color>如可能，$[K56]1张手牌，将此次切换视为「$[K2]」而非「$[K1]」，少花费1个元素骰。\n$[K58]：$[S3130063]\n<color=#FFFFFFFF>$[K3]：1</color>\n（角色最多装备1个「{SPRITE_PRESET#3008}特技」）";
   cost DiceType.Aligned, 1;
-  technique;
   variable deductDiceTriggered, 0 {
     visible false;
   };
@@ -675,10 +677,12 @@ define equipment {
     :variables.deductDiceTriggered = 0;
     :e.setFastAction();
   };
-  skill {
-    id 3130063 as SwiftGlide;
-    usage 1;
-    :switchActive($.my.next);
+  technique {
+    skill {
+      id 3130063 as SwiftGlide;
+      usage 1;
+      :switchActive($.my.next);
+    };
   };
 };
 

@@ -88,13 +88,14 @@ define equipment {
   id 115102 as Starwicker;
   since "v5.0.0";
   undiscoverable;
-  technique;
-  skill {
-    id 1151021 as AdeptalAssistance;
-    cost DiceType.Aligned, 1;
-    usage 2;
-    :heal(2, :self.master);
-    :characterStatus(SoaringOnTheWind, :self.master);
+  technique {
+    skill {
+      id 1151021 as AdeptalAssistance;
+      cost DiceType.Aligned, 1;
+      usage 2;
+      :heal(2, :self.master);
+      :characterStatus(SoaringOnTheWind, :self.master);
+    };
   };
 };
 

@@ -62,27 +62,28 @@ import {
 define equipment {
   id 116102 as private TurboTwirly;
   until "v5.6.0";
-  technique;
-  nightsoul;
+  technique {
+    nightsoul;
+    skill {
+      id 1161021 as private TwirlyTwirlyBamBam;
+      cost DiceType.Void, 1;
+      :consumeNightsoul(:self.master);
+      const field = :query($.my.combatStatus.def(TurboDrillField));
+      if (field) {
+        :damage(DamageType.Geo, 3);
+        :damage(DamageType.Piercing, 2, $.opp.next);
+        :consumeUsage(1, field);
+      } else {
+        :damage(DamageType.Geo, 2);
+        :damage(DamageType.Piercing, 1, $.opp.next);
+      }
+      :emitCustomEvent(TurboTwirlyTriggered);
+    };
+  };
   on switchActive {
     when :( :e.switchInfo.from?.id === :self.master.id );
     :consumeNightsoul(:self.master);
     :summon(TurboTwirlyLetItRip);
-  };
-  skill {
-    id 1161021 as private TwirlyTwirlyBamBam;
-    cost DiceType.Void, 1;
-    :consumeNightsoul(:self.master);
-    const field = :query($.my.combatStatus.def(TurboDrillField));
-    if (field) {
-      :damage(DamageType.Geo, 3);
-      :damage(DamageType.Piercing, 2, $.opp.next);
-      :consumeUsage(1, field);
-    } else {
-      :damage(DamageType.Geo, 2);
-      :damage(DamageType.Piercing, 1, $.opp.next);
-    }
-    :emitCustomEvent(TurboTwirlyTriggered);
   };
 };
 

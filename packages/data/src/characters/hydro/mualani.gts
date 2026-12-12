@@ -65,22 +65,23 @@ define status {
 define equipment {
   id 112142 as BiteyShark;
   since "v5.3.0";
-  technique;
-  nightsoul;
+  technique {
+    nightsoul;
+    skill {
+      id 1121422 as SharkySurfboard;
+      cost DiceType.Hydro, 1;
+      :switchActive($.my.prev);
+      :characterStatus(BiteTarget, $.opp.active);
+      if (:queryAll($.my.standby).length === 0) {
+        :consumeNightsoul(:self.master);
+      }
+    };
+  };
   on switchActive {
     when :( :self.master.isActive() );
     listenTo all;
     :consumeNightsoul(:self.master);
     :characterStatus(BiteTarget, $.opp.active);
-  };
-  skill {
-    id 1121422 as SharkySurfboard;
-    cost DiceType.Hydro, 1;
-    :switchActive($.my.prev);
-    :characterStatus(BiteTarget, $.opp.active);
-    if (:queryAll($.my.standby).length === 0) {
-      :consumeNightsoul(:self.master);
-    }
   };
 };
 

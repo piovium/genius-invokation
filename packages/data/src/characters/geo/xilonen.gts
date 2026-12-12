@@ -188,17 +188,18 @@ define status {
 define equipment {
   id 116112 as CombatBladingGear;
   since "v5.6.0";
-  technique;
-  nightsoul;
+  technique {
+    nightsoul;
+    skill {
+      id 1161121 as HighspeedLeap;
+      cost DiceType.Void, 2;
+      :consumeNightsoul(:self.master);
+      :drawCards(3);
+    };
+  };
   on modifySkillDamageType {
     when :( :e.type === DamageType.Physical );
     :e.changeDamageType(DamageType.Geo);
-  };
-  skill {
-    id 1161121 as HighspeedLeap;
-    cost DiceType.Void, 2;
-    :consumeNightsoul(:self.master);
-    :drawCards(3);
   };
 };
 

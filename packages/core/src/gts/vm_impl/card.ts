@@ -51,7 +51,7 @@ import type { Computed } from "../../utils";
 import type { ReservedMeta } from "./reserved";
 import type { InitiativeSkillEventArg } from "../../base/skill";
 import type { Character } from "../../runtime/reactive/character";
-import { techniqueAttributes } from "./technique";
+import { TechniqueViewModel, type TechniqueVMMeta } from "./technique";
 
 const SATIATED_ID = 303300 as StatusHandle;
 
@@ -414,7 +414,6 @@ export class SupportViewModel extends CardViewModel.bind("support")
 export class EquipmentViewModel extends CardViewModel.extend(
   CardModel,
   (h) => ({
-    ...techniqueAttributes(h),
     weapon: h.simpleAttribute({ uniqueKey: "equipmentType" })(function (
       weaponType: WeaponCardTag,
     ) {
@@ -428,13 +427,18 @@ export class EquipmentViewModel extends CardViewModel.extend(
       this.tags.push("artifact");
     }),
     technique: h.attribute<{
-      <Meta extends CardVMMeta>(
+      <Meta extends TechniqueVMMeta>(
         this: AR.This<Meta>,
-      ): AR.DoneRewriteMeta<Meta & { technique: true }>;
+      ): AR.With<typeof TechniqueViewModel, Meta>;
       uniqueKey(): "equipmentType";
-    }>((model) => {
+      mergeMeta<Meta, InnerMeta extends TechniqueVMMeta>(
+        meta: Meta,
+        innerMeta: InnerMeta,
+      ): InnerMeta;
+    }>((model, [], subView) => {
       model.tags.push("technique");
-    }),
+      TechniqueViewModel.parse(subView, model);
+    }, TechniqueViewModel.bind(null!)),
     talent: h.simpleAttribute({ uniqueKey: "equipmentType" })(function (
       who: CharacterHandle | CharacterHandle[],
       requires: TalentRequirement = "actionSkill",

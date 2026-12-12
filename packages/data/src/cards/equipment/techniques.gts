@@ -30,12 +30,13 @@ import { AgileSwitch, EfficientSwitch } from "../../commons.gts";
 define equipment {
   id 313001 as XenochromaticHuntersRay;
   since "v5.0.0";
-  technique;
-  skill {
-    id 3130011 as FontemerWaterBlades;
-    cost DiceType.Void, 2;
-    usage 2;
-    :damage(DamageType.Physical, 2);
+  technique {
+    skill {
+      id 3130011 as FontemerWaterBlades;
+      cost DiceType.Void, 2;
+      usage 2;
+      :damage(DamageType.Physical, 2);
+    };
   };
 };
 
@@ -55,23 +56,24 @@ define equipment {
   id 313002 as Yumkasaurus;
   since "v5.0.0";
   cost DiceType.Aligned, 1;
-  technique;
+  technique {
+    skill {
+      id 3130021 as ArtfulGrapple;
+      cost DiceType.Aligned, 2;
+      usage 2;
+      :damage(DamageType.Physical, 1);
+      const [handCard] = :maxCostHands(1, { who: "opp" });
+      if (handCard) {
+        :stealHandCard(handCard);
+      }
+      :drawCards(1, { who: "opp" });
+    };
+  };
   on deductOmniDiceTechnique {
     when :(
       :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
     );
     :e.deductOmniCost(1);
-  };
-  skill {
-    id 3130021 as ArtfulGrapple;
-    cost DiceType.Aligned, 2;
-    usage 2;
-    :damage(DamageType.Physical, 1);
-    const [handCard] = :maxCostHands(1, { who: "opp" });
-    if (handCard) {
-      :stealHandCard(handCard);
-    }
-    :drawCards(1, { who: "opp" });
   };
 };
 
@@ -90,14 +92,15 @@ define equipment {
   id 313003 as Koholasaurus;
   since "v5.0.0";
   cost DiceType.Aligned, 2;
-  technique;
-  skill {
-    id 3130031 as Spiritway;
-    cost DiceType.Aligned, 1;
-    usage 2;
-    usage perRound, 1;
-    addTarget $.my.summon;
-    :triggerEndPhaseSkill(:e.targets[0]);
+  technique {
+    skill {
+      id 3130031 as Spiritway;
+      cost DiceType.Aligned, 1;
+      usage 2;
+      usage perRound, 1;
+      addTarget $.my.summon;
+      :triggerEndPhaseSkill(:e.targets[0]);
+    };
   };
 };
 
@@ -126,15 +129,16 @@ define equipment {
   id 313004 as Tepetlisaurus;
   since "v5.1.0";
   cost DiceType.Aligned, 2;
-  technique;
-  skill {
-    id 3130041 as BurrowingAssault;
-    usage 2;
-    cost DiceType.Void, 2;
-    :drawCards(2);
-    if (:player.hands.some((card) => !:isInInitialPile(card))) {
-      :characterStatus(DiggingDownToPaydirt, :self.master);
-    }
+  technique {
+    skill {
+      id 3130041 as BurrowingAssault;
+      usage 2;
+      cost DiceType.Void, 2;
+      :drawCards(2);
+      if (:player.hands.some((card) => !:isInInitialPile(card))) {
+        :characterStatus(DiggingDownToPaydirt, :self.master);
+      }
+    };
   };
 };
 
@@ -152,19 +156,20 @@ define equipment {
   id 313005 as Iktomisaurus;
   since "v5.2.0";
   cost DiceType.Aligned, 2;
-  technique;
-  skill {
-    id 3130051 as SpiritualSupport;
-    usage 2;
-    cost DiceType.Aligned, 1;
-    :heal(1, :self.master);
-    const tags = ["place", "item", "food"] as const;
-    const candidates: EntityDefinition[] = [];
-    for (const tag of tags) {
-      const def = :random(:allCardDefinitions(tag));
-      candidates.push(def);
-    }
-    :selectAndCreateHandCard(candidates);
+  technique {
+    skill {
+      id 3130051 as SpiritualSupport;
+      usage 2;
+      cost DiceType.Aligned, 1;
+      :heal(1, :self.master);
+      const tags = ["place", "item", "food"] as const;
+      const candidates: EntityDefinition[] = [];
+      for (const tag of tags) {
+        const def = :random(:allCardDefinitions(tag));
+        candidates.push(def);
+      }
+      :selectAndCreateHandCard(candidates);
+    };
   };
 };
 
@@ -200,9 +205,18 @@ define equipment {
   id 313006 as Qucusaurus;
   since "v5.3.0";
   cost DiceType.Aligned, 1;
-  technique;
   variable deductDiceTriggered, 0 {
     visible false;
+  };
+  technique {
+    skill {
+      id 3130063 as SwiftGlide;
+      usage 2;
+      cost DiceType.Aligned, 1;
+      :discardMaxCostHands(1);
+      :switchActive($.my.next);
+      :characterStatus(Target, $.opp.active);
+    };
   };
   on staged {
     :characterStatus(Target, $.opp.active);
@@ -215,14 +229,6 @@ define equipment {
     :combatStatus(EfficientSwitch);
     :combatStatus(AgileSwitch);
     :dispose($.opp.typeStatus.def(Target));
-  };
-  skill {
-    id 3130063 as SwiftGlide;
-    usage 2;
-    cost DiceType.Aligned, 1;
-    :discardMaxCostHands(1);
-    :switchActive($.my.next);
-    :characterStatus(Target, $.opp.active);
   };
 };
 
@@ -255,12 +261,13 @@ define equipment {
   id 313007 as Waverider;
   since "v5.5.0";
   cost DiceType.Aligned, 5;
-  technique;
-  skill {
-    id 3130071 as WaveriderSwiftstrikeCannon;
-    usage 2;
-    cost DiceType.Aligned, 1;
-    :damage(DamageType.Physical, 2);
+  technique {
+    skill {
+      id 3130071 as WaveriderSwiftstrikeCannon;
+      usage 2;
+      cost DiceType.Aligned, 1;
+      :damage(DamageType.Physical, 2);
+    };
   };
   on staged {
     :characterStatus(WaveriderShield, :e.targets[0]);
@@ -312,12 +319,13 @@ define equipment {
   id 313008 as Tatankasaurus;
   since "v5.6.0";
   cost DiceType.Void, 4;
-  technique;
-  skill {
-    id 3130081 as SpiritedState;
-    usage 2;
-    cost DiceType.Void, 3;
-    :characterStatus(TatankasaurusStatus01, :self.master);
+  technique {
+    skill {
+      id 3130081 as SpiritedState;
+      usage 2;
+      cost DiceType.Void, 3;
+      :characterStatus(TatankasaurusStatus01, :self.master);
+    };
   };
 };
 
@@ -407,16 +415,17 @@ define equipment {
   id 313009 as RawrRawr;
   since "v5.7.0";
   cost DiceType.Aligned, 2;
-  technique;
+  technique {
+    skill {
+      id 3130092 as RawrRawrSkill;
+      usage 2;
+      cost DiceType.Void, 2;
+      :drawCards(1, { withTag: "technique" });
+      :combatStatus(SaurianMoralSupport);
+    };
+  };
   on staged {
     :combatStatus(Yikes);
-  };
-  skill {
-    id 3130092 as RawrRawrSkill;
-    usage 2;
-    cost DiceType.Void, 2;
-    :drawCards(1, { withTag: "technique" });
-    :combatStatus(SaurianMoralSupport);
   };
 };
 
@@ -434,25 +443,26 @@ define equipment {
   id 313010 as Blubberbeast;
   since "v6.5.0";
   cost DiceType.Aligned, 1;
-  technique;
-  skill {
-    id 3130101 as SonarWaves;
-    usage 2;
-    cost DiceType.Aligned, 1;
-    :abortPreview();
-    :switchActive($.my.next);
-    const takeMax = :random([true, false]);
-    const pile = Object.groupBy(:player.pile, (card) => card.diceCost());
-    // ES6 保证从小到大排序，无需再 sort
-    const costs = Object.keys(pile).map(Number);
-    if (costs.length === 0) {
-      return;
-    }
-    const targetCost = takeMax ? costs[costs.length - 1] : costs[0];
-    const candidates = pile[targetCost]!;
-    const targetCard = :random(candidates);
-    if (targetCard) {
-      :drawCards(targetCard);
-    }
+  technique {
+    skill {
+      id 3130101 as SonarWaves;
+      usage 2;
+      cost DiceType.Aligned, 1;
+      :abortPreview();
+      :switchActive($.my.next);
+      const takeMax = :random([true, false]);
+      const pile = Object.groupBy(:player.pile, (card) => card.diceCost());
+      // ES6 保证从小到大排序，无需再 sort
+      const costs = Object.keys(pile).map(Number);
+      if (costs.length === 0) {
+        return;
+      }
+      const targetCost = takeMax ? costs[costs.length - 1] : costs[0];
+      const candidates = pile[targetCost]!;
+      const targetCard = :random(candidates);
+      if (targetCard) {
+        :drawCards(targetCard);
+      }
+    };
   };
 };

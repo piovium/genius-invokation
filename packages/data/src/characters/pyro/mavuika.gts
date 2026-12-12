@@ -116,20 +116,21 @@ define equipment {
   since "v5.7.0";
   undiscoverable;
   cost DiceType.Void, 3;
+  technique {
+    target $.my.character.def(Mavuika);
+    skill {
+      id 1131541 as SoaringAscent;
+      usage 2;
+      cost DiceType.Void, 1;
+      filter :( :self.master.hasNightsoulsBlessing()?.variables.nightsoul );
+      :consumeNightsoul(:self.master);
+      :damage(DamageType.Pyro, 4);
+    };
+  };
   on selfDiscard {
     enableHandTriggering;
     enablePileTriggering;
     :damage(DamageType.Pyro, 1);
-  };
-  technique;
-  target $.my.character.def(Mavuika);
-  skill {
-    id 1131541 as SoaringAscent;
-    usage 2;
-    cost DiceType.Void, 1;
-    filter :( :self.master.hasNightsoulsBlessing()?.variables.nightsoul );
-    :consumeNightsoul(:self.master);
-    :damage(DamageType.Pyro, 4);
   };
 };
 
@@ -151,23 +152,24 @@ define equipment {
   since "v5.7.0";
   undiscoverable;
   cost DiceType.Void, 2;
-  technique;
-  target $.my.character.def(Mavuika);
+  technique {
+    target $.my.character.def(Mavuika);
+    skill {
+      id 1131551 as BlazingTrail;
+      usage 2;
+      :switchActive($.my.next);
+      :convertDice(DiceType.Omni, 2);
+      if (!:oppPlayer.declaredEnd) {
+        :continueNextTurn();
+      }
+    };
+  };
   on staged {
     :abortPreview();
     const summons = :queryAll($.my.summon);
     if (summons.length > 0) {
       const summon = :random(summons);
       :triggerEndPhaseSkill(summon);
-    }
-  };
-  skill {
-    id 1131551 as BlazingTrail;
-    usage 2;
-    :switchActive($.my.next);
-    :convertDice(DiceType.Omni, 2);
-    if (!:oppPlayer.declaredEnd) {
-      :continueNextTurn();
     }
   };
 };
@@ -189,21 +191,22 @@ define equipment {
   since "v5.7.0";
   undiscoverable;
   cost DiceType.Aligned, 1;
-  technique;
-  target $.my.character.def(Mavuika);
-  skill {
-    id 1131561 as FullThrottle;
-    usage 2;
-    cost DiceType.Void, 2;
-    filter :( :self.master.hasNightsoulsBlessing()?.variables.nightsoul );
-    :consumeNightsoul(:self.master);
-    :characterStatus(
-      FlamestriderFullThrottleInEffectPrepareStatus,
-      :self.master,
-    );
-    if (:variables.usage === 1) {
-      :drawCards(4);
-    }
+  technique {
+    target $.my.character.def(Mavuika);
+    skill {
+      id 1131561 as FullThrottle;
+      usage 2;
+      cost DiceType.Void, 2;
+      filter :( :self.master.hasNightsoulsBlessing()?.variables.nightsoul );
+      :consumeNightsoul(:self.master);
+      :characterStatus(
+        FlamestriderFullThrottleInEffectPrepareStatus,
+        :self.master,
+      );
+      if (:variables.usage === 1) {
+        :drawCards(4);
+      }
+    };
   };
 };
 

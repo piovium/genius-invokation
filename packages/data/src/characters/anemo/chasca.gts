@@ -41,18 +41,19 @@ define status {
 define equipment {
   id 115112 as SoulsniperRitualStaff;
   since "v5.7.0";
-  technique;
-  nightsoul;
-  skill {
-    id 1151121 as MultitargetFire;
-    cost DiceType.Anemo, 2;
-    filter :(
-      :self.master.hasNightsoulsBlessing()?.variables.nightsoul &&
-        :player.hands.length >= 3
-    );
-    :consumeNightsoul(:self.master, 1);
-    :damage(DamageType.Anemo, 1);
-    :discardMaxCostHands(3, { allowPreview: true });
+  technique {
+    nightsoul;
+    skill {
+      id 1151121 as MultitargetFire;
+      cost DiceType.Anemo, 2;
+      filter :(
+        :self.master.hasNightsoulsBlessing()?.variables.nightsoul &&
+          :player.hands.length >= 3
+      );
+      :consumeNightsoul(:self.master, 1);
+      :damage(DamageType.Anemo, 1);
+      :discardMaxCostHands(3, { allowPreview: true });
+    };
   };
 };
 

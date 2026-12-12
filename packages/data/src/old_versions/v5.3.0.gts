@@ -78,21 +78,22 @@ define equipment {
   id 313002 as private Yumkasaurus;
   until "v5.3.0";
   cost DiceType.Aligned, 1;
-  technique;
   on deductOmniDiceTechnique {
     when :(
       :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
     );
     :e.deductOmniCost(1);
   };
-  skill {
-    id 3130021 as private ArtfulGrapple;
-    cost DiceType.Aligned, 2;
-    usage 2;
-    :damage(DamageType.Physical, 1);
-    const [handCard] = :maxCostHands(1, { who: "opp" });
-    if (handCard) {
-      :stealHandCard(handCard);
-    }
+  technique {
+    skill {
+      id 3130021 as private ArtfulGrapple;
+      cost DiceType.Aligned, 2;
+      usage 2;
+      :damage(DamageType.Physical, 1);
+      const [handCard] = :maxCostHands(1, { who: "opp" });
+      if (handCard) {
+        :stealHandCard(handCard);
+      }
+    };
   };
 };

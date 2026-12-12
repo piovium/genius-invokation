@@ -68,23 +68,24 @@ define equipment {
   id 122051 as MistBubbleSlime;
   since "v5.0.0";
   undiscoverable;
-  technique;
-  skill {
-    id 1220511 as BubbleBattleTactics;
-    cost DiceType.Aligned, 1;
-    usage 2 {
-      autoDispose false;
+  technique {
+    skill {
+      id 1220511 as BubbleBattleTactics;
+      cost DiceType.Aligned, 1;
+      usage 2 {
+        autoDispose false;
+      };
+      :characterStatus(MistBubbleLockdownPreparing, :self.master);
     };
-    :characterStatus(MistBubbleLockdownPreparing, :self.master);
-  };
-  skill {
-    id 1220512 as MistBubbleLockdown;
-    prepared;
-    :damage(DamageType.Hydro, 1);
-    :characterStatus(MistBubblePrison, $.opp.active);
-    if (:variables.usage === 0) {
-      :dispose();
-    }
+    skill {
+      id 1220512 as MistBubbleLockdown;
+      prepared;
+      :damage(DamageType.Hydro, 1);
+      :characterStatus(MistBubblePrison, $.opp.active);
+      if (:variables.usage === 0) {
+        :dispose();
+      }
+    };
   };
   // 切人导致准备中状态消失时，自己如果可用次数耗尽也消失
   on switchActive {

@@ -83,7 +83,7 @@ export function getCardCode(card: EntityRawData, extra = "") {
     if (tag === "artifact") {
       mainCode = `\n  artifact;\n  ${TODO_LINE}`;
     } else if (tag === "technique") {
-      mainCode = `\n  technique;\n  ${TODO_LINE}`;
+      mainCode = `\n  technique {\n    skill {\n      ${TODO_LINE}    };\n  };\n`;
     } else if (
       tag &&
       ["bow", "sword", "catalyst", "pole", "claymore"].includes(tag)
