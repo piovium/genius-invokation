@@ -73,7 +73,12 @@ export function Image(props: ImageProps) {
         />
       }
     >
-      <img {...innerProps()} src={url()} onError={setImgError} />
+      <img
+        {...innerProps()}
+        onLoad={() => setImgError(null)}
+        onError={(e) => setImgError(e.error)}
+        src={url()}
+      />
     </AssetFallback>
   );
 }
