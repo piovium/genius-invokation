@@ -103,7 +103,7 @@ test.each([
 test("Artful Grapple keeps capped support count only on the stolen Fell Dragon", async () => {
   const stolen = ref();
   const own = ref();
-  const [first, second, third, fourth] = Array.from({ length: 5 }, ref);
+  const [first, second, third, fourth] = Array.from({ length: 4 }, ref);
   const c = setup(
     <State>
       <Character opp active def={Fischl}>
