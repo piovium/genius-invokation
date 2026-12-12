@@ -115,7 +115,6 @@ define status {
 `;
 
 describe("CustomDataLoader GTS", () => {
-
   test("loads text option selection and its result listener", async () => {
     const [data] = (
       await new CustomDataLoader().loadMod(`

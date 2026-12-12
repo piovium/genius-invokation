@@ -20,6 +20,7 @@ import {
   DiceType,
   Reaction,
   type SelectOption,
+  SelectOptionUiType,
 } from "@gi-tcg/typings";
 import { clampVariable } from "../data/utils";
 
@@ -144,6 +145,14 @@ interface MaxCostHandsOpt {
 
 interface SelectOptionOpt {
   who?: "my" | "opp";
+}
+
+export interface SelectOptionInput {
+  key: string;
+  text: string;
+  image?: string;
+  title?: string;
+  cardFaceUi?: boolean;
 }
 
 /** All specified filters must match. */
@@ -1827,7 +1836,7 @@ export class SkillContext<Meta extends SkillContextMeta> {
 
   selectOption(
     prompt: string,
-    options: readonly Readonly<SelectOption>[],
+    options: readonly Readonly<SelectOptionInput>[],
     opt: SelectOptionOpt = {},
   ): void {
     if (options.length === 0) {
@@ -1847,7 +1856,12 @@ export class SkillContext<Meta extends SkillContextMeta> {
       this.skillInfo,
       opt.who === "opp" ? flip(this.self.who) : this.self.who,
       prompt,
-      options,
+      options.map((option) => ({
+        ...option,
+        uiType: option.cardFaceUi
+          ? SelectOptionUiType.CARD_FACE
+          : SelectOptionUiType.UNSPECIFIED,
+      })),
     );
   }
 

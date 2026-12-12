@@ -42,7 +42,7 @@ function InlineImage(props: { type?: RichTextImageType; id: number }) {
           data-image-type={props.type}
           imageId={props.id}
           type="icon"
-          zero={props.type === "element" ? "physic" : "unknown"}
+          zeroIsPhysic={props.type === "element"}
           fallback={props.type === "element" ? "state" : "skill"}
         />
       )}
