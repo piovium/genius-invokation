@@ -91,10 +91,10 @@ define skill {
   skillType passive {
     variable damageValue, 0;
     on skillDamage {
-      :variables.damageValue! += :e.totalValue;
+      :variables.damageValue += :e.totalValue;
     };
     on useSkill {
-      const usage = Math.min(:variables.damageValue! - 2, 5);
+      const usage = Math.min(:variables.damageValue - 2, 5);
       :variables.damageValue = 0;
       if (usage > 0) {
         :characterStatus(BondOfLife, $.opp.active, {

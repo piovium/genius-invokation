@@ -303,12 +303,12 @@ define skill {
     variable fightingSpirit, 0 { range 6; };
     on consumeNightsoul {
       listenTo samePlayer;
-      :variables.fightingSpirit! += 1;
+      :variables.fightingSpirit += 1;
     };
     on useSkill {
       listenTo samePlayer;
       when :( :e.isSkillType("normal") );
-      :variables.fightingSpirit! += 1;
+      :variables.fightingSpirit += 1;
     };
     on useSkill {
       when :( :e.isSkillType("elemental") || :e.isSkillType("burst") );

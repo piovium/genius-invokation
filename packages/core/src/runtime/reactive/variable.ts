@@ -26,10 +26,12 @@ interface ExtraVariables {
   [name: string]: number | undefined;
 }
 
-// Query information guarantees presence; character metadata also constrains values.
-export type ReactiveVariables<Info extends AnyTypingInfo> = {
+export type ReactiveVariables<Info extends AnyTypingInfo> =
+  DeclaredVariables<Info> & ExtraVariables;
+
+export type DeclaredVariables<Info extends AnyTypingInfo> = {
   [name in Info["variables"]]: number;
-} & ExtraVariables &
+} &
   (Info["type"] extends "character"
     ? {
         -readonly [

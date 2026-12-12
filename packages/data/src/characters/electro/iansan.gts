@@ -131,7 +131,7 @@ define skill {
       } else {
         :gainNightsoul(:self);
       }
-      :variables.gainNightsoulPassiveUsagePerRound! -= 1;
+      :variables.gainNightsoulPassiveUsagePerRound -= 1;
     };
     // 我方角色准备技能
     on entityEnter {
@@ -148,14 +148,14 @@ define skill {
     on switchActive {
       when :( :self.hasNightsoulsBlessing() );
       listenTo samePlayer;
-      :variables.switchCount! += 1;
+      :variables.switchCount += 1;
     };
     // ……「切换角色」后
     on switchActive {
       when :(
         :self.hasNightsoulsBlessing() &&
           :variables.gainNightsoulPassiveUsagePerRound &&
-          :variables.switchCount! % 2 === 0
+          :variables.switchCount % 2 === 0
       );
       listenTo samePlayer;
       :callSnippet();
