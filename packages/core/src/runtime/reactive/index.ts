@@ -46,7 +46,7 @@ export type RxEntityState<
   Info extends AnyTypingInfo,
 > = {
   [Ty in Info["type"]]: Ty extends "character"
-    ? TypedCharacter<Meta>
+    ? TypedCharacter<Meta, Info["variables"]>
     : Ty extends "attachment"
       ? TypedAttachment<Meta, Info["variables"]>
       : Ty extends EntityType

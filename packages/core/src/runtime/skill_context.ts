@@ -106,6 +106,7 @@ import {
   type RxEntityState,
 } from "./reactive";
 import { ReactiveStateSymbol } from "./reactive/base";
+import type { DeclaredVariables } from "./reactive/variable";
 import type {
   TypingInfoBase,
   RegularTypingInfo,
@@ -212,6 +213,12 @@ export type SkillContextMeta = {
   gtsSnippets: Record<string, unknown>;
 };
 
+type SelfTypingInfo<Meta extends SkillContextMeta> = {
+  type: Meta["callerType"];
+  areaType: SkillCallerArea<Meta>;
+  variables: Meta["callerVars"];
+};
+
 type QueryState<
   Meta extends SkillContextMeta,
   Q extends IQuery,
@@ -243,18 +250,15 @@ export class SkillContext<Meta extends SkillContextMeta> {
    * 获取正在执行逻辑的实体的 `Character` 或 `Entity`。
    * @returns
    */
-  public readonly self: RxEntityState<
-    Meta,
-    {
-      type: Meta["callerType"];
-      variables: Meta["callerVars"];
-      areaType: SkillCallerArea<Meta>;
-    }
-  >;
+  public readonly self: RxEntityState<Meta, SelfTypingInfo<Meta>>;
 
-  /** 正在执行逻辑的实体的响应式变量，等同于 `self.variables`。 */
-  public get variables(): SkillContext<Meta>["self"]["variables"] {
-    return this.self.variables;
+  /**
+   * 当前实体已声明的响应式变量。未声明的变量仍可通过 `self.variables` 访问
+   */
+  public get variables() {
+    return this.self.variables as Meta["readonly"] extends true
+      ? Readonly<DeclaredVariables<SelfTypingInfo<Meta>>>
+      : DeclaredVariables<SelfTypingInfo<Meta>>;
   }
 
   /** @internal */
