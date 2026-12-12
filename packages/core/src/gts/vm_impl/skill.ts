@@ -163,7 +163,7 @@ export class TriggeredSkillModel extends SkillModel {
     super();
     this.caller = caller;
     this.detailedEventName = detailedEventName;
-    // attachment 默认允许在手牌/牌库区响应事件
+    // attachment & eventCard 默认允许在手牌/牌库区响应事件
     this.enableHandTriggering =
       caller.type === "attachment" || caller.type === "eventCard";
     this.enablePileTriggering = caller.type === "attachment";
@@ -450,6 +450,11 @@ export class InitiativeSkillModel extends SkillModel {
   alwaysPlunging = false;
   targetGetters: TargetGetter[] = [];
   cost: DiceRequirement = new Map();
+
+  get playSkill() {
+    return this;
+  }
+
   get ownerType(): ExEntityType {
     throw new Error("ownerType must be implemented in subclasses");
   }
@@ -565,6 +570,7 @@ type InitiativeSkillFilterOfVM<Meta extends InitiativeSkillVMMeta> =
 type NotCharacterPassiveThis<Meta extends InitiativeSkillVMMeta> =
   Meta extends { isInitiativeSkill: false } ? never : AR.This<Meta>;
 
+// 禁止装备牌、支援牌定义打出 ~action attribute
 type CustomPlayActionThis<Meta extends InitiativeSkillVMMeta> = Meta extends {
   type: "support" | "equipment";
   callingArea: "offStage";
@@ -576,10 +582,9 @@ export type AttributeHelper<T> = Parameters<
   Parameters<typeof defineViewModel<T, {}>>[1]
 >[0];
 
-export function initiativeSkillAttributes<T>(
-  h: AttributeHelper<T>,
-  getSkill: (model: T) => InitiativeSkillModel,
-) {
+export function initiativeSkillAttributes<
+  T extends { playSkill: InitiativeSkillModel },
+>(h: AttributeHelper<T>) {
   return {
     prepared: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
@@ -587,7 +592,7 @@ export function initiativeSkillAttributes<T>(
       ): AR.Done;
       uniqueKey(): "prepared";
     }>((model) => {
-      const skill = getSkill(model);
+      const skill = model.playSkill;
       skill.omitEvents = true;
       skill.gainEnergy = false;
       skill.hidden = true;
@@ -598,7 +603,7 @@ export function initiativeSkillAttributes<T>(
       ): AR.Done;
       uniqueKey(): "hidden";
     }>((model) => {
-      getSkill(model).hidden = true;
+      model.playSkill.hidden = true;
     }),
     noEnergy: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
@@ -606,7 +611,7 @@ export function initiativeSkillAttributes<T>(
       ): AR.Done;
       uniqueKey(): "noEnergy";
     }>((model) => {
-      getSkill(model).gainEnergy = false;
+      model.playSkill.gainEnergy = false;
     }),
     cost: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
@@ -615,13 +620,13 @@ export function initiativeSkillAttributes<T>(
         amount: number,
       ): AR.Done;
     }>((model, [type, amount]) => {
-      getSkill(model).cost.set(type, amount);
+      model.playSkill.cost.set(type, amount);
     }),
 
     forcePlunging: h.simpleAttribute({
       uniqueKey: "alwaysPlunging",
     })(function () {
-      getSkill(this).alwaysPlunging = true;
+      this.playSkill.alwaysPlunging = true;
     }),
 
     addTarget: h.attribute<{
@@ -668,7 +673,7 @@ export function initiativeSkillAttributes<T>(
         query = (c: SkillContext<any>) =>
           c.queryAll(queryObj as typeof $.any).map((s) => s.latest());
       }
-      getSkill(model).targetGetters.push((ctx) => {
+      model.playSkill.targetGetters.push((ctx) => {
         return query(ctx);
       });
     }),
@@ -679,7 +684,7 @@ export function initiativeSkillAttributes<T>(
         filter: InitiativeSkillFilterOfVM<Meta>,
       ): AR.Done;
     }>((model, [filter]) => {
-      getSkill(model).userFilters.push(filter);
+      model.playSkill.userFilters.push(filter);
     }),
 
     "~action": h.attribute<{
@@ -689,7 +694,7 @@ export function initiativeSkillAttributes<T>(
       ): AR.Done;
       uniqueKey(): "~action";
     }>((model, [operation]) => {
-      getSkill(model).action = operation;
+      model.playSkill.action = operation;
     }),
   };
 }
@@ -728,8 +733,7 @@ export const InitiativeSkillViewModel = defineViewModel(
     }>((model, [extId]) => {
       model.contextOptions.associatedExtensionId = extId;
     }),
-
-    ...initiativeSkillAttributes(h, (model) => model),
+    ...initiativeSkillAttributes(h),
   }),
   DEFAULT_INITIATIVE_SKILL_VM_META,
 );

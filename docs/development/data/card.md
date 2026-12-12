@@ -50,7 +50,7 @@ define eventCard {
 
 ## 装备牌与支援牌
 
-在装备和支援定义中直接写变量和场上的事件监听。需要在手牌区监听事件时使用 `onInHand`。
+在装备和支援定义中直接写变量和场上的事件监听。需要在手牌区监听事件时使用 `enableHandTriggering`。
 
 ```gts
 define equipment {

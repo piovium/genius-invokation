@@ -31,7 +31,7 @@ import {
   type InitiativeSkillVMMeta,
 } from "./skill";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
-import type { AnyState, InitiativeSkillDefinition } from "../../base/state";
+import type { AnyState } from "../../base/state";
 import type {
   SkillContext,
   TypedSkillContext,
@@ -209,7 +209,7 @@ type CharacterQueryResult = {
 };
 
 class TechniqueModel {
-  constructor(readonly equipment: CardModel) {}
+  constructor(readonly model: CardModel) {}
 }
 
 export const TechniqueViewModel = defineViewModel(
@@ -229,7 +229,7 @@ export const TechniqueViewModel = defineViewModel(
         ) => Ret[number] extends { type: "character" } ? Ret : never,
       ): AR.Done;
       uniqueKey(): "target";
-    }>(({ equipment: model }, [query]: any) => {
+    }>(({ model }, [query]: any) => {
       if (toExpression in query) {
         const queryObj = query;
         query = (c: SkillContext<any>) =>
@@ -239,7 +239,7 @@ export const TechniqueViewModel = defineViewModel(
     }),
     nightsoul: h.attribute<{
       (): AR.With<typeof TechniqueNightsoulVM>;
-    }>(({ equipment: model }, [], subView) => {
+    }>(({ model }, [], subView) => {
       const { alsoDisposeNightsoulsBlessing = true } =
         TechniqueNightsoulVM.parse(subView);
       model.obtainable = false;
@@ -301,7 +301,7 @@ export const TechniqueViewModel = defineViewModel(
         meta: Meta,
         innerMeta: InnerMeta,
       ): PushMetaVar<Meta, InnerMeta["variables"]>;
-    }>(({ equipment: model }, [], subView) => {
+    }>(({ model }, [], subView) => {
       const skillModel = TechniqueSkillViewModel.parse(subView, model);
       skillModel.id ??= model.getSubId();
       const skillDef = skillModel.buildSkillDefinition();

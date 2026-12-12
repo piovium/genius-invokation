@@ -225,7 +225,7 @@ type NoTargetSpecifiedThis<Meta extends CardVMMeta> = [
   : never;
 
 const CardViewModel = EntityViewModel.extend(CardModel, (h) => ({
-  ...initiativeSkillAttributes(h, (model) => model.playSkill),
+  ...initiativeSkillAttributes(h),
   id: h.attribute<{
     <Meta extends EntityVMMeta, const Id extends number>(
       this: AR.This<Meta>,
@@ -298,7 +298,10 @@ export class EventCardViewModel extends CardViewModel.extend(
         meta: Meta,
         innerMeta: DefaultDisposeSameVMMeta,
       ): Meta;
-      mergeMeta<Meta extends CardVMMeta, InnerMeta extends TriggeredSkillVMMeta>(
+      mergeMeta<
+        Meta extends CardVMMeta,
+        InnerMeta extends TriggeredSkillVMMeta,
+      >(
         meta: Meta,
         innerMeta: InnerMeta,
       ): PushMetaVar<Meta, InnerMeta["variables"]>;
@@ -408,8 +411,9 @@ export class EventCardViewModel extends CardViewModel.extend(
   .bind("eventCard")
   .narrow(null! as DefaultCardVMMeta<"eventCard">) {}
 
-export class SupportViewModel extends CardViewModel.bind("support")
-  .narrow(null! as DefaultCardVMMeta<"support">) {}
+export class SupportViewModel extends CardViewModel.bind("support").narrow(
+  null! as DefaultCardVMMeta<"support">,
+) {}
 
 export class EquipmentViewModel extends CardViewModel.extend(
   CardModel,
