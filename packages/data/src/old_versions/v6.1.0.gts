@@ -191,19 +191,53 @@ define summon {
     range 6;
     forceOverwrite;
   };
-  associateExtension DisposedSupportAndSummonsCountExtension;
   hint DamageType.Physical, ((c, e) => e.variables.effect);
   on endPhase {
     usage 1 { range 6; };
     :damage(DamageType.Piercing, :variables.effect);
   };
-  on selfEnter {
+};
+
+/**
+ * @id 332051
+ * @name 「邪龙」的苏醒
+ * 召唤「邪龙」。
+ * 本场对局中，我方支援区每弃置1张卡牌，则「邪龙」可用次数+1；我方召唤区每弃置1张卡牌，则「邪龙」效果量+1。（可叠加，最多叠加到5）
+ * （「邪龙」：结束阶段：造成1点穿透伤害。
+ * 可用次数：1）
+ * 【此卡含描述变量】
+ */
+define eventCard {
+  id 332051 as private FellDragonsAwakening;
+  until "v6.1.0";
+  cost DiceType.Aligned, 2;
+  associateExtension DisposedSupportAndSummonsCountExtension;
+  variable supports, 0 { range 5; };
+  variable summons, 0 { range 5; };
+  // 两项计数独立锁定，换手时只有未满的计数跟随新持有者
+  on selfHandCardInserted {
     const ext = :getExtensionState();
-    const addUsage = ext.disposedSupportCount[:self.who];
-    const addDmg = ext.disposedSummonsCount[:self.who];
-    :variables.usage += addUsage;
-    :variables.effect += addDmg;
+    if (:variables.supports < 5) {
+      :variables.supports = ext.disposedSupportCount[:self.who];
+    }
+    if (:variables.summons < 5) {
+      :variables.summons = ext.disposedSummonsCount[:self.who];
+    }
   };
+  on entityDispose {
+    when :( :e.entity.definition.type === "support" );
+    :variables.supports += 1;
+  };
+  on entityDispose {
+    when :( :e.entity.definition.type === "summon" );
+    :variables.summons += 1;
+  };
+  :summon(FellDragon, "my", {
+    overrideVariables: {
+      usage: 1 + :variables.supports,
+      effect: 1 + :variables.summons,
+    },
+  });
 };
 
 /**
