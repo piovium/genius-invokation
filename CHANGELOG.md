@@ -2,6 +2,42 @@
 
 **仅记录破坏性改动。** 自 v0.21.0 起，改动内容将由 AI 生成。
 
+## 0.22.0
+
+### Core 配置、状态与语言绑定
+
+- `GameConfig` 移除 `hostRelatedExecution`，角色激活和手牌入手事件固定先收集 `hostWho` 一方。新增 `adventureSpotCandidatesCount` 和 `randomElementIncludesOmni`，默认值分别为 `5` 和 `false`。手工构造完整配置时需补齐这两个字段。
+- `PlayerState.canPlunging` 改为 `plungingStatus`，用 `=== PlungingStatus.ELIGIBLE` 判断能否下落攻击，不能按布尔值判断，因为 `CONSUMED` 也非零。C 接口移除 `GITCG_ATTR_STATE_PLAYER_CAN_PLUNGING_0`、`GITCG_ATTR_STATE_PLAYER_CAN_PLUNGING_1`，Python 绑定同步移除对应常量和 `State.player_can_plunging(who)`。
+- `CharacterState` 和 `EntityState` 新增必填的 `entryStatus`，区分已结算（`Settled`）、待结算（`Pending`）和抽牌后待结算（`PendingFromDrawn`）。`EntityDefinition` 新增必填的 `conflictWith`，无冲突时填 `null`。手工创建或恢复旧状态时需适配。
+- `PlayerState.phaseDamageLog` 改为按受伤方记录。
+
+### GTS 与自定义数据
+
+- 移除 `define card`。按牌种改用 `define eventCard`、`define equipment` 或 `define support`，将原来嵌套的实体属性和触发技能移到定义主体。支援牌的类别改写为 `tags ally;`、`tags item;`、`tags place;` 等，事件天赋牌的 `eventTalent` 改为 `eventCard` 内的 `talent`。装备和支援的触发技能若需在手牌或牌库中生效，需显式启用 `enableHandTriggering` 或 `enablePileTriggering`。
+- `@gi-tcg/core/gts/vm` 移除 `CardViewModel`，改用 `EventCardViewModel`、`EquipmentViewModel`、`SupportViewModel`。
+- `@gi-tcg/custom-data-loader` 执行的自定义模块需从 `#custom-data-loader` 导入数据定义 API，原来的 `@gi-tcg/core/data` 不再通过模块白名单。项目可在 `package.json` 的 `imports` 中将该标识映射到 `@gi-tcg/custom-data-loader/gts/data`。
+- `@gi-tcg/core/data` 不再导出统一的 `CustomEvent` 类型。默认的 `customEvent(name)` 返回 `StandaloneCustomEvent`，用 `emitCustomEvent` 发送。同步处理需用 `customEvent(name, { inline: true })` 创建 `InlineCustomEvent`，再传给 `handleCustomEventInline`。
+
+### 技能事件与结算
+
+- 移除 `battleBegin`、`revive`、`transformDefinition` 触发时机。角色在开局、复苏或变更定义后需要执行的初始化逻辑改为监听 `selfActivated`。它只匹配自身，且不提供旧定义，原先只在特定时机触发的技能需另加条件。
+- `drawCard`、`handCardInserted` 和 `selfHandCardInserted` 改为根据待结算的入手状态触发。角色激活和入手事件在起手换牌、选择出战角色及投骰阶段暂缓收集。入手事件参数移除 `reason`，改用 `fromDrawn` 判断是否来自抽牌或换牌，无法再据此区分具体移动原因。
+- `conflictWith` 改为在新实体入场前移除冲突实体，原先依赖入场触发技能执行顺序的定义需调整。重复入场时会保留本次要覆盖的实体。
+- 同一目标的多段伤害可能合并为一次伤害事件。结算后的 `damaged`、`dealDamage`、`skillDamage`、`defeated` 等事件改用 `damages` 读取各段伤害，用 `totalValue`、`firstSource`、`types`、`reactions`、`causeDefeated` 读取汇总结果。`dealDamage` 按首个来源匹配，`skillDamage` 还要求首个来源为角色且所有伤害均非反应衍生伤害。伤害修改阶段仍可读取单段 `damageInfo`。
+- `damagedOrHealed` 的共同目标改用 `character`，原来的 `isDamageTypeDamage()`、`isDamageTypeHeal()` 改为 `isDamage()`、`isHeal()`。治疗信息从 `healInfo` 读取。结算后判断反应改用 `hasReaction()`、`hasReactionRelatedTo()` 或遍历 `reactions`。
+- `beforeDefeated` 的事件参数不再继承伤害修改接口，改用 `character` 获取濒临倒下的角色，不能再从该事件读取或修改单段伤害。
+- 移除行动参数上的 `isChargedAttack()`、`isPlungingAttack()`，伤害事件上的 `viaChargedAttack()`、`viaPlungingAttack()`，以及 `forceCharged()`、`forcePlunging()`。根据结算时机使用技能上下文的 `isUsingChargedSkill`、`isUsedChargedSkill`、`isUsingPlungingSkill`、`isUsedPlungingSkill`。`useSkill` 不再接受第二个参数 `{ asPrepared: true }`。
+
+### IO、Mutation 与 Protobuf
+
+- `PlayerIO.rpc` 新增 `selectOption`（请求和响应的字段号均为 6），需从 `options` 中选择并返回从 0 开始的整数 `selectedIndex`。玩家状态新增 `SELECTING_OPTIONS`，`ExposedMutation` 新增 `selectOptionDone`（字段号 31）。自定义 IO 和穷尽匹配协议分支的消费者需更新。
+- Core 的 `Mutation` 新增 `markEntryStatus` 和 `setPlungingStatus`。`moveEntity`、`removeEntity`、`resetDice` 的原因 `other` 改名为 `unspecified`。`removeEntity` 移除 `createSupportOverridden`，新增 `equipmentReplaced`、`parentMoved`、`costAttachmentNeutralized`、`selectedCardNotPlayed`。Protobuf 的 `RemoveEntityReason` 数值 8 从 `CREATE_SUPPORT_OVERRIDDEN` 改为 `EQUIPMENT_REPLACED`，解码旧记录时需按版本区分。
+
+### 资源与 UI
+
+- `@gi-tcg/assets-manager` 的 `defaultDeckCompatible` 选项改名为 `officialDeckCompatible`。`DeckDataActionCardInfo` 新增必填的 `diceCost`。自定义图片 URL 中的 `id://` 和 `name://` 前缀会被解析为官方图片引用。
+
+
 ## 0.21.0
 
 ### 资源与卡牌展示 API
