@@ -204,7 +204,6 @@ export class CardModel extends EntityModel {
 
 interface CardVMMeta extends InitiativeSkillVMMeta {
   readonly type: CardType;
-  readonly isInitiativeSkill: boolean;
 }
 
 type DefaultCardVMMeta<Type extends CardType> = DefaultEntityVMMeta<Type> & {
@@ -212,7 +211,7 @@ type DefaultCardVMMeta<Type extends CardType> = DefaultEntityVMMeta<Type> & {
   readonly targetTypes: Type extends "equipment"
     ? readonly ["character"]
     : readonly [];
-  readonly isInitiativeSkill: true;
+  readonly initiativeSkillMode: Type extends "eventCard" ? "custom" : "builtin";
   readonly stagedEventArgType: StrictInitiativeSkillEventArg<
     Type extends "equipment" ? readonly ["character"] : readonly []
   >;
@@ -277,10 +276,9 @@ export class EventCardViewModel extends CardViewModel.extend(
         eventName: "selfHandCardInserted",
         onlyMark: "only",
       ): AR.WithRewriteMeta<
-        // rewrite meta to disable ~action
         Computed<
-          Omit<Meta, "isInitiativeSkill"> & {
-            readonly isInitiativeSkill: false;
+          Omit<Meta, "initiativeSkillMode"> & {
+            readonly initiativeSkillMode: "disabled";
           },
           CardVMMeta
         >,

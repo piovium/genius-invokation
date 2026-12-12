@@ -128,8 +128,6 @@ define equipment {
     };
   };
   on selfDiscard {
-    enableHandTriggering;
-    enablePileTriggering;
     :damage(DamageType.Pyro, 1);
   };
 };

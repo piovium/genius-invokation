@@ -321,18 +321,31 @@ type TriggeredSkillOperationOfVM<Meta extends TriggeredSkillVMMeta> =
 type TriggeredSkillFilterOfVM<Meta extends TriggeredSkillVMMeta> =
   GtsSkillOperationFilter<TriggeredSkillVMToRwContextMeta<Meta>>;
 
+interface EnableOffStageTriggering<Key extends string> {
+  <Meta extends TriggeredSkillVMMeta>(
+    this: [Meta["callingArea"]] extends ["disposed"] ? never : AR.This<Meta>,
+  ): AR.DoneRewriteMeta<
+    Computed<
+      Omit<Meta, "callingArea"> & {
+        readonly callingArea: Meta["callingArea"] | "offStage";
+      }
+    >
+  >;
+  uniqueKey(): Key;
+}
+
 export const TriggeredSkillViewModel = defineViewModel(
   TriggeredSkillModel,
   (h) => ({
-    enableHandTriggering: h.simpleAttribute({
-      uniqueKey: "enableHandTriggering",
-    })(function () {
-      this.enableHandTriggering = true;
+    enableHandTriggering: h.attribute<
+      EnableOffStageTriggering<"enableHandTriggering">
+    >((model) => {
+      model.enableHandTriggering = true;
     }),
-    enablePileTriggering: h.simpleAttribute({
-      uniqueKey: "enablePileTriggering",
-    })(function () {
-      this.enablePileTriggering = true;
+    enablePileTriggering: h.attribute<
+      EnableOffStageTriggering<"enablePileTriggering">
+    >((model) => {
+      model.enablePileTriggering = true;
     }),
     listenTo: h.simpleAttribute({
       uniqueKey: "listenTo",
@@ -527,7 +540,10 @@ export class CharacterSkillModel extends InitiativeSkillModel {
   }
 }
 
+type InitiativeSkillMode = "custom" | "builtin" | "disabled";
+
 export interface InitiativeSkillVMMeta extends EntityVMMeta {
+  readonly initiativeSkillMode: InitiativeSkillMode;
   readonly callingArea: CallingAreaType;
   readonly targetTypes: InitiativeSkillTargetKind;
 }
@@ -535,6 +551,7 @@ export interface InitiativeSkillVMMeta extends EntityVMMeta {
 // Declare it as var.
 export var DEFAULT_INITIATIVE_SKILL_VM_META = {
   ...DEFAULT_ENTITY_VM_META,
+  initiativeSkillMode: "custom" as InitiativeSkillMode,
   callingArea: "" as CallingAreaType,
   targetTypes: [],
 } as const satisfies InitiativeSkillVMMeta;
@@ -567,16 +584,13 @@ type InitiativeSkillOperationOfVM<Meta extends InitiativeSkillVMMeta> =
 type InitiativeSkillFilterOfVM<Meta extends InitiativeSkillVMMeta> =
   GtsSkillOperationFilter<InitiativeGtsSkillMeta<Meta>>;
 
-type NotCharacterPassiveThis<Meta extends InitiativeSkillVMMeta> =
-  Meta extends { isInitiativeSkill: false } ? never : AR.This<Meta>;
+type InitiativeSkillThis<Meta extends InitiativeSkillVMMeta> =
+  Meta extends { initiativeSkillMode: "disabled" } ? never : AR.This<Meta>;
 
-// 禁止装备牌、支援牌定义打出 ~action attribute
-type CustomPlayActionThis<Meta extends InitiativeSkillVMMeta> = Meta extends {
-  type: "support" | "equipment";
-  callingArea: "offStage";
-}
-  ? never
-  : NotCharacterPassiveThis<Meta>;
+type CustomPlayActionThis<Meta extends InitiativeSkillVMMeta> =
+  Meta extends { initiativeSkillMode: "builtin" }
+    ? never
+    : InitiativeSkillThis<Meta>;
 
 export type AttributeHelper<T> = Parameters<
   Parameters<typeof defineViewModel<T, {}>>[1]
@@ -588,7 +602,7 @@ export function initiativeSkillAttributes<
   return {
     prepared: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
+        this: InitiativeSkillThis<Meta>,
       ): AR.Done;
       uniqueKey(): "prepared";
     }>((model) => {
@@ -599,7 +613,7 @@ export function initiativeSkillAttributes<
     }),
     hidden: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
+        this: InitiativeSkillThis<Meta>,
       ): AR.Done;
       uniqueKey(): "hidden";
     }>((model) => {
@@ -607,7 +621,7 @@ export function initiativeSkillAttributes<
     }),
     noEnergy: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
+        this: InitiativeSkillThis<Meta>,
       ): AR.Done;
       uniqueKey(): "noEnergy";
     }>((model) => {
@@ -615,7 +629,7 @@ export function initiativeSkillAttributes<
     }),
     cost: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
+        this: InitiativeSkillThis<Meta>,
         type: DiceType,
         amount: number,
       ): AR.Done;
@@ -680,7 +694,7 @@ export function initiativeSkillAttributes<
 
     filter: h.attribute<{
       <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
+        this: InitiativeSkillThis<Meta>,
         filter: InitiativeSkillFilterOfVM<Meta>,
       ): AR.Done;
     }>((model, [filter]) => {
@@ -739,14 +753,14 @@ export const InitiativeSkillViewModel = defineViewModel(
 );
 
 export interface CharacterSkillVMMeta extends InitiativeSkillVMMeta {
-  readonly isInitiativeSkill: boolean;
+  readonly initiativeSkillMode: "custom" | "disabled";
 }
 export const DEFAULT_CHARACTER_SKILL_VM_META = {
   ...DEFAULT_ENTITY_VM_META,
   type: "character",
   callingArea: "onStage",
   targetTypes: [],
-  isInitiativeSkill: true as boolean,
+  initiativeSkillMode: "custom" as "custom" | "disabled",
 } as const satisfies CharacterSkillVMMeta;
 
 export class CharacterSkillViewModel extends InitiativeSkillViewModel
@@ -761,7 +775,7 @@ export class CharacterSkillViewModel extends InitiativeSkillViewModel
       uniqueKey(): "id";
       as<Meta extends CharacterSkillVMMeta>(
         this: AR.This<Meta>,
-      ): Meta extends { isInitiativeSkill: true }
+      ): Meta extends { initiativeSkillMode: "custom" }
         ? SkillHandle<Meta>
         : PassiveSkillHandle<Meta>;
       as(this: AR.This<ReservedMeta>): undefined;
@@ -782,8 +796,8 @@ export class CharacterSkillViewModel extends InitiativeSkillViewModel
         type: "normal" | "elemental" | "burst",
       ): AR.DoneRewriteMeta<
         Computed<
-          Omit<Meta, "isInitiativeSkill"> & {
-            readonly isInitiativeSkill: true;
+          Omit<Meta, "initiativeSkillMode"> & {
+            readonly initiativeSkillMode: "custom";
           },
           CharacterSkillVMMeta
         >
@@ -793,8 +807,8 @@ export class CharacterSkillViewModel extends InitiativeSkillViewModel
         type: "passive",
       ): AR.WithRewriteMeta<
         Computed<
-          Omit<Meta, "isInitiativeSkill"> & {
-            readonly isInitiativeSkill: false;
+          Omit<Meta, "initiativeSkillMode"> & {
+            readonly initiativeSkillMode: "disabled";
           },
           CharacterSkillVMMeta
         >,

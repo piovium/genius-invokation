@@ -120,6 +120,7 @@ export interface TechniqueSkillVMMeta extends InitiativeSkillVMMeta {
 }
 const DEFAULT_TECHNIQUE_SKILL_VM_META = {
   ...DEFAULT_INITIATIVE_SKILL_VM_META,
+  initiativeSkillMode: "custom",
   type: "equipment",
   callingArea: "onStage",
   variables: null as never,

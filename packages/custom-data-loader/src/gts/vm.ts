@@ -192,7 +192,7 @@ const CustomCharacterSkillViewModel = CharacterSkillViewModel.extend(
       IdAttribute<CharacterSkillVMMeta> & {
         as<Meta extends CharacterSkillVMMeta>(
           this: AR.This<Meta>,
-        ): Meta extends { isInitiativeSkill: true }
+        ): Meta extends { initiativeSkillMode: "custom" }
           ? SkillHandle<Meta>
           : PassiveSkillHandle<Meta>;
       }
