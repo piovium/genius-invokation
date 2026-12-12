@@ -2669,18 +2669,10 @@ define summon {
     range 5;
     forceOverwrite;
   };
-  associateExtension DisposedSupportAndSummonsCountExtension;
   hint DamageType.Physical, ((c, e) => e.variables.effect);
   on endPhase {
     usage 1 { range 5; };
     :damage(DamageType.Piercing, :variables.effect);
-  };
-  on selfEnter {
-    const ext = :getExtensionState();
-    const addUsage = ext.disposedSupportCount[:self.who];
-    const addDmg = ext.disposedSummonsCount[:self.who];
-    :variables.usage += addUsage;
-    :variables.effect += addDmg;
   };
 };
 
@@ -2700,11 +2692,36 @@ define eventCard {
   since "v6.0.0";
   cost DiceType.Aligned, 2;
   associateExtension DisposedSupportAndSummonsCountExtension;
+  variable supports, 0 { range 4; };
+  variable summons, 0 { range 4; };
   replaceDescription "[GCG_TOKEN_COUNTER]",
-    ((c, { area }, ext) => ext.disposedSupportCount[area.who]);
+    ((c, self) => self.variables.supports);
   replaceDescription "[GCG_TOKEN_COUNTER_2]",
-    ((c, { area }, ext) => ext.disposedSummonsCount[area.who]);
-  :summon(FellDragon);
+    ((c, self) => self.variables.summons);
+  // 两项计数独立锁定，换手时只有未满的计数跟随新持有者。
+  on selfHandCardInserted {
+    const ext = :getExtensionState();
+    if (:variables.supports < 4) {
+      :variables.supports = ext.disposedSupportCount[:self.who];
+    }
+    if (:variables.summons < 4) {
+      :variables.summons = ext.disposedSummonsCount[:self.who];
+    }
+  };
+  on entityDispose {
+    when :( :e.entity.definition.type === "support" );
+    :variables.supports += 1;
+  };
+  on entityDispose {
+    when :( :e.entity.definition.type === "summon" );
+    :variables.summons += 1;
+  };
+  :summon(FellDragon, "my", {
+    overrideVariables: {
+      usage: 1 + :variables.supports,
+      effect: 1 + :variables.summons,
+    },
+  });
 };
 
 /**
