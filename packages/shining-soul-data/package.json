@@ -1,6 +1,7 @@
 {
   "name": "@gi-tcg/shining-soul-data",
-  "version": "0.1.0",
+  "private": true,
+  "version": "0.5.0",
   "description": "Physical card profile for Genius Invokation TCG",
   "type": "module",
   "exports": {
