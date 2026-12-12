@@ -14,9 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { DiceType } from "@gi-tcg/typings";
 import { AssetFallback } from "./AssetFallback";
-import { Match, Show, Switch, createMemo, createSignal, omit } from "solid-js";
+import { Match, Switch, createMemo, createSignal, omit } from "solid-js";
 import type { ComponentProps } from "@solidjs/web";
 import { useUiContext } from "../hooks/context";
 import TechniqueNormal from "../svg/TechniqueNormal.svg?fb";

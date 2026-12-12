@@ -146,8 +146,12 @@ interface SelectOptionOpt {
   who?: "my" | "opp";
 }
 
-export interface SelectOptionInput extends Omit<SelectOption, "uiType"> {
-  uiType?: null | "cardFace";
+export interface SelectOptionInput {
+  key: string;
+  text: string;
+  image?: string;
+  title?: string;
+  cardFaceUi?: boolean;
 }
 
 /** All specified filters must match. */
@@ -1850,10 +1854,9 @@ export class SkillContext<Meta extends SkillContextMeta> {
       prompt,
       options.map((option) => ({
         ...option,
-        uiType:
-          option.uiType === "cardFace"
-            ? SelectOptionUiType.CARD_FACE
-            : SelectOptionUiType.UNSPECIFIED,
+        uiType: option.cardFaceUi
+          ? SelectOptionUiType.CARD_FACE
+          : SelectOptionUiType.UNSPECIFIED,
       })),
     );
   }
