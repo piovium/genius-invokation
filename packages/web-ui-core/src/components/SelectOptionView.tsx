@@ -13,15 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { createMemo, createSignal, For, Show, omit } from "solid-js";
+import { createSignal, For, Show, omit } from "solid-js";
 import type { ComponentProps } from "@solidjs/web";
 import {
-  DiceType,
   type SelectOptionRequest,
   SelectOptionUiType,
 } from "@gi-tcg/typings";
 import { Button } from "./Button";
-import { ImageFallback } from "./Image";
+import { Image } from "./Image";
 import { useUiContext } from "../hooks/context";
 import SelectOptionCard from "../svg/SelectOption.svg?fb";
 import { StaticCard } from "./SelectCardView";
@@ -88,13 +87,9 @@ export interface SelectOptionProps extends ComponentProps<"div"> {
 export function SelectOption(props: SelectOptionProps) {
   const rest = omit(props, "uiType", "image", "title", "text", "selected", "class");
   const selectOptionText = textWithReference();
-  // TODO no regex
-  const cardId = () =>
-    props.uiType === SelectOptionUiType.CARD_FACE &&
-    props.image?.match(/^id:\/\/(\d+)$/)?.[1];
   return (
     <Show
-      when={cardId()}
+      when={props.uiType === SelectOptionUiType.CARD_FACE}
       fallback={
         <div
           class={[
@@ -107,11 +102,7 @@ export function SelectOption(props: SelectOptionProps) {
           <SelectOptionCard class="w-full h-full select-option-card" />
           <div class="grid grid-rows-[3.2rem_1.6rem_4.2rem] grid-cols-1 w-full h-full justify-items-center z-1">
             <SelectOptionImage
-              image={
-                props.uiType === SelectOptionUiType.OPTION
-                  ? props.image
-                  : void 0
-              }
+              image={props.image}
               class="rounded-full w-9 h-9 grid-area-[1/1] self-end"
             />
             <span class="grid-area-[2/1] text-#ebccba font-bold text-2.5 self-center">
@@ -124,56 +115,31 @@ export function SelectOption(props: SelectOptionProps) {
         </div>
       }
     >
-      {(id) => (
-        <StaticCard
-          cardDefinitionId={Number(id())}
-          selected={props.selected}
-          {...rest}
-        >
-          <div class="self-end w-35 mx--7 max-w-35 py-1 text-3 text-center text-white/80 line-height-tight translate-y-100%">
-            {selectOptionText(props.title ?? "")}
-          </div>
-        </StaticCard>
-      )}
+      <StaticCard
+        imageId={props.image ?? ""}
+        class={props.class}
+        selected={props.selected}
+        {...rest}
+      >
+        <div class="self-end w-35 mx--7 max-w-35 py-1 text-3 text-center text-white/80 line-height-tight translate-y-100%">
+          {selectOptionText(props.title ?? "")}
+        </div>
+      </StaticCard>
     </Show>
   );
 }
 
 export function SelectOptionImage(props: { image?: string; class?: string }) {
-  const { assetsManager } = useUiContext();
-  const url = createMemo(
-    () =>
-      props.image &&
-      assetsManager().resolveCustomImageUrl(props.image, {
-        type: "icon",
-        thumbnail: true,
-      }),
-  );
   return (
-    <Show when={url()} keyed>
-      {(src) => {
-        const [failed, setFailed] = createSignal(false);
-        return (
-          <Show
-            when={!failed()}
-            fallback={
-              <ImageFallback
-                type="state"
-                imageId={DiceType.Omni}
-                class={props.class}
-              />
-            }
-          >
-            <img
-              src={src}
-              alt=""
-              draggable="false"
-              class={["object-cover", props.class]}
-              onError={() => setFailed(true)}
-            />
-          </Show>
-        );
-      }}
+    <Show when={props.image}>
+      {(image) => (
+        <Image
+          imageId={image()}
+          type="icon"
+          fallback="state"
+          class={props.class}
+        />
+      )}
     </Show>
   );
 }

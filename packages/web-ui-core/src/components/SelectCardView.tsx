@@ -46,7 +46,7 @@ export function SelectCardView(props: SelectCardViewProps) {
         <For each={props.candidateIds}>
           {(cardId) => (
             <StaticCard
-              cardDefinitionId={cardId}
+              imageId={cardId}
               selected={selectedId() === cardId}
               onClick={() => {
                 setSelectedId(cardId);
@@ -77,12 +77,13 @@ export function SelectCardView(props: SelectCardViewProps) {
 }
 
 export interface StaticCardProps extends ComponentProps<"div"> {
-  cardDefinitionId: number;
+  /** number for image ID, string for custom image URL */
+  imageId: number | string;
   selected?: boolean;
 }
 
 export function StaticCard(props: StaticCardProps) {
-  const rest = omit(props, "cardDefinitionId", "selected", "class", "children");
+  const rest = omit(props, "imageId", "selected", "class", "children");
   return (
     <div
       class={["w-21 h-36 grid relative children:grid-area-[1/1]", props.class]}
@@ -90,7 +91,8 @@ export function StaticCard(props: StaticCardProps) {
     >
       <Image
         class="h-full w-full p-1% text-3"
-        imageId={props.cardDefinitionId}
+        imageId={props.imageId}
+        type="cardFace"
         fallback="card"
       />
       <CardFrameNormal class="h-full w-full pointer-events-none" />
@@ -98,11 +100,15 @@ export function StaticCard(props: StaticCardProps) {
         {/* with animate no render */}
         <SelectingIcon noRender class="w-21 h-21 place-self-center" />
       </Show>
-      <DiceCostAsync
-        cardDefinitionId={props.cardDefinitionId}
-        class="absolute left-2 top--0.5 translate-x--50% flex flex-col gap-1"
-        diceClass="w-9 h-9 text-4.5 m--1 max-w-9 max-h-9"
-      />
+      <Show when={typeof props.imageId === "number" && props.imageId}>
+        {(id) => (
+          <DiceCostAsync
+            cardDefinitionId={id()}
+            class="absolute left-2 top--0.5 translate-x--50% flex flex-col gap-1"
+            diceClass="w-9 h-9 text-4.5 m--1 max-w-9 max-h-9"
+          />
+        )}
+      </Show>
       {props.children}
     </div>
   );

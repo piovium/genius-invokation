@@ -77,7 +77,7 @@ const EntityBottomHint = (props: { imageId: number; value: string }) => {
     <div class="absolute h-8 w-8 left-0 bottom-0 grid children:grid-area-[1/1] place-items-center z-3">
       <Image
         imageId={props.imageId}
-        zero="physic"
+        zeroIsPhysic
         type="icon"
         class="h-7.5 w-7.5"
         fallback="state"

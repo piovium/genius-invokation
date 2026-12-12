@@ -14,8 +14,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import { DiceType } from "@gi-tcg/typings";
 import { AssetFallback } from "./AssetFallback";
-import { Match, Show, Switch, createMemo, omit } from "solid-js";
+import { Match, Show, Switch, createMemo, createSignal, omit } from "solid-js";
 import type { ComponentProps } from "@solidjs/web";
 import { useUiContext } from "../hooks/context";
 import TechniqueNormal from "../svg/TechniqueNormal.svg?fb";
@@ -23,49 +24,58 @@ import UnknownIcon from "../svg/Unknown.svg?fb";
 import { DAMAGE_COLOR } from "./Damage";
 
 export interface ImageProps extends ComponentProps<"img"> {
-  imageId: number;
-  zero?: "unknown" | "physic";
+  /** number for image ID, string for custom image URL */
+  imageId: number | string;
+  zeroIsPhysic?: boolean;
   fallback?: ImageFallbackType;
   type?: "cardFace" | "icon" | "unspecified";
 }
 
 export function Image(props: ImageProps) {
-  const rest = omit(props, "imageId", "zero", "fallback", "type");
+  const rest = omit(props, "imageId", "zeroIsPhysic", "fallback", "type");
+  const [imgError, setImgError] = createSignal<DOMException | null>(null);
   const { assetsManager } = useUiContext();
-  const imageId = createMemo(() => props.imageId);
-  const url = createMemo(() =>
-    assetsManager().getImageUrl(imageId(), {
-      type: props.type,
-      thumbnail: true,
-    }),
-  );
+  const url = createMemo(() => {
+    const error = imgError();
+    if (imgError()) {
+      throw error;
+    }
+    const id = props.imageId;
+    if (!id && !props.zeroIsPhysic) {
+      throw new Error("Image is empty");
+    }
+    const options = { type: props.type, thumbnail: true };
+    return typeof id === "string"
+      ? assetsManager().resolveCustomImageUrl(id, options)
+      : assetsManager().getImageUrl(id, options);
+  });
 
-  const innerProps = createMemo((): ComponentProps<"img"> => ({
-    ...rest,
-    class: [rest.class, "object-cover"],
-    alt: assetsManager().getNameSync(imageId()) ?? `${imageId()}`,
-    draggable: "false",
-  }));
+  const innerProps = createMemo((): ComponentProps<"img"> => {
+    const alt =
+      typeof props.imageId === "number"
+        ? (assetsManager().getNameSync(props.imageId) ?? String(props.imageId))
+        : (props.alt ?? "");
+    return {
+      ...rest,
+      class: [rest.class, "object-cover"],
+      alt,
+      draggable: "false",
+    };
+  });
 
-  const fallback = () => (
-    <ImageFallback
-      type={props.fallback}
-      imageId={imageId()}
-      {...innerProps()}
-    />
-  );
   return (
-    <Show
-      when={imageId() !== 0 || props.zero === "physic"}
-      fallback={fallback()}
+    <AssetFallback
+      on={[props.imageId, props.type, assetsManager()]}
+      fallback={
+        <ImageFallback
+          type={props.fallback}
+          imageId={typeof props.imageId === "number" ? props.imageId : 0}
+          {...innerProps()}
+        />
+      }
     >
-      <AssetFallback
-        on={[imageId(), props.type, assetsManager()]}
-        fallback={fallback()}
-      >
-        <img {...innerProps()} src={url()} />
-      </AssetFallback>
-    </Show>
+      <img {...innerProps()} src={url()} onError={setImgError} />
+    </AssetFallback>
   );
 }
 

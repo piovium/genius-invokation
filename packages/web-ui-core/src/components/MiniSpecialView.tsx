@@ -94,7 +94,7 @@ export function MiniView(props: MiniSpecialViewProps) {
               {(card) => (
                 <StaticCard
                   class="scale-50 shrink-0 mx--7"
-                  cardDefinitionId={card.definitionId}
+                  imageId={card.definitionId}
                   selected={props.isSelectingItem(card)}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -111,7 +111,7 @@ export function MiniView(props: MiniSpecialViewProps) {
               {(cardId) => (
                 <StaticCard
                   class="scale-50 shrink-0 mx--7"
-                  cardDefinitionId={cardId}
+                  imageId={cardId}
                   selected={props.isSelectingItem(cardId)}
                   onClick={(e) => {
                     e.stopPropagation();
