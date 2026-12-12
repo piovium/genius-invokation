@@ -64,7 +64,6 @@ import type {
   HandleT,
   SkillHandle,
   StatusHandle,
-  SupportHandle,
 } from "../../data/type";
 import {
   VariablesVM,
@@ -77,7 +76,7 @@ import {
   TriggeredSkillViewModel,
   type TriggeredSkillVMMeta,
 } from "./skill";
-import { $, DamageType, DiceType } from "../../data";
+import { DamageType } from "../../data";
 import {
   GlobalUsageVM,
   PrepareVM,
@@ -857,65 +856,6 @@ export class EntityViewModel extends defineViewModel(
       };
       model.skillList.push(decreaseDmgSkill.buildSkillDefinition());
     }),
-    adventureSpot: h.attribute<{
-      <Meta extends EntityVMMeta>(
-        this: ThisWithType<Meta, "support">,
-      ): AR.DoneRewriteMeta<PushMetaVar<Meta, "exp">>;
-    }>((model, []) => {
-      model.obtainable = false;
-      model.tags.push("adventureSpot");
-      model.setVariable("exp", 1, { append: true });
-    }),
-    elementalBlessing: h.attribute<{
-      <Meta extends EntityVMMeta>(
-        this: ThisWithType<Meta, "support">,
-        type1: DiceType,
-        type2: DiceType,
-      ): AR.Done;
-    }>((model, [type1, type2]) => {
-      model.obtainable = false;
-      model.tags.push("blessing");
-      const autoPlaySkill = new TriggeredSkillModel(model, "actionPhase");
-      autoPlaySkill.id = model.getSubId();
-      autoPlaySkill.enableHandTriggering = true;
-      autoPlaySkill.enablePileTriggering = true;
-      autoPlaySkill.userFilters.push(function (c) {
-        if (c.self.area.type === "supports") {
-          return false;
-        }
-        const elements = new Set(
-          c.player.characters.flatMap((ch) => ch.element()),
-        );
-        return (
-          elements.size === 2 && elements.has(type1) && elements.has(type2)
-        );
-      });
-      autoPlaySkill.action = function (c) {
-        const self = c.self.cast<"support">();
-        // 若在牌库里，先抓到手上
-        if (c.self.area.type === "pile") {
-          c.drawCards(self);
-        }
-        // 若不在手上（爆牌），就啥也别干了
-        if (c.self.area.type !== "hands") {
-          return;
-        }
-        // 舍弃所有同名牌
-        for (const card of c.queryAll(
-          $.my.offStage.def(self.definition.id as SupportHandle),
-        )) {
-          c.discard(card);
-        }
-        c.createEntity("support", self.definition.id as SupportHandle, {
-          who: c.self.area.who,
-          type: "supports",
-        });
-        c.convertDice(type1, 2);
-        c.convertDice(type2, 2);
-      };
-      model.skillList.push(autoPlaySkill.buildSkillDefinition());
-    }),
-
     duration: h.attribute<{
       <Meta extends EntityVMMeta>(
         this: AR.This<Meta>,
