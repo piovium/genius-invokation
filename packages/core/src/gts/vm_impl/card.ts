@@ -333,7 +333,7 @@ export class EventCardViewModel extends CardViewModel.extend(
         model.handSkills.push(skillModel.buildSkillDefinition());
       }
     }),
-    eventTalent: h.attribute<{
+    talent: h.attribute<{
       <Meta extends CardVMMeta>(
         this: NoTargetSpecifiedThis<Meta>,
         who: CharacterHandle | CharacterHandle[],

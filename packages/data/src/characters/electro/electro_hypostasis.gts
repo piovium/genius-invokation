@@ -226,7 +226,7 @@ define eventCard {
   id 224011 as AbsorbingPrism;
   since "v3.7.0";
   cost DiceType.Electro, 2;
-  eventTalent ElectroHypostasis;
+  talent ElectroHypostasis;
   :heal(3, $.my.active);
   :characterStatus(ElectroCrystalCore, $.my.active);
 };

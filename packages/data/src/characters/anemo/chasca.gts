@@ -289,6 +289,6 @@ define eventCard {
   id 215111 as BulletTrick;
   since "v5.7.0";
   cost DiceType.Anemo, 1;
-  eventTalent Chasca, none;
+  talent Chasca, none;
   :createHandCard(ShadowhuntShell);
 };

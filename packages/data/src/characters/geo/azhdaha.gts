@@ -401,7 +401,7 @@ define eventCard {
   id 226022 as LunarCyclesUnending;
   since "v4.3.0";
   cost DiceType.Aligned, 2;
-  eventTalent [Azhdaha, AzhdahaCryo, AzhdahaHydro, AzhdahaPyro, AzhdahaElectro];
+  talent [Azhdaha, AzhdahaCryo, AzhdahaHydro, AzhdahaPyro, AzhdahaElectro];
   :characterStatus(StoneFacetsElementalCrystallization, :e.targets[0]);
   const elements = new Set(
     :queryAll($.my.character.includesDefeated).map((ch) => ch.element()),

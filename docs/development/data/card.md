@@ -31,7 +31,7 @@ define eventCard {
 };
 ```
 
-`eventTalent <角色>[, action | actionSkill | none]` 用于作为事件牌的天赋牌。默认值为 `action`；`actionSkill` 还要求目标出战角色未被禁用技能；`none` 不要求角色出战。
+`talent <角色>[, action | actionSkill | none]` 用于作为事件牌的天赋牌。默认值为 `action`；`actionSkill` 还要求目标出战角色未被禁用技能；`none` 不要求角色出战。
 
 ## 料理牌
 
