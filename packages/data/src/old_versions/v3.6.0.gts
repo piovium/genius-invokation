@@ -139,7 +139,7 @@ define summon {
  * @description
  * 选择一个敌方「召唤物」，将其消灭。
  */
-define card {
+define eventCard {
   id 332013 as private SendOff;
   until "v3.6.0";
   cost DiceType.Aligned, 2;
@@ -155,25 +155,24 @@ define card {
  * 入场时：我方队伍中每有一名「璃月」角色，此牌就为附属的角色提供1点护盾。（最多3点）
  * （「长柄武器」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311402 as private LithicSpear;
   until "v3.6.0";
   cost DiceType.Aligned, 3;
-  weapon pole {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on staged {
-      void 0;
-      // 此版本只计算未击倒角色
-      const liyueCount = :queryAll($.my.character.tag("liyue")).length;
-      if (liyueCount > 0) {
-        :characterStatus(LithicGuard, :e.targets[0], {
-          overrideVariables: {
-            shield: Math.min(liyueCount, 3),
-          },
-        });
-      }
-    };
+  weapon pole;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on staged {
+    void 0;
+    // 此版本只计算未击倒角色
+    const liyueCount = :queryAll($.my.character.tag("liyue")).length;
+    if (liyueCount > 0) {
+      :characterStatus(LithicGuard, :e.targets[0], {
+        overrideVariables: {
+          shield: Math.min(liyueCount, 3),
+        },
+      });
+    }
   };
 };

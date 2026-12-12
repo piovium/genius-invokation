@@ -206,15 +206,14 @@ define character {
  * 切换到装备有此牌的神里绫华时：少花费1个元素骰。（每回合1次）
  * （牌组中包含神里绫华，才能加入牌组）
  */
-define card {
+define equipment {
   id 211051 as KantenSenmyouBlessing;
   since "v3.3.0";
   cost DiceType.Cryo, 2;
-  talent KamisatoAyaka, none {
-    on deductOmniDiceSwitch {
-      when :( :e.action.to.id === :self.master.id );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  talent KamisatoAyaka, none;
+  on deductOmniDiceSwitch {
+    when :( :e.action.to.id === :self.master.id );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };

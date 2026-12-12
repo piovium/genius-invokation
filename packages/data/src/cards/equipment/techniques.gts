@@ -27,7 +27,7 @@ import { AgileSwitch, EfficientSwitch } from "../../commons.gts";
  * （角色最多装备1个「特技」）
  * [3130011: 原海水刃] (2*Void) 造成2点物理伤害。
  */
-define card {
+define equipment {
   id 313001 as XenochromaticHuntersRay;
   since "v5.0.0";
   technique {
@@ -52,17 +52,11 @@ define card {
  * 如果我方手牌数不多于2，此特技少花费1个元素骰。
  * [3130022: ] ()
  */
-define card {
+define equipment {
   id 313002 as Yumkasaurus;
   since "v5.0.0";
   cost DiceType.Aligned, 1;
   technique {
-    on deductOmniDiceTechnique {
-      when :(
-        :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
-      );
-      :e.deductOmniCost(1);
-    };
     skill {
       id 3130021 as ArtfulGrapple;
       cost DiceType.Aligned, 2;
@@ -74,6 +68,12 @@ define card {
       }
       :drawCards(1, { who: "opp" });
     };
+  };
+  on deductOmniDiceTechnique {
+    when :(
+      :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
+    );
+    :e.deductOmniCost(1);
   };
 };
 
@@ -88,7 +88,7 @@ define card {
  * [3130031: 游隙灵道] (1*Aligned) 选择一个我方「召唤物」，立刻触发其「结束阶段」效果。（每回合最多使用1次）
  * [3130032: ] ()
  */
-define card {
+define equipment {
   id 313003 as Koholasaurus;
   since "v5.0.0";
   cost DiceType.Aligned, 2;
@@ -125,7 +125,7 @@ define status {
  * （角色最多装备1个「特技」）
  * [3130041: 掘进突击] (2*Void) 抓2张牌。然后，如果手牌中存在名称不存在于本局最初牌组中的牌，则提供2点护盾保护所附属角色。
  */
-define card {
+define equipment {
   id 313004 as Tepetlisaurus;
   since "v5.1.0";
   cost DiceType.Aligned, 2;
@@ -152,7 +152,7 @@ define card {
  * （角色最多装备1个「特技」）
  * [3130051: 灵性援护] (1*Aligned) 从「场地」「道具」「料理」中挑选1张加入手牌，并且治疗附属角色1点。
  */
-define card {
+define equipment {
   id 313005 as Iktomisaurus;
   since "v5.2.0";
   cost DiceType.Aligned, 2;
@@ -201,26 +201,14 @@ define status {
  * [3130062: ] ()
  * [3130063: 迅疾滑翔] (1*Aligned) 舍弃1张当前元素骰费用最高的手牌，切换到下一名角色，敌方出战角色附属目标。
  */
-define card {
+define equipment {
   id 313006 as Qucusaurus;
   since "v5.3.0";
   cost DiceType.Aligned, 1;
+  variable deductDiceTriggered, 0 {
+    visible false;
+  };
   technique {
-    variable deductDiceTriggered, 0 {
-      visible false;
-    };
-    on staged {
-      :characterStatus(Target, $.opp.active);
-    };
-    on switchActive {
-      when :(
-        !:e.switchInfo.to.isMine() && :e.switchInfo.to.hasStatus(Target)
-      );
-      listenTo all;
-      :combatStatus(EfficientSwitch);
-      :combatStatus(AgileSwitch);
-      :dispose($.opp.typeStatus.def(Target));
-    };
     skill {
       id 3130063 as SwiftGlide;
       usage 2;
@@ -229,6 +217,18 @@ define card {
       :switchActive($.my.next);
       :characterStatus(Target, $.opp.active);
     };
+  };
+  on staged {
+    :characterStatus(Target, $.opp.active);
+  };
+  on switchActive {
+    when :(
+      !:e.switchInfo.to.isMine() && :e.switchInfo.to.hasStatus(Target)
+    );
+    listenTo all;
+    :combatStatus(EfficientSwitch);
+    :combatStatus(AgileSwitch);
+    :dispose($.opp.typeStatus.def(Target));
   };
 };
 
@@ -257,7 +257,7 @@ define status {
  * [3130072: ] () 附属角色切换至后台时，此牌可用次数+1。
  * [3130073: ] () 使用时，生成2点护盾
  */
-define card {
+define equipment {
   id 313007 as Waverider;
   since "v5.5.0";
   cost DiceType.Aligned, 5;
@@ -268,13 +268,13 @@ define card {
       cost DiceType.Aligned, 1;
       :damage(DamageType.Physical, 2);
     };
-    on staged {
-      :characterStatus(WaveriderShield, :e.targets[0]);
-    };
-    on switchActive {
-      when :( :e.switchInfo.from?.id === :self.master.id );
-      :variables.usage += 1;
-    };
+  };
+  on staged {
+    :characterStatus(WaveriderShield, :e.targets[0]);
+  };
+  on switchActive {
+    when :( :e.switchInfo.from?.id === :self.master.id );
+    :variables.usage += 1;
   };
 };
 
@@ -315,7 +315,7 @@ define status {
  * （角色最多装备1个「特技」）
  * [3130081: 昂扬状态] (3*Void) 附属角色准备技能2次「普通攻击」。
  */
-define card {
+define equipment {
   id 313008 as Tatankasaurus;
   since "v5.6.0";
   cost DiceType.Void, 4;
@@ -411,14 +411,11 @@ define combatStatus {
  * [3130091: ] ()
  * [3130092: 呀！呀！] (2*Void) 从牌库中抓1张特技牌，下次我方打出特技牌少花费2个元素骰。
  */
-define card {
+define equipment {
   id 313009 as RawrRawr;
   since "v5.7.0";
   cost DiceType.Aligned, 2;
   technique {
-    on staged {
-      :combatStatus(Yikes);
-    };
     skill {
       id 3130092 as RawrRawrSkill;
       usage 2;
@@ -426,6 +423,9 @@ define card {
       :drawCards(1, { withTag: "technique" });
       :combatStatus(SaurianMoralSupport);
     };
+  };
+  on staged {
+    :combatStatus(Yikes);
   };
 };
 
@@ -439,7 +439,7 @@ define card {
  * （角色最多装备1个「特技」）
  * [3130101: 膨膨音波] (1*Aligned) 切换到下一个角色，从牌组里随机抓1张当前元素骰费用最高或最低的牌。
  */
-define card {
+define equipment {
   id 313010 as Blubberbeast;
   since "v6.5.0";
   cost DiceType.Aligned, 1;

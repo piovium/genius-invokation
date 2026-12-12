@@ -143,13 +143,12 @@ define character {
  * 装备有此牌的莱依拉在场时，每当飞星造成伤害，就抓1张牌。
  * （牌组中包含莱依拉，才能加入牌组）
  */
-define card {
+define equipment {
   id 211091 as LightsRemit;
   since "v4.3.0";
   cost DiceType.Cryo, 3;
-  talent Layla {
-    on staged {
-      :useSkill(NightsOfFormalFocus);
-    };
+  talent Layla;
+  on staged {
+    :useSkill(NightsOfFormalFocus);
   };
 };

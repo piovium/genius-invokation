@@ -166,20 +166,19 @@ define character {
  * 我方打出或舍弃噬骸能量块时：抓1张牌。（每回合1次）
  * （牌组中包含圣骸牙兽，才能加入牌组）
  */
-define card {
+define equipment {
   id 227051 as WitheredReedsEclipseTheSun;
   since "v6.5.0";
   cost DiceType.Dendro, 1;
-  talent ConsecratedFangedBeast, none {
-    on playCard {
-      when :( :e.card.definition.id === BonecrunchersEnergyBlock );
-      usage perRound, 1 { name "usagePerRound1"; };
-      :drawCards(1);
-    };
-    on discard {
-      when :( :e.entity.definition.id === BonecrunchersEnergyBlock );
-      usage perRound, 1 { name "usagePerRound1"; };
-      :drawCards(1);
-    };
+  talent ConsecratedFangedBeast, none;
+  on playCard {
+    when :( :e.card.definition.id === BonecrunchersEnergyBlock );
+    usage perRound, 1 { name "usagePerRound1"; };
+    :drawCards(1);
+  };
+  on discard {
+    when :( :e.entity.definition.id === BonecrunchersEnergyBlock );
+    usage perRound, 1 { name "usagePerRound1"; };
+    :drawCards(1);
   };
 };

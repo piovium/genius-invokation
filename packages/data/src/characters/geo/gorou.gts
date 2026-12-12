@@ -127,22 +127,21 @@ define character {
  * 装备有此牌的五郎在场时，我方角色造成岩元素伤害后：如果场上存在大将旗指物，抓1张牌。（每回合1次）
  * （牌组中包含五郎，才能加入牌组）
  */
-define card {
+define equipment {
   id 216061 as RushingHoundSwiftAsTheWind;
   since "v4.3.0";
   cost DiceType.Geo, 3;
-  talent Gorou {
-    on staged {
-      :useSkill(InuzakaAllroundDefense);
-    };
-    on skillDamage {
-      when :(
-        :e.types.includes(DamageType.Geo) &&
-          :query($.my.combatStatus.def(GeneralsWarBanner))
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :drawCards(1);
-    };
+  talent Gorou;
+  on staged {
+    :useSkill(InuzakaAllroundDefense);
+  };
+  on skillDamage {
+    when :(
+      :e.types.includes(DamageType.Geo) &&
+        :query($.my.combatStatus.def(GeneralsWarBanner))
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :drawCards(1);
   };
 };

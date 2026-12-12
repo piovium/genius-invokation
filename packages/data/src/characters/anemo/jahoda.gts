@@ -31,7 +31,7 @@ import { AgileSwitch } from "../../commons.gts";
  * 雅珂达切换为出战角色时:如果敌方出战角色附着有火/水/雷/冰元素，则将此牌转化为对应元素。
  * 战斗行动：对敌方出战角色造成2点风元素伤害，然后再造成1点风元素伤害。
  */
-define card {
+define eventCard {
   id 115161 as PurrloinedTreasureFlask;
   since "v7.0.0";
   cost DiceType.Aligned, 4;
@@ -74,7 +74,7 @@ define card {
  * @description
  * 战斗行动：对敌方出战角色造成2点火元素伤害，然后再造成1点火元素伤害。
  */
-define card {
+define eventCard {
   id 115162 as PurrloinedTreasureFlaskPyro;
   since "v7.0.0";
   cost DiceType.Aligned, 4;
@@ -92,7 +92,7 @@ define card {
  * @description
  * 战斗行动：对敌方出战角色造成2点水元素伤害，然后再造成1点水元素伤害。
  */
-define card {
+define eventCard {
   id 115163 as PurrloinedTreasureFlaskHydro;
   since "v7.0.0";
   cost DiceType.Aligned, 4;
@@ -110,7 +110,7 @@ define card {
  * @description
  * 战斗行动：对敌方出战角色造成2点雷元素伤害，然后再造成1点雷元素伤害。
  */
-define card {
+define eventCard {
   id 115164 as PurrloinedTreasureFlaskElectro;
   since "v7.0.0";
   cost DiceType.Aligned, 4;
@@ -128,7 +128,7 @@ define card {
  * @description
  * 战斗行动：对敌方出战角色造成2点冰元素伤害，然后再造成1点冰元素伤害。
  */
-define card {
+define eventCard {
   id 115165 as PurrloinedTreasureFlaskCryo;
   since "v7.0.0";
   cost DiceType.Aligned, 4;
@@ -315,24 +315,23 @@ define character {
  * 雅珂达切换成出战角色时，如果敌方手牌数量大于或等于我方手牌数量，则随机复制2张敌方手牌。（每回合1次）
  * （牌组中包含雅珂达，才能加入牌组）
  */
-define card {
+define equipment {
   id 215161 as BackstreetGuile;
   since "v7.0.0";
   cost DiceType.Anemo, 3;
-  talent Jahoda {
-    on staged {
-      :useSkill(SavvyStrategySplittingTheSpoils);
-    };
-    on switchActive {
-      when :(
-        :e.switchInfo.to.definition.id === Jahoda &&
-          :oppPlayer.hands.length >= :player.hands.length
-      );
-      usage perRound, 1;
-      const randomCards = :randomSubset(:oppPlayer.hands, 2);
-      for (const card of randomCards) {
-        :createHandCard(card.definition.id as CardHandle);
-      }
-    };
+  talent Jahoda;
+  on staged {
+    :useSkill(SavvyStrategySplittingTheSpoils);
+  };
+  on switchActive {
+    when :(
+      :e.switchInfo.to.definition.id === Jahoda &&
+        :oppPlayer.hands.length >= :player.hands.length
+    );
+    usage perRound, 1;
+    const randomCards = :randomSubset(:oppPlayer.hands, 2);
+    for (const card of randomCards) {
+      :createHandCard(card.definition.id as CardHandle);
+    }
   };
 };

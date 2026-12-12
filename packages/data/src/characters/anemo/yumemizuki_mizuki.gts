@@ -22,7 +22,7 @@ import { ResistantForm } from "../../commons.gts";
  * @description
  * 此卡牌进入手牌时：如果我方出战角色生命值大于5，则造成1点风元素伤害；否则治疗我方出战角色2点。效果结算后抓1张牌，随后弃置此卡牌。
  */
-define card {
+define eventCard {
   id 115142 as YumemiStyleSpecialSnacks;
   tags food;
   undiscoverable;
@@ -146,29 +146,28 @@ define character {
  * 如果梦见月瑞希是出战角色，则我方造成的冰元素伤害水元素伤害火元素伤害雷元素伤害+1。（包括我方引发的任意元素扩散的伤害，每回合2次）
  * （牌组中包含梦见月瑞希，才能加入牌组）
  */
-define card {
+define equipment {
   id 215141 as YourEchoIMeetInDreams;
   since "v6.0.0";
   cost DiceType.Anemo, 3;
-  talent YumemizukiMizuki {
-    on staged {
-      :useSkill(AisaUtamakuraPilgrimage);
-    };
-    on increaseDamage {
-      when :(
-        :self.master.isActive() &&
-          (
-            [
-              DamageType.Cryo,
-              DamageType.Hydro,
-              DamageType.Pyro,
-              DamageType.Electro,
-            ] as DamageType[]
-          ).includes(:e.type)
-      );
-      listenTo samePlayer;
-      usage perRound, 2;
-      :e.increaseDamage(1);
-    };
+  talent YumemizukiMizuki;
+  on staged {
+    :useSkill(AisaUtamakuraPilgrimage);
+  };
+  on increaseDamage {
+    when :(
+      :self.master.isActive() &&
+        (
+          [
+            DamageType.Cryo,
+            DamageType.Hydro,
+            DamageType.Pyro,
+            DamageType.Electro,
+          ] as DamageType[]
+        ).includes(:e.type)
+    );
+    listenTo samePlayer;
+    usage perRound, 2;
+    :e.increaseDamage(1);
   };
 };

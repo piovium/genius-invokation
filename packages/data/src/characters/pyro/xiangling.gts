@@ -122,13 +122,12 @@ define character {
  * 装备有此牌的香菱使用锅巴出击时：自身也会造成1点火元素伤害。
  * （牌组中包含香菱，才能加入牌组）
  */
-define card {
+define equipment {
   id 213021 as Crossfire;
   since "v3.3.0";
   cost DiceType.Pyro, 3;
-  talent Xiangling {
-    on staged {
-      :useSkill(GuobaAttack);
-    };
+  talent Xiangling;
+  on staged {
+    :useSkill(GuobaAttack);
   };
 };

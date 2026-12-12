@@ -185,23 +185,22 @@ define character {
  * 我方触发绽放和月绽放后：治疗我方受伤最多的角色2点。（每回合1次）
  * （牌组中包含菈乌玛，才能加入牌组）
  */
-define card {
+define equipment {
   id 217111 as OLipsWeaveMeSongsAndPsalms;
   since "v6.6.0";
   cost DiceType.Dendro, 3;
-  talent Lauma {
-    on staged {
-      :useSkill(RunoDawnlessRestOfKarsikko);
-    };
-    on dealReaction {
-      when :(
-        ([Reaction.Bloom, Reaction.LunarBloom] as Reaction[]).includes(
-          :e.type,
-        ) && :query($.my.character.var("health", "<", "maxHealth"))
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :heal(2, $.macros.myMostInjured);
-    };
+  talent Lauma;
+  on staged {
+    :useSkill(RunoDawnlessRestOfKarsikko);
+  };
+  on dealReaction {
+    when :(
+      ([Reaction.Bloom, Reaction.LunarBloom] as Reaction[]).includes(
+        :e.type,
+      ) && :query($.my.character.var("health", "<", "maxHealth"))
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :heal(2, $.macros.myMostInjured);
   };
 };

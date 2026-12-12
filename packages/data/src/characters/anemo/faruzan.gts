@@ -194,14 +194,13 @@ define character {
  * 装备有此牌的珐露珊所生成的赫耀多方面体，会在其入场时和行动阶段开始时生成1个风元素。
  * （牌组中包含珐露珊，才能加入牌组）
  */
-define card {
+define equipment {
   id 215091 as TheWondrousPathOfTruth;
   since "v4.6.0";
   cost DiceType.Anemo, 3;
   cost DiceType.Energy, 2;
-  talent Faruzan {
-    on staged {
-      :useSkill(TheWindsSecretWays);
-    };
+  talent Faruzan;
+  on staged {
+    :useSkill(TheWindsSecretWays);
   };
 };

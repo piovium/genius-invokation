@@ -216,14 +216,13 @@ define character {
  * 装备有此牌的瓦雷莎的「元素爆发」造成的伤害+1。
  * （牌组中包含瓦雷莎，才能加入牌组）
  */
-define card {
+define equipment {
   id 214151 as AHeroOfJusticesTriumph;
   since "v6.1.0";
   cost DiceType.Electro, 1;
-  talent Varesa, none {
-    on increaseSkillDamage {
-      when :( :e.viaSkillType("burst") );
-      :e.increaseDamage(1);
-    };
+  talent Varesa, none;
+  on increaseSkillDamage {
+    when :( :e.viaSkillType("burst") );
+    :e.increaseDamage(1);
   };
 };

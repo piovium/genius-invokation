@@ -13,19 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import type { AR } from "@gi-tcg/gts-runtime";
+import type { CardModel } from "./card";
+import { defineViewModel, type AR } from "@gi-tcg/gts-runtime";
+import { ListenTo, type ReadonlySkillContextMeta } from "../../runtime/skill";
 import {
-  ListenTo,
-  type ReadonlySkillContextMeta,
-  type TargetGetter,
-} from "../../runtime/skill";
-import {
-  EntityModel,
-  EntityViewModel,
-  type DefaultEntityVMMeta,
+  type EntityModel,
   type EntityVMMeta,
   type GtsUsageOrUsagePerRoundOptions,
-  type IParentModel,
   type PushMetaVar,
   type WithIdVMMeta,
 } from "./entity";
@@ -37,7 +31,7 @@ import {
   type InitiativeSkillVMMeta,
 } from "./skill";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
-import type { AnyState, InitiativeSkillDefinition } from "../../base/state";
+import type { AnyState } from "../../base/state";
 import type {
   SkillContext,
   TypedSkillContext,
@@ -50,8 +44,8 @@ import { TechniqueNightsoulVM } from "./entity_auxilary";
 import type { DisposeEventArg } from "../../base/skill";
 import type { Computed } from "../../utils";
 
-class TechniqueSkillModel extends InitiativeSkillModel {
-  private caller: TechniqueModel;
+export class TechniqueSkillModel extends InitiativeSkillModel {
+  private caller: EntityModel;
   override get ownerType() {
     return "equipment" as const;
   }
@@ -62,7 +56,7 @@ class TechniqueSkillModel extends InitiativeSkillModel {
     autoDecrease: boolean;
   } | null = null;
 
-  constructor(caller: TechniqueModel) {
+  constructor(caller: EntityModel) {
     super();
     this.caller = caller;
     this.skillType = "technique";
@@ -121,11 +115,12 @@ class TechniqueSkillModel extends InitiativeSkillModel {
   }
 }
 
-interface TechniqueSkillVMMeta extends InitiativeSkillVMMeta {
+export interface TechniqueSkillVMMeta extends InitiativeSkillVMMeta {
   variables: string;
 }
 const DEFAULT_TECHNIQUE_SKILL_VM_META = {
   ...DEFAULT_INITIATIVE_SKILL_VM_META,
+  initiativeSkillMode: "custom",
   type: "equipment",
   callingArea: "onStage",
   variables: null as never,
@@ -197,22 +192,6 @@ export const TechniqueSkillViewModel = InitiativeSkillViewModel
   }))
   .narrow(DEFAULT_TECHNIQUE_SKILL_VM_META);
 
-export class TechniqueModel extends EntityModel {
-  constructor(parent?: IParentModel) {
-    super("equipment", parent);
-  }
-  targetGetter: TargetGetter = function (ctx) {
-    return ctx.queryAll($.my.character).map((s) => s.latest());
-  };
-}
-
-export type DefaultTechniqueVMMeta<
-  AssociatedExtension = never,
-  Id extends number = number,
-> = DefaultEntityVMMeta<"equipment", AssociatedExtension> & {
-  readonly id: Id;
-};
-
 export type TechniqueVMMeta = EntityVMMeta & {
   type: "equipment";
 };
@@ -230,11 +209,16 @@ type CharacterQueryResult = {
   type: "character";
 };
 
-export const TechniqueViewModel = EntityViewModel
-  //
-  .extend(TechniqueModel, (h) => ({
+class TechniqueModel {
+  constructor(readonly model: CardModel) {}
+}
+
+export const TechniqueViewModel = defineViewModel(
+  TechniqueModel,
+  (h) => ({
     target: h.attribute<{
-      <Q extends IQuery>(
+      <Meta extends TechniqueVMMeta, Q extends IQuery>(
+        this: AR.This<Meta>,
         query: InferResult<Q> extends CharacterQueryResult ? Q : never,
       ): AR.Done;
       <Meta extends TechniqueVMMeta, Ret extends AnyState[]>(
@@ -246,19 +230,17 @@ export const TechniqueViewModel = EntityViewModel
         ) => Ret[number] extends { type: "character" } ? Ret : never,
       ): AR.Done;
       uniqueKey(): "target";
-    }>((model, [query]: any) => {
+    }>(({ model }, [query]: any) => {
       if (toExpression in query) {
         const queryObj = query;
         query = (c: SkillContext<any>) =>
           c.queryAll(queryObj as typeof $.any).map((s) => s.latest());
       }
-      model.targetGetter = function (ctx) {
-        return query(ctx);
-      };
+      model.playSkill.targetGetters = [(ctx) => query(ctx)];
     }),
     nightsoul: h.attribute<{
       (): AR.With<typeof TechniqueNightsoulVM>;
-    }>((model, [], subView) => {
+    }>(({ model }, [], subView) => {
       const { alsoDisposeNightsoulsBlessing = true } =
         TechniqueNightsoulVM.parse(subView);
       model.obtainable = false;
@@ -320,11 +302,12 @@ export const TechniqueViewModel = EntityViewModel
         meta: Meta,
         innerMeta: InnerMeta,
       ): PushMetaVar<Meta, InnerMeta["variables"]>;
-    }>((model, [], subView) => {
+    }>(({ model }, [], subView) => {
       const skillModel = TechniqueSkillViewModel.parse(subView, model);
       skillModel.id ??= model.getSubId();
       const skillDef = skillModel.buildSkillDefinition();
       model.skillList.push(skillDef);
     }, TechniqueSkillViewModel.bind(null!)),
-  }))
-  .narrow(null! as DefaultTechniqueVMMeta);
+  }),
+  null! as TechniqueVMMeta,
+);

@@ -130,20 +130,19 @@ define character {
  * 诺艾尔普通攻击后：如果此牌和护体岩铠仍在场，则治疗我方所有角色1点。（每回合1次）
  * （牌组中包含诺艾尔，才能加入牌组）
  */
-define card {
+define equipment {
   id 216021 as IGotYourBack;
   since "v3.3.0";
   cost DiceType.Geo, 3;
-  talent Noelle {
-    on staged {
-      :useSkill(Breastplate);
-    };
-    on useSkill {
-      when :(
-        :e.isSkillType("normal") && :query($.my.combatStatus.def(FullPlate))
-      );
-      usage perRound, 1;
-      :heal(1, $.my.character);
-    };
+  talent Noelle;
+  on staged {
+    :useSkill(Breastplate);
+  };
+  on useSkill {
+    when :(
+      :e.isSkillType("normal") && :query($.my.combatStatus.def(FullPlate))
+    );
+    usage perRound, 1;
+    :heal(1, $.my.character);
   };
 };

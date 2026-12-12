@@ -94,7 +94,7 @@ define status {
  * 本回合中，目标角色下次造成的伤害+2。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 111152 as GildedHall;
   undiscoverable;
   food;
@@ -109,7 +109,7 @@ define card {
  * 治疗目标角色1点，目标角色获得1点额外最大生命值。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 111153 as AutumnFrost;
   undiscoverable;
   food;
@@ -125,7 +125,7 @@ define card {
  * 所有我方角色获得饱腹，并且下次使用技能时少花费1个元素骰。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 111154 as WaveKissedSands;
   undiscoverable;
   food combat {
@@ -143,7 +143,7 @@ define card {
  * 所有我方角色获得饱腹，并且下次造成的伤害+1。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 111155 as VerdantGift;
   undiscoverable;
   food combat {
@@ -161,20 +161,19 @@ define card {
  * 任意一方触发冰元素相关反应后：从鎏金殿堂、雾凇秋分、白浪拂沙、一捧绿野中随机生成1张手牌。
  * 可用次数：2
  */
-define card {
+define support {
   id 111159 as AllspectrumMultiuseCookingMek;
   since "v6.2.0";
   undiscoverable;
-  support place {
-    // 神秘
-    on reaction {
-      when :( :e.relatedTo(DamageType.Cryo) );
-      listenTo all;
-      usage 2;
-      const cards = [GildedHall, AutumnFrost, WaveKissedSands, VerdantGift];
-      const selected = :random(cards);
-      :createHandCard(selected);
-    };
+  tags place;
+  // 神秘
+  on reaction {
+    when :( :e.relatedTo(DamageType.Cryo) );
+    listenTo all;
+    usage 2;
+    const cards = [GildedHall, AutumnFrost, WaveKissedSands, VerdantGift];
+    const selected = :random(cards);
+    :createHandCard(selected);
   };
 };
 
@@ -271,13 +270,12 @@ define character {
  * 我方其他角色使用「普通攻击」后：触发我方厨艺机关·低温冷藏模式的「结束阶段」效果。（不消耗使用次数，每回合1次）
  * （牌组中包含爱可菲，才能加入牌组）
  */
-define card {
+define equipment {
   id 211151 as TeaPartiesBurstingWithColor;
   since "v6.2.0";
   cost DiceType.Cryo, 4;
-  talent Escoffier {
-    on staged {
-      :useSkill(LowtemperatureCooking);
-    };
+  talent Escoffier;
+  on staged {
+    :useSkill(LowtemperatureCooking);
   };
 };

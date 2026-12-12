@@ -102,7 +102,7 @@ define character {
   skills NormalSkill, ElementalSkill;
 }
 
-define card {
+define eventCard {
   name "掀翻牌桌" as TableFlip;
   description "对敌方所有角色造成 10 点穿透伤害。";
   cost DiceType.Omni, 1;
@@ -138,7 +138,7 @@ define combatStatus {
   }
 }
 
-define card {
+define eventCard {
   name "双重赐福" as DoubleBlessing;
   description "生成出战状态「双重赐福」：依次选择两种增益，结算后弃置该状态。";
   cost DiceType.Omni, 1;

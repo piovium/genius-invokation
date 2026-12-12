@@ -212,16 +212,15 @@ define character {
  * 装备有此牌的深渊咏者·渊火触发火之新生时：弃置此牌，为角色附属渊火加护。
  * （牌组中包含深渊咏者·渊火，才能加入牌组）
  */
-define card {
+define equipment {
   id 223021 as EmbersRekindled;
   since "v3.7.0";
   cost DiceType.Pyro, 2;
-  talent AbyssLectorFathomlessFlames, none {
-    on staged {
-      if (:e.targets[0].variables.fieryRebirthTriggered) {
-        :characterStatus(AegisOfAbyssalFlame, :e.targets[0]);
-        :dispose();
-      }
-    };
+  talent AbyssLectorFathomlessFlames, none;
+  on staged {
+    if (:e.targets[0].variables.fieryRebirthTriggered) {
+      :characterStatus(AegisOfAbyssalFlame, :e.targets[0]);
+      :dispose();
+    }
   };
 };

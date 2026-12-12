@@ -20,16 +20,15 @@ import {
  * 敌方角色被击倒后：如果所附属角色为「出战角色」，则生成2个万能元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312004 as private GamblersEarrings;
   until "v3.7.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on defeated {
-      when :( :self.master.isActive() && !:e.target.isMine() );
-      listenTo all;
-      :generateDice(DiceType.Omni, 2);
-    };
+  artifact;
+  on defeated {
+    when :( :self.master.isActive() && !:e.target.isMine() );
+    listenTo all;
+    :generateDice(DiceType.Omni, 2);
   };
 };
 

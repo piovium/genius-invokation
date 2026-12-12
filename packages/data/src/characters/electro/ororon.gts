@@ -200,36 +200,35 @@ define character {
  * 我方每回合首次引发的感电反应造成的穿透伤害+1。
  * （牌组中包含欧洛伦，才能加入牌组）
  */
-define card {
+define equipment {
   id 214161 as TrailsAmidstTheForestFog;
   since "v6.3.0";
   cost DiceType.Electro, 1;
-  talent Ororon, none {
-    on modifyReaction {
-      when :(
-        :e.type === Reaction.ElectroCharged &&
-          :e.reactionInfo.fromDamage &&
-          :e.caller.isMine()
-      );
-      listenTo all;
-      usage perRound, 1 {
-        name usagePerRound1;
-        autoDecrease false;
-      };
-      :e.cancelCoreEffects();
-      const characters = $[:e.where].character;
-      :damage(DamageType.Piercing, 2, characters.exclude(:e.target));
+  talent Ororon, none;
+  on modifyReaction {
+    when :(
+      :e.type === Reaction.ElectroCharged &&
+        :e.reactionInfo.fromDamage &&
+        :e.caller.isMine()
+    );
+    listenTo all;
+    usage perRound, 1 {
+      name usagePerRound1;
+      autoDecrease false;
     };
-    on reaction {
-      when :(
-        :e.type === Reaction.ElectroCharged &&
-          :e.reactionInfo.fromDamage &&
-          :e.caller.isMine()
-      );
-      listenTo all;
-      usage perRound, 1 {
-        name usagePerRound1;
-      };
+    :e.cancelCoreEffects();
+    const characters = $[:e.where].character;
+    :damage(DamageType.Piercing, 2, characters.exclude(:e.target));
+  };
+  on reaction {
+    when :(
+      :e.type === Reaction.ElectroCharged &&
+        :e.reactionInfo.fromDamage &&
+        :e.caller.isMine()
+    );
+    listenTo all;
+    usage perRound, 1 {
+      name usagePerRound1;
     };
   };
 };

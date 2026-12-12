@@ -45,15 +45,14 @@ import {
  * 结束阶段：抓2张牌。
  * 可用次数：2
  */
-define card {
+define support {
   id 321001 as LiyueHarborWharf;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on endPhase {
-      usage 2;
-      :drawCards(2);
-    };
+  tags place;
+  on endPhase {
+    usage 2;
+    :drawCards(2);
   };
 };
 
@@ -65,16 +64,15 @@ define card {
  * 入场时：选择任意元素骰重投。
  * 投掷阶段：获得额外一次重投机会。
  */
-define card {
+define support {
   id 321002 as KnightsOfFavoniusLibrary;
   since "v3.3.0";
-  support place {
-    on staged {
-      :rerollDice(1);
-    };
-    on roll {
-      :e.addRerollCount(1);
-    };
+  tags place;
+  on staged {
+    :rerollDice(1);
+  };
+  on roll {
+    :e.addRerollCount(1);
   };
 };
 
@@ -86,18 +84,17 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出我方出战角色类型的元素。
  * 行动阶段开始时：如果我方手牌数量不多于3，则弃置此牌，生成1个万能元素。
  */
-define card {
+define support {
   id 321003 as JadeChamber;
   since "v3.3.0";
-  support place {
-    on roll {
-      :e.fixDice(:query($.my.active)!.element(), 2);
-    };
-    on actionPhase {
-      when :( :player.hands.length <= 3 );
-      :generateDice(DiceType.Omni, 1);
-      :dispose();
-    };
+  tags place;
+  on roll {
+    :e.fixDice(:query($.my.active)!.element(), 2);
+  };
+  on actionPhase {
+    when :( :player.hands.length <= 3 );
+    :generateDice(DiceType.Omni, 1);
+    :dispose();
   };
 };
 
@@ -108,15 +105,14 @@ define card {
  * @description
  * 我方执行「切换角色」行动时：少花费1个元素骰。（每回合2次）
  */
-define card {
+define support {
   id 321004 as DawnWinery;
   since "v3.3.0";
   cost DiceType.Void, 3;
-  support place {
-    on deductOmniDiceSwitch {
-      usage perRound, 2;
-      :e.deductOmniCost(1);
-    };
+  tags place;
+  on deductOmniDiceSwitch {
+    usage perRound, 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -128,17 +124,16 @@ define card {
  * 结束阶段：治疗受伤最多的我方后台角色2点。
  * 可用次数：2
  */
-define card {
+define support {
   id 321005 as WangshuInn;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  support place {
-    hint DamageType.Heal, "2";
-    on endPhase {
-      when :( :query($.my.standby.var("health", "<", "maxHealth")) );
-      usage 2;
-      :heal(2, $.my.standby.orderBy("health", "-", "maxHealth").limit(1));
-    };
+  tags place;
+  hint DamageType.Heal, "2";
+  on endPhase {
+    when :( :query($.my.standby.var("health", "<", "maxHealth")) );
+    usage 2;
+    :heal(2, $.my.standby.orderBy("health", "-", "maxHealth").limit(1));
   };
 };
 
@@ -150,17 +145,16 @@ define card {
  * 结束阶段：治疗我方「出战角色」2点。
  * 可用次数：2
  */
-define card {
+define support {
   id 321006 as FavoniusCathedral;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  support place {
-    hint DamageType.Heal, "2";
-    on endPhase {
-      when :( :query($.my.active.var("health", "<", "maxHealth")) );
-      usage 2;
-      :heal(2, $.my.active);
-    };
+  tags place;
+  hint DamageType.Heal, "2";
+  on endPhase {
+    when :( :query($.my.active.var("health", "<", "maxHealth")) );
+    usage 2;
+    :heal(2, $.my.active);
   };
 };
 
@@ -171,26 +165,25 @@ define card {
  * @description
  * 行动阶段开始时：如果我方的元素骰包含5种不同的元素，则生成1个万能元素。
  */
-define card {
+define support {
   id 321007 as Tenshukaku;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on actionPhase {
-      when :{
-        let omniCount = 0;
-        const nonOmniDice = new Set<DiceType>();
-        for (const d of :player.dice) {
-          if (d === DiceType.Omni) {
-            omniCount++;
-          } else {
-            nonOmniDice.add(d);
-          }
+  tags place;
+  on actionPhase {
+    when :{
+      let omniCount = 0;
+      const nonOmniDice = new Set<DiceType>();
+      for (const d of :player.dice) {
+        if (d === DiceType.Omni) {
+          omniCount++;
+        } else {
+          nonOmniDice.add(d);
         }
-        return omniCount + nonOmniDice.size >= 5;
-      };
-      :generateDice(DiceType.Omni, 1);
+      }
+      return omniCount + nonOmniDice.size >= 5;
     };
+    :generateDice(DiceType.Omni, 1);
   };
 };
 
@@ -201,19 +194,18 @@ define card {
  * @description
  * 我方角色使用技能后：如果元素骰总数为奇数，则生成1个万能元素。（每回合2次）
  */
-define card {
+define support {
   id 321008 as GrandNarukamiShrine;
   since "v3.6.0";
   cost DiceType.Void, 3;
-  support place {
-    on useSkill {
-      when :( :player.dice.length % 2 === 1 );
-      usage perRound, 2 {
-        visible;
-      };
-      :abortPreview(); // 官方也中断，因为预览的时候骰子数目不对
-      :generateDice(DiceType.Omni, 1);
+  tags place;
+  on useSkill {
+    when :( :player.dice.length % 2 === 1 );
+    usage perRound, 2 {
+      visible;
     };
+    :abortPreview(); // 官方也中断，因为预览的时候骰子数目不对
+    :generateDice(DiceType.Omni, 1);
   };
 };
 
@@ -225,17 +217,16 @@ define card {
  * 结束阶段：治疗所有我方角色1点。
  * 可用次数：2
  */
-define card {
+define support {
   id 321009 as SangonomiyaShrine;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
-  support place {
-    hint DamageType.Heal, "1";
-    on endPhase {
-      when :( :query($.my.character.var("health", "<", "maxHealth")) );
-      usage 2;
-      :heal(1, $.my.character);
-    };
+  tags place;
+  hint DamageType.Heal, "1";
+  on endPhase {
+    when :( :query($.my.character.var("health", "<", "maxHealth")) );
+    usage 2;
+    :heal(1, $.my.character);
   };
 };
 
@@ -246,19 +237,18 @@ define card {
  * @description
  * 我方打出「天赋」牌或我方角色使用技能时：如果我方元素骰数量不多于手牌数量，则少花费1个元素骰。（每回合1次）
  */
-define card {
+define support {
   id 321010 as SumeruCity;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on deductOmniDice {
-      when :(
-        (:e.isUseSkill() || :e.hasCardTag("talent")) &&
-          :player.dice.length <= :player.hands.length
-      );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  tags place;
+  on deductOmniDice {
+    when :(
+      (:e.isUseSkill() || :e.hasCardTag("talent")) &&
+        :player.dice.length <= :player.hands.length
+    );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -270,32 +260,31 @@ define card {
  * 结束阶段：收集最多2个未使用的元素骰。
  * 行动阶段开始时：拿回此牌所收集的元素骰。
  */
-define card {
+define support {
   id 321011 as Vanarana;
   since "v3.7.0";
-  support place {
-    variable count, 0;
-    variable d1, 0 {
-      visible false;
-    };
-    variable d2, 0 {
-      visible false;
-    };
-    on endPhase {
-      const absorbed = :absorbDice("seq", 2);
-      :variables.count = absorbed.length;
-      :variables.d1 = absorbed[0] ?? 0;
-      :variables.d2 = absorbed[1] ?? 0;
-    };
-    on actionPhase {
-      if (:variables.count === 2) {
-        :generateDice(:variables.d1, 1);
-        :generateDice(:variables.d2, 1);
-      } else if (:variables.count === 1) {
-        :generateDice(:variables.d1, 1);
-      }
-      :variables.count = 0;
-    };
+  tags place;
+  variable count, 0;
+  variable d1, 0 {
+    visible false;
+  };
+  variable d2, 0 {
+    visible false;
+  };
+  on endPhase {
+    const absorbed = :absorbDice("seq", 2);
+    :variables.count = absorbed.length;
+    :variables.d1 = absorbed[0] ?? 0;
+    :variables.d2 = absorbed[1] ?? 0;
+  };
+  on actionPhase {
+    if (:variables.count === 2) {
+      :generateDice(:variables.d1, 1);
+      :generateDice(:variables.d2, 1);
+    } else if (:variables.count === 1) {
+      :generateDice(:variables.d1, 1);
+    }
+    :variables.count = 0;
   };
 };
 
@@ -307,16 +296,15 @@ define card {
  * 我方选择行动前：如果当前元素骰总数为偶数，则我方角色「普通攻击」少花费1个无色元素。
  * 可用次数：4
  */
-define card {
+define support {
   id 321012 as ChinjuForest;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on deductVoidDiceSkill {
-      when :( :isUsingChargedSkill(:e.action.skill) );
-      usage 4;
-      :e.deductVoidCost(1);
-    };
+  tags place;
+  on deductVoidDiceSkill {
+    when :( :isUsingChargedSkill(:e.action.skill) );
+    usage 4;
+    :e.deductVoidCost(1);
   };
 };
 
@@ -328,19 +316,18 @@ define card {
  * 我方打出当前元素骰费用至少为3的「武器」或「圣遗物」手牌时：少花费1个元素骰。（每回合1次）
  * 可用次数：2
  */
-define card {
+define support {
   id 321013 as GoldenHouse;
   since "v4.0.0";
-  support place {
-    on deductOmniDiceCard {
-      when :(
-        :e.hasOneOfCardTag("weapon", "artifact") &&
-          :e.currentDiceCostSize() >= 3
-      );
-      usage perRound, 1;
-      usage 2;
-      :e.deductOmniCost(1);
-    };
+  tags place;
+  on deductOmniDiceCard {
+    when :(
+      :e.hasOneOfCardTag("weapon", "artifact") &&
+        :e.currentDiceCostSize() >= 3
+    );
+    usage perRound, 1;
+    usage 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -352,17 +339,16 @@ define card {
  * 我方选择行动前，元素骰数量为0时：生成1个万能元素。（每回合1次）
  * 可用次数：3
  */
-define card {
+define support {
   id 321014 as GandharvaVille;
   since "v4.1.0";
   cost DiceType.Aligned, 1;
-  support place {
-    on beforeAction {
-      when :( :player.dice.length === 0 );
-      usage 3;
-      usage perRound, 1;
-      :generateDice(DiceType.Omni, 1);
-    };
+  tags place;
+  on beforeAction {
+    when :( :player.dice.length === 0 );
+    usage 3;
+    usage perRound, 1;
+    :generateDice(DiceType.Omni, 1);
   };
 };
 
@@ -375,25 +361,24 @@ define card {
  * 我方打出「天赋」牌，或我方角色使用原本元素骰消耗至少为4的技能时：少花费1个元素骰。（每回合1次）
  * 可用次数：3
  */
-define card {
+define support {
   id 321015 as StormterrorsLair;
   since "v4.2.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on staged {
-      :drawCards(1, { withTag: "talent" });
+  tags place;
+  on staged {
+    :drawCards(1, { withTag: "talent" });
+  };
+  on deductOmniDice {
+    when :{
+      return (
+        :e.hasCardTag("talent") ||
+        (:e.isUseSkill() && :e.currentDiceCostSize() >= 4)
+      );
     };
-    on deductOmniDice {
-      when :{
-        return (
-          :e.hasCardTag("talent") ||
-          (:e.isUseSkill() && :e.currentDiceCostSize() >= 4)
-        );
-      };
-      usage 3;
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+    usage 3;
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -405,16 +390,15 @@ define card {
  * 结束阶段：如果我方手牌数量不多于2，则抓2张牌。
  * 可用次数：2
  */
-define card {
+define support {
   id 321016 as WeepingWillowOfTheLake;
   since "v4.3.0";
   cost DiceType.Aligned, 1;
-  support place {
-    on endPhase {
-      when :( :player.hands.length <= 2 );
-      usage 2;
-      :drawCards(2);
-    };
+  tags place;
+  on endPhase {
+    when :( :player.hands.length <= 2 );
+    usage 2;
+    :drawCards(2);
   };
 };
 
@@ -426,29 +410,28 @@ define card {
  * 我方选择行动前：如果我方角色所装备卡牌的原本元素骰费用总和不比对方更低，则生成1个出战角色类型的元素骰。（每回合1次）
  * 可用次数：3
  */
-define card {
+define support {
   id 321017 as OperaEpiclese;
   since "v4.3.0";
   cost DiceType.Aligned, 1;
-  support place {
-    on beforeAction {
-      when :{
-        function costOfEquipment(equipment: EntityState) {
-          const cardDef = :data.entities.get(equipment.definition.id)!;
-          return originalDiceCostOfCard(cardDef);
-        }
-        const myCost = :queryAll($.my.equipped)
-          .map((entity) => costOfEquipment(entity))
-          .reduce((a, b) => a + b, 0);
-        const oppCost = :queryAll($.opp.equipped)
-          .map((entity) => costOfEquipment(entity))
-          .reduce((a, b) => a + b, 0);
-        return myCost >= oppCost;
-      };
-      usage 3;
-      usage perRound, 1;
-      :generateDice(:query($.my.active)!.element(), 1);
+  tags place;
+  on beforeAction {
+    when :{
+      function costOfEquipment(equipment: EntityState) {
+        const cardDef = :data.entities.get(equipment.definition.id)!;
+        return originalDiceCostOfCard(cardDef);
+      }
+      const myCost = :queryAll($.my.equipped)
+        .map((entity) => costOfEquipment(entity))
+        .reduce((a, b) => a + b, 0);
+      const oppCost = :queryAll($.opp.equipped)
+        .map((entity) => costOfEquipment(entity))
+        .reduce((a, b) => a + b, 0);
+      return myCost >= oppCost;
     };
+    usage 3;
+    usage perRound, 1;
+    :generateDice(:query($.my.active)!.element(), 1);
   };
 };
 
@@ -476,26 +459,25 @@ define combatStatus {
  * @description
  * 我方出战角色受到伤害或治疗后：此牌累积1点「禁令」（可叠加，最多叠加到6）。如果此牌已有6点禁令，则消耗6点，赋予对方1张随机手牌无效化。
  */
-define card {
+define support {
   id 321018 as FortressOfMeropide;
   since "v4.5.0";
   cost DiceType.Aligned, 1;
-  support place {
-    variable forbidden, 0 { range 6; };
-    on damagedOrHealed {
-      when :( :e.character.isActive() );
-      :variables.forbidden += 1;
-      if (:variables.forbidden >= 6 && :oppPlayer.hands.length > 0) {
-        :variables.forbidden -= 6;
-        const candidates = :oppPlayer.hands.filter(
-          (card) => !card.withAttachment(IneffectiveWhenPlayed),
-        );
-        const target = :random(candidates);
-        if (target) {
-          :attach(IneffectiveWhenPlayed, target);
-        }
+  tags place;
+  variable forbidden, 0 { range 6; };
+  on damagedOrHealed {
+    when :( :e.character.isActive() );
+    :variables.forbidden += 1;
+    if (:variables.forbidden >= 6 && :oppPlayer.hands.length > 0) {
+      :variables.forbidden -= 6;
+      const candidates = :oppPlayer.hands.filter(
+        (card) => !card.withAttachment(IneffectiveWhenPlayed),
+      );
+      const target = :random(candidates);
+      if (target) {
+        :attach(IneffectiveWhenPlayed, target);
       }
-    };
+    }
   };
 };
 
@@ -522,16 +504,15 @@ define status {
  * 任意阵营的角色受到治疗后：使该角色附属悠远雷暴。（结束阶段受到2点穿透伤害，可用1次）
  * 持续回合：2
  */
-define card {
+define support {
   id 321019 as SeiraiIsland;
   since "v4.6.0";
   cost DiceType.Aligned, 1;
-  support place {
-    duration 2;
-    on healed {
-      listenTo all;
-      :characterStatus(DistantStorm, :e.target);
-    };
+  tags place;
+  duration 2;
+  on healed {
+    listenTo all;
+    :characterStatus(DistantStorm, :e.target);
   };
 };
 
@@ -559,21 +540,20 @@ define combatStatus {
  * @description
  * 对方累积抓4张牌后：弃置此牌，在对方牌库顶生成2张禁忌知识。然后直到本回合结束前，对方每抓1张牌，就立刻生成1张禁忌知识，随机地置入对方牌库中。
  */
-define card {
+define support {
   id 321020 as TheMausoleumOfKingDeshret;
   since "v4.7.0";
   cost DiceType.Aligned, 1;
-  support place {
-    variable drawnCardCount, 0;
-    on drawCard {
-      when :( :e.who !== :self.who );
-      listenTo all;
-      :variables.drawnCardCount += 1;
-      if (:variables.drawnCardCount === 4) {
-        :combatStatus(TheMausoleumOfKingDeshretInEffect, "opp");
-        :dispose();
-      }
-    };
+  tags place;
+  variable drawnCardCount, 0;
+  on drawCard {
+    when :( :e.who !== :self.who );
+    listenTo all;
+    :variables.drawnCardCount += 1;
+    if (:variables.drawnCardCount === 4) {
+      :combatStatus(TheMausoleumOfKingDeshretInEffect, "opp");
+      :dispose();
+    }
   };
 };
 
@@ -584,22 +564,21 @@ define card {
  * @description
  * 我方舍弃或调和1张牌后：此牌累积1点「实验进展」。每当「实验进展」达到3点、6点、9点时，就获得1个万能元素。然后，如果「实验进展」至少为9点，则弃置此牌。
  */
-define card {
+define support {
   id 321021 as CentralLaboratoryRuins;
   since "v4.7.0";
   cost DiceType.Aligned, 1;
-  support place {
-    variable progress, 0;
-    on discardOrTuneCard {
-      :variables.progress += 1;
-      const progress = :variables.progress;
-      if (progress % 3 === 0) {
-        :generateDice(DiceType.Omni, 1);
-      }
-      if (progress >= 9) {
-        :dispose();
-      }
-    };
+  tags place;
+  variable progress, 0;
+  on discardOrTuneCard {
+    :variables.progress += 1;
+    const progress = :variables.progress;
+    if (progress % 3 === 0) {
+      :generateDice(DiceType.Omni, 1);
+    }
+    if (progress >= 9) {
+      :dispose();
+    }
   };
 };
 
@@ -628,31 +607,30 @@ define status {
  * 达到4时：治疗我方出战角色2点。
  * 达到6时：弃置此牌，使当前的我方出战角色在2回合内造成的伤害+1。
  */
-define card {
+define support {
   id 321022 as StadiumOfTheSacredFlame;
   since "v5.0.0";
   cost DiceType.Aligned, 2;
-  support place {
-    variable flame, 0;
-    on useSkillOrTechnique {
-      :variables.flame += 1;
-      const flame = :variables.flame;
-      switch (flame) {
-        case 2: {
-          :generateDice("randomElement", 1);
-          break;
-        }
-        case 4: {
-          :heal(2, $.my.active);
-          break;
-        }
-        case 6: {
-          :characterStatus(StadiumOfTheSacredFlameInEffect, $.my.active);
-          :dispose();
-          break;
-        }
+  tags place;
+  variable flame, 0;
+  on useSkillOrTechnique {
+    :variables.flame += 1;
+    const flame = :variables.flame;
+    switch (flame) {
+      case 2: {
+        :generateDice("randomElement", 1);
+        break;
       }
-    };
+      case 4: {
+        :heal(2, $.my.active);
+        break;
+      }
+      case 6: {
+        :characterStatus(StadiumOfTheSacredFlameInEffect, $.my.active);
+        :dispose();
+        break;
+      }
+    }
   };
 };
 
@@ -662,7 +640,7 @@ define card {
  * @description
  * 我方舍弃或调和1张牌后：此牌累积1点「实验进展」。每当「实验进展」达到3点、6点、9点时，就获得1个万能元素。然后，如果「实验进展」至少为9点，则弃置此牌。
  */
-define card {
+define support {
   id 133087 as FormerSiteOfTheCentralLaboratory; // 骗骗花
   reserved;
 };
@@ -674,7 +652,7 @@ define card {
  * 结束阶段：治疗我方「出战角色」2点。
  * 可用次数：2
  */
-define card {
+define support {
   id 133088 as FakeFavoniusCathedral; // 骗骗花
   reserved;
 };
@@ -688,34 +666,33 @@ define card {
  * 敌方打出名称不存在于本局最初牌组的牌时：此牌扣除1点「瞩目」。
  * 行动阶段开始时：如果此牌有至少3点「瞩目」，则生成1个随机基础元素骰；如果此牌有至少1点「瞩目」，将1个元素骰转换为万能元素。
  */
-define card {
+define support {
   id 321023 as StageTepetl;
   since "v5.1.0";
-  support place {
-    variable attention, 0;
-    on playCard {
-      listenTo all;
-      const isMine = :e.who === :self.who;
-      const player = isMine ? :player : :oppPlayer;
-      if (
-        !player.initialPile.some((card) => card.id === :e.card.definition.id)
-      ) {
-        if (isMine) {
-          :variables.attention += 1;
-        } else if (:variables.attention > 0) {
-          :variables.attention -= 1;
-        }
+  tags place;
+  variable attention, 0;
+  on playCard {
+    listenTo all;
+    const isMine = :e.who === :self.who;
+    const player = isMine ? :player : :oppPlayer;
+    if (
+      !player.initialPile.some((card) => card.id === :e.card.definition.id)
+    ) {
+      if (isMine) {
+        :variables.attention += 1;
+      } else if (:variables.attention > 0) {
+        :variables.attention -= 1;
       }
-    };
-    on actionPhase {
-      const attention = :variables.attention;
-      if (attention >= 3) {
-        :generateDice("randomElement", 1);
-      }
-      if (attention >= 1) {
-        :convertDice(DiceType.Omni, 1);
-      }
-    };
+    }
+  };
+  on actionPhase {
+    const attention = :variables.attention;
+    if (attention >= 3) {
+      :generateDice("randomElement", 1);
+    }
+    if (attention >= 1) {
+      :convertDice(DiceType.Omni, 1);
+    }
   };
 };
 
@@ -726,18 +703,17 @@ define card {
  * @description
  * 我方打出名称不存在于本局最初牌组的牌时：如果打出的牌当前元素骰费用不低于此牌的「极限运动点」，则生成1个随机基础元素骰，然后此牌累积1个「极限运动点」。
  */
-define card {
+define support {
   id 321024 as ScionsOfTheCanopy;
   since "v5.2.0";
-  support place {
-    variable point, 1; // 神奇
-    on playCard {
-      when :(
-        !:isInInitialPile(:e.card) && :e.originalPlayCost() >= :variables.point
-      );
-      :generateDice("randomElement", 1);
-      :variables.point += 1;
-    };
+  tags place;
+  variable point, 1; // 神奇
+  on playCard {
+    when :(
+      !:isInInitialPile(:e.card) && :e.originalPlayCost() >= :variables.point
+    );
+    :generateDice("randomElement", 1);
+    :variables.point += 1;
   };
 };
 
@@ -749,17 +725,16 @@ define card {
  * 我方「召唤物」入场时：使其可用次数+1。
  * 可用次数：3
  */
-define card {
+define support {
   id 321025 as PeopleOfTheSprings;
   since "v5.3.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on entityEnter {
-      when :( :e.entity.definition.type === "summon" );
-      usage 3;
-      const target = :query($.my.summon.id(:e.entity.id));
-      target?.addVariable("usage", 1);
-    };
+  tags place;
+  on entityEnter {
+    when :( :e.entity.definition.type === "summon" );
+    usage 3;
+    const target = :query($.my.summon.id(:e.entity.id));
+    target?.addVariable("usage", 1);
   };
 };
 
@@ -788,19 +763,18 @@ define status {
  * @description
  * 我方舍弃2张卡牌后：我方下一个后台角色获得1层“下次切换至前台时，回复1个对应元素的骰子”。（可叠加，每次触发1层）
  */
-define card {
+define support {
   id 321026 as FlowerfeatherClan;
   since "v5.4.0";
-  support place {
-    variable disposedCardCount, 0;
-    on discard {
-      :variables.disposedCardCount += 1;
-    };
-    on discard {
-      when :( :variables.disposedCardCount >= 2 );
-      :variables.disposedCardCount = 0;
-      :characterStatus(FlowerfeatherClanInEffect, $.my.next);
-    };
+  tags place;
+  variable disposedCardCount, 0;
+  on discard {
+    :variables.disposedCardCount += 1;
+  };
+  on discard {
+    when :( :variables.disposedCardCount >= 2 );
+    :variables.disposedCardCount = 0;
+    :characterStatus(FlowerfeatherClanInEffect, $.my.next);
   };
 };
 
@@ -813,24 +787,23 @@ define card {
  * 我方挑选后：灵觉-1。
  * 行动阶段开始时：若灵觉为0，则移除自身，然后从3个随机元素骰费用为2的支援牌中挑选一个生成。
  */
-define card {
+define support {
   id 321027 as MastersOfTheNightwind;
   since "v5.5.0";
-  support place {
-    variable intuition, 4;
-    on selectCard {
-      const newValue = Math.max(0, :variables.intuition - 1);
-      :variables.intuition = newValue;
-    };
-    on actionPhase {
-      when :( :variables.intuition === 0 );
-      const cards = :allCardDefinitions("support").filter(
-        (card) => originalDiceCostOfCard(card) === 2,
-      );
-      const candidates = :randomSubset(cards, 3);
-      :selectAndPlay(candidates, "first");
-      :dispose();
-    };
+  tags place;
+  variable intuition, 4;
+  on selectCard {
+    const newValue = Math.max(0, :variables.intuition - 1);
+    :variables.intuition = newValue;
+  };
+  on actionPhase {
+    when :( :variables.intuition === 0 );
+    const cards = :allCardDefinitions("support").filter(
+      (card) => originalDiceCostOfCard(card) === 2,
+    );
+    const candidates = :randomSubset(cards, 3);
+    :selectAndPlay(candidates, "first");
+    :dispose();
   };
 };
 
@@ -867,27 +840,26 @@ define status {
  * 我方角色切换为出战角色后：此角色获得2点锻炼。
  * （当锻炼层数到达3点时，治疗对应角色1点；当锻炼层数到达5点时，对应角色所造成的伤害+1）
  */
-define card {
+define support {
   id 321028 as CollectiveOfPlenty;
   since "v5.6.0";
   cost DiceType.Void, 3;
-  support place {
-    on entityEnter {
-      when :(
-        :e.entity.definition.type === "status" &&
-        :e.entity.area.type === "characters" &&
-          :e.entity.definition.tags.includes("preparingSkill")
-      );
-      const ch = :e.entity.cast<"status">().master;
-      :characterStatus(Exercise, ch, {
-        overrideVariables: {
-          layer: 3,
-        },
-      });
-    };
-    on switchActive {
-      :characterStatus(Exercise, :e.switchInfo.to);
-    };
+  tags place;
+  on entityEnter {
+    when :(
+      :e.entity.definition.type === "status" &&
+      :e.entity.area.type === "characters" &&
+        :e.entity.definition.tags.includes("preparingSkill")
+    );
+    const ch = :e.entity.cast<"status">().master;
+    :characterStatus(Exercise, ch, {
+      overrideVariables: {
+        layer: 3,
+      },
+    });
+  };
+  on switchActive {
+    :characterStatus(Exercise, :e.switchInfo.to);
   };
 };
 
@@ -900,28 +872,27 @@ define card {
  * 我方宣布结束时：随机触发我方1个「希穆兰卡」召唤物的「结束阶段」效果。
  * 可用次数：3
  */
-define card {
+define support {
   id 321029 as CalligraphyTavern;
   since "v5.8.0";
   cost DiceType.Void, 2;
-  support place {
-    on staged {
-      const newCard = :random([
-        OrigamiFlyingSquirrel,
-        PopupPaperFrog,
-        OrigamiHamster,
-      ]);
-      :createHandCard(newCard);
-    };
-    on declareEnd {
-      when :( :query(SIMULANKA_QUERY) );
-      usage 3;
-      const mySimulankaSummons = :queryAll(SIMULANKA_QUERY);
-      const chosen = :random(mySimulankaSummons);
-      if (chosen) {
-        :triggerEndPhaseSkill(chosen);
-      }
-    };
+  tags place;
+  on staged {
+    const newCard = :random([
+      OrigamiFlyingSquirrel,
+      PopupPaperFrog,
+      OrigamiHamster,
+    ]);
+    :createHandCard(newCard);
+  };
+  on declareEnd {
+    when :( :query(SIMULANKA_QUERY) );
+    usage 3;
+    const mySimulankaSummons = :queryAll(SIMULANKA_QUERY);
+    const chosen = :random(mySimulankaSummons);
+    if (chosen) {
+      :triggerEndPhaseSkill(chosen);
+    }
   };
 };
 
@@ -962,22 +933,21 @@ define combatStatus {
  * 我方角色使用「元素战技」后：下次打出积木小人少花费1个元素骰。（不可叠加）
  * 我方角色使用「元素爆发」后：下次打出的积木小人效果量+1。（不可叠加）
  */
-define card {
+define support {
   id 321030 as ConstellationMetropole;
   since "v5.8.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on staged {
-      :createHandCard(ToyGuard);
-    };
-    on useSkill {
-      listenTo samePlayer;
-      if (:e.isSkillType("elemental")) {
-        :combatStatus(ConstellationMetropoleInEffect01);
-      } else if (:e.isSkillType("burst")) {
-        :combatStatus(ConstellationMetropoleInEffect02);
-      }
-    };
+  tags place;
+  on staged {
+    :createHandCard(ToyGuard);
+  };
+  on useSkill {
+    listenTo samePlayer;
+    if (:e.isSkillType("elemental")) {
+      :combatStatus(ConstellationMetropoleInEffect01);
+    } else if (:e.isSkillType("burst")) {
+      :combatStatus(ConstellationMetropoleInEffect02);
+    }
   };
 };
 
@@ -989,21 +959,20 @@ define card {
  * 结束阶段：冒险1次。
  * 可用次数：3
  */
-define card {
+define support {
   id 321031 as AdventurersGuild;
   since "v6.1.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on endPhase {
-      usage 3 {
-        autoDispose false;
-      };
-      :adventure();
+  tags place;
+  on endPhase {
+    usage 3 {
+      autoDispose false;
     };
-    on adventure {
-      when :( :variables.usage === 0 );
-      :dispose();
-    };
+    :adventure();
+  };
+  on adventure {
+    when :( :variables.usage === 0 );
+    :dispose();
   };
 };
 
@@ -1015,24 +984,23 @@ define card {
  * 我方卡牌被赋予费用降低或赋能时：累计1点计数。
  * 行动阶段开始，且此卡牌计数达到3时：移除3点计数，生成1个随机基础元素骰。
  */
-define card {
+define support {
   id 321035 as SilvermoonHall;
   since "v6.4.0";
-  support place {
-    variable count, 0;
-    on entityEnter {
-      when :(
-        ([CostReduction, Empowerment] as number[]).includes(
-          :e.entity.definition.id,
-        )
-      );
-      :variables.count += 1;
-    };
-    on actionPhase {
-      when :( :variables.count >= 3 );
-      :variables.count -= 3;
-      :generateDice("randomElement", 1);
-    };
+  tags place;
+  variable count, 0;
+  on entityEnter {
+    when :(
+      ([CostReduction, Empowerment] as number[]).includes(
+        :e.entity.definition.id,
+      )
+    );
+    :variables.count += 1;
+  };
+  on actionPhase {
+    when :( :variables.count >= 3 );
+    :variables.count -= 3;
+    :generateDice("randomElement", 1);
   };
 };
 
@@ -1044,17 +1012,16 @@ define card {
  * 行动阶段开始时：赋予敌方随机1张手牌费用增加和不可调和。
  * 可用次数：2
  */
-define card {
+define support {
   id 321036 as TidesealStone;
   since "v6.4.0";
-  support place {
-    on actionPhase {
-      when :( :oppPlayer.hands.length > 0 );
-      usage 2;
-      const target = :random(:oppPlayer.hands);
-      :attachCostIncrease(target);
-      :attach(NoTuningAllowed, target);
-    };
+  tags place;
+  on actionPhase {
+    when :( :oppPlayer.hands.length > 0 );
+    usage 2;
+    const target = :random(:oppPlayer.hands);
+    :attachCostIncrease(target);
+    :attach(NoTuningAllowed, target);
   };
 };
 
@@ -1067,22 +1034,21 @@ define card {
  * 结束阶段：赋予我方随机2张手牌费用降低。
  * 可用次数：2
  */
-define card {
+define support {
   id 321037 as FrostmoonEnclave;
   since "v6.4.0";
   cost DiceType.Aligned, 4;
-  support place {
-    on staged {
-      :drawCards(2);
-      :heal(2, $.macros.myMostInjured);
-    };
-    on endPhase {
-      usage 2;
-      const chosen = :randomSubset(:queryAll($.macros.myHandsNotFree), 2);
-      for (const card of chosen) {
-        :attachCostReduction(card);
-      }
-    };
+  tags place;
+  on staged {
+    :drawCards(2);
+    :heal(2, $.macros.myMostInjured);
+  };
+  on endPhase {
+    usage 2;
+    const chosen = :randomSubset(:queryAll($.macros.myHandsNotFree), 2);
+    for (const card of chosen) {
+      :attachCostReduction(card);
+    }
   };
 };
 
@@ -1095,25 +1061,24 @@ define card {
  * 可用次数：2
  * 此卡牌被弃置时：如果可用次数为0，造成2点物理伤害。
  */
-define card {
+define support {
   id 321038 as NashaTown;
   since "v6.4.0";
   cost DiceType.Aligned, 1;
-  support place {
-    on endPhase {
-      usage 2;
-      const candidates = :player.hands.filter(
-        (card) => card.diceCost() >= 2 && !card.empowered(),
-      );
-      const chosen = :randomSubset(candidates, 2);
-      for (const card of chosen) {
-        :attach(Empowerment, card);
-      }
-    };
-    on selfDispose {
-      when :( :variables.usage === 0 );
-      :damage(DamageType.Physical, 2);
-    };
+  tags place;
+  on endPhase {
+    usage 2;
+    const candidates = :player.hands.filter(
+      (card) => card.diceCost() >= 2 && !card.empowered(),
+    );
+    const chosen = :randomSubset(candidates, 2);
+    for (const card of chosen) {
+      :attach(Empowerment, card);
+    }
+  };
+  on selfDispose {
+    when :( :variables.usage === 0 );
+    :damage(DamageType.Physical, 2);
   };
 };
 
@@ -1126,26 +1091,25 @@ define card {
  * 可用次数：2
  * 此卡牌在场上被弃置时：抓2张赋予了赋能的卡牌，并使我方出战角色附属1层战斗计划。
  */
-define card {
+define support {
   id 321039 as KuuvahkiExperimentalDesignBureau;
   since "v6.4.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on endPhase {
-      usage 2;
-      const chosen = :randomSubset(
-        :player.pile.filter((card) => !card.empowered()),
-        2,
-      );
-      for (const card of chosen) {
-        :attach(Empowerment, card);
-      }
-    };
-    on selfDispose {
-      when :( !:e.isDiscardOrTuning() );
-      :drawCards(2, { withAttachment: Empowerment });
-      :characterStatus(BattlePlan, $.my.active);
-    };
+  tags place;
+  on endPhase {
+    usage 2;
+    const chosen = :randomSubset(
+      :player.pile.filter((card) => !card.empowered()),
+      2,
+    );
+    for (const card of chosen) {
+      :attach(Empowerment, card);
+    }
+  };
+  on selfDispose {
+    when :( !:e.isDiscardOrTuning() );
+    :drawCards(2, { withAttachment: Empowerment });
+    :characterStatus(BattlePlan, $.my.active);
   };
 };
 
@@ -1156,25 +1120,24 @@ define card {
  * @description
  * 打出及行动阶段开始时：赋予敌方手牌中1张当前元素骰费用最高的手牌费用增加，并赋予我方牌组顶的牌费用增加。
  */
-define card {
+define support {
   id 321041 as NightmareOmen;
   since "v6.7.0";
-  support place {
-    defineSnippet {
-      const [oppTarget] = :maxCostHands(1, { who: "opp" });
-      if (oppTarget) {
-        :attachCostIncrease(oppTarget);
-      }
-      const myPileTop = :player.pile[0];
-      if (myPileTop) {
-        :attachCostIncrease(myPileTop);
-      }
-    };
-    on staged {
-      :callSnippet();
-    };
-    on actionPhase {
-      :callSnippet();
-    };
+  tags place;
+  defineSnippet {
+    const [oppTarget] = :maxCostHands(1, { who: "opp" });
+    if (oppTarget) {
+      :attachCostIncrease(oppTarget);
+    }
+    const myPileTop = :player.pile[0];
+    if (myPileTop) {
+      :attachCostIncrease(myPileTop);
+    }
+  };
+  on staged {
+    :callSnippet();
+  };
+  on actionPhase {
+    :callSnippet();
   };
 };

@@ -158,13 +158,12 @@ define character {
  * 装备有此牌的琳妮特每回合第二次使用谜影障身法时：伤害+2，并强制敌方切换到前一个角色。
  * （牌组中包含琳妮特，才能加入牌组）
  */
-define card {
+define equipment {
   id 215081 as AColdBladeLikeAShadow;
   since "v4.3.0";
   cost DiceType.Anemo, 3;
-  talent Lynette {
-    on staged {
-      :useSkill(EnigmaticFeint);
-    };
+  talent Lynette;
+  on staged {
+    :useSkill(EnigmaticFeint);
   };
 };

@@ -68,28 +68,27 @@ define character {
  * 角色造成伤害时：如果此牌已有「坚忍标记」，则消耗所有「坚忍标记」，使此伤害+1，并且每消耗1点「坚忍标记」就抓1张牌。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311309 as PortablePowerSaw;
   description "<color=#FFFFFFFF>所附属角色受到伤害时：</color>如可能，$[K56]1张$[K3002]最高的手牌，以抵消1点伤害，然后累积1点<color=#FFFFFFFF>「坚忍标记」</color>。（每回合最多触发2次）\\n<color=#FFFFFFFF>角色造成伤害时：</color>如果此牌已有<color=#FFFFFFFF>「坚忍标记」</color>，则消耗所有<color=#FFFFFFFF>「坚忍标记」</color>，使此伤害+1，并且每消耗1点<color=#FFFFFFFF>「坚忍标记」</color>就抓1张牌。\\n（<color=#FFFFFFFF>「{SPRITE_PRESET#3203}双手剑」角色</color>才能装备。角色最多装备1件「{SPRITE_PRESET#3003}武器」）";
   playingDescription "<color=#FFFFFFFF>所附属角色受到伤害时：</color>如可能，$[K56]1张$[K3002]最高的手牌，以抵消1点伤害，然后累积1点<color=#FFFFFFFF>「坚忍标记」</color>。（每回合最多触发2次）\\n<color=#FFFFFFFF>角色造成伤害时：</color>如果此牌已有<color=#FFFFFFFF>「坚忍标记」</color>，则消耗所有<color=#FFFFFFFF>「坚忍标记」</color>，使此伤害+1，并且每消耗1点<color=#FFFFFFFF>「坚忍标记」</color>就抓1张牌。";
   cost DiceType.Aligned, 2;
-  weapon claymore {
-    tags barrier;
-    variable barrierUsage, 0;
-    variable stoic, 0;
-    on decreaseDamaged {
-      when :( :player.hands.length > 0 );
-      usage perRound, 2;
-      :discardMaxCostHands(1);
-      :e.decreaseDamage(1);
-      :addVariable("stoic", 1);
-    };
-    on increaseSkillDamage {
-      when :( :getVariable("stoic") > 0 );
-      :e.increaseDamage(1);
-      :drawCards(:getVariable("stoic"));
-      :setVariable("stoic", 0);
-    };
+  weapon claymore;
+  tags barrier;
+  variable barrierUsage, 0;
+  variable stoic, 0;
+  on decreaseDamaged {
+    when :( :player.hands.length > 0 );
+    usage perRound, 2;
+    :discardMaxCostHands(1);
+    :e.decreaseDamage(1);
+    :addVariable("stoic", 1);
+  };
+  on increaseSkillDamage {
+    when :( :getVariable("stoic") > 0 );
+    :e.increaseDamage(1);
+    :drawCards(:getVariable("stoic"));
+    :setVariable("stoic", 0);
   };
 };
 
@@ -101,28 +100,27 @@ define card {
  * 角色造成伤害时：如果此牌已有「团结」，则消耗所有「团结」，使此伤害+1，并且每消耗1点「团结」就抓1张牌。
  * （「单手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311509 as TheDockhandsAssistant;
   description "<color=#FFFFFFFF>所附属角色受到伤害时：</color>如可能，$[K56]1张$[K3002]最高的手牌，以抵消1点伤害，然后累积1点<color=#FFFFFFFF>「团结」</color>。（每回合最多触发2次）\\n<color=#FFFFFFFF>角色造成伤害时：</color>如果此牌已有<color=#FFFFFFFF>「团结」</color>，则消耗所有<color=#FFFFFFFF>「团结」</color>，使此伤害+1，并且每消耗1点<color=#FFFFFFFF>「团结」</color>就抓1张牌。\\n（<color=#FFFFFFFF>「{SPRITE_PRESET#3205}单手剑」角色</color>才能装备。角色最多装备1件「{SPRITE_PRESET#3003}武器」）";
   playingDescription "<color=#FFFFFFFF>所附属角色受到伤害时：</color>如可能，$[K56]1张$[K3002]最高的手牌，以抵消1点伤害，然后累积1点<color=#FFFFFFFF>「团结」</color>。（每回合最多触发2次）\\n<color=#FFFFFFFF>角色造成伤害时：</color>如果此牌已有<color=#FFFFFFFF>「团结」</color>，则消耗所有<color=#FFFFFFFF>「团结」</color>，使此伤害+1，并且每消耗1点<color=#FFFFFFFF>「团结」</color>就抓1张牌。";
   cost DiceType.Aligned, 2;
-  weapon sword {
-    tags barrier;
-    variable barrierUsage, 0;
-    variable solidarity, 0;
-    on decreaseDamaged {
-      when :( :player.hands.length > 0 );
-      usage perRound, 2;
-      :discardMaxCostHands(1);
-      :e.decreaseDamage(1);
-      :addVariable("solidarity", 1);
-    };
-    on increaseSkillDamage {
-      when :( :getVariable("solidarity") > 0 );
-      :e.increaseDamage(1);
-      :drawCards(:getVariable("solidarity"));
-      :setVariable("solidarity", 0);
-    };
+  weapon sword;
+  tags barrier;
+  variable barrierUsage, 0;
+  variable solidarity, 0;
+  on decreaseDamaged {
+    when :( :player.hands.length > 0 );
+    usage perRound, 2;
+    :discardMaxCostHands(1);
+    :e.decreaseDamage(1);
+    :addVariable("solidarity", 1);
+  };
+  on increaseSkillDamage {
+    when :( :getVariable("solidarity") > 0 );
+    :e.increaseDamage(1);
+    :drawCards(:getVariable("solidarity"));
+    :setVariable("solidarity", 0);
   };
 };
 
@@ -135,7 +133,7 @@ define card {
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  * 【此卡含描述变量】
  */
-define card {
+define eventCard {
   id 330005 as InEveryHouseAStove;
   description "<color=#FFFFFFFF>第1回合打出此牌时：</color>如果我方牌组中初始包含至少4/2张不同的「{SPRITE_PRESET#3006}天赋」牌，则抓2/1张「{SPRITE_PRESET#3006}天赋」牌。\\n<color=#FFFFFFFF>第2回合及以后打出此牌时：</color>我方抓当于当前的回合数的牌。（最多抓4张）\\n（整局游戏只能打出一张「{SPRITE_PRESET#3007}秘传」卡牌；这张牌一定在你的起始手牌中）";
   dynamicDescription "<color=#FFFFFFFF>第1回合打出此牌时：</color>如果我方牌组中初始包含至少4/2张不同的「{SPRITE_PRESET#3006}天赋」牌，则抓2/1张「{SPRITE_PRESET#3006}天赋」牌。\\n<color=#FFFFFFFF>第2回合及以后打出此牌时：</color>我方抓当于当前的回合数的牌。（最多抓4张，<color=#D3BC8EFF>当前为回合${[T]}</color>）\\n（整局游戏只能打出一张「{SPRITE_PRESET#3007}秘传」卡牌；这张牌一定在你的起始手牌中）";
@@ -177,20 +175,19 @@ define card {
  * 我方打出支援牌，或我方打出当前元素骰费用为1的装备牌时：少花费1个元素骰。（每回合1次）
  * 可用次数：2
  */
-define card {
+define support {
   id 323005 as SeedDispensary;
   description "<color=#FFFFFFFF>我方打出支援牌，或我方打出$[K3002]为1的装备牌时：</color>少花费1个元素骰。（每回合1次）\\n<color=#FFFFFFFF>$[K3]：2</color>";
-  support item {
-    on deductOmniDiceCard {
-      when :(
-        :e.action.skill.caller.definition.type === "support" ||
-          (:e.action.skill.caller.definition.type === "equipment" &&
-            :e.currentDiceCostSize() === 1)
-      );
-      usage perRound, 1;
-      usage 2;
-      :e.deductOmniCost(1);
-    };
+  tags item;
+  on deductOmniDiceCard {
+    when :(
+      :e.action.skill.caller.definition.type === "support" ||
+        (:e.action.skill.caller.definition.type === "equipment" &&
+          :e.currentDiceCostSize() === 1)
+    );
+    usage perRound, 1;
+    usage 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -203,7 +200,7 @@ const MachineAssemblyLineInEffect = 303228 as StatusHandle;
  * 对目标我方角色造成1点物理伤害，并从牌组中随机抽取1张「圣遗物」牌。该角色每次受到伤害或治疗后：累积1点「备战度」（最多累积2点）。
  * 我方打出原本费用不多于「备战度」的「武器」或「圣遗物」时：移除所有「备战度」，以免费打出该牌。
  */
-define card {
+define eventCard {
   id 332028 as MachineAssemblyLine;
   description "对目标我方角色造成1点$[K100]，并牌组中随机抽取1张「{SPRITE_PRESET#3004}圣遗物」牌。<color=#FFFFFFFF>该角色每次受到伤害或治疗后：</color>累积1点<color=#FFFFFFFF>「备战度」</color>（最多累积2点）。\\n<color=#FFFFFFFF>我方打出原本费用不多于<color=#FFFFFFFF>「备战度」</color>的「{SPRITE_PRESET#3003}武器」或「{SPRITE_PRESET#3004}圣遗物」时：</color>移除所有<color=#FFFFFFFF>「备战度」</color>，以免费打出该牌。";
   cost DiceType.Aligned, 1;
@@ -245,34 +242,33 @@ const DisposedSupportCountExtension = (50_000_000 + 322022) as ExtensionHandle<{
  * 此牌会记录本场对局中我方支援区弃置卡牌的数量，称为「阅历」。（最多6点）
  * 我方角色使用「元素爆发」后：如果「阅历」至少为5，则弃置此牌，生成「阅历」-2数量的万能元素。
  */
-define card {
+define support {
   id 322022 as Jeht;
   cost DiceType.Void, 2;
   associateExtension DisposedSupportCountExtension;
   replaceDescription "[GCG_TOKEN_COUNTER]",
     ((_, { area }, ext) => ext.disposedSupportCount[area.who]);
-  support ally {
-    variable experience, 0;
-    on staged {
-      :setVariable(
-        "experience",
-        Math.min(:getExtensionState().disposedSupportCount[:self.who], 6),
-      );
-    };
-    on entityDispose {
-      when :( :e.entity.definition.type === "support" );
-      :setVariable(
-        "experience",
-        Math.min(:getExtensionState().disposedSupportCount[:self.who], 6),
-      );
-    };
-    on useSkill {
-      when :( :e.isSkillType("burst") );
-      const exp = :getVariable("experience");
-      if (exp >= 5) {
-        :generateDice(DiceType.Omni, exp - 2);
-        :dispose();
-      }
-    };
+  tags ally;
+  variable experience, 0;
+  on staged {
+    :setVariable(
+      "experience",
+      Math.min(:getExtensionState().disposedSupportCount[:self.who], 6),
+    );
+  };
+  on entityDispose {
+    when :( :e.entity.definition.type === "support" );
+    :setVariable(
+      "experience",
+      Math.min(:getExtensionState().disposedSupportCount[:self.who], 6),
+    );
+  };
+  on useSkill {
+    when :( :e.isSkillType("burst") );
+    const exp = :getVariable("experience");
+    if (exp >= 5) {
+      :generateDice(DiceType.Omni, exp - 2);
+      :dispose();
+    }
   };
 };

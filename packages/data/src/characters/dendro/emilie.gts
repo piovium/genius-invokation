@@ -218,30 +218,29 @@ define character {
  * 装备有此牌的艾梅莉埃普通攻击后：我方最高等级的「柔灯之匣」立刻行动1次。（每回合1次）
  * （牌组中包含艾梅莉埃，才能加入牌组）
  */
-define card {
+define equipment {
   id 217101 as MarcotteSillage;
   since "v5.5.0";
   cost DiceType.Dendro, 2;
-  talent Emilie, none {
-    on modifySkillDamageType {
-      when :( :e.type === DamageType.Physical );
-      :e.changeDamageType(DamageType.Dendro);
-    };
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      usage perRound, 1;
-      const lumidouceIds = [
-        LumidouceCaseLevel3,
-        LumidouceCaseLevel2,
-        LumidouceCaseLevel1,
-      ];
-      for (const id of lumidouceIds) {
-        const lumidouce = :query($.my.summon.def(id));
-        if (lumidouce) {
-          :triggerEndPhaseSkill(lumidouce);
-          break;
-        }
+  talent Emilie, none;
+  on modifySkillDamageType {
+    when :( :e.type === DamageType.Physical );
+    :e.changeDamageType(DamageType.Dendro);
+  };
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    usage perRound, 1;
+    const lumidouceIds = [
+      LumidouceCaseLevel3,
+      LumidouceCaseLevel2,
+      LumidouceCaseLevel1,
+    ];
+    for (const id of lumidouceIds) {
+      const lumidouce = :query($.my.summon.def(id));
+      if (lumidouce) {
+        :triggerEndPhaseSkill(lumidouce);
+        break;
       }
-    };
+    }
   };
 };

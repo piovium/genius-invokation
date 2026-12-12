@@ -148,14 +148,13 @@ define character {
  * 装备有此牌的优菈使用冰潮的涡旋时：额外为光降之剑累积1点「能量层数」。
  * （牌组中包含优菈，才能加入牌组）
  */
-define card {
+define equipment {
   id 211061 as WellspringOfWarlust;
   since "v3.5.0";
   cost DiceType.Cryo, 3;
   cost DiceType.Energy, 2;
-  talent Eula {
-    on staged {
-      :useSkill(GlacialIllumination);
-    };
+  talent Eula;
+  on staged {
+    :useSkill(GlacialIllumination);
   };
 };

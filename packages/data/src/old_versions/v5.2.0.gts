@@ -150,23 +150,22 @@ define summon {
  * 如果装备有此牌的久岐忍生命值不多于5，则该角色造成的伤害+1。
  * （牌组中包含久岐忍，才能加入牌组）
  */
-define card {
+define equipment {
   id 214111 as private ToWardWeakness;
   until "v5.2.0";
   cost DiceType.Electro, 3;
   cost DiceType.Energy, 2;
-  talent KukiShinobu {
-    on staged {
-      :useSkill(GyoeiNarukamiKariyamaRite);
-    };
-    on beforeDefeated {
-      usage perRound, 1;
-      :immune(1);
-    };
-    on increaseSkillDamage {
-      when :( :e.source.cast<"character">().health <= 5 );
-      :e.increaseDamage(1);
-    };
+  talent KukiShinobu;
+  on staged {
+    :useSkill(GyoeiNarukamiKariyamaRite);
+  };
+  on beforeDefeated {
+    usage perRound, 1;
+    :immune(1);
+  };
+  on increaseSkillDamage {
+    when :( :e.source.cast<"character">().health <= 5 );
+    :e.increaseDamage(1);
   };
 };
 

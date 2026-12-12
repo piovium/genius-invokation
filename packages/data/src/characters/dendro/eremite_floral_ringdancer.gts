@@ -62,7 +62,7 @@ define combatStatus {
  * [1270321: 藤蔓锋鳞] (1*Aligned, 1*Energy) 造成1点草元素伤害。
  * [2270312: ] ()
  */
-define card {
+define equipment {
   id 127032 as SpiritOfOmenDendroSpiritserpent;
   since "v5.1.0";
   undiscoverable;
@@ -84,18 +84,18 @@ define card {
         :consumeUsage(1);
       }
     };
-    on switchActive {
-      when :<boolean>(
-        :e.switchInfo.to.id === :self.master.id &&
-          !!:query(
-            $.my.character
-              .def(EremiteFloralRingdancer)
-              .has($.equipped.def(SpiritSerpentsSwirl)),
-          )
-      );
-      usage perRound, 1;
-      :damage(DamageType.Dendro, 1);
-    };
+  };
+  on switchActive {
+    when :<boolean>(
+      :e.switchInfo.to.id === :self.master.id &&
+        !!:query(
+          $.my.character
+            .def(EremiteFloralRingdancer)
+            .has($.equipped.def(SpiritSerpentsSwirl)),
+        )
+    );
+    usage perRound, 1;
+    :damage(DamageType.Dendro, 1);
   };
 };
 
@@ -204,13 +204,12 @@ define character {
  * 装备有此牌的镀金旅团·叶轮舞者在场，我方装备了厄灵·草之灵蛇的角色切换至出战时：造成1点草元素伤害。（每回合1次）
  * （牌组中包含镀金旅团·叶轮舞者，才能加入牌组）
  */
-define card {
+define equipment {
   id 227031 as SpiritSerpentsSwirl;
   since "v5.1.0";
   cost DiceType.Dendro, 3;
-  talent EremiteFloralRingdancer {
-    on staged {
-      :useSkill(SpiralingWhirl);
-    };
+  talent EremiteFloralRingdancer;
+  on staged {
+    :useSkill(SpiralingWhirl);
   };
 };

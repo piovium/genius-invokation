@@ -29,19 +29,18 @@ import {
  * 对角色打出「天赋」或角色使用技能时：少花费1个冰元素。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312101 as BrokenRimesEcho;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Cryo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Cryo, 1);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Cryo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Cryo, 1);
   };
 };
 
@@ -53,19 +52,18 @@ define card {
  * 对角色打出「天赋」或角色使用技能时：少花费1个水元素。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312201 as WinestainedTricorne;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Hydro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Hydro, 1);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Hydro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Hydro, 1);
   };
 };
 
@@ -77,19 +75,18 @@ define card {
  * 对角色打出「天赋」或角色使用技能时：少花费1个火元素。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312301 as WitchsScorchingHat;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Pyro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Pyro, 1);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Pyro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Pyro, 1);
   };
 };
 
@@ -101,19 +98,18 @@ define card {
  * 对角色打出「天赋」或角色使用技能时：少花费1个雷元素。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312401 as ThunderSummonersCrown;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Electro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Electro, 1);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Electro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Electro, 1);
   };
 };
 
@@ -125,19 +121,18 @@ define card {
  * 对角色打出「天赋」或角色使用技能时：少花费1个风元素。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312501 as ViridescentVenerersDiadem;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Anemo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Anemo, 1);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Anemo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Anemo, 1);
   };
 };
 
@@ -149,19 +144,18 @@ define card {
  * 对角色打出「天赋」或角色使用技能时：少花费1个岩元素。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312601 as MaskOfSolitudeBasalt;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Geo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Geo, 1);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Geo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Geo, 1);
   };
 };
 
@@ -173,19 +167,18 @@ define card {
  * 对角色打出「天赋」或角色使用技能时：少花费1个草元素。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312701 as LaurelCoronet;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Dendro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Dendro, 1);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Dendro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Dendro, 1);
   };
 };
 
@@ -198,22 +191,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出冰元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312102 as BlizzardStrayer;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Cryo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Cryo, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Cryo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Cryo, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
   };
 };
 
@@ -226,22 +218,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出水元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312202 as HeartOfDepth;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Hydro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Hydro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Hydro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Hydro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
   };
 };
 
@@ -254,22 +245,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出火元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312302 as CrimsonWitchOfFlames;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Pyro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Pyro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Pyro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Pyro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
   };
 };
 
@@ -282,22 +272,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出雷元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312402 as ThunderingFury;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Electro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Electro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Electro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Electro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
   };
 };
 
@@ -310,22 +299,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出风元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312502 as ViridescentVenerer;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Anemo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Anemo, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Anemo, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Anemo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Anemo, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Anemo, 2);
   };
 };
 
@@ -338,22 +326,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出岩元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312602 as ArchaicPetra;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Geo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Geo, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Geo, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Geo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Geo, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Geo, 2);
   };
 };
 
@@ -366,22 +353,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出草元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312702 as DeepwoodMemories;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Dendro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Dendro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Dendro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Dendro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Dendro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Dendro, 2);
   };
 };
 
@@ -393,16 +379,15 @@ define card {
  * 角色使用「普通攻击」后：治疗自身1点。（每回合至多3次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312001 as AdventurersBandana;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      usage perRound, 3;
-      :heal(1, :self.master);
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    usage perRound, 3;
+    :heal(1, :self.master);
   };
 };
 
@@ -414,16 +399,15 @@ define card {
  * 角色使用「元素战技」后：治疗自身2点。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312002 as LuckyDogsSilverCirclet;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("elemental") );
-      usage perRound, 1;
-      :heal(2, :self.master);
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("elemental") );
+    usage perRound, 1;
+    :heal(2, :self.master);
   };
 };
 
@@ -435,16 +419,15 @@ define card {
  * 角色使用「元素爆发」后：治疗所有我方角色1点。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312003 as TravelingDoctorsHandkerchief;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("burst") );
-      usage perRound, 1;
-      :heal(1, $.my.character);
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("burst") );
+    usage perRound, 1;
+    :heal(1, $.my.character);
   };
 };
 
@@ -456,19 +439,18 @@ define card {
  * 敌方角色被击倒后：如果所附属角色为「出战角色」，则生成2个万能元素。（整场牌局限制3次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312004 as GamblersEarrings;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on defeated {
-      when :( :self.master.isActive() && !:e.target.isMine() );
-      listenTo all;
-      usage 3 {
-        autoDispose false;
-      };
-      :generateDice(DiceType.Omni, 2);
+  artifact;
+  on defeated {
+    when :( :self.master.isActive() && !:e.target.isMine() );
+    listenTo all;
+    usage 3 {
+      autoDispose false;
     };
+    :generateDice(DiceType.Omni, 2);
   };
 };
 
@@ -480,16 +462,15 @@ define card {
  * 角色引发元素反应后：生成1个此角色元素类型的元素骰。（每回合至多3次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312005 as InstructorsCap;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on useSkill {
-      when :( :hasPhaseReaction("my") );
-      usage perRound, 3;
-      :generateDice(:self.master.element(), 1);
-    };
+  artifact;
+  on useSkill {
+    when :( :hasPhaseReaction("my") );
+    usage perRound, 3;
+    :generateDice(:self.master.element(), 1);
   };
 };
 
@@ -501,16 +482,15 @@ define card {
  * 角色使用「元素爆发」后：所有我方后台角色获得1点充能。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312006 as ExilesCirclet;
   since "v3.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("burst") );
-      usage perRound, 1;
-      :gainEnergy(1, $.my.standby);
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("burst") );
+    usage perRound, 1;
+    :gainEnergy(1, $.my.standby);
   };
 };
 
@@ -522,18 +502,17 @@ define card {
  * 其他我方角色使用「元素爆发」后：所附属角色获得1点充能。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312007 as OrnateKabuto;
   since "v3.5.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on useSkill {
-      when :(
-        :e.skill.caller.id !== :self.master.id && :e.isSkillType("burst")
-      );
-      listenTo samePlayer;
-      :gainEnergy(1, :self.master);
-    };
+  artifact;
+  on useSkill {
+    when :(
+      :e.skill.caller.id !== :self.master.id && :e.isSkillType("burst")
+    );
+    listenTo samePlayer;
+    :gainEnergy(1, :self.master);
   };
 };
 
@@ -546,23 +525,22 @@ define card {
  * 角色使用「元素爆发」造成的伤害+2。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312008 as EmblemOfSeveredFate;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on useSkill {
-      when :(
-        :e.skill.caller.id !== :self.master.id && :e.isSkillType("burst")
-      );
-      listenTo samePlayer;
-      :gainEnergy(1, :self.master);
-    };
-    on increaseSkillDamage {
-      when :( :e.viaSkillType("burst") );
-      usage perRound, 1;
-      :e.increaseDamage(2);
-    };
+  artifact;
+  on useSkill {
+    when :(
+      :e.skill.caller.id !== :self.master.id && :e.isSkillType("burst")
+    );
+    listenTo samePlayer;
+    :gainEnergy(1, :self.master);
+  };
+  on increaseSkillDamage {
+    when :( :e.viaSkillType("burst") );
+    usage perRound, 1;
+    :e.increaseDamage(2);
   };
 };
 
@@ -585,14 +563,13 @@ define status {
  * 行动阶段开始时：为角色附属「重嶂不移」。（提供2点护盾，保护该角色。）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312009 as GeneralsAncientHelm;
   since "v3.5.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on actionPhase {
-      :characterStatus(UnmovableMountain, :self.master);
-    };
+  artifact;
+  on actionPhase {
+    :characterStatus(UnmovableMountain, :self.master);
   };
 };
 
@@ -605,19 +582,18 @@ define card {
  * 角色受到伤害后：如果所附属角色为「出战角色」，则生成1个此角色元素类型的元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312010 as TenacityOfTheMillelith;
   since "v3.7.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on actionPhase {
-      :characterStatus(UnmovableMountain, :self.master);
-    };
-    on damaged {
-      when :( :self.master.isActive() );
-      usage perRound, 1;
-      :generateDice(:self.master.element(), 1);
-    };
+  artifact;
+  on actionPhase {
+    :characterStatus(UnmovableMountain, :self.master);
+  };
+  on damaged {
+    when :( :self.master.isActive() );
+    usage perRound, 1;
+    :generateDice(:self.master.element(), 1);
   };
 };
 
@@ -629,16 +605,15 @@ define card {
  * 对角色打出「天赋」或角色使用「普通攻击」时：少花费1个元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312011 as ThunderingPoise;
   since "v3.7.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductOmniDice {
-      when :( :e.isSkillOrTalentOf(:self.master, "normal") );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  artifact;
+  on deductOmniDice {
+    when :( :e.isSkillOrTalentOf(:self.master, "normal") );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -666,20 +641,19 @@ define status {
  * 角色被切换为「出战角色」后：本回合中，角色「普通攻击」造成的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312012 as VermillionHereafter;
   since "v3.7.0";
   cost DiceType.Void, 3;
-  artifact {
-    on deductOmniDice {
-      when :( :e.isSkillOrTalentOf(:self.master, "normal") );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
-    on switchActive {
-      when :( :self.master.id === :e.switchInfo.to.id );
-      :characterStatus(VermillionHereafterEffect, :self.master);
-    };
+  artifact;
+  on deductOmniDice {
+    when :( :e.isSkillOrTalentOf(:self.master, "normal") );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
+  };
+  on switchActive {
+    when :( :self.master.id === :e.switchInfo.to.id );
+    :characterStatus(VermillionHereafterEffect, :self.master);
   };
 };
 
@@ -691,16 +665,15 @@ define card {
  * 对角色打出「天赋」或角色使用「元素战技」时：少花费1个元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312013 as CapriciousVisage;
   since "v3.7.0";
   cost DiceType.Void, 2;
-  artifact {
-    on deductOmniDice {
-      when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  artifact;
+  on deductOmniDice {
+    when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -713,23 +686,22 @@ define card {
  * 如果角色具有至少2点充能，就使角色「普通攻击」和「元素战技」造成的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312014 as ShimenawasReminiscence;
   since "v3.7.0";
   cost DiceType.Void, 3;
-  artifact {
-    on deductOmniDice {
-      when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
-    on increaseSkillDamage {
-      when :(
-        :self.master.energy >= 2 &&
-          (:e.viaSkillType("normal") || :e.viaSkillType("elemental"))
-      );
-      :e.increaseDamage(1);
-    };
+  artifact;
+  on deductOmniDice {
+    when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
+  };
+  on increaseSkillDamage {
+    when :(
+      :self.master.energy >= 2 &&
+        (:e.viaSkillType("normal") || :e.viaSkillType("elemental"))
+    );
+    :e.increaseDamage(1);
   };
 };
 
@@ -743,31 +715,30 @@ define card {
  * （角色最多装备1件「圣遗物」）
  * 【此卡含描述变量】
  */
-define card {
+define equipment {
   id 312015 as CrownOfWatatsumi;
   since "v4.1.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    variable healedPts, 0 {
-      visible false;
-    };
-    variable bubble, 0 { range 2; };
-    replaceDescription "[GCG_TOKEN_SHIELD]",
-      ((_, self) => self.variables.healedPts);
-    on healed {
-      listenTo samePlayer;
-      :variables.healedPts += :e.value;
-      const totalPts = :variables.healedPts;
-      const generatedBubbleCount = Math.floor(totalPts / 3);
-      const restPts = totalPts % 3;
-      :variables.bubble += generatedBubbleCount;
-      :variables.healedPts = restPts;
-    };
-    on increaseSkillDamage {
-      const bubbleCount = :variables.bubble;
-      :variables.bubble = 0;
-      :e.increaseDamage(bubbleCount);
-    };
+  artifact;
+  variable healedPts, 0 {
+    visible false;
+  };
+  variable bubble, 0 { range 2; };
+  replaceDescription "[GCG_TOKEN_SHIELD]",
+    ((_, self) => self.variables.healedPts);
+  on healed {
+    listenTo samePlayer;
+    :variables.healedPts += :e.value;
+    const totalPts = :variables.healedPts;
+    const generatedBubbleCount = Math.floor(totalPts / 3);
+    const restPts = totalPts % 3;
+    :variables.bubble += generatedBubbleCount;
+    :variables.healedPts = restPts;
+  };
+  on increaseSkillDamage {
+    const bubbleCount = :variables.bubble;
+    :variables.bubble = 0;
+    :e.increaseDamage(bubbleCount);
   };
 };
 
@@ -782,34 +753,33 @@ define card {
  * （角色最多装备1件「圣遗物」）
  * 【此卡含描述变量】
  */
-define card {
+define equipment {
   id 312016 as OceanhuedClam;
   since "v4.2.0";
   cost DiceType.Void, 3;
-  artifact {
-    variable healedPts, 0 {
-      visible false;
-    };
-    variable bubble, 0 { range 2; };
-    replaceDescription "[GCG_TOKEN_SHIELD]",
-      ((_, self) => self.variables.healedPts);
-    on staged {
-      :heal(2, :e.targets[0]);
-    };
-    on healed {
-      listenTo samePlayer;
-      :variables.healedPts += :e.value;
-      const totalPts = :variables.healedPts;
-      const generatedBubbleCount = Math.floor(totalPts / 3);
-      const restPts = totalPts % 3;
-      :variables.bubble += generatedBubbleCount;
-      :variables.healedPts = restPts;
-    };
-    on increaseSkillDamage {
-      const bubbleCount = :variables.bubble;
-      :variables.bubble = 0;
-      :e.increaseDamage(bubbleCount);
-    };
+  artifact;
+  variable healedPts, 0 {
+    visible false;
+  };
+  variable bubble, 0 { range 2; };
+  replaceDescription "[GCG_TOKEN_SHIELD]",
+    ((_, self) => self.variables.healedPts);
+  on staged {
+    :heal(2, :e.targets[0]);
+  };
+  on healed {
+    listenTo samePlayer;
+    :variables.healedPts += :e.value;
+    const totalPts = :variables.healedPts;
+    const generatedBubbleCount = Math.floor(totalPts / 3);
+    const restPts = totalPts % 3;
+    :variables.bubble += generatedBubbleCount;
+    :variables.healedPts = restPts;
+  };
+  on increaseSkillDamage {
+    const bubbleCount = :variables.bubble;
+    :variables.bubble = 0;
+    :e.increaseDamage(bubbleCount);
   };
 };
 
@@ -822,22 +792,21 @@ define card {
  * 所附属角色为出战角色期间，敌方受到元素反应伤害时：抓1张牌。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312017 as ShadowOfTheSandKing;
   since "v4.2.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on staged {
-      :drawCards(1);
-    };
-    on damaged {
-      when :(
-        !:e.target.isMine() && :self.master.isActive() && :e.reactions.length > 0
-      );
-      listenTo all;
-      usage perRound, 1;
-      :drawCards(1);
-    };
+  artifact;
+  on staged {
+    :drawCards(1);
+  };
+  on damaged {
+    when :(
+      !:e.target.isMine() && :self.master.isActive() && :e.reactions.length > 0
+    );
+    listenTo all;
+    usage perRound, 1;
+    :drawCards(1);
   };
 };
 
@@ -850,30 +819,29 @@ define card {
  * 所附属角色为出战角色期间，敌方受到元素反应伤害时：抓1张牌。（每回合至多2次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312018 as GildedDreams;
   since "v4.3.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on staged {
-      const diceType = :e.targets[0].element();
-      const elementKinds = new Set(
-        :queryAll($.my.character.includesDefeated).map((ch) => ch.element()),
-      );
-      if (elementKinds.size >= 3) {
-        :generateDice(diceType, 2);
-      } else {
-        :generateDice(diceType, 1);
-      }
-    };
-    on damaged {
-      when :(
-        !:e.target.isMine() && :self.master.isActive() && :e.reactions.length > 0
-      );
-      listenTo all;
-      usage perRound, 2;
-      :drawCards(1);
-    };
+  artifact;
+  on staged {
+    const diceType = :e.targets[0].element();
+    const elementKinds = new Set(
+      :queryAll($.my.character.includesDefeated).map((ch) => ch.element()),
+    );
+    if (elementKinds.size >= 3) {
+      :generateDice(diceType, 2);
+    } else {
+      :generateDice(diceType, 1);
+    }
+  };
+  on damaged {
+    when :(
+      !:e.target.isMine() && :self.master.isActive() && :e.reactions.length > 0
+    );
+    listenTo all;
+    usage perRound, 2;
+    :drawCards(1);
   };
 };
 
@@ -885,15 +853,14 @@ define card {
  * 角色使用「普通攻击」后：抓1张牌。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312019 as FlowingRings;
   since "v4.3.0";
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      usage perRound, 1;
-      :drawCards(1);
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    usage perRound, 1;
+    :drawCards(1);
   };
 };
 
@@ -906,21 +873,20 @@ define card {
  * 角色使用技能后：如果我方元素骰数量不多于手牌数量，则生成1个所附属角色类型的元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312020 as EchoesOfAnOffering;
   since "v4.3.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      usage perRound, 1;
-      :drawCards(1);
-    };
-    on useSkill {
-      when :( :player.dice.length <= :player.hands.length );
-      usage perRound, 1;
-      :generateDice(:self.master.element(), 1);
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    usage perRound, 1;
+    :drawCards(1);
+  };
+  on useSkill {
+    when :( :player.dice.length <= :player.hands.length );
+    usage perRound, 1;
+    :generateDice(:self.master.element(), 1);
   };
 };
 
@@ -932,15 +898,14 @@ define card {
  * 角色受到伤害后：如果所附属角色为「出战角色」，则抓1张牌。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312021 as HeartOfKhvarenasBrilliance;
   since "v4.3.0";
-  artifact {
-    on damaged {
-      when :( :self.master.isActive() );
-      usage perRound, 1;
-      :drawCards(1);
-    };
+  artifact;
+  on damaged {
+    when :( :self.master.isActive() );
+    usage perRound, 1;
+    :drawCards(1);
   };
 };
 
@@ -952,23 +917,22 @@ define card {
  * 角色受到伤害后：如果所附属角色为「出战角色」，则抓1张牌，并且在本回合结束阶段中治疗所附属角色1点。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312022 as VourukashasGlow;
   since "v4.3.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    variable shouldHeal, 0;
-    on damaged {
-      when :( :self.master.isActive() );
-      usage perRound, 1;
-      :variables.shouldHeal += 1;
-      :drawCards(1);
-    };
-    on endPhase {
-      when :( :variables.shouldHeal );
-      :heal(1, :self.master);
-      :variables.shouldHeal = 0;
-    };
+  artifact;
+  variable shouldHeal, 0;
+  on damaged {
+    when :( :self.master.isActive() );
+    usage perRound, 1;
+    :variables.shouldHeal += 1;
+    :drawCards(1);
+  };
+  on endPhase {
+    when :( :variables.shouldHeal );
+    :heal(1, :self.master);
+    :variables.shouldHeal = 0;
   };
 };
 
@@ -982,26 +946,25 @@ define card {
  * 第2次触发：抓1张牌。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312023 as VeteransVisage;
   since "v4.4.0";
   cost DiceType.Void, 2;
-  artifact {
-    variable count, 0;
-    on roundEnd {
-      :variables.count = 0;
-    };
-    on damagedOrHealed {
-      if (:variables.count < 2) {
-        :variables.count += 1;
-        const v = :variables.count;
-        if (v === 1) {
-          :generateDice(:self.master.element(), 1);
-        } else if (v === 2) {
-          :drawCards(1);
-        }
+  artifact;
+  variable count, 0;
+  on roundEnd {
+    :variables.count = 0;
+  };
+  on damagedOrHealed {
+    if (:variables.count < 2) {
+      :variables.count += 1;
+      const v = :variables.count;
+      if (v === 1) {
+        :generateDice(:self.master.element(), 1);
+      } else if (v === 2) {
+        :drawCards(1);
       }
-    };
+    }
   };
 };
 
@@ -1014,23 +977,22 @@ define card {
  * 对角色打出「天赋」或角色使用「元素战技」时：此牌每有1点「报酬」，就将其消耗，以少花费1个元素骰。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312025 as GoldenTroupesReward;
   since "v4.5.0";
-  artifact {
-    variable reward, 0 { range 2; };
-    on endPhase {
-      when :( !:self.master.isActive() );
-      :variables.reward += 1;
-    };
-    on deductOmniDice {
-      when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
-      const reward = :variables.reward;
-      const currentCost = :e.diceCostSize();
-      const deduced = Math.min(reward, currentCost);
-      :e.deductOmniCost(deduced);
-      :variables.reward -= deduced;
-    };
+  artifact;
+  variable reward, 0 { range 2; };
+  on endPhase {
+    when :( !:self.master.isActive() );
+    :variables.reward += 1;
+  };
+  on deductOmniDice {
+    when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
+    const reward = :variables.reward;
+    const currentCost = :e.diceCostSize();
+    const deduced = Math.min(reward, currentCost);
+    :e.deductOmniCost(deduced);
+    :variables.reward -= deduced;
   };
 };
 
@@ -1058,26 +1020,25 @@ define combatStatus {
  * 行动阶段开始时：如果「花冠水晶」数量为2，则本回合内下次我方引发元素反应时伤害额外+2。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312027 as AmethystCrown;
   since "v4.6.0";
   cost DiceType.Aligned, 0;
-  artifact {
-    variable crystal, 0 { range 2; };
-    on damaged {
-      when :(
-        :variables.crystal < 2 &&
-          !:e.target.isMine() &&
-          (:e.types.includes(DamageType.Dendro) ||
-            :e.hasReactionRelatedTo(DamageType.Dendro))
-      );
-      listenTo all;
-      :variables.crystal += 1;
-    };
-    on actionPhase {
-      when :( :variables.crystal === 2 );
-      :combatStatus(AmethystCrownInEffect);
-    };
+  artifact;
+  variable crystal, 0 { range 2; };
+  on damaged {
+    when :(
+      :variables.crystal < 2 &&
+        !:e.target.isMine() &&
+        (:e.types.includes(DamageType.Dendro) ||
+          :e.hasReactionRelatedTo(DamageType.Dendro))
+    );
+    listenTo all;
+    :variables.crystal += 1;
+  };
+  on actionPhase {
+    when :( :variables.crystal === 2 );
+    :combatStatus(AmethystCrownInEffect);
   };
 };
 
@@ -1092,26 +1053,25 @@ define card {
  * 第4次触发：生成1个此角色类型的元素骰。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312024 as MarechausseeHunter;
   since "v4.7.0";
   cost DiceType.Void, 3;
-  artifact {
-    variable count, 0;
-    on roundEnd {
-      :variables.count = 0;
-    };
-    on damagedOrHealed {
-      if (:variables.count < 4) {
-        :variables.count += 1;
-        const v = :variables.count;
-        if (v === 1 || v === 4) {
-          :generateDice(:self.master.element(), 1);
-        } else if (v === 2) {
-          :drawCards(1);
-        }
+  artifact;
+  variable count, 0;
+  on roundEnd {
+    :variables.count = 0;
+  };
+  on damagedOrHealed {
+    if (:variables.count < 4) {
+      :variables.count += 1;
+      const v = :variables.count;
+      if (v === 1 || v === 4) {
+        :generateDice(:self.master.element(), 1);
+      } else if (v === 2) {
+        :drawCards(1);
       }
-    };
+    }
   };
 };
 
@@ -1124,24 +1084,23 @@ define card {
  * 对角色打出「天赋」或角色使用「元素战技」时：此牌每有1点「报酬」，就将其消耗，以少花费1个元素骰。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312026 as GoldenTroupe;
   since "v4.7.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    variable reward, 0 { range 4; };
-    on endPhase {
-      when :( !:self.master.isActive() );
-      :variables.reward += 2;
-    };
-    on deductOmniDice {
-      when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
-      const reward = :variables.reward;
-      const currentCost = :e.diceCostSize();
-      const deduced = Math.min(reward, currentCost);
-      :e.deductOmniCost(deduced);
-      :variables.reward -= deduced;
-    };
+  artifact;
+  variable reward, 0 { range 4; };
+  on endPhase {
+    when :( !:self.master.isActive() );
+    :variables.reward += 2;
+  };
+  on deductOmniDice {
+    when :( :e.isSkillOrTalentOf(:self.master, "elemental") );
+    const reward = :variables.reward;
+    const currentCost = :e.diceCostSize();
+    const deduced = Math.min(reward, currentCost);
+    :e.deductOmniCost(deduced);
+    :variables.reward -= deduced;
   };
 };
 
@@ -1154,35 +1113,34 @@ define card {
  * 行动阶段开始或我方触发元素反应时：如果「花冠水晶」数量为5，则生成1个万能元素，并抓1张牌。（每回合2次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312028 as FlowerOfParadiseLost;
   since "v4.7.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    variable crystal, 0;
-    on damaged {
-      when :(
-        :variables.crystal < 5 &&
-          !:e.target.isMine() &&
-          (:e.types.includes(DamageType.Dendro) ||
-            :e.hasReactionRelatedTo(DamageType.Dendro))
-      );
-      listenTo all;
-      :variables.crystal += 1;
-    };
-    on actionPhase {
-      when :( :variables.crystal === 5 );
-      usage perRound, 2 { name "usagePerRound1"; };
-      :generateDice(DiceType.Omni, 1);
-      :drawCards(1);
-    };
-    on reaction {
-      when :( :variables.crystal === 5 && :e.caller.isMine() );
-      listenTo all;
-      usage perRound, 2 { name "usagePerRound1"; };
-      :generateDice(DiceType.Omni, 1);
-      :drawCards(1);
-    };
+  artifact;
+  variable crystal, 0;
+  on damaged {
+    when :(
+      :variables.crystal < 5 &&
+        !:e.target.isMine() &&
+        (:e.types.includes(DamageType.Dendro) ||
+          :e.hasReactionRelatedTo(DamageType.Dendro))
+    );
+    listenTo all;
+    :variables.crystal += 1;
+  };
+  on actionPhase {
+    when :( :variables.crystal === 5 );
+    usage perRound, 2 { name "usagePerRound1"; };
+    :generateDice(DiceType.Omni, 1);
+    :drawCards(1);
+  };
+  on reaction {
+    when :( :variables.crystal === 5 && :e.caller.isMine() );
+    listenTo all;
+    usage perRound, 2 { name "usagePerRound1"; };
+    :generateDice(DiceType.Omni, 1);
+    :drawCards(1);
   };
 };
 
@@ -1194,15 +1152,14 @@ define card {
  * 角色使用「普通攻击」时：如果我方手牌数量不多于2，则少消耗1个元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312029 as GladiatorsTriumphus;
   since "v4.8.0";
-  artifact {
-    on deductOmniDiceSkill {
-      when :( :e.isSkillType("normal") && :player.hands.length <= 2 );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  artifact;
+  on deductOmniDiceSkill {
+    when :( :e.isSkillType("normal") && :player.hands.length <= 2 );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -1214,7 +1171,7 @@ define card {
  * 角色受到伤害后：如果所附属角色为「出战角色」，则生成1个此角色元素类型的元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 133086 as FakeTenacityOfTheMillelith; // 骗骗花
   reserved;
 };
@@ -1227,7 +1184,7 @@ define card {
  * 所附属角色为出战角色期间，敌方受到元素反应伤害时：抓1张牌。（每回合至多2次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 133095 as FakeGildedDreams; // 骗骗花
   reserved;
 };
@@ -1256,20 +1213,19 @@ define status {
  * 我方切换到所附属角色后：舍弃1张当前元素骰费用最高的手牌，将2个元素骰转换为万能元素，并使角色下次使用技能或打出「天赋」时少花费1个元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312030 as ConductorsTopHat;
   since "v5.1.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on switchActive {
-      when :(
-        :e.switchInfo.to.id === :self.master.id && :player.hands.length > 0
-      );
-      usage perRound, 1;
-      :discardMaxCostHands(1);
-      :convertDice(DiceType.Omni, 2);
-      :characterStatus(ConductorsTopHatInEffect, :self.master);
-    };
+  artifact;
+  on switchActive {
+    when :(
+      :e.switchInfo.to.id === :self.master.id && :player.hands.length > 0
+    );
+    usage perRound, 1;
+    :discardMaxCostHands(1);
+    :convertDice(DiceType.Omni, 2);
+    :characterStatus(ConductorsTopHatInEffect, :self.master);
   };
 };
 
@@ -1281,21 +1237,20 @@ define card {
  * 附属角色受到圣遗物以外的治疗后：治疗我方受伤最多的角色1点。（每回合至多触发2次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312031 as MaidensFadingBeauty;
   since "v5.2.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on healed {
-      when :(
-        !(
-          :e.source.definition.type === "equipment" &&
-          :e.source.definition.tags.includes("artifact")
-        )
-      );
-      usage perRound, 2;
-      :heal(1, $.macros.myMostInjured);
-    };
+  artifact;
+  on healed {
+    when :(
+      !(
+        :e.source.definition.type === "equipment" &&
+        :e.source.definition.tags.includes("artifact")
+      )
+    );
+    usage perRound, 2;
+    :heal(1, $.macros.myMostInjured);
   };
 };
 
@@ -1307,15 +1262,14 @@ define card {
  * 附属角色使用特技后：获得1点充能。（每回合1次)
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312032 as DemonwarriorsFeatherMask;
   since "v5.3.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on useTechnique {
-      usage perRound, 1;
-      :gainEnergy(1, :self.master);
-    };
+  artifact;
+  on useTechnique {
+    usage perRound, 1;
+    :gainEnergy(1, :self.master);
   };
 };
 
@@ -1345,15 +1299,14 @@ define status {
  * 附属角色消耗「夜魂值」后：该角色下次技能或特技造成伤害+1。（每回合2次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312033 as CrownOfTheSaints;
   since "v5.7.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on consumeNightsoul {
-      usage perRound, 2;
-      :characterStatus(CrownOfTheSaintsInEffect, :self.master);
-    };
+  artifact;
+  on consumeNightsoul {
+    usage perRound, 2;
+    :characterStatus(CrownOfTheSaintsInEffect, :self.master);
   };
 };
 
@@ -1365,16 +1318,15 @@ define card {
  * 附属角色消耗「夜魂值」后：使我方充能未满的一个角色获得1点充能，重复1次。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312034 as ScrollOfTheHeroOfCinderCity;
   since "v5.7.0";
   cost DiceType.Void, 3;
-  artifact {
-    on consumeNightsoul {
-      usage perRound, 1;
-      :gainEnergy(1, $.macros.myFirstEnergyNotFull);
-      :gainEnergy(1, $.macros.myFirstEnergyNotFull);
-    };
+  artifact;
+  on consumeNightsoul {
+    usage perRound, 1;
+    :gainEnergy(1, $.macros.myFirstEnergyNotFull);
+    :gainEnergy(1, $.macros.myFirstEnergyNotFull);
   };
 };
 
@@ -1402,16 +1354,15 @@ define status {
  * 我方触发燃烧反应后：敌方当前出战角色下次受到的伤害+1。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312035 as CrownlessCrown;
   since "v5.8.0";
-  artifact {
-    on reaction {
-      when :( :e.caller.isMine() && :e.type === Reaction.Burning );
-      listenTo all;
-      usage perRound, 1;
-      :characterStatus(CrownlessCrownInEffect, $.macros.oppActivePrioritized);
-    };
+  artifact;
+  on reaction {
+    when :( :e.caller.isMine() && :e.type === Reaction.Burning );
+    listenTo all;
+    usage perRound, 1;
+    :characterStatus(CrownlessCrownInEffect, $.macros.oppActivePrioritized);
   };
 };
 
@@ -1423,14 +1374,13 @@ define card {
  * 附属角色使用技能后：双方出战角色附属1层生命之契。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312036 as WhimsicalDanceOfTheWithered;
   since "v5.8.0";
-  artifact {
-    on useSkill {
-      usage perRound, 1;
-      :characterStatus(BondOfLife, $.my.active.union($.opp.active));
-    };
+  artifact;
+  on useSkill {
+    usage perRound, 1;
+    :characterStatus(BondOfLife, $.my.active.union($.opp.active));
   };
 };
 
@@ -1456,15 +1406,14 @@ define status {
  * 附属角色使用元素爆发后：我方下一个角色本回合内造成的伤害+1。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312037 as RoyalMasque;
   since "v6.0.0";
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("burst") && :query($.my.next) );
-      usage perRound, 1;
-      :characterStatus(RoyalMasqueInEffect, $.my.next);
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("burst") && :query($.my.next) );
+    usage perRound, 1;
+    :characterStatus(RoyalMasqueInEffect, $.my.next);
   };
 };
 
@@ -1476,20 +1425,19 @@ define card {
  * 我方燃烧烈焰以及造成的燃烧反应伤害+1。（每回合2次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312038 as UnfinishedReverie;
   since "v6.0.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on increaseDamage {
-      when :(
-        :e.getReaction() === Reaction.Burning ||
-          :e.source.definition.id === BurningFlame
-      );
-      listenTo samePlayer;
-      usage perRound, 2;
-      :e.increaseDamage(1);
-    };
+  artifact;
+  on increaseDamage {
+    when :(
+      :e.getReaction() === Reaction.Burning ||
+        :e.source.definition.id === BurningFlame
+    );
+    listenTo samePlayer;
+    usage perRound, 2;
+    :e.increaseDamage(1);
   };
 };
 
@@ -1514,16 +1462,15 @@ define combatStatus {
  * 附属角色使用技能后：我方所有角色附属1层生命之契，下次我方角色使用技能时少花费1个元素骰。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312039 as FragmentOfHarmonicWhimsy;
   since "v6.0.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on useSkill {
-      usage perRound, 1;
-      :characterStatus(BondOfLife, $.my.character);
-      :combatStatus(HarmoniousSymphonyPreludeInEffect);
-    };
+  artifact;
+  on useSkill {
+    usage perRound, 1;
+    :characterStatus(BondOfLife, $.my.character);
+    :combatStatus(HarmoniousSymphonyPreludeInEffect);
   };
 };
 
@@ -1535,16 +1482,15 @@ define card {
  * 附属角色使用「元素战技」后：冒险1次。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312040 as FellDragonsMonocle;
   since "v6.1.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    on useSkill {
-      when :( :e.isSkillType("elemental") );
-      usage perRound, 1;
-      :adventure();
-    };
+  artifact;
+  on useSkill {
+    when :( :e.isSkillType("elemental") );
+    usage perRound, 1;
+    :adventure();
   };
 };
 
@@ -1572,18 +1518,17 @@ define combatStatus {
  * 所附属角色使用「元素爆发」后：我方角色下3次造成的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312041 as NoblesseOblige;
   since "v6.1.0";
   cost DiceType.Void, 3;
-  artifact {
-    on staged {
-      :gainEnergy(1, :e.targets[0]);
-    };
-    on useSkill {
-      when :( :e.isSkillType("burst") );
-      :combatStatus(NoblesseObligeInEffect);
-    };
+  artifact;
+  on staged {
+    :gainEnergy(1, :e.targets[0]);
+  };
+  on useSkill {
+    when :( :e.isSkillType("burst") );
+    :combatStatus(NoblesseObligeInEffect);
   };
 };
 
@@ -1596,19 +1541,18 @@ define card {
  * 如果我方已经完成过冒险，则所附属角色造成的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312043 as NymphsDream;
   since "v6.2.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on useSkill {
-      usage perRound, 2;
-      :adventure();
-    };
-    on increaseSkillDamage {
-      when :( :query($.my.combatStatus.def(AdventureCompleted)) );
-      :e.increaseDamage(1);
-    };
+  artifact;
+  on useSkill {
+    usage perRound, 2;
+    :adventure();
+  };
+  on increaseSkillDamage {
+    when :( :query($.my.combatStatus.def(AdventureCompleted)) );
+    :e.increaseDamage(1);
   };
 };
 
@@ -1621,21 +1565,20 @@ define card {
  * 附属角色下落攻击后：生成1层高效切换。（每回合1次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312044 as DyedTassel;
   since "v6.3.0";
   cost DiceType.Void, 2;
-  artifact {
-    on increaseSkillDamage {
-      when :( :isUsingChargedSkill(:e.via) );
-      usage perRound, 1;
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :isUsedPlungingSkill(:e.skill) );
-      usage perRound, 1;
-      :combatStatus(EfficientSwitch);
-    };
+  artifact;
+  on increaseSkillDamage {
+    when :( :isUsingChargedSkill(:e.via) );
+    usage perRound, 1;
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :isUsedPlungingSkill(:e.skill) );
+    usage perRound, 1;
+    :combatStatus(EfficientSwitch);
   };
 };
 
@@ -1648,30 +1591,29 @@ define card {
  * 我方仅附属角色未被击倒时：附属角色的「普通攻击」少花费1个无色元素，并且造成的伤害+1。（每回合2次）
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312045 as GladiatorsFinale;
   since "v6.6.0";
   cost DiceType.Void, 2;
-  artifact {
-    on increaseSkillDamage {
-      when :( :e.type === DamageType.Physical );
-      :e.increaseDamage(1);
-    };
-    on deductVoidDiceSkill {
-      when :(
-        :queryAll($.my.character).length === 1 && :e.isSkillType("normal")
-      );
-      usage perRound, 2;
-      :e.deductVoidCost(1);
-    };
-    on increaseDamage {
-      when :(
-        :queryAll($.my.character).length === 1 && :e.viaSkillType("normal")
-      );
-      // 减少花费和增加伤害为独立效果，各自管理可用次数
-      usage perRound, 2;
-      :e.increaseDamage(1);
-    };
+  artifact;
+  on increaseSkillDamage {
+    when :( :e.type === DamageType.Physical );
+    :e.increaseDamage(1);
+  };
+  on deductVoidDiceSkill {
+    when :(
+      :queryAll($.my.character).length === 1 && :e.isSkillType("normal")
+    );
+    usage perRound, 2;
+    :e.deductVoidCost(1);
+  };
+  on increaseDamage {
+    when :(
+      :queryAll($.my.character).length === 1 && :e.viaSkillType("normal")
+    );
+    // 减少花费和增加伤害为独立效果，各自管理可用次数
+    usage perRound, 2;
+    :e.increaseDamage(1);
   };
 };
 
@@ -1683,26 +1625,25 @@ define card {
  * 我方角色获得圣遗物以外的治疗后：此牌累积1层「渴盼」（最多累积到4层）。回合开始时，每有2层「渴盼」，治疗所附属角色1点。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312046 as RecollectionOfDaysPast;
   since "v7.1.0";
   cost DiceType.Aligned, 1;
-  artifact {
-    variable longing, 0 { range 4; };
-    on healed {
-      listenTo samePlayer;
-      when :(
-        !(
-          :e.source.definition.type === "equipment" &&
-          :e.source.definition.tags.includes("artifact")
-        )
-      );
-      :variables.longing += 1;
-    };
-    on actionPhase {
-      const longing = :variables.longing;
-      :heal(Math.floor(longing / 2), :self.master);
-    };
+  artifact;
+  variable longing, 0 { range 4; };
+  on healed {
+    listenTo samePlayer;
+    when :(
+      !(
+        :e.source.definition.type === "equipment" &&
+        :e.source.definition.tags.includes("artifact")
+      )
+    );
+    :variables.longing += 1;
+  };
+  on actionPhase {
+    const longing = :variables.longing;
+    :heal(Math.floor(longing / 2), :self.master);
   };
 }
 
@@ -1714,29 +1655,28 @@ define card {
  * 我方角色获得圣遗物以外的治疗后：此牌累积1层「渴盼」（最多累积到4层）。回合开始时，每有2层「渴盼」，治疗所附属角色1点。如果有4层「渴盼」，则额外治疗1点，并且装备角色的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312047 as SongOfDaysPast;
   since "v7.2.0";
   cost DiceType.Void, 2;
-  artifact {
-    variable longing, 0 { range 4; };
-    on healed {
-      listenTo samePlayer;
-      when :(
-        !(
-          :e.source.definition.type === "equipment" &&
-          :e.source.definition.tags.includes("artifact")
-        )
-      );
-      :variables.longing += 1;
-    };
-    on actionPhase {
-      const longing = :variables.longing;
-      :heal(Math.floor(longing / 2) + (longing >= 4 ? 1 : 0), :self.master);
-    };
-    on increaseSkillDamage {
-      when :( :variables.longing >= 4 );
-      :e.increaseDamage(1);
-    };
+  artifact;
+  variable longing, 0 { range 4; };
+  on healed {
+    listenTo samePlayer;
+    when :(
+      !(
+        :e.source.definition.type === "equipment" &&
+        :e.source.definition.tags.includes("artifact")
+      )
+    );
+    :variables.longing += 1;
+  };
+  on actionPhase {
+    const longing = :variables.longing;
+    :heal(Math.floor(longing / 2) + (longing >= 4 ? 1 : 0), :self.master);
+  };
+  on increaseSkillDamage {
+    when :( :variables.longing >= 4 );
+    :e.increaseDamage(1);
   };
 };

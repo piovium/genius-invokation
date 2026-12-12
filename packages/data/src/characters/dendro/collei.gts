@@ -138,13 +138,12 @@ define character {
  * 装备有此牌的柯莱使用了拂花偈叶的回合中，我方角色的技能引发草元素相关反应后：造成1点草元素伤害。（每回合1次）
  * （牌组中包含柯莱，才能加入牌组）
  */
-define card {
+define equipment {
   id 217011 as FloralSidewinder;
   since "v3.3.0";
   cost DiceType.Dendro, 3;
-  talent Collei {
-    on staged {
-      :useSkill(FloralBrush);
-    };
+  talent Collei;
+  on staged {
+    :useSkill(FloralBrush);
   };
 };

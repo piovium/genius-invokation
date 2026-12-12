@@ -158,13 +158,12 @@ define character {
  * 初始可用次数+1，并且使所附属角色造成的物理伤害变为火元素伤害。
  * （牌组中包含愚人众·火之债务处理人，才能加入牌组）
  */
-define card {
+define equipment {
   id 223011 as PaidInFull;
   since "v3.3.0";
   cost DiceType.Pyro, 3;
-  talent FatuiPyroAgent {
-    on staged {
-      :useSkill(Prowl);
-    };
+  talent FatuiPyroAgent;
+  on staged {
+    :useSkill(Prowl);
   };
 };

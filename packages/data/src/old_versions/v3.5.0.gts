@@ -11,15 +11,14 @@ import {
  * @description
  * 我方执行「切换角色」行动时：将此次切换视为「快速行动」而非「战斗行动」。（每回合1次）
  */
-define card {
+define support {
   id 322002 as private Katheryne;
   until "v3.5.0";
   cost DiceType.Void, 2;
-  support ally {
-    on beforeFastSwitch {
-      usage perRound, 1;
-      :e.setFastAction();
-    };
+  tags ally;
+  on beforeFastSwitch {
+    usage perRound, 1;
+    :e.setFastAction();
   };
 };
 
@@ -70,22 +69,21 @@ define combatStatus {
  * 投掷阶段：2个元素骰初始总是投出冰元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312102 as private BlizzardStrayer;
   until "v3.5.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Cryo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Cryo, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Cryo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Cryo, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
   };
 };
 
@@ -97,22 +95,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出水元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312202 as private HeartOfDepth;
   until "v3.5.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Hydro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Hydro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Hydro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Hydro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
   };
 };
 
@@ -124,22 +121,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出火元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312302 as private CrimsonWitchOfFlames;
   until "v3.5.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Pyro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Pyro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Pyro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Pyro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
   };
 };
 
@@ -151,22 +147,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出雷元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312402 as private ThunderingFury;
   until "v3.5.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Electro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Electro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Electro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Electro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
   };
 };
 
@@ -178,22 +173,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出风元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312502 as private ViridescentVenerer;
   until "v3.5.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Anemo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Anemo, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Anemo, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Anemo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Anemo, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Anemo, 2);
   };
 };
 
@@ -205,22 +199,21 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出岩元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312602 as private ArchaicPetra;
   until "v3.5.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Geo)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Geo, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Geo, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Geo)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Geo, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Geo, 2);
   };
 };
 
@@ -232,21 +225,20 @@ define card {
  * 投掷阶段：2个元素骰初始总是投出草元素。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312702 as private DeepwoodMemories;
   until "v3.5.0";
   cost DiceType.Aligned, 3;
-  artifact {
-    on deductElementDice {
-      when :(
-        :e.isSkillOrTalentOf(:self.master) &&
-          :e.canDeductCostOfType(DiceType.Dendro)
-      );
-      usage perRound, 1;
-      :e.deductCost(DiceType.Dendro, 1);
-    };
-    on roll {
-      :e.fixDice(DiceType.Dendro, 2);
-    };
+  artifact;
+  on deductElementDice {
+    when :(
+      :e.isSkillOrTalentOf(:self.master) &&
+        :e.canDeductCostOfType(DiceType.Dendro)
+    );
+    usage perRound, 1;
+    :e.deductCost(DiceType.Dendro, 1);
+  };
+  on roll {
+    :e.fixDice(DiceType.Dendro, 2);
   };
 };

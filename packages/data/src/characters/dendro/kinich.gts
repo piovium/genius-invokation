@@ -220,22 +220,21 @@ define character {
  * 装备有此牌的基尼奇切换至前台或使用悬猎·游骋高狩时：若我方手牌不多于对方，则窃取1张当前元素骰费用最高的对方手牌，然后对手抓1张牌。（每回合1次）
  * （牌组中包含基尼奇，才能加入牌组）
  */
-define card {
+define equipment {
   id 217091 as NightRealmsGiftRepaidInFull;
   since "v5.4.0";
   cost DiceType.Dendro, 1;
-  talent Kinich, none {
-    on switchActive {
-      // 对方没有手牌时不会触发该效果
-      when :(
-        :self.master.id === :e.switchInfo.to.id &&
-          :player.hands.length <= :oppPlayer.hands.length &&
-          :oppPlayer.hands.length > 0
-      );
-      usage perRound, 1;
-      const [targetCard] = :maxCostHands(1, { who: "opp" });
-      :stealHandCard(targetCard);
-      :drawCards(1, { who: "opp" });
-    };
+  talent Kinich, none;
+  on switchActive {
+    // 对方没有手牌时不会触发该效果
+    when :(
+      :self.master.id === :e.switchInfo.to.id &&
+        :player.hands.length <= :oppPlayer.hands.length &&
+        :oppPlayer.hands.length > 0
+    );
+    usage perRound, 1;
+    const [targetCard] = :maxCostHands(1, { who: "opp" });
+    :stealHandCard(targetCard);
+    :drawCards(1, { who: "opp" });
   };
 };

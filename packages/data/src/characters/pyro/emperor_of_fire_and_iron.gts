@@ -219,30 +219,29 @@ define character {
  * 我方除重甲蟹壳以外的护盾状态或护盾出战状态被移除后：装备有此牌的铁甲熔火帝皇附属2层重甲蟹壳。（每回合1次）
  * （牌组中包含铁甲熔火帝皇，才能加入牌组）
  */
-define card {
+define equipment {
   id 223041 as MoltenMail;
   since "v4.6.0";
   cost DiceType.Pyro, 1;
-  talent EmperorOfFireAndIron, none {
-    on staged {
-      :apply(DamageType.Pyro, :e.targets[0]);
+  talent EmperorOfFireAndIron, none;
+  on staged {
+    :apply(DamageType.Pyro, :e.targets[0]);
+  };
+  on entityDispose {
+    when :{
+      return (
+        (:e.entity.definition.type === "combatStatus" ||
+          :e.entity.definition.type === "status") &&
+        :e.entity.definition.id !== ArmoredCrabCarapace &&
+        :e.entity.definition.tags.includes("shield")
+      );
     };
-    on entityDispose {
-      when :{
-        return (
-          (:e.entity.definition.type === "combatStatus" ||
-            :e.entity.definition.type === "status") &&
-          :e.entity.definition.id !== ArmoredCrabCarapace &&
-          :e.entity.definition.tags.includes("shield")
-        );
-      };
-      listenTo samePlayer;
-      usage perRound, 1;
-      :characterStatus(ArmoredCrabCarapace, :self.master, {
-        overrideVariables: {
-          shield: 2,
-        },
-      });
-    };
+    listenTo samePlayer;
+    usage perRound, 1;
+    :characterStatus(ArmoredCrabCarapace, :self.master, {
+      overrideVariables: {
+        shield: 2,
+      },
+    });
   };
 };

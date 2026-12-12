@@ -161,23 +161,22 @@ define character {
  * 装备有此牌的林尼在场时，林尼自身和怪笑猫猫帽对具有火元素附着的角色造成的伤害+2。（每回合1次）
  * （牌组中包含林尼，才能加入牌组）
  */
-define card {
+define equipment {
   id 213101 as ConclusiveOvation;
   since "v4.3.0";
   cost DiceType.Pyro, 3;
-  talent Lyney {
-    on staged {
-      :useSkill(PropArrow);
-    };
-    on increaseDamage {
-      when :(
-        ([Lyney, GrinmalkinHat] as number[]).includes(
-          :e.source.definition.id,
-        ) && :e.target.aura === Aura.Pyro
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :e.increaseDamage(2);
-    };
+  talent Lyney;
+  on staged {
+    :useSkill(PropArrow);
+  };
+  on increaseDamage {
+    when :(
+      ([Lyney, GrinmalkinHat] as number[]).includes(
+        :e.source.definition.id,
+      ) && :e.target.aura === Aura.Pyro
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :e.increaseDamage(2);
   };
 };

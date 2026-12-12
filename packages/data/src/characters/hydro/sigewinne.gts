@@ -80,7 +80,7 @@ define status {
  * @description
  * 抓到此牌时：治疗所有我方角色1点，生成源水之滴。
  */
-define card {
+define eventCard {
   id 112133 as SmallBolsteringBubblebalm;
   since "v5.2.0";
   undiscoverable;
@@ -97,7 +97,7 @@ define card {
  * @description
  * 抓到此牌时：对所在阵营的出战角色造成2点水元素伤害。生成1张激愈水球·小，将其置于对方牌库顶部。
  */
-define card {
+define eventCard {
   id 112132 as MediumBolsteringBubblebalm;
   since "v5.2.0";
   undiscoverable;
@@ -114,7 +114,7 @@ define card {
  * @description
  * 抓到此牌时：治疗我方出战角色3点。生成1张激愈水球·中，将其置于对方牌库顶部第2张牌的位置。
  */
-define card {
+define eventCard {
   id 112131 as LargeBolsteringBubblebalm;
   since "v5.2.0";
   undiscoverable;
@@ -263,17 +263,16 @@ define character {
  * 装备有此牌的希格雯使用弹跳水疗法后，使我方接下来2次「元素战技」或召唤物造成的伤害+1。
  * （牌组中包含希格雯，才能加入牌组）
  */
-define card {
+define equipment {
   id 212131 as RequiresAppropriateRest;
   since "v5.2.0";
   cost DiceType.Hydro, 3;
-  talent Sigewinne {
-    on staged {
-      :useSkill(ReboundHydrotherapy);
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === ReboundHydrotherapy );
-      :combatStatus(Convalescence);
-    };
+  talent Sigewinne;
+  on staged {
+    :useSkill(ReboundHydrotherapy);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === ReboundHydrotherapy );
+    :combatStatus(Convalescence);
   };
 };

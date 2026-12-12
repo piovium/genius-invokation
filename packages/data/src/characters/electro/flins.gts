@@ -212,19 +212,18 @@ define character {
  * 我方触发月感电反应后：菲林斯获得1点充能。（每回合1次）
  * （牌组中包含菲林斯，才能加入牌组）
  */
-define card {
+define equipment {
   id 214181 as PartTheVeilOfSnow;
   since "v6.6.0";
   cost DiceType.Electro, 1;
-  talent Flins, none {
-    on staged {
-      :gainEnergy(1, :e.targets[0]);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.LunarElectroCharged );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :gainEnergy(1, :self.master);
-    };
+  talent Flins, none;
+  on staged {
+    :gainEnergy(1, :e.targets[0]);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.LunarElectroCharged );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :gainEnergy(1, :self.master);
   };
 };

@@ -22,7 +22,7 @@ import { $, DamageType, DiceType } from "@gi-tcg/core/data";
  * @description
  * 对敌方「出战角色」造成1点物理伤害，抓1张牌。
  */
-define card {
+define eventCard {
   id 116081 as CrystalShrapnel;
   since "v4.8.0";
   undiscoverable;
@@ -167,17 +167,16 @@ define character {
  * 装备有此牌的娜维娅使用技能后：抓2张裂晶弹片。（每回合1次）
  * （牌组中包含娜维娅，才能加入牌组）
  */
-define card {
+define equipment {
   id 216081 as UndisclosedDistributionChannels;
   since "v4.8.0";
   cost DiceType.Geo, 3;
-  talent Navia {
-    on staged {
-      :useSkill(CeremonialCrystalshot);
-    };
-    on useSkill {
-      usage perRound, 1;
-      :drawCards(2, { withDefinition: CrystalShrapnel });
-    };
+  talent Navia;
+  on staged {
+    :useSkill(CeremonialCrystalshot);
+  };
+  on useSkill {
+    usage perRound, 1;
+    :drawCards(2, { withDefinition: CrystalShrapnel });
   };
 };

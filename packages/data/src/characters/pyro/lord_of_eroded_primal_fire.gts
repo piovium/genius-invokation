@@ -182,22 +182,21 @@ define status {
  * 敌方打出名称不存在于本局最初牌组的牌时：所附属角色获得1点充能，下次造成的伤害+1。（每回合1次）
  * （牌组中包含蚀灭的源焰之主，才能加入牌组）
  */
-define card {
+define equipment {
   id 223051 as UndyingFury;
   since "v6.0.0";
   cost DiceType.Pyro, 1;
-  talent LordOfErodedPrimalFire, none {
-    on playCard {
-      when :{
-        if (:e.who === :self.who) {
-          return false;
-        }
-        return !:isInInitialPile(:e.card, "opp");
-      };
-      listenTo all;
-      usage perRound, 1;
-      :gainEnergy(1, :self.master);
-      :characterStatus(UndyingFuryInEffect, :self.master);
+  talent LordOfErodedPrimalFire, none;
+  on playCard {
+    when :{
+      if (:e.who === :self.who) {
+        return false;
+      }
+      return !:isInInitialPile(:e.card, "opp");
     };
+    listenTo all;
+    usage perRound, 1;
+    :gainEnergy(1, :self.master);
+    :characterStatus(UndyingFuryInEffect, :self.master);
   };
 };

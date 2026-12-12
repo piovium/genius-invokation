@@ -162,14 +162,13 @@ define character {
  * 装备有此牌的温迪生成的风域触发后，会使本回合中我方角色下次「普通攻击」少花费1个无色元素。
  * （牌组中包含温迪，才能加入牌组）
  */
-define card {
+define equipment {
   id 215031 as EmbraceOfWinds;
   since "v3.7.0";
   cost DiceType.Anemo, 3;
-  talent Venti {
-    on staged {
-      :useSkill(SkywardSonnet);
-    };
+  talent Venti;
+  on staged {
+    :useSkill(SkywardSonnet);
   };
 };
 
@@ -183,20 +182,19 @@ define card {
  * 我方召唤暴风之眼后，本回合中所附属角色下2次「普通攻击」造成的物理伤害变为风元素伤害，并且少花费2个无色元素。
  * （牌组中包含温迪，才能加入牌组）
  */
-define card {
+define equipment {
   id 215032 as TemporalWindsEulogy;
   since "v7.0.0";
   cost DiceType.Anemo, 3;
   tags hexenzirkel;
-  talent Venti, none {
-    on staged {
-      :summon(Stormeye);
-    };
-    on entityEnter {
-      when :( :e.entity.definition.id === Stormeye );
-      listenTo samePlayer;
-      :characterStatus(WindsweptFeathersInEffect, :self.master);
-    };
+  talent Venti, none;
+  on staged {
+    :summon(Stormeye);
+  };
+  on entityEnter {
+    when :( :e.entity.definition.id === Stormeye );
+    listenTo samePlayer;
+    :characterStatus(WindsweptFeathersInEffect, :self.master);
   };
 }
 

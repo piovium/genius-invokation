@@ -150,22 +150,21 @@ define character {
  * 装备有此牌的莫娜出战期间，我方引发的水元素相关反应伤害额外+2。
  * （牌组中包含莫娜，才能加入牌组）
  */
-define card {
+define equipment {
   id 212031 as ProphecyOfSubmersion;
   since "v3.3.0";
   cost DiceType.Hydro, 3;
   cost DiceType.Energy, 3;
-  talent Mona {
-    on staged {
-      :useSkill(StellarisPhantasm);
-    };
-    on increaseDamage {
-      when :(
-        :self.master.isActive() && :e.isReactionRelatedTo(DamageType.Hydro)
-      );
-      listenTo samePlayer;
-      :e.increaseDamage(2);
-    };
+  talent Mona;
+  on staged {
+    :useSkill(StellarisPhantasm);
+  };
+  on increaseDamage {
+    when :(
+      :self.master.isActive() && :e.isReactionRelatedTo(DamageType.Hydro)
+    );
+    listenTo samePlayer;
+    :e.increaseDamage(2);
   };
 };
 
@@ -179,25 +178,24 @@ define card {
  * 莫娜「普通攻击」少花费1个无色元素，并且「普通攻击」后使我方下次蒸发反应造成的伤害+2。
  * （牌组中包含莫娜，才能加入牌组）
  */
-define card {
+define equipment {
   id 212032 as GenesisOfStarsigns;
   since "v7.0.0";
   cost DiceType.Hydro, 1;
   cost DiceType.Void, 1;
   tags hexenzirkel;
-  talent Mona {
-    on staged {
-      :combatStatus(MakotoOfTheHeavenStepsInEffect);
-      :useSkill(RippleOfFate);
-    };
-    on deductVoidDiceSkill {
-      when :( :e.isSkillType("normal") );
-      :e.deductVoidCost(1);
-    };
-    on useSkill {
-      when :( :e.isSkillType("normal") );
-      :combatStatus(MakotoOfTheHeavenStepsInEffect);
-    };
+  talent Mona;
+  on staged {
+    :combatStatus(MakotoOfTheHeavenStepsInEffect);
+    :useSkill(RippleOfFate);
+  };
+  on deductVoidDiceSkill {
+    when :( :e.isSkillType("normal") );
+    :e.deductVoidCost(1);
+  };
+  on useSkill {
+    when :( :e.isSkillType("normal") );
+    :combatStatus(MakotoOfTheHeavenStepsInEffect);
   };
 }
 

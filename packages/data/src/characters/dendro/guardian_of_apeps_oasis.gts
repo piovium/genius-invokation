@@ -92,7 +92,7 @@ define summon {
  * @description
  * 打出此牌或舍弃此牌时：召唤一个独立的增殖生命体。
  */
-define card {
+define eventCard {
   id 127021 as AwakenMyKindred;
   undiscoverable;
   cost DiceType.Dendro, 2;
@@ -290,27 +290,26 @@ define character {
  * 装备有此牌的阿佩普的绿洲守望者在场时:我方增殖生命体造成的伤害+1。
  * （牌组中包含阿佩普的绿洲守望者，才能加入牌组）
  */
-define card {
+define equipment {
   id 227021 as AThousandYoung;
   since "v4.7.0";
   cost DiceType.Dendro, 2;
-  talent GuardianOfApepsOasis, none {
-    on staged {
-      :createPileCards(AwakenMyKindred, 4, "random");
-    };
-    on increaseDamage {
-      when :(
-        (
-          [
-            ProliferatedOrganism01,
-            ProliferatedOrganism02,
-            ProliferatedOrganism03,
-            ProliferatedOrganism04,
-          ] as SummonHandle[]
-        ).includes(:e.source.definition.id as SummonHandle)
-      );
-      listenTo samePlayer;
-      :e.increaseDamage(1);
-    };
+  talent GuardianOfApepsOasis, none;
+  on staged {
+    :createPileCards(AwakenMyKindred, 4, "random");
+  };
+  on increaseDamage {
+    when :(
+      (
+        [
+          ProliferatedOrganism01,
+          ProliferatedOrganism02,
+          ProliferatedOrganism03,
+          ProliferatedOrganism04,
+        ] as SummonHandle[]
+      ).includes(:e.source.definition.id as SummonHandle)
+    );
+    listenTo samePlayer;
+    :e.increaseDamage(1);
   };
 };

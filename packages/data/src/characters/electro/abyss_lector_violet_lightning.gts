@@ -202,16 +202,15 @@ define combatStatus {
  * 装备有此牌的深渊咏者·紫电被击倒或触发雷之新生时：弃置此牌，使敌方出战角色失去1点充能。
  * （牌组中包含深渊咏者·紫电，才能加入牌组）
  */
-define card {
+define equipment {
   id 224061 as ChainLightningCascade;
   since "v5.1.0";
   cost DiceType.Electro, 1;
-  talent AbyssLectorVioletLightning, none {
-    on staged {
-      :combatStatus(ChainLightningCascadeCombatStatus);
-      if (!:e.targets[0].hasStatus(ElectricRebirth)) {
-        :query($.opp.active)?.loseEnergy(1);
-      }
-    };
+  talent AbyssLectorVioletLightning, none;
+  on staged {
+    :combatStatus(ChainLightningCascadeCombatStatus);
+    if (!:e.targets[0].hasStatus(ElectricRebirth)) {
+      :query($.opp.active)?.loseEnergy(1);
+    }
   };
 };

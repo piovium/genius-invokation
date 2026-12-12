@@ -135,14 +135,13 @@ define character {
  * 装备有此牌的菲谢尔生成的奥兹，会在菲谢尔普通攻击后造成2点雷元素伤害。（需消耗可用次数）
  * （牌组中包含菲谢尔，才能加入牌组）
  */
-define card {
+define equipment {
   id 214011 as StellarPredator;
   since "v3.3.0";
   cost DiceType.Electro, 3;
-  talent Fischl {
-    on staged {
-      :useSkill(Nightrider);
-    };
+  talent Fischl;
+  on staged {
+    :useSkill(Nightrider);
   };
 };
 
@@ -156,27 +155,26 @@ define card {
  * 奥兹在场时，我方雷元素相关反应造成的伤害+1。（每回合3次）
  * （牌组中包含菲谢尔，才能加入牌组）
  */
-define card {
+define equipment {
   id 214012 as PhantasmalNocturne;
   since "v7.0.0";
   cost DiceType.Electro, 2;
   tags hexenzirkel;
-  talent Fischl, none {
-    on staged {
-      if (:e.targets[0].hasEquipment(StellarPredator)) {
-        :summon(Oz01);
-      } else {
-        :summon(Oz);
-      }
-    };
-    on increaseDamage {
-      when :(
-        (:query($.my.summon.def(Oz)) || :query($.my.summon.def(Oz01))) &&
-          :e.isReactionRelatedTo(DamageType.Electro)
-      );
-      usage perRound, 3;
-      listenTo samePlayer;
-      :e.increaseDamage(1);
-    };
+  talent Fischl, none;
+  on staged {
+    if (:e.targets[0].hasEquipment(StellarPredator)) {
+      :summon(Oz01);
+    } else {
+      :summon(Oz);
+    }
+  };
+  on increaseDamage {
+    when :(
+      (:query($.my.summon.def(Oz)) || :query($.my.summon.def(Oz01))) &&
+        :e.isReactionRelatedTo(DamageType.Electro)
+    );
+    usage perRound, 3;
+    listenTo samePlayer;
+    :e.increaseDamage(1);
   };
 }

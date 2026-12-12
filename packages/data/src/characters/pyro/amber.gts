@@ -127,13 +127,12 @@ define character {
  * 安柏普通攻击后：如果此牌和兔兔伯爵仍在场，则引爆兔兔伯爵，造成4点火元素伤害。
  * （牌组中包含安柏，才能加入牌组）
  */
-define card {
+define equipment {
   id 213041 as BunnyTriggered;
   since "v3.7.0";
   cost DiceType.Pyro, 3;
-  talent Amber {
-    on staged {
-      :useSkill(ExplosivePuppet);
-    };
+  talent Amber;
+  on staged {
+    :useSkill(ExplosivePuppet);
   };
 };

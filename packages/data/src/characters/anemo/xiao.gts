@@ -145,14 +145,13 @@ define character {
  * 装备有此牌的魈附属夜叉傩面期间，使用风轮两立时少花费1个风元素。（每附属1次夜叉傩面，可触发2次）
  * （牌组中包含魈，才能加入牌组）
  */
-define card {
+define equipment {
   id 215041 as ConquerorOfEvilGuardianYaksha;
   since "v3.7.0";
   cost DiceType.Anemo, 3;
   cost DiceType.Energy, 2;
-  talent Xiao {
-    on staged {
-      :useSkill(BaneOfAllEvil);
-    };
+  talent Xiao;
+  on staged {
+    :useSkill(BaneOfAllEvil);
   };
 };

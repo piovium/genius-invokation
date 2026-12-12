@@ -53,7 +53,7 @@ import {
  * 我方一名充能未满的角色获得1点充能。（出战角色优先）
  * （牌组包含至少2个雷元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331402 as private ElementalResonanceHighVoltage;
   until "v5.4.0";
   cost DiceType.Electro, 1;
@@ -69,7 +69,7 @@ define card {
  * 切换到目标角色，并生成1点万能元素。
  * （牌组包含至少2个风元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331502 as private ElementalResonanceImpetuousWinds;
   until "v5.4.0";
   cost DiceType.Anemo, 1;
@@ -105,7 +105,7 @@ define combatStatus {
  * 本回合中，我方角色下一次造成岩元素伤害后：如果我方存在提供「护盾」的出战状态，则为一个此类出战状态补充3点「护盾」。
  * （牌组包含至少2个岩元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331602 as private ElementalResonanceEnduringRock;
   until "v5.4.0";
   cost DiceType.Geo, 1;
@@ -138,7 +138,7 @@ define combatStatus {
  * 使我方场上的燃烧烈焰、草原核和激化领域「可用次数」+1。
  * （牌组包含至少2个草元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331702 as private ElementalResonanceSprawlingGreenery;
   until "v5.4.0";
   cost DiceType.Dendro, 1;

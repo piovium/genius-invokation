@@ -98,22 +98,21 @@ define skill {
  * 结束阶段：对所有附属有断流的敌方角色造成1点穿透伤害。
  * （牌组中包含达达利亚，才能加入牌组）
  */
-define card {
+define equipment {
   id 212041 as private AbyssalMayhemHydrospout;
   until "v4.0.0";
   cost DiceType.Hydro, 4;
-  talent Tartaglia {
-    on staged {
-      :useSkill(FoulLegacyRagingTide);
-    };
-    on endPhase {
-      when :( :query($.opp.character.has($.typeStatus.def(Riptide))) );
-      :damage(
-        DamageType.Piercing,
-        1,
-        $.opp.character.has($.typeStatus.def(Riptide)),
-      );
-    };
+  talent Tartaglia;
+  on staged {
+    :useSkill(FoulLegacyRagingTide);
+  };
+  on endPhase {
+    when :( :query($.opp.character.has($.typeStatus.def(Riptide))) );
+    :damage(
+      DamageType.Piercing,
+      1,
+      $.opp.character.has($.typeStatus.def(Riptide)),
+    );
   };
 };
 
@@ -222,14 +221,13 @@ define summon {
  * 装备有此牌的迪奥娜生成的猫爪护盾，所提供的护盾值+1。
  * （牌组中包含迪奥娜，才能加入牌组）
  */
-define card {
+define equipment {
   id 211021 as private ShakenNotPurred;
   until "v4.0.0";
   cost DiceType.Cryo, 4;
-  talent Diona {
-    on staged {
-      :useSkill(IcyPaws);
-    };
+  talent Diona;
+  on staged {
+    :useSkill(IcyPaws);
   };
 };
 
@@ -257,19 +255,18 @@ define skill {
  * 入场时：从牌组中随机抽取1张「料理」事件。
  * 我方打出「料理」事件牌时：从牌组中随机抽取1张「料理」事件牌。（每回合1次）
  */
-define card {
+define support {
   id 323002 as private Nre;
   until "v4.0.0";
   cost DiceType.Void, 2;
-  support item {
-    on staged {
-      :drawCards(1, { withTag: "food" });
-    };
-    on playCard {
-      when :( :e.hasCardTag("food") );
-      usage perRound, 1;
-      :drawCards(1, { withTag: "food" });
-    };
+  tags item;
+  on staged {
+    :drawCards(1, { withTag: "food" });
+  };
+  on playCard {
+    when :( :e.hasCardTag("food") );
+    usage perRound, 1;
+    :drawCards(1, { withTag: "food" });
   };
 };
 
@@ -280,7 +277,7 @@ define card {
  * 复苏目标角色，并治疗此角色1点。
  * （每回合中，最多通过「料理」复苏1个角色，并且每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333009 as private TeyvatFriedEgg;
   until "v4.0.0";
   cost DiceType.Aligned, 3;
@@ -298,16 +295,15 @@ define card {
  * @description
  * 打出「伙伴」支援牌时：少花费1个元素骰。（每回合1次）
  */
-define card {
+define support {
   id 322016 as private Dunyarzad;
   until "v4.0.0";
   cost DiceType.Aligned, 1;
-  support ally {
-    on deductOmniDiceCard {
-      when :( :e.hasCardTag("ally") );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  tags ally;
+  on deductOmniDiceCard {
+    when :( :e.hasCardTag("ally") );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -317,16 +313,15 @@ define card {
  * @description
  * 打出「料理」事件牌后：生成1个随机基础元素骰。（每回合1次）
  */
-define card {
+define support {
   id 322005 as private ChefMao;
   until "v4.0.0";
   cost DiceType.Aligned, 1;
-  support ally {
-    on playCard {
-      when :( :e.hasCardTag("food") );
-      usage perRound, 1;
-      :generateDice("randomElement", 1);
-    };
+  tags ally;
+  on playCard {
+    when :( :e.hasCardTag("food") );
+    usage perRound, 1;
+    :generateDice("randomElement", 1);
   };
 };
 
@@ -337,7 +332,7 @@ define card {
  * 将一个装备在我方角色的「武器」装备牌，转移给另一个武器类型相同的我方角色。
  */
 
-define card {
+define eventCard {
   id 332010 as MasterOfWeaponry;
   until "v4.0.0";
   addTarget $.my.character.has($.equipped.tag("weapon"));
@@ -368,7 +363,7 @@ define card {
  * @description
  * 将一个装备在我方角色的「圣遗物」装备牌，转移给另一个我方角色。
  */
-define card {
+define eventCard {
   id 332011 as BlessingOfTheDivineRelicsInstallation;
   until "v4.0.0";
   addTarget $.my.character.has($.equipped.tag("artifact"));
@@ -399,22 +394,21 @@ define card {
  * 角色使用「元素爆发」造成的伤害+2。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312008 as private EmblemOfSeveredFate;
   until "v4.0.0";
   cost DiceType.Aligned, 2;
-  artifact {
-    on useSkill {
-      when :(
-        :e.skill.caller.id !== :self.master.id && :e.isSkillType("burst")
-      );
-      listenTo samePlayer;
-      :gainEnergy(1, :self.master);
-    };
-    on increaseSkillDamage {
-      when :( :e.viaSkillType("burst") );
-      :e.increaseDamage(2);
-    };
+  artifact;
+  on useSkill {
+    when :(
+      :e.skill.caller.id !== :self.master.id && :e.isSkillType("burst")
+    );
+    listenTo samePlayer;
+    :gainEnergy(1, :self.master);
+  };
+  on increaseSkillDamage {
+    when :( :e.viaSkillType("burst") );
+    :e.increaseDamage(2);
   };
 };
 
@@ -452,7 +446,7 @@ define combatStatus {
  * 可用次数：1
  * （牌组包含至少2个「蒙德」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331801 as private WindAndFreedom;
   until "v4.0.0";
   cost DiceType.Aligned, 1;

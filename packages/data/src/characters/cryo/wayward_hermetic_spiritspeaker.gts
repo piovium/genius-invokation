@@ -41,7 +41,7 @@ define summon {
  * @description
  * 战斗行动：生成2层护盾。
  */
-define card {
+define eventCard {
   id 121051 as RadiantHues;
   since "v6.7.0";
   cost DiceType.Cryo, 2;
@@ -134,7 +134,7 @@ define combatStatus {
  * @description
  * 打出浮彩时：额外造成1点冰元素伤害。（重复选择将使造成的伤害+1）
  */
-define card {
+define eventCard {
   id 121054 as RadiantHuesIcicle;
   since "v6.7.0";
   undiscoverable;
@@ -159,7 +159,7 @@ define combatStatus {
  * @description
  * 打出浮彩时：召唤浮彩分身。（重复选择时将使召唤的浮彩分身造成的伤害+1）
  */
-define card {
+define eventCard {
   id 121055 as RadiantHuesEchoes;
   since "v6.7.0";
   undiscoverable;
@@ -184,7 +184,7 @@ define combatStatus {
  * @description
  * 打出浮彩时：抓1张牌。（重复选择将额外抓1张牌）
  */
-define card {
+define eventCard {
   id 121056 as RadiantHuesManifestation;
   since "v6.7.0";
   undiscoverable;
@@ -209,7 +209,7 @@ define combatStatus {
  * @description
  * 打出浮彩时：生成1层护盾。（重复选择时将额外生成1层护盾）
  */
-define card {
+define eventCard {
   id 121057 as RadiantHuesPillar;
   since "v6.7.0";
   undiscoverable;
@@ -234,7 +234,7 @@ define combatStatus {
  * @description
  * 打出浮彩时：使我方出战角色附属1层战斗计划。（重复选择时将额外附属1层战斗计划）
  */
-define card {
+define eventCard {
   id 121058 as RadiantHuesSolidIce;
   since "v6.7.0";
   undiscoverable;
@@ -259,7 +259,7 @@ define combatStatus {
  * @description
  * 打出浮彩时：赋予我方费用最高的1张随机手牌费用降低。（重复选择时将额外赋予1层）
  */
-define card {
+define eventCard {
   id 121059 as RadiantHuesSwiftShadow;
   since "v6.7.0";
   undiscoverable;
@@ -399,22 +399,21 @@ define character {
  * 我方打出浮彩后，生成2层护盾。（每回合1次）
  * （牌组中包含灵觉隐修的迷者，才能加入牌组）
  */
-define card {
+define equipment {
   id 221051 as FlowOfForms;
   since "v6.7.0";
   cost DiceType.Cryo, 1;
-  talent WaywardHermeticSpiritspeaker, none {
-    on staged {
-      :createHandCard(RadiantHues);
-    };
-    on playCard {
-      when :( :e.card.definition.id === RadiantHues );
-      usage perRound, 1;
-      :combatStatus(Shield, "my", {
-        overrideVariables: {
-          shield: 2,
-        },
-      });
-    };
+  talent WaywardHermeticSpiritspeaker, none;
+  on staged {
+    :createHandCard(RadiantHues);
+  };
+  on playCard {
+    when :( :e.card.definition.id === RadiantHues );
+    usage perRound, 1;
+    :combatStatus(Shield, "my", {
+      overrideVariables: {
+        shield: 2,
+      },
+    });
   };
 };

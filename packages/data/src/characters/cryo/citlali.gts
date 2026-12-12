@@ -217,21 +217,20 @@ define combatStatus {
  * 敌方受到冻结或融化反应伤害后：我方下2次造成的水元素伤害和火元素伤害+1，并使茜特菈莉获得1点「夜魂值」。（每回合1次）
  * （牌组中包含茜特菈莉，才能加入牌组）
  */
-define card {
+define equipment {
   id 211141 as MamaloacosFrigidRain;
   since "v5.7.0";
   cost DiceType.Cryo, 2;
-  talent Citlali, none {
-    // 对面自伤不触发；实际行为是：我方造成、对方受到的xxx伤害
-    on dealDamage {
-      when :(
-        !:e.target.isMine() &&
-          (:e.hasReaction(Reaction.Frozen) ||
-            :e.hasReaction(Reaction.Melt))
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :combatStatus(MamaloacosFrigidRainInEffect);
-    };
+  talent Citlali, none;
+  // 对面自伤不触发；实际行为是：我方造成、对方受到的xxx伤害
+  on dealDamage {
+    when :(
+      !:e.target.isMine() &&
+        (:e.hasReaction(Reaction.Frozen) ||
+          :e.hasReaction(Reaction.Melt))
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :combatStatus(MamaloacosFrigidRainInEffect);
   };
 };

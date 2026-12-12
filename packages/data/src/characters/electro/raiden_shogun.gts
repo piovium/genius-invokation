@@ -154,14 +154,13 @@ define character {
  * 装备有此牌的雷电将军使用奥义·梦想真说时：每消耗1点「愿力」，都使造成的伤害额外+1。
  * （牌组中包含雷电将军，才能加入牌组）
  */
-define card {
+define equipment {
   id 214071 as WishesUnnumbered;
   since "v3.7.0";
   cost DiceType.Electro, 3;
   cost DiceType.Energy, 2;
-  talent RaidenShogun {
-    on staged {
-      :useSkill(SecretArtMusouShinsetsu);
-    };
+  talent RaidenShogun;
+  on staged {
+    :useSkill(SecretArtMusouShinsetsu);
   };
 };

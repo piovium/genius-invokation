@@ -140,14 +140,13 @@ define character {
  * 装备有此牌的托马生成的炽火大铠，初始可用次数+1。
  * （牌组中包含托马，才能加入牌组）
  */
-define card {
+define equipment {
   id 213111 as ASubordinatesSkills;
   since "v4.4.0";
   cost DiceType.Pyro, 3;
   cost DiceType.Energy, 2;
-  talent Thoma {
-    on staged {
-      :useSkill(CrimsonOoyoroi);
-    };
+  talent Thoma;
+  on staged {
+    :useSkill(CrimsonOoyoroi);
   };
 };

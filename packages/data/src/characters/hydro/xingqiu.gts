@@ -145,13 +145,12 @@ define character {
  * 装备有此牌的行秋生成的雨帘剑改为可以抵挡至少为2的伤害，并且初始可用次数+1。
  * （牌组中包含行秋，才能加入牌组）
  */
-define card {
+define equipment {
   id 212021 as TheScentRemained;
   since "v3.3.0";
   cost DiceType.Hydro, 3;
-  talent Xingqiu {
-    on staged {
-      :useSkill(FatalRainscreen);
-    };
+  talent Xingqiu;
+  on staged {
+    :useSkill(FatalRainscreen);
   };
 };

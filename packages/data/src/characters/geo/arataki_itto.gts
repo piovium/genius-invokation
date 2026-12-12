@@ -179,14 +179,13 @@ define character {
  * 装备有此牌的荒泷一斗每回合第2次及以后使用喧哗屋传说时：如果触发乱神之怪力，伤害额外+1。
  * （牌组中包含荒泷一斗，才能加入牌组）
  */
-define card {
+define equipment {
   id 216051 as AratakiIchiban;
   since "v3.6.0";
   cost DiceType.Geo, 1;
   cost DiceType.Void, 2;
-  talent AratakiItto {
-    on staged {
-      :useSkill(FightClubLegend);
-    };
+  talent AratakiItto;
+  on staged {
+    :useSkill(FightClubLegend);
   };
 };

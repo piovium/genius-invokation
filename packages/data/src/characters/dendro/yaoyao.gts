@@ -148,13 +148,12 @@ define character {
  * 装备有此牌的瑶瑶生成的月桂·抛掷型，在可用次数仅剩余最后1次时造成的伤害和治疗各+1。
  * （牌组中包含瑶瑶，才能加入牌组）
  */
-define card {
+define equipment {
   id 217041 as Beneficent;
   since "v4.1.0";
   cost DiceType.Dendro, 3;
-  talent Yaoyao {
-    on staged {
-      :useSkill(RaphanusSkyCluster);
-    };
+  talent Yaoyao;
+  on staged {
+    :useSkill(RaphanusSkyCluster);
   };
 };

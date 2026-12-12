@@ -35,33 +35,31 @@ import {
  * 投掷阶段：总是投出2个冰元素骰和2个雷元素骰。
  * 敌方受到物理伤害或冰元素伤害后：赋予敌方随机1张手牌不可调和和费用增加。（每回合2次）
  */
-define card {
+define support {
   id 303041 as SuperconductBlessingDeepFreeze;
   cost DiceType.Cryo, 1;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Electro, 2);
-    };
-    on damaged {
-      when :(
-        !:e.target.isMine() &&
-          :hasPhaseDamage(
-            "opp",
-            (e) =>
-              e.types.includes(DamageType.Physical) ||
-              e.types.includes(DamageType.Cryo),
-          )
-      );
-      listenTo all;
-      usage perRound, 2;
-      const target = :random(:oppPlayer.hands);
-      if (target) {
-        :attach(NoTuningAllowed, target);
-        :attachCostIncrease(target);
-      }
-    };
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Electro, 2);
+  };
+  on damaged {
+    when :(
+      !:e.target.isMine() &&
+        :hasPhaseDamage(
+          "opp",
+          (e) =>
+            e.types.includes(DamageType.Physical) ||
+            e.types.includes(DamageType.Cryo),
+        )
+    );
+    listenTo all;
+    usage perRound, 2;
+    const target = :random(:oppPlayer.hands);
+    if (target) {
+      :attach(NoTuningAllowed, target);
+      :attachCostIncrease(target);
+    }
   };
 };
 
@@ -72,20 +70,18 @@ define card {
  * 投掷阶段：总是投出2个冰元素骰和2个雷元素骰。
  * 我方触发超导反应后：敌方生命值最高的一名角色受到1点穿透伤害。（每回合3次）
  */
-define card {
+define support {
   id 303042 as SuperconductBlessingElectricSurge;
   cost DiceType.Electro, 1;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Electro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Superconduct );
-      usage perRound, 3;
-      :damage(DamageType.Piercing, 1, $.macros.oppMaxHealth);
-    };
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Electro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Superconduct );
+    usage perRound, 3;
+    :damage(DamageType.Piercing, 1, $.macros.oppMaxHealth);
   };
 };
 
@@ -98,25 +94,23 @@ define card {
  * 投掷阶段：总是投出2个冰元素骰和2个雷元素骰。
  * 我方触发超导反应后：弃置此牌并从超导祝佑·极寒和超导祝佑·电冲中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331004 as ElementalTransfigurationSuperconductBlessing;
   since "v6.4.0";
   cost DiceType.Aligned, 2;
   undiscoverable;
-  support {
-    elementalBlessing DiceType.Cryo, DiceType.Electro;
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Electro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Superconduct );
-      :selectAndCreateHandCard([
-        SuperconductBlessingDeepFreeze,
-        SuperconductBlessingElectricSurge,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Cryo, DiceType.Electro;
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Electro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Superconduct );
+    :selectAndCreateHandCard([
+      SuperconductBlessingDeepFreeze,
+      SuperconductBlessingElectricSurge,
+    ]);
+    :dispose();
   };
 };
 
@@ -140,24 +134,22 @@ define status {
  * 投掷阶段：总是投出2个水元素骰和2个火元素骰。
  * 我方触发蒸发反应后：治疗我方生命值最低的角色1点，并使其下次造成的伤害+1。（每回合2次）
  */
-define card {
+define support {
   id 303051 as VaporizeBlessingRagingWaves;
   cost DiceType.Hydro, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Pyro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Vaporize );
-      usage perRound, 2;
-      const targetCh = :query($.macros.myMinHealth);
-      if (targetCh) {
-        :heal(1, targetCh);
-        :characterStatus(VaporizeBlessingRagingWavesInEffect, targetCh);
-      }
-    };
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Pyro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Vaporize );
+    usage perRound, 2;
+    const targetCh = :query($.macros.myMinHealth);
+    if (targetCh) {
+      :heal(1, targetCh);
+      :characterStatus(VaporizeBlessingRagingWavesInEffect, targetCh);
+    }
   };
 };
 
@@ -168,23 +160,21 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个火元素骰。
  * 我方火元素角色使用「元素战技」时：少花费1个元素骰。（每回合2次）
  */
-define card {
+define support {
   id 303052 as VaporizeBlessingSearingBurn;
   cost DiceType.Pyro, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Pyro, 2);
-    };
-    on deductOmniDiceSkill {
-      when :(
-        :e.isSkillType("elemental") &&
-          :e.action.skill.caller.cast<"character">().element() === DiceType.Pyro
-      );
-      usage perRound, 2;
-      :e.deductOmniCost(1);
-    };
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Pyro, 2);
+  };
+  on deductOmniDiceSkill {
+    when :(
+      :e.isSkillType("elemental") &&
+        :e.action.skill.caller.cast<"character">().element() === DiceType.Pyro
+    );
+    usage perRound, 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -197,25 +187,23 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个火元素骰。
  * 我方触发蒸发反应后：弃置此牌并从蒸发祝佑·狂浪和蒸发祝佑·炽燃中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331005 as ElementalTransfigurationVaporizeBlessing;
   since "v6.4.0";
   cost DiceType.Aligned, 2;
   undiscoverable;
-  support {
-    elementalBlessing DiceType.Hydro, DiceType.Pyro;
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Pyro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Vaporize );
-      :selectAndCreateHandCard([
-        VaporizeBlessingRagingWaves,
-        VaporizeBlessingSearingBurn,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Hydro, DiceType.Pyro;
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Pyro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Vaporize );
+    :selectAndCreateHandCard([
+      VaporizeBlessingRagingWaves,
+      VaporizeBlessingSearingBurn,
+    ]);
+    :dispose();
   };
 };
 
@@ -226,29 +214,27 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个草元素骰。
  * 每回合第2次打出卡牌后：我方受伤最多的角色获得2点额外最大生命值。
  */
-define card {
+define support {
   id 303061 as BloomBlessingAmrita;
   cost DiceType.Hydro, 2;
   undiscoverable;
-  support {
-    variable playCount, 0;
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on playCard {
-      when :<boolean>( :e.card.definition.id !== BloomBlessingAmrita );
-      :variables.playCount += 1;
-      if (:variables.playCount === 2) {
-        const target = :query($.macros.myMostInjured);
-        if (target) {
-          :increaseMaxHealth(2, target);
-        }
+  variable playCount, 0;
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on playCard {
+    when :<boolean>( :e.card.definition.id !== BloomBlessingAmrita );
+    :variables.playCount += 1;
+    if (:variables.playCount === 2) {
+      const target = :query($.macros.myMostInjured);
+      if (target) {
+        :increaseMaxHealth(2, target);
       }
-    };
-    on roundEnd {
-      :variables.playCount = 0;
-    };
+    }
+  };
+  on roundEnd {
+    :variables.playCount = 0;
   };
 };
 
@@ -259,19 +245,17 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个草元素骰。
  * 我方触发元素反应后：造成1点水元素伤害。（每回合1次）
  */
-define card {
+define support {
   id 303062 as BloomBlessingOvergrow;
   cost DiceType.Dendro, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on dealReaction {
-      usage perRound, 1;
-      :damage(DamageType.Hydro, 1, $.macros.oppActivePrioritized);
-    };
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on dealReaction {
+    usage perRound, 1;
+    :damage(DamageType.Hydro, 1, $.macros.oppActivePrioritized);
   };
 };
 
@@ -284,22 +268,20 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个草元素骰。
  * 我方触发绽放或月绽放反应后：弃置此牌并从绽放祝佑·甘露和绽放祝佑·蔓生中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331006 as ElementalTransfigurationBloomBlessing;
   since "v6.5.0";
   cost DiceType.Aligned, 2;
   undiscoverable;
-  support {
-    elementalBlessing DiceType.Hydro, DiceType.Dendro;
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Bloom || :e.type === Reaction.LunarBloom );
-      :selectAndCreateHandCard([BloomBlessingAmrita, BloomBlessingOvergrow]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Hydro, DiceType.Dendro;
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Bloom || :e.type === Reaction.LunarBloom );
+    :selectAndCreateHandCard([BloomBlessingAmrita, BloomBlessingOvergrow]);
+    :dispose();
   };
 };
 
@@ -310,32 +292,30 @@ define card {
  * 投掷阶段：总是投出2个火元素骰和2个岩元素骰。
  * 我方场上存在护盾角色状态或护盾出战状态时，造成的火元素伤害和岩元素伤害+1。（每回合3次）
  */
-define card {
+define support {
   id 303071 as LavaBlessingTurnfire;
   cost DiceType.Pyro, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Geo, 2);
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Geo, 2);
+  };
+  on increaseDamage {
+    when :{
+      if (
+        !([DamageType.Pyro, DamageType.Geo] as DamageType[]).includes(:e.type)
+      ) {
+        return false;
+      }
+      return !!:query(
+        $.union(
+          $.my.typeStatus.tag("shield"),
+          $.my.combatStatus.tag("shield"),
+        ),
+      );
     };
-    on increaseDamage {
-      when :{
-        if (
-          !([DamageType.Pyro, DamageType.Geo] as DamageType[]).includes(:e.type)
-        ) {
-          return false;
-        }
-        return !!:query(
-          $.union(
-            $.my.typeStatus.tag("shield"),
-            $.my.combatStatus.tag("shield"),
-          ),
-        );
-      };
-      usage perRound, 3;
-      :e.increaseDamage(1);
-    };
+    usage perRound, 3;
+    :e.increaseDamage(1);
   };
 };
 
@@ -346,29 +326,27 @@ define card {
  * 投掷阶段：总是投出2个火元素骰和2个岩元素骰。
  * 敌方受到火元素伤害或岩元素伤害后：生成2层护盾。（每回合1次）
  */
-define card {
+define support {
   id 303072 as LavaBlessingRemelting;
   cost DiceType.Geo, 3;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Geo, 2);
-    };
-    on damaged {
-      when :(
-        !:e.target.isMine() &&
-          (:e.types.includes(DamageType.Pyro) ||
-            :e.types.includes(DamageType.Geo))
-      );
-      listenTo all;
-      usage perRound, 1;
-      :combatStatus(Shield, "my", {
-        overrideVariables: {
-          shield: 2,
-        },
-      });
-    };
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Geo, 2);
+  };
+  on damaged {
+    when :(
+      !:e.target.isMine() &&
+        (:e.types.includes(DamageType.Pyro) ||
+          :e.types.includes(DamageType.Geo))
+    );
+    listenTo all;
+    usage perRound, 1;
+    :combatStatus(Shield, "my", {
+      overrideVariables: {
+        shield: 2,
+      },
+    });
   };
 };
 
@@ -381,22 +359,20 @@ define card {
  * 投掷阶段：总是投出2个火元素骰和2个岩元素骰。
  * 我方触发结晶（火）反应后：弃置此牌并从火岩祝佑·回火和火岩祝佑·重熔中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331007 as ElementalTransfigurationLavaBlessing;
   since "v6.5.0";
   cost DiceType.Aligned, 2;
   undiscoverable;
-  support {
-    elementalBlessing DiceType.Pyro, DiceType.Geo;
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Geo, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.CrystallizePyro );
-      :selectAndCreateHandCard([LavaBlessingTurnfire, LavaBlessingRemelting]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Pyro, DiceType.Geo;
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Geo, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.CrystallizePyro );
+    :selectAndCreateHandCard([LavaBlessingTurnfire, LavaBlessingRemelting]);
+    :dispose();
   };
 };
 
@@ -407,26 +383,24 @@ define card {
  * 投掷阶段：总是投出2个冰元素骰和2个草元素骰。
  * 结束阶段：对敌方附着有冰元素或草元素的角色造成2点穿透伤害，然后移除其冰元素和草元素附着。
  */
-define card {
+define support {
   id 303081 as RimegrassBlessingThornFrost;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on endPhase {
-      // 冰草共存会被打两下是刻意的游戏设计
-      for (const aura of [Aura.Cryo, Aura.Dendro] as Aura[]) {
-        const targets = :oppPlayer.characters.filter((ch) =>
-          [aura, Aura.CryoDendro].includes(ch.aura),
-        );
-        for (const target of targets) {
-          :damage(DamageType.Piercing, 2, target);
-          :cleanAura(aura, target);
-        }
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on endPhase {
+    // 冰草共存会被打两下是刻意的游戏设计
+    for (const aura of [Aura.Cryo, Aura.Dendro] as Aura[]) {
+      const targets = :oppPlayer.characters.filter((ch) =>
+        [aura, Aura.CryoDendro].includes(ch.aura),
+      );
+      for (const target of targets) {
+        :damage(DamageType.Piercing, 2, target);
+        :cleanAura(aura, target);
       }
-    };
+    }
   };
 };
 
@@ -437,23 +411,21 @@ define card {
  * 投掷阶段：总是投出2个冰元素骰和2个草元素骰。
  * 我方使用技能后，如果敌方出战角色附着冰元素和草元素：移除敌方出战角色冰元素附着，造成2点草元素伤害，抓1张牌，治疗我方受伤最多的角色1点。（每回合2次）
  */
-define card {
+define support {
   id 303082 as RimegrassBlessingColdVine;
   cost DiceType.Dendro, 1;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on useSkill {
-      when :( :query($.opp.active)?.aura === Aura.CryoDendro );
-      usage perRound, 2;
-      :cleanAura(Aura.Cryo, $.opp.active);
-      :damage(DamageType.Dendro, 2);
-      :drawCards(1);
-      :heal(1, $.macros.myMostInjured);
-    };
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on useSkill {
+    when :( :query($.opp.active)?.aura === Aura.CryoDendro );
+    usage perRound, 2;
+    :cleanAura(Aura.Cryo, $.opp.active);
+    :damage(DamageType.Dendro, 2);
+    :drawCards(1);
+    :heal(1, $.macros.myMostInjured);
   };
 };
 
@@ -466,25 +438,23 @@ define card {
  * 投掷阶段：总是投出2个冰元素骰和2个草元素骰。
  * 我方选择行动前，如果存在敌方角色同时附着冰元素与草元素：弃置此牌并从冰草祝佑·棘霜和冰草祝佑·寒蔓中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331008 as ElementalTransfigurationRimegrassBlessing;
   since "v6.6.0";
   cost DiceType.Aligned, 2;
   undiscoverable;
-  support {
-    elementalBlessing DiceType.Cryo, DiceType.Dendro;
-    on roll {
-      :e.fixDice(DiceType.Cryo, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on beforeAction {
-      when :( :query($.opp.character.var("aura", Aura.CryoDendro)) );
-      :selectAndCreateHandCard([
-        RimegrassBlessingThornFrost,
-        RimegrassBlessingColdVine,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Cryo, DiceType.Dendro;
+  on roll {
+    :e.fixDice(DiceType.Cryo, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on beforeAction {
+    when :( :query($.opp.character.var("aura", Aura.CryoDendro)) );
+    :selectAndCreateHandCard([
+      RimegrassBlessingThornFrost,
+      RimegrassBlessingColdVine,
+    ]);
+    :dispose();
   };
 };
 
@@ -495,22 +465,20 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个风元素骰。
  * 结束阶段：敌方每有一个角色附着雷元素，我方一名角色获得1点充能（出战角色优先）。
  */
-define card {
+define support {
   id 303091 as StormgaleBlessingSwiftBolt;
   cost DiceType.Electro, 1;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-      :e.fixDice(DiceType.Anemo, 2);
-    };
-    on endPhase {
-      void 0;
-      const count = :queryAll($.opp.character.var("aura", Aura.Electro)).length;
-      for (let i = 0; i < count; i++) {
-        :query($.macros.myFirstEnergyNotFull)?.gainEnergy(1);
-      }
-    };
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
+    :e.fixDice(DiceType.Anemo, 2);
+  };
+  on endPhase {
+    void 0;
+    const count = :queryAll($.opp.character.var("aura", Aura.Electro)).length;
+    for (let i = 0; i < count; i++) {
+      :query($.macros.myFirstEnergyNotFull)?.gainEnergy(1);
+    }
   };
 };
 
@@ -521,20 +489,18 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个风元素骰。
  * 我方触发扩散反应后：对敌方出战角色造成2点风元素伤害。（每回合1次）
  */
-define card {
+define support {
   id 303092 as StormgaleBlessingWindForce;
   cost DiceType.Anemo, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-      :e.fixDice(DiceType.Anemo, 2);
-    };
-    on dealReaction {
-      when :( :e.relatedTo(DamageType.Anemo) );
-      usage perRound, 1;
-      :damage(DamageType.Anemo, 2, $.macros.oppActivePrioritized);
-    };
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
+    :e.fixDice(DiceType.Anemo, 2);
+  };
+  on dealReaction {
+    when :( :e.relatedTo(DamageType.Anemo) );
+    usage perRound, 1;
+    :damage(DamageType.Anemo, 2, $.macros.oppActivePrioritized);
   };
 };
 
@@ -547,25 +513,23 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个风元素骰。
  * 我方触发扩散（雷）反应后：弃置此牌并从雷风祝佑·疾霆和雷风祝佑·罡风中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331009 as ElementalTransfigurationStormgaleBlessing;
   since "v6.6.0";
   cost DiceType.Aligned, 2;
   undiscoverable;
-  support {
-    elementalBlessing DiceType.Electro, DiceType.Anemo;
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-      :e.fixDice(DiceType.Anemo, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.SwirlElectro );
-      :selectAndCreateHandCard([
-        StormgaleBlessingSwiftBolt,
-        StormgaleBlessingWindForce,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Electro, DiceType.Anemo;
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
+    :e.fixDice(DiceType.Anemo, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.SwirlElectro );
+    :selectAndCreateHandCard([
+      StormgaleBlessingSwiftBolt,
+      StormgaleBlessingWindForce,
+    ]);
+    :dispose();
   };
 };
 
@@ -576,19 +540,17 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个风元素骰。
  * 我方获得治疗时：对敌方出战角色造成2点风元素伤害。（每回合1次）
  */
-define card {
+define support {
   id 303101 as AquabreezeBlessingWaterburst;
   cost DiceType.Hydro, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Anemo, 2);
-    };
-    on healed {
-      usage perRound, 1;
-      :damage(DamageType.Anemo, 2, $.macros.oppActivePrioritized);
-    };
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Anemo, 2);
+  };
+  on healed {
+    usage perRound, 1;
+    :damage(DamageType.Anemo, 2, $.macros.oppActivePrioritized);
   };
 };
 
@@ -599,21 +561,19 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个风元素骰。
  * 我方触发扩散反应时：目标角色造成的伤害+1，治疗我方受伤最多的角色1点。（每回合2次）
  */
-define card {
+define support {
   id 303102 as AquabreezeBlessingVortex;
   cost DiceType.Anemo, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Anemo, 2);
-    };
-    on increaseDamage {
-      when :( :e.isReactionRelatedTo(DamageType.Anemo) );
-      usage perRound, 2;
-      :e.increaseDamage(1);
-      :heal(1, $.macros.myMostInjured);
-    };
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Anemo, 2);
+  };
+  on increaseDamage {
+    when :( :e.isReactionRelatedTo(DamageType.Anemo) );
+    usage perRound, 2;
+    :e.increaseDamage(1);
+    :heal(1, $.macros.myMostInjured);
   };
 };
 
@@ -626,24 +586,22 @@ define card {
  * 投掷阶段：总是投出2个水元素骰和2个风元素骰。
  * 我方触发扩散（水）反应后：弃置此牌并从水风祝佑·水爆和水风祝佑·漩风中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331010 as ElementalTransfigurationAquabreezeBlessing;
   since "v6.7.0";
   cost DiceType.Aligned, 2;
-  support {
-    elementalBlessing DiceType.Hydro, DiceType.Anemo;
-    on roll {
-      :e.fixDice(DiceType.Hydro, 2);
-      :e.fixDice(DiceType.Anemo, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.SwirlHydro );
-      :selectAndCreateHandCard([
-        AquabreezeBlessingWaterburst,
-        AquabreezeBlessingVortex,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Hydro, DiceType.Anemo;
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Anemo, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.SwirlHydro );
+    :selectAndCreateHandCard([
+      AquabreezeBlessingWaterburst,
+      AquabreezeBlessingVortex,
+    ]);
+    :dispose();
   };
 };
 
@@ -654,23 +612,21 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个草元素骰。
  * 我方存在激化领域时：我方释放「元素爆发」少花费2个元素骰。（每回合1次）
  */
-define card {
+define support {
   id 303111 as ThunderbloomBlessingShatterbolt;
   cost DiceType.Electro, 1;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on deductOmniDiceSkill {
-      when :(
-        :e.isSkillType("burst") &&
-          :query($.my.combatStatus.def(CatalyzingField))
-      );
-      usage perRound, 1;
-      :e.deductOmniCost(2);
-    };
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on deductOmniDiceSkill {
+    when :(
+      :e.isSkillType("burst") &&
+        :query($.my.combatStatus.def(CatalyzingField))
+    );
+    usage perRound, 1;
+    :e.deductOmniCost(2);
   };
 };
 
@@ -683,23 +639,21 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个草元素骰。
  * 我方存在激化领域时：我方释放「元素战技」少花费1个元素骰。（每回合2次）
  */
-define card {
+define support {
   id 3003112 as ThunderbloomBlessingShatteringThunder;
   cost DiceType.Dendro, 2;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on deductOmniDiceSkill {
-      when :(
-        :e.isSkillType("elemental") &&
-          :query($.my.combatStatus.def(CatalyzingField))
-      );
-      usage perRound, 2;
-      :e.deductOmniCost(1);
-    };
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on deductOmniDiceSkill {
+    when :(
+      :e.isSkillType("elemental") &&
+        :query($.my.combatStatus.def(CatalyzingField))
+    );
+    usage perRound, 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -712,24 +666,22 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个草元素骰。
  * 我方触发激化反应后：弃置此牌并从雷草祝佑·碎霆和雷草祝佑·锐核中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331011 as ElementalTransfigurationThunderbloomBlessing;
   since "v6.7.0";
   cost DiceType.Aligned, 2;
-  support {
-    elementalBlessing DiceType.Electro, DiceType.Dendro;
-    on roll {
-      :e.fixDice(DiceType.Electro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Quicken );
-      :selectAndCreateHandCard([
-        ThunderbloomBlessingShatterbolt,
-        ThunderbloomBlessingShatteringThunder,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Electro, DiceType.Dendro;
+  on roll {
+    :e.fixDice(DiceType.Electro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Quicken );
+    :selectAndCreateHandCard([
+      ThunderbloomBlessingShatterbolt,
+      ThunderbloomBlessingShatteringThunder,
+    ]);
+    :dispose();
   };
 };
 
@@ -740,30 +692,28 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个火元素骰。
  * 敌方累计切换角色3次后：下次我方行动前，我方抓1张牌，然后自动免费打出费用最高的1张手牌。
  */
-define card {
+define support {
   id 303121 as ThunderbombBlessinPyro;
   cost DiceType.Pyro, 1;
   undiscoverable;
-  support {
-    variable switchCount, 0;
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Electro, 2);
-    };
-    on switchActive {
-      listenTo all;
-      when :( !:e.switchInfo.to.isMine() );
-      :variables.switchCount += 1;
-    };
-    on beforeAction {
-      when :( :variables.switchCount >= 3 );
-      :drawCards(1);
-      const [target] = :maxCostHands(1);
-      if (target) {
-        :playCard(target, "random");
-      }
-      :variables.switchCount -= 3;
-    };
+  variable switchCount, 0;
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Electro, 2);
+  };
+  on switchActive {
+    listenTo all;
+    when :( !:e.switchInfo.to.isMine() );
+    :variables.switchCount += 1;
+  };
+  on beforeAction {
+    when :( :variables.switchCount >= 3 );
+    :drawCards(1);
+    const [target] = :maxCostHands(1);
+    if (target) {
+      :playCard(target, "random");
+    }
+    :variables.switchCount -= 3;
   };
 };
 
@@ -774,27 +724,25 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个火元素骰。
  * 敌方每切换一次角色后：对敌方出战角色造成1点穿透伤害，然后本回合此牌造成的穿透伤害+1（最多2）。
  */
-define card {
+define support {
   id 303122 as ThunderbombBlessingElectro;
   cost DiceType.Electro, 2;
   undiscoverable;
-  support {
-    variable damageValue, 1 { range 2; };
-    hint DamageType.Physical, ((st, self) => self.variables.damageValue);
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Electro, 2);
-    };
-    on switchActive {
-      listenTo all;
-      when :( !:e.switchInfo.to.isMine() );
-      :damage(DamageType.Piercing, :variables.damageValue);
-      :variables.damageValue += 1;
-    };
-    // 官方 bug：宿灵球出伤比重置还早
-    on actionPhase {
-      :variables.damageValue = 1;
-    };
+  variable damageValue, 1 { range 2; };
+  hint DamageType.Physical, ((st, self) => self.variables.damageValue);
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Electro, 2);
+  };
+  on switchActive {
+    listenTo all;
+    when :( !:e.switchInfo.to.isMine() );
+    :damage(DamageType.Piercing, :variables.damageValue);
+    :variables.damageValue += 1;
+  };
+  // 官方 bug：宿灵球出伤比重置还早
+  on actionPhase {
+    :variables.damageValue = 1;
   };
 };
 
@@ -807,24 +755,22 @@ define card {
  * 投掷阶段：总是投出2个雷元素骰和2个火元素骰。
  * 我方触发超载反应后：弃置此牌并从超载祝佑·追燃和超载祝佑·霆击中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331012 as ElementalTransfigurationOverloadBlessing;
   since "v7.1.0";
   cost DiceType.Aligned, 2;
-  support {
-    elementalBlessing DiceType.Pyro, DiceType.Electro;
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Electro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Overloaded );
-      :selectAndCreateHandCard([
-        ThunderbombBlessinPyro,
-        ThunderbombBlessingElectro,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Pyro, DiceType.Electro;
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Electro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Overloaded );
+    :selectAndCreateHandCard([
+      ThunderbombBlessinPyro,
+      ThunderbombBlessingElectro,
+    ]);
+    :dispose();
   };
 }
 
@@ -837,28 +783,26 @@ define card {
  * 我方触发燃烧反应后：我方燃烧烈焰的可用次数+1。
  * 我方打出当前元素骰费用为0的卡牌后：立刻触发我方燃烧烈焰的「结束阶段」效果。（每回合2次）
  */
-define card {
+define support {
   id 303131 as BurningBlessingMaximalFerocity;
   since "v7.2.0";
   cost DiceType.Pyro, 1;
   undiscoverable;
-  support {
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Burning );
-      :query($.my.summon.def(BurningFlame))?.addVariable("usage", 1);
-    };
-    on playCard {
-      when :( :e.card.diceCost() === 0 );
-      usage perRound, 2;
-      const burningFlame = :query($.my.summon.def(BurningFlame));
-      if (burningFlame) {
-        :triggerEndPhaseSkill(burningFlame);
-      }
-    };
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Burning );
+    :query($.my.summon.def(BurningFlame))?.addVariable("usage", 1);
+  };
+  on playCard {
+    when :( :e.card.diceCost() === 0 );
+    usage perRound, 2;
+    const burningFlame = :query($.my.summon.def(BurningFlame));
+    if (burningFlame) {
+      :triggerEndPhaseSkill(burningFlame);
+    }
   };
 };
 
@@ -871,25 +815,23 @@ define card {
  * 我方打出当前元素骰费用不低于2的牌后：此牌累积1点计数（最多累计3点）。
  * 此牌每有1点计数，我方燃烧烈焰造成的伤害+1。
  */
-define card {
+define support {
   id 3003132 as BurningBlessingSupremeSymphony;
   since "v7.2.0";
   cost DiceType.Dendro, 1;
   undiscoverable;
-  support {
-    variable count, 0 { range 3; };
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on playCard {
-      when :( :e.card.diceCost() >= 2 );
-      :variables.count += 1;
-    };
-    on increaseDamage {
-      when :( :e.source.definition.id === BurningFlame );
-      :e.increaseDamage(:variables.count);
-    };
+  variable count, 0 { range 3; };
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on playCard {
+    when :( :e.card.diceCost() >= 2 );
+    :variables.count += 1;
+  };
+  on increaseDamage {
+    when :( :e.source.definition.id === BurningFlame );
+    :e.increaseDamage(:variables.count);
   };
 };
 
@@ -902,24 +844,22 @@ define card {
  * 投掷阶段：总是投出2个火元素骰和2个草元素骰。
  * 我方触发燃烧反应后：弃置此牌并从燃烧祝佑·极限火势和燃烧祝佑·极限协奏中挑选一项加入手牌。
  */
-define card {
+define support {
   id 331013 as ElementalTransfigurationBurningBlessing;
   since "v7.2.0";
   undiscoverable;
   cost DiceType.Aligned, 2;
-  support {
-    elementalBlessing DiceType.Pyro, DiceType.Dendro;
-    on roll {
-      :e.fixDice(DiceType.Pyro, 2);
-      :e.fixDice(DiceType.Dendro, 2);
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.Burning );
-      :selectAndCreateHandCard([
-        BurningBlessingMaximalFerocity,
-        BurningBlessingSupremeSymphony,
-      ]);
-      :dispose();
-    };
+  elementalBlessing DiceType.Pyro, DiceType.Dendro;
+  on roll {
+    :e.fixDice(DiceType.Pyro, 2);
+    :e.fixDice(DiceType.Dendro, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Burning );
+    :selectAndCreateHandCard([
+      BurningBlessingMaximalFerocity,
+      BurningBlessingSupremeSymphony,
+    ]);
+    :dispose();
   };
 };

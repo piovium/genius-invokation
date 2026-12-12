@@ -25,7 +25,7 @@ import { IneffectiveWhenPlayed } from "../../commons.gts";
  * 我方有角色已装备「武器」或「圣遗物」时，才能打出：本回合中，我方下次打出「武器」或「圣遗物」装备牌时少花费2个元素骰。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330001 as AncientCourtyard;
   since "v3.8.0";
   legend;
@@ -63,7 +63,7 @@ define combatStatus {
  * 我方剩余元素骰数量为0时，才能打出：生成2个不同的基础元素骰。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330002 as CovenantOfRock;
   since "v3.8.0";
   legend;
@@ -79,7 +79,7 @@ define card {
  * 我方出战角色的元素类型为冰/水/火/雷/草时，才能打出：对我方所有具有元素附着的角色，附着我方出战角色类型的元素。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330003 as JoyousCelebration;
   since "v4.0.0";
   legend;
@@ -109,7 +109,7 @@ define card {
  * 可用次数：1
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330004 as FreshWindOfFreedom;
   since "v4.1.0";
   legend;
@@ -152,7 +152,7 @@ define combatStatus {
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  * 【此卡含描述变量】
  */
-define card {
+define eventCard {
   id 330005 as InEveryHouseAStove;
   since "v4.2.0";
   legend;
@@ -221,7 +221,7 @@ define combatStatus {
  * 本回合中，敌方舍弃手牌后：将敌方手牌中2张当前元素骰费用最高的卡牌置入牌组底。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330006 as PassingOfJudgment;
   since "v4.3.0";
   legend;
@@ -236,7 +236,7 @@ define card {
  * 本回合中，目标我方角色受到的伤害-1。（最多生效4次）
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330007 as DayOfResistanceMomentOfShatteredDreams;
   since "v4.5.0";
   legend;
@@ -273,7 +273,7 @@ define status {
  * 敌方出战角色失去1点充能。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330008 as ViciousAncientBattle;
   since "v4.7.0";
   legend;
@@ -303,7 +303,7 @@ define status {
  * 目标角色免疫冻结、眩晕、石化等无法使用技能的效果，并且该角色为「出战角色」时不会因效果而切换，持续2个回合。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330009 as EdictOfAbsolution;
   since "v5.0.0";
   cost DiceType.Aligned, 1;
@@ -335,32 +335,30 @@ define status {
  * 此牌会记录本回合你对敌方角色造成的伤害，记为「斗志」。
  * 行动阶段开始时：若此牌是场上「斗志」最高的斗争之火，则清空此牌的「斗志」，使我方出战角色本回合造成的伤害+1。
  */
-define card {
+define support {
   id 300006 as FlamesOfWar;
   undiscoverable;
-  support {
-    variable spirit, 0;
-    on dealDamage {
-      if (!:e.target.isMine()) {
-        :variables.spirit += :e.totalValue;
-      }
+  variable spirit, 0;
+  on dealDamage {
+    if (!:e.target.isMine()) {
+      :variables.spirit += :e.totalValue;
+    }
+  };
+  on actionPhase {
+    usage perRound, 1 {
+      name usagePerRound;
     };
-    on actionPhase {
-      usage perRound, 1 {
-        name usagePerRound;
-      };
-      const mySpirit = :variables.spirit;
-      const oppSupport = :query($.opp.support.def(FlamesOfWar));
-      const oppSpirit = oppSupport?.variables.spirit ?? 0;
-      if (mySpirit > oppSpirit) {
-        :characterStatus(FlamesOfWarInEffect, $.my.active);
-        :variables.spirit = 0;
-        // 判断胜利后，另一方的斗争之火不再结算
-        if (oppSupport) {
-          oppSupport.variables.usagePerRound = 0;
-        }
+    const mySpirit = :variables.spirit;
+    const oppSupport = :query($.opp.support.def(FlamesOfWar));
+    const oppSpirit = oppSupport?.variables.spirit ?? 0;
+    if (mySpirit > oppSpirit) {
+      :characterStatus(FlamesOfWarInEffect, $.my.active);
+      :variables.spirit = 0;
+      // 判断胜利后，另一方的斗争之火不再结算
+      if (oppSupport) {
+        oppSupport.variables.usagePerRound = 0;
       }
-    };
+    }
   };
 };
 
@@ -372,7 +370,7 @@ define card {
  * 在双方场上生成斗争之火，然后我方场上的斗争之火的「斗志」+1。（斗争之火会将各自阵营对对方造成的伤害记录为「斗志」，每回合行动阶段开始时「斗志」较高的一方会清空「斗志」，使当前出战角色在本回合中造成的伤害+1。）
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330010 as PilgrimageOfTheReturnOfTheSacredFlame;
   since "v5.3.0";
   legend;
@@ -403,7 +401,7 @@ define card {
  * 我方场上每存在一个被击倒的角色：我方剩余全体角色+2最大生命上限。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330011 as FightForDeath;
   since "v5.7.0";
   cost DiceType.Aligned, 1;
@@ -427,7 +425,7 @@ define card {
  * 将我方所有手牌置于牌组底，然后抓相同数量+1张手牌。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330012 as LostLegaciesInTheSand;
   since "v6.2.0";
   legend;
@@ -458,7 +456,7 @@ define combatStatus {
  * 打出及每个行动阶段开始时：赋予我方随机1张手牌费用降低。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330013 as TheOtherSideOfTheFrostmoon;
   since "v6.6.0";
   legend;
@@ -479,7 +477,7 @@ define card {
  * 下下个回合开始时，将所舍弃的3张牌加入手牌，并赋予这些牌3层费用降低。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330014 as ReturnOfTheThreeMoons;
   since "v7.1.0";
   cost DiceType.Aligned, 3;
@@ -556,7 +554,7 @@ define combatStatus {
  * 我方队伍中存在3种不同元素类型的角色时才可打出，将我方3个元素骰转换为万能元素，本局游戏中我方投掷阶段：总是投出3个万能元素骰。我方引发元素反应时：造成的伤害+1。我方引发元素反应后：治疗我方受伤最多角色1点。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330015 as StreamingSong;
   since "v7.2.0";
   undiscoverable;

@@ -297,17 +297,16 @@ define character {
  * 装备有此牌的吞星之鲸使用迸落星雨舍弃1张手牌后：治疗此角色，其数值等同于所舍弃手牌的当前元素骰费用。（每回合1次）
  * （牌组中包含吞星之鲸，才能加入牌组）
  */
-define card {
+define equipment {
   id 222041 as LightlessFeeding;
   since "v4.7.0";
   cost DiceType.Hydro, 4;
-  talent AlldevouringNarwhal {
-    on staged {
-      :useSkill(StarfallShower);
-    };
-    on StarfallShowerDisposeCard {
-      usage perRound, 1;
-      :heal(:get(:e.arg).diceCost(), :self.master);
-    };
+  talent AlldevouringNarwhal;
+  on staged {
+    :useSkill(StarfallShower);
+  };
+  on StarfallShowerDisposeCard {
+    usage perRound, 1;
+    :heal(:get(:e.arg).diceCost(), :self.master);
   };
 };

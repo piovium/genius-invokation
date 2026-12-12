@@ -139,35 +139,34 @@ define character {
  * 装备有此卡牌的爱诺在场时，我方触发感电、月感电、绽放、月绽放、结晶（水）或月结晶反应时：该次伤害+2，并且赋予我方当前元素骰费用最高的1张手牌赋能。（每回合1次）
  * （牌组中包含爱诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 212161 as TheBurdenOfCreativeGenius;
   since "v6.5.0";
   cost DiceType.Hydro, 3;
   cost DiceType.Energy, 2;
-  talent Aino {
-    on staged {
-      :useSkill(PrecisionHydronicCooler);
-    };
-    on increaseDamage {
-      when :(
-        (
-          [
-            Reaction.ElectroCharged,
-            Reaction.LunarElectroCharged,
-            Reaction.Bloom,
-            Reaction.LunarBloom,
-            Reaction.CrystallizeHydro,
-            Reaction.LunarCrystallizeHydro,
-          ] as (Reaction | null)[]
-        ).includes(:e.getReaction())
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :e.increaseDamage(2);
-      const [hand] = :maxCostHands(1);
-      if (hand) {
-        :attach(Empowerment, hand);
-      }
-    };
+  talent Aino;
+  on staged {
+    :useSkill(PrecisionHydronicCooler);
+  };
+  on increaseDamage {
+    when :(
+      (
+        [
+          Reaction.ElectroCharged,
+          Reaction.LunarElectroCharged,
+          Reaction.Bloom,
+          Reaction.LunarBloom,
+          Reaction.CrystallizeHydro,
+          Reaction.LunarCrystallizeHydro,
+        ] as (Reaction | null)[]
+      ).includes(:e.getReaction())
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :e.increaseDamage(2);
+    const [hand] = :maxCostHands(1);
+    if (hand) {
+      :attach(Empowerment, hand);
+    }
   };
 };

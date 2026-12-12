@@ -105,7 +105,7 @@ define status {
  * @description
  * 舍弃1张当前元素骰费用为3的手牌，丝柯克获得2点蛇之狡谋。
  */
-define card {
+define eventCard {
   id 111163 as private VoidRift;
   until "v6.4.0";
   undiscoverable;
@@ -179,46 +179,45 @@ define status {
  * 冒险经历达到4时：我方出战角色附属2层战斗计划。
  * 冒险经历达到6时：弃置敌方场上1个随机召唤物，召唤回天的圣主，然后弃置此牌。
  */
-define card {
+define support {
   id 321034 as private Tonatiuh;
   until "v6.4.0";
   undiscoverable;
-  support place {
-    adventureSpot;
-    on adventure {
-      :convertDice(DiceType.Omni, 1);
+  tags place;
+  adventureSpot;
+  on adventure {
+    :convertDice(DiceType.Omni, 1);
+  };
+  on adventure {
+    when :( :variables.exp >= 2 );
+    usage 1 {
+      name "stage1";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 2 );
-      usage 1 {
-        name "stage1";
-        visible false;
-      };
-      :drawCards(1);
+    :drawCards(1);
+  };
+  on adventure {
+    when :( :variables.exp >= 4 );
+    usage 1 {
+      name "stage2";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 4 );
-      usage 1 {
-        name "stage2";
-        visible false;
-      };
-      :characterStatus(BattlePlan, $.my.active, {
-        overrideVariables: { usage: 2 },
-      });
+    :characterStatus(BattlePlan, $.my.active, {
+      overrideVariables: { usage: 2 },
+    });
+  };
+  on adventure {
+    when :( :variables.exp >= 6 );
+    usage 1 {
+      name "stage3";
+      visible false;
     };
-    on adventure {
-      when :( :variables.exp >= 6 );
-      usage 1 {
-        name "stage3";
-        visible false;
-      };
-      const summons = :queryAll($.opp.summon);
-      if (summons.length > 0) {
-        const summon = :random(summons);
-        :dispose(summon);
-      }
-      :summon(TideTurningSacredLord);
-      :finishAdventure();
-    };
+    const summons = :queryAll($.opp.summon);
+    if (summons.length > 0) {
+      const summon = :random(summons);
+      :dispose(summon);
+    }
+    :summon(TideTurningSacredLord);
+    :finishAdventure();
   };
 };

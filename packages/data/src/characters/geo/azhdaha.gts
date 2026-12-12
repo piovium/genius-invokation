@@ -397,11 +397,11 @@ define character {
  * 战斗行动：我方出战角色为若陀龙王时，对该角色打出。使若陀龙王附属磐岩百相·元素凝晶，然后生成每种我方角色所具有的元素类型的元素骰各1个。
  * （牌组中包含若陀龙王，才能加入牌组）
  */
-define card {
+define eventCard {
   id 226022 as LunarCyclesUnending;
   since "v4.3.0";
   cost DiceType.Aligned, 2;
-  eventTalent [Azhdaha, AzhdahaCryo, AzhdahaHydro, AzhdahaPyro, AzhdahaElectro];
+  talent [Azhdaha, AzhdahaCryo, AzhdahaHydro, AzhdahaPyro, AzhdahaElectro];
   :characterStatus(StoneFacetsElementalCrystallization, :e.targets[0]);
   const elements = new Set(
     :queryAll($.my.character.includesDefeated).map((ch) => ch.element()),
