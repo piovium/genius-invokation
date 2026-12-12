@@ -153,11 +153,11 @@ define skill {
       :variables.damageOrHealCount = 0;
     };
     on damagedOrHealed {
-      :variables.damageOrHealCount! += 1;
+      :variables.damageOrHealCount += 1;
     };
     on deductOmniDiceSkill {
       when :( :e.isSkillType("burst") );
-      const cnt = :variables.damageOrHealCount!;
+      const cnt = :variables.damageOrHealCount;
       const deducted = Math.min(Math.floor(cnt / 2), 2);
       :e.deductOmniCost(deducted);
     };

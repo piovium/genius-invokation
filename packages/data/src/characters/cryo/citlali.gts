@@ -145,21 +145,21 @@ define skill {
     variable gainNightsoulUsagePerRound, 1;
     on selectCard {
       when :(
-        :variables.gainNightsoulUsagePerRound! > 0 &&
+        :variables.gainNightsoulUsagePerRound > 0 &&
           :self.hasStatus(NightsoulsBlessing)
       );
       :gainNightsoul(:self);
-      :variables.gainNightsoulUsagePerRound! -= 1;
+      :variables.gainNightsoulUsagePerRound -= 1;
     };
     on dealDamage {
       when :(
         :e.reactions.length > 0 &&
-          :variables.gainNightsoulUsagePerRound! > 0 &&
+          :variables.gainNightsoulUsagePerRound > 0 &&
           :self.hasStatus(NightsoulsBlessing)
       );
       listenTo samePlayer;
       :gainNightsoul(:self);
-      :variables.gainNightsoulUsagePerRound! -= 1;
+      :variables.gainNightsoulUsagePerRound -= 1;
     };
     on roundEnd {
       :variables.gainNightsoulUsagePerRound = 1;
