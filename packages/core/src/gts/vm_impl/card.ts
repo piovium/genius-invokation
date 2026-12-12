@@ -23,7 +23,7 @@ import {
   EntityViewModel,
   type EntityVMMeta,
   type PushMetaVar,
-  type TriggeredSkillVMMetaFromCard,
+  type TriggeredSkillVMMetaFromEntity,
   type WithIdVMMeta,
 } from "./entity";
 import type { CharacterHandle, HandleT, StatusHandle } from "../../data/type";
@@ -283,14 +283,14 @@ export class EventCardViewModel extends CardViewModel.extend(
           CardVMMeta
         >,
         typeof TriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromCard<Meta, "selfHandCardInserted">
+        TriggeredSkillVMMetaFromEntity<Meta, "selfHandCardInserted">
       >;
       <Meta extends CardVMMeta, const Event extends DetailedEventNames>(
         this: AR.This<Meta>,
         eventName: Event,
       ): AR.With<
         typeof TriggeredSkillViewModel,
-        TriggeredSkillVMMetaFromCard<Meta, Event>
+        TriggeredSkillVMMetaFromEntity<Meta, Event>
       >;
       mergeMeta<Meta extends CardVMMeta>(
         meta: Meta,

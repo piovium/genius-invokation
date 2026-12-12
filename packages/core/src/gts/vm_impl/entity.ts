@@ -562,10 +562,9 @@ class SnippetOperationVM extends defineActionViewModel<
   ) => AR.Done
 >() {}
 
-interface TriggeredSkillVMMetaFromEntityLike<
+export interface TriggeredSkillVMMetaFromEntity<
   Meta extends EntityVMMeta,
   EventName extends DetailedEventNames | CustomEvent,
-  DefaultCallingArea extends CallingAreaType,
 > {
   readonly id: Meta["id"];
   readonly type: Meta["type"];
@@ -574,7 +573,9 @@ interface TriggeredSkillVMMetaFromEntityLike<
   readonly snippets: Meta["snippets"];
   readonly callingArea: EventName extends "selfDispose" | "selfDiscard"
     ? "disposed"
-    : DefaultCallingArea;
+    : Meta["type"] extends "eventCard"
+      ? "offStage"
+      : "onStage";
   readonly eventArgType: [EventName] extends [DetailedEventNames]
     ? DetailedEventArgOf<EventName>
     : EventName extends CustomEvent<infer T>
@@ -582,19 +583,6 @@ interface TriggeredSkillVMMetaFromEntityLike<
       : never;
   readonly stagedEventArgType: unknown;
 }
-
-export interface TriggeredSkillVMMetaFromEntity<
-  Meta extends EntityVMMeta,
-  EventName extends DetailedEventNames | CustomEvent,
-> extends TriggeredSkillVMMetaFromEntityLike<
-  Meta,
-  EventName,
-  Meta["type"] extends "eventCard" ? "offStage" : "onStage"
-> {}
-export interface TriggeredSkillVMMetaFromCard<
-  Meta extends EntityVMMeta,
-  EventName extends DetailedEventNames | CustomEvent,
-> extends TriggeredSkillVMMetaFromEntityLike<Meta, EventName, "offStage"> {}
 
 export class EntityViewModel extends defineViewModel(
   EntityModel,
