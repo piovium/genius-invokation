@@ -120,13 +120,12 @@ define character {
  * 装备有此牌的凝光在场时，璇玑屏会使我方造成的岩元素伤害+1。
  * （牌组中包含凝光，才能加入牌组）
  */
-define card {
+define equipment {
   id 216011 as StrategicReserve;
   since "v3.3.0";
   cost DiceType.Geo, 3;
-  talent Ningguang {
-    on staged {
-      :useSkill(JadeScreen);
-    };
+  talent Ningguang;
+  on staged {
+    :useSkill(JadeScreen);
   };
 };

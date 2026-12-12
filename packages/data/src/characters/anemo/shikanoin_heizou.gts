@@ -263,13 +263,12 @@ define character {
  * 变格提高的伤害额外+1。
  * （牌组中包含鹿野院平藏，才能加入牌组）
  */
-define card {
+define equipment {
   id 215131 as CuriousCasefiles;
   since "v5.8.0";
   cost DiceType.Anemo, 3;
-  talent ShikanoinHeizou {
-    on staged {
-      :useSkill(HeartstopperStrike);
-    };
+  talent ShikanoinHeizou;
+  on staged {
+    :useSkill(HeartstopperStrike);
   };
 };

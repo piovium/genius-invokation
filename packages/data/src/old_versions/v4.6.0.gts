@@ -7,7 +7,7 @@ import { UnderseaTreasure } from "../cards/event/other.gts";
  * @description
  * 生成6张海底宝藏，随机地置入我方牌库中。
  */
-define card {
+define eventCard {
   id 332031 as private UnderwaterTreasureHunt;
   until "v4.6.0";
   cost DiceType.Aligned, 1;

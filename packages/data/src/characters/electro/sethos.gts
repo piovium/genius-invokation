@@ -168,17 +168,16 @@ define character {
  * 我方赛索斯因黑鸢的密喻扣除充能后，获得1点充能。（每回合1次）
  * （牌组中包含赛索斯，才能加入牌组）
  */
-define card {
+define equipment {
   id 214131 as PylonOfTheSojourningSunTemple;
   since "v5.6.0";
   cost DiceType.Electro, 1;
-  talent Sethos, none {
-    on staged {
-      :gainEnergy(1, :e.targets[0]);
-    };
-    on EnergyLost {
-      usage perRound, 1;
-      :gainEnergy(1, :self.master);
-    };
+  talent Sethos, none;
+  on staged {
+    :gainEnergy(1, :e.targets[0]);
+  };
+  on EnergyLost {
+    usage perRound, 1;
+    :gainEnergy(1, :self.master);
   };
 };

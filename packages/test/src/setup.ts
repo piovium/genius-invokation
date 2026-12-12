@@ -29,6 +29,7 @@ import {
   CharacterVariables,
   ExtensionState,
   StateSymbol,
+  EntryStatus,
   PlungingStatus,
   getVersionBehavior,
   CURRENT_VERSION,
@@ -259,6 +260,10 @@ export function setup(state: JSX.Element): TestController {
   }
   const stateProp = state.prop as State.Prop;
   const data = stateProp.data ?? getData(stateProp.dataVersion);
+  const entryStatus =
+    stateProp.phase === "initHands" || stateProp.phase === "initActives"
+      ? EntryStatus.Pending
+      : EntryStatus.Settled;
   const players: Draft<[PlayerState, PlayerState]> = [
     emptyPlayerState(0),
     emptyPlayerState(1),
@@ -368,6 +373,7 @@ export function setup(state: JSX.Element): TestController {
             [StateSymbol]: "entity",
             id,
             definition,
+            entryStatus: EntryStatus.Settled,
             variables,
             attachments: [],
           };
@@ -378,6 +384,7 @@ export function setup(state: JSX.Element): TestController {
           [StateSymbol]: "character",
           id,
           definition,
+          entryStatus,
           variables,
           entities,
         };
@@ -438,6 +445,7 @@ export function setup(state: JSX.Element): TestController {
           [StateSymbol]: "entity",
           id,
           definition,
+          entryStatus: pile ? EntryStatus.Pending : EntryStatus.Settled,
           variables: Object.fromEntries(
             Object.entries(definition.varConfigs).map(
               ([name, { initialValue }]) => [name, initialValue],
@@ -480,6 +488,7 @@ export function setup(state: JSX.Element): TestController {
           [StateSymbol]: "entity",
           id,
           definition,
+          entryStatus: EntryStatus.Settled,
           variables,
           attachments: [],
         };
@@ -507,6 +516,7 @@ export function setup(state: JSX.Element): TestController {
         [StateSymbol]: "character",
         id: nextId(),
         definition,
+        entryStatus,
         variables: Object.fromEntries(
           Object.entries(definition.varConfigs).map(([k, v]) => [
             k,

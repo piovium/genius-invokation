@@ -156,14 +156,13 @@ define character {
  * 装备有此牌的多莉所召唤的灯中幽精，对生命值不多于6的角色造成的治疗+1，使没有充能的角色获得充能时获得量+1。
  * （牌组中包含多莉，才能加入牌组）
  */
-define card {
+define equipment {
   id 214101 as DiscretionarySupplement;
   since "v4.2.0";
   cost DiceType.Electro, 3;
   cost DiceType.Energy, 2;
-  talent Dori {
-    on staged {
-      :useSkill(AlcazarzaraysExactitude);
-    };
+  talent Dori;
+  on staged {
+    :useSkill(AlcazarzaraysExactitude);
   };
 };

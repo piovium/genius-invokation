@@ -23,7 +23,7 @@ import { $, DamageType, DiceType } from "@gi-tcg/core/data";
  * 在「始基力：荒性」和「始基力：芒性」之中，切换芙宁娜的形态。
  * 如果我方场上存在沙龙成员或众水的歌者，也切换其形态。
  */
-define card {
+define eventCard {
   id 112113 as SeatsSacredAndSecular;
   since "v4.7.0";
   undiscoverable;
@@ -155,7 +155,7 @@ define combatStatus {
   id 112114 as UniversalRevelry;
   duration 2;
   on damagedOrHealed {
-    when :( :e.target.isActive() );
+    when :( :e.character.isActive() );
     :combatStatus(Revelry);
   };
 };
@@ -240,7 +240,8 @@ define skill {
 define skill {
   id 12115 as ArkheSeatsSacredAndSecular;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :createHandCard(SeatsSacredAndSecular);
     };
   };
@@ -332,21 +333,20 @@ define character {
  * 装备有此牌的芙宁娜使用孤心沙龙时，会对自身附属万众瞩目。（角色普通攻击时根据形态触发不同效果）
  * （牌组中包含芙宁娜，才能加入牌组）
  */
-define card {
+define equipment {
   id 212111 as HearMeLetUsRaiseTheChaliceOfLove;
   since "v4.7.0";
   cost DiceType.Hydro, 3;
-  talent [FurinaPneuma, FurinaOusia] {
-    on staged {
-      if (:e.targets[0].definition.id === FurinaPneuma) {
-        :useSkill(SalonSolitairePneuma);
-      } else {
-        :useSkill(SalonSolitaireOusia);
-      }
-    };
-    on useSkill {
-      when :( :e.isSkillType("elemental") );
-      :characterStatus(CenterOfAttention, :self.master);
-    };
+  talent [FurinaPneuma, FurinaOusia];
+  on staged {
+    if (:e.targets[0].definition.id === FurinaPneuma) {
+      :useSkill(SalonSolitairePneuma);
+    } else {
+      :useSkill(SalonSolitaireOusia);
+    }
+  };
+  on useSkill {
+    when :( :e.isSkillType("elemental") );
+    :characterStatus(CenterOfAttention, :self.master);
   };
 };

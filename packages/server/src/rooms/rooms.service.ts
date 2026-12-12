@@ -564,7 +564,6 @@ class Room {
         decks: [player0.playerInfo.deck, player1.playerInfo.deck],
         data: this.compiledProfile.data,
         versionBehavior: this.compiledProfile.profile.versionBehavior,
-        hostRelatedExecution: true,
         hostWho: this.hostWho,
       });
     } catch (e) {

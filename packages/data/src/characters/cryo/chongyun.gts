@@ -154,13 +154,12 @@ define character {
  * 使我方单手剑、双手剑或长柄武器角色的普通攻击伤害+1。
  * （牌组中包含重云，才能加入牌组）
  */
-define card {
+define equipment {
   id 211041 as SteadyBreathing;
   since "v3.3.0";
   cost DiceType.Cryo, 3;
-  talent Chongyun {
-    on staged {
-      :useSkill(ChonghuasLayeredFrost);
-    };
+  talent Chongyun;
+  on staged {
+    :useSkill(ChonghuasLayeredFrost);
   };
 };

@@ -13,7 +13,21 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { DamageType, DiceType, $, customEvent, type DetailedEventArgOf } from "@gi-tcg/core/data";
+import {
+  DamageType,
+  DiceType,
+  $,
+  customEvent,
+  type DetailedEventArgOf,
+} from "@gi-tcg/core/data";
+
+define extension {
+  idHint 0 as BattleStartExtension;
+  schema ({});
+  initialState ({});
+  description "在首个行动阶段开始时结算初始角色激活和手牌入场";
+  mutateWhen onActionPhase, (() => {});
+};
 
 /**
  * @id 100
@@ -114,8 +128,13 @@ define combatStatus {
   };
 };
 
-export const BondOfLifeOnEndPhase = customEvent("common/bondOfLife/endPhase");
-export const BondOfLifeOnDamaged = customEvent<DetailedEventArgOf<"damaged">>("common/bondOfLife/damaged");
+export const BondOfLifeOnEndPhase = customEvent("common/bondOfLife/endPhase", {
+  inline: true,
+});
+export const BondOfLifeOnDamaged = customEvent<DetailedEventArgOf<"damaged">>(
+  "common/bondOfLife/damaged",
+  { inline: true },
+);
 
 /**
  * @id 122
@@ -139,7 +158,7 @@ define status {
   };
   on endPhase {
     :handleCustomEventInline(BondOfLifeOnEndPhase);
-  }
+  };
   on damaged {
     :handleCustomEventInline(BondOfLifeOnDamaged, :rawEventArg);
   };
@@ -309,7 +328,7 @@ define status {
  * @description
  * 召唤月笼协奏。若我方场上已有月笼协奏，则使其效果量+1。
  */
-define card {
+define eventCard {
   id 211 as LunarSymphony;
   cost DiceType.Geo, 2;
   const moondrift = :query($.my.summon.def(Moondrift));
@@ -484,7 +503,7 @@ define attachment {
  */
 define summon {
   id 205 as Thundercloud;
-  variable damageValue, 2, { forceOverwrite; };
+  variable damageValue, 2 { forceOverwrite; };
   hint DamageType.Electro, ((st, self) => self.variables.damageValue);
   on endPhase {
     usage 1 { append; };

@@ -1,6 +1,6 @@
 # 定义状态、出战状态和召唤物
 
-角色状态、出战状态和召唤物分别使用 `define status`、`define combatStatus` 和 `define summon`。它们共享事件、变量、可用次数与持续回合等语法；装备和支援牌的嵌套实体块也使用同一套语法。
+角色状态、出战状态和召唤物分别使用 `define status`、`define combatStatus` 和 `define summon`。它们共享事件、变量、可用次数与持续回合等语法；装备和支援牌也在各自的定义块中使用这套语法。
 
 ```gts
 define summon {

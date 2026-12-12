@@ -17,7 +17,7 @@ import type { AttachmentState } from "../../base/state";
 import { GiTcgCoreInternalError, GiTcgDataError } from "../../error";
 import { type EntityArea } from "../../base/entity";
 import { getEntityById, type PlainAttachmentState } from "./utils";
-import type { ContextMetaBase, SkillContext } from "../skill_context";
+import type { SkillContextMeta, SkillContext } from "../skill_context";
 import {
   LatestStateSymbol,
   RawStateSymbol,
@@ -30,7 +30,7 @@ import type { TypingInfoBase, RegularTypingInfo } from "../../utils";
 import type { ReactiveVariables } from "./variable";
 
 class ReadonlyAttachment<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Vars extends string = never,
 >
   extends ReactiveStateBase<RegularTypingInfo<"attachment", Vars>>
@@ -94,7 +94,7 @@ class ReadonlyAttachment<
 }
 
 export class Attachment<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Vars extends string = never,
 > extends ReadonlyAttachment<Meta, Vars> {
   declare variables: ReactiveVariables<RegularTypingInfo<"attachment", Vars>>;
@@ -119,7 +119,7 @@ export class Attachment<
 }
 
 export type TypedAttachment<
-  Meta extends ContextMetaBase,
+  Meta extends SkillContextMeta,
   Vars extends string = never,
 > = Meta["readonly"] extends true
   ? ReadonlyAttachment<Meta, Vars>

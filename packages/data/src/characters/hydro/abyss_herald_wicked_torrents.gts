@@ -175,7 +175,8 @@ define skill {
 define skill {
   id 22034 as WateryRebirth;
   skillType passive {
-    on battleBegin {
+    on selfActivated {
+      usage 1 { name "activatedUsage"; };
       :characterStatus(WateryRebirthStatus);
     };
   };
@@ -250,16 +251,15 @@ define combatStatus {
  * 装备有此牌的深渊使徒·激流被击倒或触发水之新生时：在对方场上生成暗流的诅咒。
  * （牌组中包含深渊使徒·激流，才能加入牌组）
  */
-define card {
+define equipment {
   id 222031 as SurgingUndercurrent;
   since "v4.6.0";
   cost DiceType.Hydro, 1;
-  talent AbyssHeraldWickedTorrents, none {
-    on staged {
-      :combatStatus(SurgingUndercurrentCombatStatus);
-      if (:e.targets[0].variables.wateryRebirthTriggered) {
-        :combatStatus(CurseOfTheUndercurrent, "opp");
-      }
-    };
+  talent AbyssHeraldWickedTorrents, none;
+  on staged {
+    :combatStatus(SurgingUndercurrentCombatStatus);
+    if (:e.targets[0].variables.wateryRebirthTriggered) {
+      :combatStatus(CurseOfTheUndercurrent, "opp");
+    }
   };
 };

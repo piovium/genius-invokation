@@ -28,9 +28,19 @@ import {
   $,
 } from "#test";
 import { describe, test, expect } from "vitest";
-import { VeteransVisage } from "@gi-tcg/data/internal/cards/equipment/artifacts.gts";
+import {
+  BrokenRimesEcho,
+  VeteransVisage,
+} from "@gi-tcg/data/internal/cards/equipment/artifacts.gts";
 import { PortablePowerSaw } from "@gi-tcg/data/internal/cards/equipment/weapon/claymore.gts";
-import { CountdownToTheShow2, NatureAndWisdom, Strategize, TheNarzissenkreuzAdventure, UnderseaTreasure } from "@gi-tcg/data/internal/cards/event/other.gts";
+import {
+  CountdownToTheShow2,
+  Lyresong,
+  NatureAndWisdom,
+  Strategize,
+  TheNarzissenkreuzAdventure,
+  UnderseaTreasure,
+} from "@gi-tcg/data/internal/cards/event/other.gts";
 import {
   Chasca,
   ShadowhuntShell,
@@ -63,6 +73,30 @@ import { TowerOfIpsissimus } from "@gi-tcg/data/internal/cards/support/adventure
 import { Paimon } from "@gi-tcg/data/internal/cards/support/ally.gts";
 
 describe("HCI stuff", () => {
+  test("Lyresong returning an artifact from outside the starting deck triggers Puff Pops", async () => {
+    const target = ref();
+    const artifact = ref();
+    const puffPops = ref();
+    const c = setup(
+      <State>
+        <Character my active ref={target} health={5}>
+          <Status def={PuffPopsInEffect} ref={puffPops} />
+        </Character>
+        <Card my def={BrokenRimesEcho} notInitial ref={artifact} />
+        <Card my def={Lyresong} />
+      </State>,
+    );
+
+    await c.me.card(artifact, target);
+    c.expect($.my.equipped.def(BrokenRimesEcho)).toBe(artifact);
+    c.expect(target).toHaveVariable({ health: 5 });
+
+    await c.me.card(Lyresong, target);
+    c.expect($.my.hand.def(BrokenRimesEcho)).toBe(artifact);
+    c.expect(target).toHaveVariable({ health: 6 });
+    c.expect(puffPops).toHaveVariable({ usage: 2 });
+  });
+
   test("overflowed draws do not trigger onHandCardInserted but still trigger onDrawCard", async () => {
     const myActive = ref();
     const puffPops = ref();
@@ -194,10 +228,12 @@ describe("HCI stuff", () => {
 
   test("do not trigger transform of chasca's shell if immediately dispose", async () => {
     const oppStandby = ref();
+    const oppMausoleum = ref();
     const c = setup(
       <State>
         <Character opp active />
         <Character opp ref={oppStandby} health={10} />
+        <Support opp def={TheMausoleumOfKingDeshret} ref={oppMausoleum} />
         <Character my def={Chasca} />
         <Character my active def={Xinyan}>
           <Equipment def={PortablePowerSaw} v={{ stoic: 1 }} />
@@ -210,6 +246,8 @@ describe("HCI stuff", () => {
     c.expect($.opp.active).toHaveVariable({ health: 6, aura: Aura.None });
     // 后台 1 扩散火伤
     c.expect(oppStandby).toHaveVariable({ health: 9, aura: Aura.Pyro });
+    // 同批次舍弃且非爆牌，赤王陵不计入
+    c.expect(oppMausoleum).toHaveVariable({ drawnCardCount: 0 });
   });
 
   test("a complex method of PuffPops & Bubblebalm", async () => {

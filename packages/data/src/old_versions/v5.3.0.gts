@@ -53,14 +53,13 @@ define skill {
  * 装备有此牌的千织使用羽袖一触时：额外召唤1个平静养神之袖，并改为从4个千织的自动制御人形中挑选1个并召唤。
  * （牌组中包含千织，才能加入牌组）
  */
-define card {
+define equipment {
   id 216091 as InFiveColorsDyed;
   until "v5.3.0";
   cost DiceType.Geo, 3;
-  talent Chiori {
-    on staged {
-      :useSkill(FlutteringHasode);
-    };
+  talent Chiori;
+  on staged {
+    :useSkill(FlutteringHasode);
   };
 };
 
@@ -75,17 +74,17 @@ define card {
  * 如果我方手牌数不多于2，此特技少花费1个元素骰。
  * [3130022: ] ()
  */
-define card {
+define equipment {
   id 313002 as private Yumkasaurus;
   until "v5.3.0";
   cost DiceType.Aligned, 1;
+  on deductOmniDiceTechnique {
+    when :(
+      :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
+    );
+    :e.deductOmniCost(1);
+  };
   technique {
-    on deductOmniDiceTechnique {
-      when :(
-        :e.action.skill.definition.id === 3130021 && :player.hands.length <= 2
-      );
-      :e.deductOmniCost(1);
-    };
     skill {
       id 3130021 as private ArtfulGrapple;
       cost DiceType.Aligned, 2;

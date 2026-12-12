@@ -130,22 +130,21 @@ define character {
  * 装备有此牌的夏洛蒂在场时，我方角色进行普通攻击后：如果对方场上有角色附属有瞬时剪影，则治疗我方出战角色2点。（每回合1次）
  * （牌组中包含夏洛蒂，才能加入牌组）
  */
-define card {
+define equipment {
   id 211101 as ASummationOfInterest;
   since "v4.5.0";
   cost DiceType.Cryo, 3;
-  talent Charlotte {
-    on staged {
-      :useSkill(FramingFreezingPointComposition);
-    };
-    on useSkill {
-      when :(
-        :e.isSkillType("normal") &&
-          :query($.opp.typeStatus.def(SnappySilhouette))
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :heal(2, $.my.active);
-    };
+  talent Charlotte;
+  on staged {
+    :useSkill(FramingFreezingPointComposition);
+  };
+  on useSkill {
+    when :(
+      :e.isSkillType("normal") &&
+        :query($.opp.typeStatus.def(SnappySilhouette))
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :heal(2, $.my.active);
   };
 };

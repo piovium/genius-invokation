@@ -213,14 +213,13 @@ define character {
  * 装备有此牌的坎蒂丝生成的赤冕祝祷额外具有以下效果：我方角色普通攻击后：造成1点水元素伤害。（每回合1次）
  * （牌组中包含坎蒂丝，才能加入牌组）
  */
-define card {
+define equipment {
   id 212071 as TheOverflow;
   since "v3.8.0";
   cost DiceType.Hydro, 3;
   cost DiceType.Energy, 2;
-  talent Candace {
-    on staged {
-      :useSkill(SacredRiteWagtailsTide);
-    };
+  talent Candace;
+  on staged {
+    :useSkill(SacredRiteWagtailsTide);
   };
 };

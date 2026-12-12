@@ -104,25 +104,24 @@ define character {
  * 装备有此牌的雷泽使用利爪与苍雷后：使我方一个雷元素角色获得1点充能。（每回合1次，出战角色优先）
  * （牌组中包含雷泽，才能加入牌组）
  */
-define card {
+define equipment {
   id 214021 as Awakening;
   since "v3.3.0";
   cost DiceType.Electro, 3;
-  talent Razor {
-    on staged {
-      :useSkill(ClawAndThunder);
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === ClawAndThunder );
-      usage perRound, 1;
-      :gainEnergy(
-        1,
-        $.my.character
-          .tag("electro")
-          .intersection($.any.var("energy", "<", "maxEnergy"))
-          .limit(1),
-      );
-    };
+  talent Razor;
+  on staged {
+    :useSkill(ClawAndThunder);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === ClawAndThunder );
+    usage perRound, 1;
+    :gainEnergy(
+      1,
+      $.my.character
+        .tag("electro")
+        .intersection($.any.var("energy", "<", "maxEnergy"))
+        .limit(1),
+    );
   };
 };
 
@@ -136,22 +135,21 @@ define card {
  * 装备有此牌的雷泽附属雷狼期间，我方雷狼造成的伤害+1。
  * （牌组中包含雷泽，才能加入牌组）
  */
-define card {
+define equipment {
   id 214022 as SurgeOfLightning;
   since "v7.1.0";
   cost DiceType.Electro, 2;
   tags hexenzirkel;
-  talent Razor, action {
-    on staged {
-      if (!:e.targets[0].hasStatus(TheWolfWithin)) {
-        :characterStatus(TheWolfWithin, :e.targets[0], {
-          overrideVariables: { duration: 1 },
-        });
-      }
+  talent Razor, action;
+  on staged {
+    if (!:e.targets[0].hasStatus(TheWolfWithin)) {
+      :characterStatus(TheWolfWithin, :e.targets[0], {
+        overrideVariables: { duration: 1 },
+      });
     }
-    on increaseDamage {
-      when :( :e.source.definition.id === TheWolfWithin );
-      :e.increaseDamage(1);
-    }
+  }
+  on increaseDamage {
+    when :( :e.source.definition.id === TheWolfWithin );
+    :e.increaseDamage(1);
   }
 }

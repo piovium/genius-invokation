@@ -277,13 +277,12 @@ define character {
  * 装备有此牌的千织使用羽袖一触时：额外召唤1个平静养神之袖，并改为从4个千织的自动制御人形中挑选1个并召唤。
  * （牌组中包含千织，才能加入牌组）
  */
-define card {
+define equipment {
   id 216091 as InFiveColorsDyed;
   since "v5.1.0";
   cost DiceType.Geo, 4;
-  talent Chiori {
-    on staged {
-      :useSkill(FlutteringHasode);
-    };
+  talent Chiori;
+  on staged {
+    :useSkill(FlutteringHasode);
   };
 };

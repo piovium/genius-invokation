@@ -130,19 +130,18 @@ define skill {
  * @description
  * 我方打出「圣遗物」手牌时：少花费1个元素骰；我方场上每有一个已装备「圣遗物」的角色，就额外少花费1个元素骰。（每回合1次）
  */
-define card {
+define support {
   id 322020 as YayoiNanatsuki;
   until "v4.5.0";
   cost DiceType.Aligned, 1;
-  support ally {
-    on deductOmniDiceCard {
-      when :( :e.hasCardTag("artifact") );
-      usage perRound, 1;
-      const artifactedCh = :queryAll(
-        $.my.character.has($.equipped.tag("artifact")),
-      ).length;
-      :e.deductOmniCost(1 + artifactedCh);
-    };
+  tags ally;
+  on deductOmniDiceCard {
+    when :( :e.hasCardTag("artifact") );
+    usage perRound, 1;
+    const artifactedCh = :queryAll(
+      $.my.character.has($.equipped.tag("artifact")),
+    ).length;
+    :e.deductOmniCost(1 + artifactedCh);
   };
 };
 
@@ -153,21 +152,20 @@ define card {
  * 我方打出原本元素骰费用为1的装备或支援牌时：少花费1个元素骰。（每回合1次）
  * 可用次数：2
  */
-define card {
+define support {
   id 323005 as private SeedDispensary;
   until "v4.5.0";
-  support item {
-    on deductOmniDiceCard {
-      when :(
-        :e.currentDiceCostSize() === 1 &&
-          ["equipment", "support"].includes(
-            :e.action.skill.caller.definition.type,
-          )
-      );
-      usage perRound, 1;
-      usage 2;
-      :e.deductOmniCost(1);
-    };
+  tags item;
+  on deductOmniDiceCard {
+    when :(
+      :e.currentDiceCostSize() === 1 &&
+        ["equipment", "support"].includes(
+          :e.action.skill.caller.definition.type,
+        )
+    );
+    usage perRound, 1;
+    usage 2;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -178,33 +176,32 @@ define card {
  * 此牌会记录本场对局中我方支援区弃置卡牌的数量，称为「阅历」。（最多6点）
  * 我方角色使用「元素爆发」后：如果「阅历」至少为5，则弃置此牌，生成「阅历」-2数量的万能元素。
  */
-define card {
+define support {
   id 322022 as private Jeht;
   until "v4.5.0";
   cost DiceType.Void, 2;
-  support ally {
-    associateExtension DisposedSupportCountExtension;
-    variable experience, 0;
-    on staged {
-      :variables.experience = Math.min(
-        :getExtensionState().disposedSupportCount[:self.who],
-        6,
-      );
-    };
-    on entityDispose {
-      when :( :e.entity.definition.type === "support" );
-      :variables.experience = Math.min(
-        :getExtensionState().disposedSupportCount[:self.who],
-        6,
-      );
-    };
-    on useSkill {
-      when :( :e.isSkillType("burst") );
-      const exp = :variables.experience;
-      if (exp >= 5) {
-        :generateDice(DiceType.Omni, exp - 2);
-        :dispose();
-      }
-    };
+  tags ally;
+  associateExtension DisposedSupportCountExtension;
+  variable experience, 0;
+  on staged {
+    :variables.experience = Math.min(
+      :getExtensionState().disposedSupportCount[:self.who],
+      6,
+    );
+  };
+  on entityDispose {
+    when :( :e.entity.definition.type === "support" );
+    :variables.experience = Math.min(
+      :getExtensionState().disposedSupportCount[:self.who],
+      6,
+    );
+  };
+  on useSkill {
+    when :( :e.isSkillType("burst") );
+    const exp = :variables.experience;
+    if (exp >= 5) {
+      :generateDice(DiceType.Omni, exp - 2);
+      :dispose();
+    }
   };
 };

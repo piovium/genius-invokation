@@ -52,7 +52,7 @@ define skill {
 | 移除或转换       | `:dispose();`、`:discard(card);`、`:transformDefinition(:self, NewDefinition);`                               |
 | 请求后续操作     | `:useSkill(Skill);`、`:rerollDice(1);`、`:switchCards();`、`:selectAndSummon([A, B]);`                              |
 
-治疗倒下角色时必须显式给出种类，例如 `:heal(1, "@targets.0", { kind: "revive" });`。仅在 `on beforeDefeated` 中，使用 `:immune(生命值);` 使当前角色免于本次击倒。
+治疗倒下角色时必须显式给出 `kind: "revive"`，例如 `:heal(1, "@targets.0", { kind: "revive" });`。
 
 ## 修改事件参数
 

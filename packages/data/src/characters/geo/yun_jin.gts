@@ -187,14 +187,13 @@ define character {
  * 装备有此牌的云堇在场，且我方触发飞云旗阵时：如果我方没有手牌，则使此次技能伤害+2。
  * （牌组中包含云堇，才能加入牌组）
  */
-define card {
+define equipment {
   id 216071 as DecorousHarmony;
   since "v4.7.0";
   cost DiceType.Geo, 3;
   cost DiceType.Energy, 2;
-  talent YunJin {
-    on staged {
-      :useSkill(CliffbreakersBanner);
-    };
+  talent YunJin;
+  on staged {
+    :useSkill(CliffbreakersBanner);
   };
 };

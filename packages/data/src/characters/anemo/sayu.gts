@@ -168,19 +168,18 @@ define character {
  * 装备有此牌的早柚为出战角色期间，我方引发扩散反应时：抓2张牌。（每回合1次）
  * （牌组中包含早柚，才能加入牌组）
  */
-define card {
+define equipment {
   id 215071 as SkivingNewAndImproved;
   since "v4.4.0";
   cost DiceType.Anemo, 3;
-  talent Sayu {
-    on staged {
-      :useSkill(YoohooArtFuuinDash);
-    };
-    on dealDamage {
-      when :( :self.master.isActive() && :e.isSwirl() );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :drawCards(2);
-    };
+  talent Sayu;
+  on staged {
+    :useSkill(YoohooArtFuuinDash);
+  };
+  on dealDamage {
+    when :( :self.master.isActive() && :e.isSwirl() );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :drawCards(2);
   };
 };

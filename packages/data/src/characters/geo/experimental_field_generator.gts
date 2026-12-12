@@ -169,21 +169,20 @@ define character {
  * 我方角色下落攻击造成的伤害+1。（每回合2次）
  * （牌组中包含实验性场力发生装置，才能加入牌组）
  */
-define card {
+define equipment {
   id 226051 as GravityField;
   since "v6.6.0";
   cost DiceType.Geo, 1;
-  talent ExperimentalFieldGenerator, none {
-    on declareEnd {
-      listenTo all;
-      const target = :e.who === :self.who ? $.my.next : $.opp.next;
-      :switchActive(target);
-    };
-    on increaseSkillDamage {
-      when :( :isUsingPlungingSkill(:e.via) );
-      listenTo samePlayer;
-      usage perRound, 2;
-      :e.increaseDamage(1);
-    };
+  talent ExperimentalFieldGenerator, none;
+  on declareEnd {
+    listenTo all;
+    const target = :e.who === :self.who ? $.my.next : $.opp.next;
+    :switchActive(target);
+  };
+  on increaseSkillDamage {
+    when :( :isUsingPlungingSkill(:e.via) );
+    listenTo samePlayer;
+    usage perRound, 2;
+    :e.increaseDamage(1);
   };
 };

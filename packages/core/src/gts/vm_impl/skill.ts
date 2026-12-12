@@ -18,20 +18,21 @@ import type {
   CharacterInitiativeSkillEntry,
   CharacterPassiveSkillEntry,
 } from "../../data/registry";
-import { type AnyState, type GameState } from "../../base/state";
+import { type AnyState } from "../../base/state";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
-import type { EntityArea, UsagePerRoundVariableNames } from "../../base/entity";
-import { type CustomEvent } from "../../data";
+import type { UsagePerRoundVariableNames } from "../../base/entity";
 import {
   ListenTo,
   buildTargetGetter,
+  customEventDescriptor,
   detailedEventDictionary,
   type DetailedEventNames,
   type InitiativeSkillTargetKind,
-  type ReadonlyMetaOf,
-  type RwContextMeta,
+  type ReadonlySkillContextMeta,
+  type GtsSkillMeta,
   type StrictInitiativeSkillEventArg,
-  type WritableMetaOf,
+  type TargetGetter,
+  type WritableSkillContextMeta,
   type DetailedEventArgOf,
 } from "../../runtime/skill";
 import {
@@ -67,24 +68,24 @@ import {
   type InitiativeSkillConfig,
   type InitiativeSkillDefinition,
   type LooseSkillOperation,
-  type SkillActionFilter,
+  type SkillFilter,
   type SkillDefinition,
   type SkillDescription,
   type SkillType,
 } from "../../base/skill";
 import type { DiceRequirement, DiceType } from "@gi-tcg/typings";
 import { UsageVM, type UsageVMMeta } from "./variables";
-import { isCustomEvent } from "../../base/custom_event";
+import { isCustomEvent, type CustomEvent } from "../../base/custom_event";
 import { GiTcgDataError } from "../../error";
 import type { Computed } from "../../utils";
 import { RESERVED, type Reserved, type ReservedMeta } from "./reserved";
 
-type GtsSkillOperation<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<WritableMetaOf<Meta>>,
+type GtsSkillOperation<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<WritableSkillContextMeta<Meta>>,
 ) => void;
 
-type GtsSkillOperationFilter<Meta extends RwContextMeta> = (
-  c: TypedSkillContext<ReadonlyMetaOf<Meta>>,
+type GtsSkillOperationFilter<Meta extends GtsSkillMeta> = (
+  c: TypedSkillContext<ReadonlySkillContextMeta<Meta>>,
 ) => unknown;
 type LooseSkillOperationFilter = LooseSkillOperation<boolean>;
 
@@ -115,18 +116,18 @@ abstract class SkillModel {
       this.action,
       ...this.postOperations,
     ] as LooseSkillOperation[];
-    return SkillContext.encapsulate(this.contextOptions, (context) => {
+    return SkillContext.wrapCallback(this.contextOptions, (context) => {
       for (const action of operations) {
         action(context);
       }
     });
   }
-  protected buildFilter(): SkillActionFilter<any> {
+  protected buildFilter(): SkillFilter<any> {
     const filters = [
       ...this.filters,
       ...this.userFilters,
     ] as LooseSkillOperationFilter[];
-    return SkillContext.encapsulateForRet(this.contextOptions, (context) => {
+    return SkillContext.wrapCallback(this.contextOptions, (context) => {
       for (const filter of filters) {
         if (!filter(context)) {
           return false;
@@ -144,7 +145,6 @@ export class TriggeredSkillModel extends SkillModel {
   detailedEventName: DetailedEventNames | CustomEvent;
   enableHandTriggering = false;
   enablePileTriggering = false;
-  enableOnStageTriggering = true;
   usageOpt: { name: string; autoDecrease: boolean } | null = null;
   usagePerRoundOpt: {
     name: UsagePerRoundVariableNames;
@@ -163,8 +163,9 @@ export class TriggeredSkillModel extends SkillModel {
     super();
     this.caller = caller;
     this.detailedEventName = detailedEventName;
-    // attachment 默认允许在手牌/牌库区响应事件
-    this.enableHandTriggering = caller.type === "attachment";
+    // attachment & eventCard 默认允许在手牌/牌库区响应事件
+    this.enableHandTriggering =
+      caller.type === "attachment" || caller.type === "eventCard";
     this.enablePileTriggering = caller.type === "attachment";
   }
 
@@ -244,14 +245,6 @@ export class TriggeredSkillModel extends SkillModel {
         return c.self.area.type !== "pile";
       });
     }
-    // 1'. off-stage 触发技能禁止场上触发
-    if (!this.enableOnStageTriggering) {
-      this.filters.push((c) => {
-        return (
-          ["hands", "pile", "removedEntities"] as EntityArea["type"][]
-        ).includes(c.self.area.type);
-      });
-    }
     // 2. 被动技能要求角色存活
     if (
       this.caller.type === "character" &&
@@ -273,12 +266,9 @@ export class TriggeredSkillModel extends SkillModel {
       });
     }
     // 4. 基于 listenTo 的 filter
-    const [triggerOn, filterDescriptor] =
-      detailedEventDictionary[
-        isCustomEvent(this.detailedEventName)
-          ? "customEvent"
-          : (this.detailedEventName as DetailedEventNames)
-      ];
+    const [triggerOn, filterDescriptor] = isCustomEvent(this.detailedEventName)
+      ? customEventDescriptor(this.detailedEventName)
+      : detailedEventDictionary[this.detailedEventName];
     const listenTo = this.listenTo;
     this.filters.push(function (c) {
       const { area, id } = c.self;
@@ -292,17 +282,8 @@ export class TriggeredSkillModel extends SkillModel {
         c.rawState,
       );
     });
-    // 5. 自定义事件：确保事件名一致
-    if (isCustomEvent(this.detailedEventName)) {
-      const customEvent = this.detailedEventName;
-      this.filters.push(function (c) {
-        return c.eventArg.customEvent === customEvent;
-      });
-    }
-
     // 【构造技能定义并向父级实体添加】
     const filter = this.buildFilter();
-    const action = this.buildAction();
     return {
       type: "skill",
       id: this.id,
@@ -311,7 +292,7 @@ export class TriggeredSkillModel extends SkillModel {
       triggerOn,
       initiativeSkillConfig: null,
       filter,
-      action,
+      action: this.buildAction(),
       usagePerRoundVariableName: this.usagePerRoundOpt?.name ?? null,
     };
   }
@@ -340,9 +321,32 @@ type TriggeredSkillOperationOfVM<Meta extends TriggeredSkillVMMeta> =
 type TriggeredSkillFilterOfVM<Meta extends TriggeredSkillVMMeta> =
   GtsSkillOperationFilter<TriggeredSkillVMToRwContextMeta<Meta>>;
 
+interface EnableOffStageTriggering<Key extends string> {
+  <Meta extends TriggeredSkillVMMeta>(
+    this: [Meta["callingArea"]] extends ["disposed"] ? never : AR.This<Meta>,
+  ): AR.DoneRewriteMeta<
+    Computed<
+      Omit<Meta, "callingArea"> & {
+        readonly callingArea: Meta["callingArea"] | "offStage";
+      }
+    >
+  >;
+  uniqueKey(): Key;
+}
+
 export const TriggeredSkillViewModel = defineViewModel(
   TriggeredSkillModel,
   (h) => ({
+    enableHandTriggering: h.attribute<
+      EnableOffStageTriggering<"enableHandTriggering">
+    >((model) => {
+      model.enableHandTriggering = true;
+    }),
+    enablePileTriggering: h.attribute<
+      EnableOffStageTriggering<"enablePileTriggering">
+    >((model) => {
+      model.enablePileTriggering = true;
+    }),
     listenTo: h.simpleAttribute({
       uniqueKey: "listenTo",
     })(function (listenTo: ListenTo) {
@@ -450,8 +454,6 @@ export const DisposeSameVM = defineViewModel(
   DEFAULT_DISPOSE_SAME_VM_META,
 );
 
-export type TargetGetter = (ctx: SkillContext<any>) => AnyState[];
-
 export class InitiativeSkillModel extends SkillModel {
   skillType: SkillType | null = null;
   omitEvents = false;
@@ -461,6 +463,11 @@ export class InitiativeSkillModel extends SkillModel {
   alwaysPlunging = false;
   targetGetters: TargetGetter[] = [];
   cost: DiceRequirement = new Map();
+
+  get playSkill() {
+    return this;
+  }
+
   get ownerType(): ExEntityType {
     throw new Error("ownerType must be implemented in subclasses");
   }
@@ -484,10 +491,7 @@ export class InitiativeSkillModel extends SkillModel {
       alwaysPlunging: this.alwaysPlunging,
       hidden: this.hidden,
       omitEvents: this.omitEvents,
-      getTarget: buildTargetGetter(
-        this.targetGetters,
-        this.contextOptions.associatedExtensionId,
-      ),
+      getTarget: buildTargetGetter(this.targetGetters, this.contextOptions),
     };
   }
   buildSkillDefinition(
@@ -536,7 +540,10 @@ export class CharacterSkillModel extends InitiativeSkillModel {
   }
 }
 
+type InitiativeSkillMode = "custom" | "builtin" | "disabled";
+
 export interface InitiativeSkillVMMeta extends EntityVMMeta {
+  readonly initiativeSkillMode: InitiativeSkillMode;
   readonly callingArea: CallingAreaType;
   readonly targetTypes: InitiativeSkillTargetKind;
 }
@@ -544,6 +551,7 @@ export interface InitiativeSkillVMMeta extends EntityVMMeta {
 // Declare it as var.
 export var DEFAULT_INITIATIVE_SKILL_VM_META = {
   ...DEFAULT_ENTITY_VM_META,
+  initiativeSkillMode: "custom" as InitiativeSkillMode,
   callingArea: "" as CallingAreaType,
   targetTypes: [],
 } as const satisfies InitiativeSkillVMMeta;
@@ -562,7 +570,7 @@ export type TargetQueryTypeInfo =
       areaType: "supports";
     };
 
-type InitiativeSkillVMToRwContextMeta<Meta extends InitiativeSkillVMMeta> = {
+type InitiativeGtsSkillMeta<Meta extends InitiativeSkillVMMeta> = {
   callerType: Meta["type"];
   callerVars: Meta["variables"];
   callingArea: Meta["callingArea"];
@@ -572,12 +580,138 @@ type InitiativeSkillVMToRwContextMeta<Meta extends InitiativeSkillVMMeta> = {
 };
 
 type InitiativeSkillOperationOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperation<InitiativeSkillVMToRwContextMeta<Meta>>;
+  GtsSkillOperation<InitiativeGtsSkillMeta<Meta>>;
 type InitiativeSkillFilterOfVM<Meta extends InitiativeSkillVMMeta> =
-  GtsSkillOperationFilter<InitiativeSkillVMToRwContextMeta<Meta>>;
+  GtsSkillOperationFilter<InitiativeGtsSkillMeta<Meta>>;
 
-type NotCharacterPassiveThis<Meta extends InitiativeSkillVMMeta> =
-  Meta extends { isInitiativeSkill: false } ? never : AR.This<Meta>;
+type InitiativeSkillThis<Meta extends InitiativeSkillVMMeta> =
+  Meta extends { initiativeSkillMode: "disabled" } ? never : AR.This<Meta>;
+
+type CustomPlayActionThis<Meta extends InitiativeSkillVMMeta> =
+  Meta extends { initiativeSkillMode: "builtin" }
+    ? never
+    : InitiativeSkillThis<Meta>;
+
+export type AttributeHelper<T> = Parameters<
+  Parameters<typeof defineViewModel<T, {}>>[1]
+>[0];
+
+export function initiativeSkillAttributes<
+  T extends { playSkill: InitiativeSkillModel },
+>(h: AttributeHelper<T>) {
+  return {
+    prepared: h.attribute<{
+      <Meta extends InitiativeSkillVMMeta>(
+        this: InitiativeSkillThis<Meta>,
+      ): AR.Done;
+      uniqueKey(): "prepared";
+    }>((model) => {
+      const skill = model.playSkill;
+      skill.omitEvents = true;
+      skill.gainEnergy = false;
+      skill.hidden = true;
+    }),
+    hidden: h.attribute<{
+      <Meta extends InitiativeSkillVMMeta>(
+        this: InitiativeSkillThis<Meta>,
+      ): AR.Done;
+      uniqueKey(): "hidden";
+    }>((model) => {
+      model.playSkill.hidden = true;
+    }),
+    noEnergy: h.attribute<{
+      <Meta extends InitiativeSkillVMMeta>(
+        this: InitiativeSkillThis<Meta>,
+      ): AR.Done;
+      uniqueKey(): "noEnergy";
+    }>((model) => {
+      model.playSkill.gainEnergy = false;
+    }),
+    cost: h.attribute<{
+      <Meta extends InitiativeSkillVMMeta>(
+        this: InitiativeSkillThis<Meta>,
+        type: DiceType,
+        amount: number,
+      ): AR.Done;
+    }>((model, [type, amount]) => {
+      model.playSkill.cost.set(type, amount);
+    }),
+
+    forcePlunging: h.simpleAttribute({
+      uniqueKey: "alwaysPlunging",
+    })(function () {
+      this.playSkill.alwaysPlunging = true;
+    }),
+
+    addTarget: h.attribute<{
+      <Meta extends InitiativeSkillVMMeta, Q extends IQuery>(
+        this: CustomPlayActionThis<Meta>,
+        query: InferResult<Q> extends TargetQueryTypeInfo ? Q : never,
+      ): AR.DoneRewriteMeta<
+        Computed<
+          Omit<Meta, "targetTypes"> & {
+            readonly targetTypes: readonly [
+              ...Meta["targetTypes"],
+              InferResult<Q> extends { type: infer T } ? T : never,
+            ];
+          },
+          InitiativeSkillVMMeta
+        >
+      >;
+
+      <Meta extends InitiativeSkillVMMeta, Ret extends AnyState[]>(
+        this: CustomPlayActionThis<Meta>,
+        queryFn: (
+          context: TypedSkillContext<
+            ReadonlySkillContextMeta<InitiativeGtsSkillMeta<Meta>>
+          >,
+        ) => Ret,
+      ): AR.DoneRewriteMeta<
+        Computed<
+          Omit<Meta, "targetTypes"> & {
+            readonly targetTypes: readonly [
+              ...Meta["targetTypes"],
+              Ret[number]["definition"] extends {
+                type: infer T extends TargetQueryTypeInfo["type"];
+              }
+                ? T
+                : never,
+            ];
+          },
+          InitiativeSkillVMMeta
+        >
+      >;
+    }>((model, [query]: any) => {
+      if (toExpression in query) {
+        const queryObj = query;
+        query = (c: SkillContext<any>) =>
+          c.queryAll(queryObj as typeof $.any).map((s) => s.latest());
+      }
+      model.playSkill.targetGetters.push((ctx) => {
+        return query(ctx);
+      });
+    }),
+
+    filter: h.attribute<{
+      <Meta extends InitiativeSkillVMMeta>(
+        this: InitiativeSkillThis<Meta>,
+        filter: InitiativeSkillFilterOfVM<Meta>,
+      ): AR.Done;
+    }>((model, [filter]) => {
+      model.playSkill.userFilters.push(filter);
+    }),
+
+    "~action": h.attribute<{
+      <Meta extends InitiativeSkillVMMeta>(
+        this: CustomPlayActionThis<Meta>,
+        operation: InitiativeSkillOperationOfVM<Meta>,
+      ): AR.Done;
+      uniqueKey(): "~action";
+    }>((model, [operation]) => {
+      model.playSkill.action = operation;
+    }),
+  };
+}
 
 export const InitiativeSkillViewModel = defineViewModel(
   InitiativeSkillModel,
@@ -613,129 +747,20 @@ export const InitiativeSkillViewModel = defineViewModel(
     }>((model, [extId]) => {
       model.contextOptions.associatedExtensionId = extId;
     }),
-
-    prepared: h.attribute<{
-      <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
-      ): AR.Done;
-      uniqueKey(): "prepared";
-    }>((model) => {
-      model.omitEvents = true;
-      model.gainEnergy = false;
-      model.hidden = true;
-    }),
-    hidden: h.attribute<{
-      <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
-      ): AR.Done;
-      uniqueKey(): "hidden";
-    }>((model) => {
-      model.hidden = true;
-    }),
-    noEnergy: h.attribute<{
-      <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
-      ): AR.Done;
-      uniqueKey(): "noEnergy";
-    }>((model) => {
-      model.gainEnergy = false;
-    }),
-    cost: h.attribute<{
-      <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
-        type: DiceType,
-        amount: number,
-      ): AR.Done;
-    }>((model, [type, amount]) => {
-      model.cost.set(type, amount);
-    }),
-
-    forcePlunging: h.simpleAttribute({
-      uniqueKey: "alwaysPlunging",
-    })(function () {
-      this.alwaysPlunging = true;
-    }),
-
-    addTarget: h.attribute<{
-      <Meta extends InitiativeSkillVMMeta, Q extends IQuery>(
-        this: NotCharacterPassiveThis<Meta>,
-        query: InferResult<Q> extends TargetQueryTypeInfo ? Q : never,
-      ): AR.DoneRewriteMeta<
-        Computed<
-          Omit<Meta, "targetTypes"> & {
-            readonly targetTypes: readonly [
-              ...Meta["targetTypes"],
-              InferResult<Q> extends { type: infer T } ? T : never,
-            ];
-          },
-          InitiativeSkillVMMeta
-        >
-      >;
-
-      <Meta extends InitiativeSkillVMMeta, Ret extends AnyState[]>(
-        this: NotCharacterPassiveThis<Meta>,
-        queryFn: (
-          context: TypedSkillContext<
-            ReadonlyMetaOf<InitiativeSkillVMToRwContextMeta<Meta>>
-          >,
-        ) => Ret,
-      ): AR.DoneRewriteMeta<
-        Computed<
-          Omit<Meta, "targetTypes"> & {
-            readonly targetTypes: readonly [
-              ...Meta["targetTypes"],
-              Ret[number]["definition"] extends {
-                type: infer T extends TargetQueryTypeInfo["type"];
-              }
-                ? T
-                : never,
-            ];
-          },
-          InitiativeSkillVMMeta
-        >
-      >;
-    }>((model, [query]: any) => {
-      if (toExpression in query) {
-        const queryObj = query;
-        query = (c: SkillContext<any>) =>
-          c.queryAll(queryObj as typeof $.any).map((s) => s.latest());
-      }
-      model.targetGetters.push((ctx) => {
-        return query(ctx);
-      });
-    }),
-
-    filter: h.attribute<{
-      <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
-        filter: InitiativeSkillFilterOfVM<Meta>,
-      ): AR.Done;
-    }>((model, [filter]) => {
-      model.userFilters.push(filter);
-    }),
-
-    "~action": h.attribute<{
-      <Meta extends InitiativeSkillVMMeta>(
-        this: NotCharacterPassiveThis<Meta>,
-        operation: InitiativeSkillOperationOfVM<Meta>,
-      ): AR.Done;
-      uniqueKey(): "~action";
-    }>((model, [operation]) => {
-      model.action = operation;
-    }),
+    ...initiativeSkillAttributes(h),
   }),
   DEFAULT_INITIATIVE_SKILL_VM_META,
 );
 
 export interface CharacterSkillVMMeta extends InitiativeSkillVMMeta {
-  readonly isInitiativeSkill: boolean;
+  readonly initiativeSkillMode: "custom" | "disabled";
 }
 export const DEFAULT_CHARACTER_SKILL_VM_META = {
   ...DEFAULT_ENTITY_VM_META,
   type: "character",
   callingArea: "onStage",
   targetTypes: [],
-  isInitiativeSkill: true as boolean,
+  initiativeSkillMode: "custom" as "custom" | "disabled",
 } as const satisfies CharacterSkillVMMeta;
 
 export class CharacterSkillViewModel extends InitiativeSkillViewModel
@@ -750,7 +775,7 @@ export class CharacterSkillViewModel extends InitiativeSkillViewModel
       uniqueKey(): "id";
       as<Meta extends CharacterSkillVMMeta>(
         this: AR.This<Meta>,
-      ): Meta extends { isInitiativeSkill: true }
+      ): Meta extends { initiativeSkillMode: "custom" }
         ? SkillHandle<Meta>
         : PassiveSkillHandle<Meta>;
       as(this: AR.This<ReservedMeta>): undefined;
@@ -771,8 +796,8 @@ export class CharacterSkillViewModel extends InitiativeSkillViewModel
         type: "normal" | "elemental" | "burst",
       ): AR.DoneRewriteMeta<
         Computed<
-          Omit<Meta, "isInitiativeSkill"> & {
-            readonly isInitiativeSkill: true;
+          Omit<Meta, "initiativeSkillMode"> & {
+            readonly initiativeSkillMode: "custom";
           },
           CharacterSkillVMMeta
         >
@@ -782,8 +807,8 @@ export class CharacterSkillViewModel extends InitiativeSkillViewModel
         type: "passive",
       ): AR.WithRewriteMeta<
         Computed<
-          Omit<Meta, "isInitiativeSkill"> & {
-            readonly isInitiativeSkill: false;
+          Omit<Meta, "initiativeSkillMode"> & {
+            readonly initiativeSkillMode: "disabled";
           },
           CharacterSkillVMMeta
         >,

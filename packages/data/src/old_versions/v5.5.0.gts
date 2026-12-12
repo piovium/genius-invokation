@@ -8,7 +8,7 @@ import { BurningFlame, CatalyzingField, DendroCore } from "../commons.gts";
  * 若我方场上存在燃烧烈焰/草原核/激化领域，则对对方出战角色造成1点火元素伤害/水元素伤害/雷元素伤害。
  * （牌组包含至少2个草元素角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331702 as private ElementalResonanceSprawlingGreenery;
   until "v5.5.0";
   cost DiceType.Dendro, 1;

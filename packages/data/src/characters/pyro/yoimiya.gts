@@ -155,13 +155,12 @@ define character {
  * 装备有此牌的宵宫所生成的庭火焰硝触发后额外造成1点火元素伤害。
  * （牌组中包含宵宫，才能加入牌组）
  */
-define card {
+define equipment {
   id 213051 as NaganoharaMeteorSwarm;
   since "v3.3.0";
   cost DiceType.Pyro, 1;
-  talent Yoimiya {
-    on staged {
-      :useSkill(NiwabiFiredance);
-    };
+  talent Yoimiya;
+  on staged {
+    :useSkill(NiwabiFiredance);
   };
 };

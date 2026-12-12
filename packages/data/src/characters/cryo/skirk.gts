@@ -80,7 +80,7 @@ define status {
  * 我方丝柯克附属七相一闪。
  * 回合开始或我方执行切换后：舍弃此牌，获得1点蛇之狡谋。
  */
-define card {
+define eventCard {
   id 111161 as MutualWeaponsMentorship;
   undiscoverable;
   addTarget $.my.character.def(Skirk);
@@ -106,7 +106,7 @@ define card {
  * @description
  * 战斗行动：我方手牌中存在当前元素骰费用为3的手牌时，舍弃1张当前元素骰费用为3的手牌，我方丝柯克获得2点蛇之狡谋。
  */
-define card {
+define eventCard {
   id 111163 as VoidRift;
   undiscoverable;
   tags action;
@@ -294,21 +294,20 @@ define character {
  * 装备有此牌的丝柯克在场，我方打出或舍弃虚境裂隙时：对敌方出战角色造成1点冰元素伤害。（每回合1次）
  * （牌组中包含丝柯克，才能加入牌组）
  */
-define card {
+define equipment {
   id 211161 as FarToFall;
   since "v6.3.0";
   cost DiceType.Cryo, 1;
-  talent [Skirk, Skirk01], none {
-    on playCard {
-      when :( :e.card.definition.id === VoidRift );
-      usage perRound, 1 { name "usagePerRound1"; };
-      :damage(DamageType.Cryo, 1, $.opp.active);
-    };
-    on discard {
-      when :( :e.entity.definition.id === VoidRift );
-      usage perRound, 1 { name "usagePerRound1"; };
-      :damage(DamageType.Cryo, 1, $.opp.active);
-    };
+  talent [Skirk, Skirk01], none;
+  on playCard {
+    when :( :e.card.definition.id === VoidRift );
+    usage perRound, 1 { name "usagePerRound1"; };
+    :damage(DamageType.Cryo, 1, $.opp.active);
+  };
+  on discard {
+    when :( :e.entity.definition.id === VoidRift );
+    usage perRound, 1 { name "usagePerRound1"; };
+    :damage(DamageType.Cryo, 1, $.opp.active);
   };
 };
 

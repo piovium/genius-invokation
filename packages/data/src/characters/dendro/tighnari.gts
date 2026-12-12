@@ -126,19 +126,18 @@ define character {
  * 装备有此牌的提纳里在附属通塞识状态期间，进行重击时少花费1个无色元素。
  * （牌组中包含提纳里，才能加入牌组）
  */
-define card {
+define equipment {
   id 217021 as KeenSight;
   since "v3.6.0";
   cost DiceType.Dendro, 3;
-  talent Tighnari {
-    on staged {
-      :useSkill(VijnanaphalaMine);
-    };
-    on deductVoidDiceSkill {
-      when :(
-        :self.master.hasStatus(VijnanaSuffusion) && :isUsingChargedSkill(:e.action.skill)
-      );
-      :e.deductVoidCost(1);
-    };
+  talent Tighnari;
+  on staged {
+    :useSkill(VijnanaphalaMine);
+  };
+  on deductVoidDiceSkill {
+    when :(
+      :self.master.hasStatus(VijnanaSuffusion) && :isUsingChargedSkill(:e.action.skill)
+    );
+    :e.deductVoidCost(1);
   };
 };

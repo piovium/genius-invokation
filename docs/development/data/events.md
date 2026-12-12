@@ -18,10 +18,10 @@ define combatStatus {
 
 | 分类             | 事件                                                                                                                                                                             |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 阶段             | `onBattleBegin`、`onRoundBegin`、`onRoundEnd`、`onActionPhase`、`onEndPhase`                                                                                                     |
+| 阶段             | `onRoundBegin`、`onRoundEnd`、`onActionPhase`、`onEndPhase`                                                                                                                        |
 | 行动             | `replaceAction`、`onBeforeAction`、`onAction`、`onBeforeUseSkill`、`onUseSkill`、`onBeforePlayCard`、`onPlayCard`、`onSwitchActive`                                              |
-| 牌与实体         | `onHandCardInserted`、`onEnter`、`onDispose`、`onSelectCard`、`onAdventure`、`onGenerateDice`                                                           |
-| 伤害、治疗与反应 | `onDamageOrHeal`、`onReaction`、`onRevive`                                                                                                                                       |
+| 角色、牌与实体   | `onCharacterActivated`、`onHandCardInserted`、`onEnter`、`onDispose`、`onSelectCard`、`onAdventure`、`onGenerateDice`                                                              |
+| 伤害、治疗与反应 | `onDamageOrHeal`、`onReaction`                                                                                                                                                  |
 | 可修改的效果     | `modifyRoll`、`modifyAction0` 至 `modifyAction4`、`modifyDamage0` 至 `modifyDamage3`、`modifyHeal0`、`modifyHeal1`、`modifyReaction`、`modifyChangeVariable`、`modifyZeroHealth` |
 | 自定义           | `onCustomEvent`                                                                                                                                                                  |
 
@@ -45,21 +45,24 @@ define combatStatus {
 | `decreaseDamaged`                                                                                                | `modifyDamage3`                | 减伤                       |
 | `cancelHealed`、`decreaseHealed`                                                                                 | `modifyHeal0`、`modifyHeal1`   | 取消或减少治疗             |
 | `beforeDefeated`                                                                                                 | `modifyZeroHealth`             | 免于被击倒                 |
-| `battleBegin`、`roundBegin`、`roundEnd`、`actionPhase`、`endPhase`                                               | 同名阶段事件                   | 阶段响应                   |
+| `roundBegin`、`roundEnd`、`actionPhase`、`endPhase`                                                               | 同名阶段事件                   | 阶段响应                   |
 | `beforeAction`、`action`、`declareEnd`、`replaceActionBySkill`                                                   | 行动事件                       | 玩家行动与准备技能         |
 | `beforeSkill`、`beforeTechnique`、`useSkill`、`useTechnique`、`useSkillOrTechnique`                              | 使用技能前后                   | 角色技能或特技             |
 | `playCard`、`switchActive`                                                                                       | 打牌、切人后                   | 行动后的响应               |
+| `selfActivated`                                                                                                   | `onCharacterActivated`        | 角色自身激活               |
 | `drawCard`、`handCardInserted`、`selfHandCardInserted`                                                           | `onHandCardInserted`           | 抓牌、入手牌或自身入手牌   |
 | `discard`、`discardOrTuneCard`、`selfDiscard`、`selfDispose`、`entityDispose`                                    | `onDispose`                    | 弃牌、调和、实体离场       |
 | `dealDamage`、`skillDamage`、`damaged`、`healed`、`damagedOrHealed`、`defeated`                                  | `onDamageOrHeal`               | 伤害、治疗和倒下           |
 | `reaction`、`dealReaction`、`modifyReaction`                                                                     | `onReaction`、`modifyReaction` | 元素反应                   |
 | `selfEnter`、`entityEnter`                                                                                       | `onEnter`                      | 自身或相关实体入场         |
 | `adventure`                                                                                                      | `onAdventure`                  | 自身进行冒险               |
-| `revive`、`generateDice`、`selectCard`                                                    | 对应同名核心事件               | 复苏、生成骰子、选牌 |
+| `generateDice`、`selectCard`                                                                                      | 对应同名核心事件               | 生成骰子、选牌             |
 | `cancelConsumeNightsoul`、`consumeNightsoul`、`gainNightsoul`、`gainUsage`                                       | 变量修改事件                   | 夜魂值或可用次数           |
+
+`selfActivated` 仅匹配本次激活的角色。`onCharacterActivated` 使用 `CharacterEventArg`，其 `character` 属性指向本次激活的角色。参见[被动技能](./character.md#被动技能)。
 
 ## 内联事件
 
 内联事件的响应在产生该效果时立即结算，不能插入玩家选择或暂停。它们包括所有伤害、治疗、反应与变量的 `modify*` 事件，以及 `beforeDefeated`。
 
-技能上下文会先处理每次可能击倒的伤害：同步执行 `modifyZeroHealth`；若未被 `:immune(...)` 拦截，立即标记角色倒下、清空相应能量和元素附着。随后才把非伤害事件、入手牌事件、未致命伤害事件和致命伤害事件依次交给事件执行器。完整顺序见[结算流程](../process.md)。
+事件批次结算时，可能击倒角色的伤害先同步执行 `modifyZeroHealth`。若未被 `:immune(...)` 拦截，核心会标记角色倒下、清空相应能量和元素附着。

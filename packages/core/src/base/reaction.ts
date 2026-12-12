@@ -158,8 +158,8 @@ export type SwirlableElement =
   | typeof D.Pyro
   | typeof D.Electro;
 
-export function isReactionSwirl(info: ReactionQuery): SwirlableElement | null {
-  switch (getReaction({ ...info, enabledLunarReactions: [] }).reaction) {
+export function getSwirledElement(reaction: R | null): SwirlableElement | null {
+  switch (reaction) {
     case R.SwirlCryo:
       return D.Cryo;
     case R.SwirlElectro:

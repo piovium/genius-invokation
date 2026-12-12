@@ -30,18 +30,17 @@ define extension {
 为角色、技能、实体或行动牌写 `associateExtension <扩展点>;`，之后其效果可使用 `:getExtensionState()` 和 `:setExtensionState(...)`：
 
 ```gts
-define card {
+define support {
   id 322022 as Jeht;
   associateExtension DisposedSupportCountExtension;
-  support ally {
-    associateExtension DisposedSupportCountExtension;
-    variable experience, 0;
-    on staged {
-      :setVariable(
-        "experience",
-        Math.min(:getExtensionState().disposedSupportCount[:self.who], 6),
-      );
-    };
+  tags ally;
+  associateExtension DisposedSupportCountExtension;
+  variable experience, 0;
+  on staged {
+    :setVariable(
+      "experience",
+      Math.min(:getExtensionState().disposedSupportCount[:self.who], 6),
+    );
   };
 };
 ```

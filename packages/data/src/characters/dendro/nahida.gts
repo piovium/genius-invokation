@@ -34,7 +34,7 @@ define status {
   id 117031 as SeedOfSkandha;
   usage 2;
   on damaged {
-    when :( :e.getReaction() !== null );
+    when :( :e.reactions.length > 0 );
     if (
       // 由于蕴种印在对方场上，故查找我方信息时使用 opp
       :query($.opp.equipped.def(TheSeedOfStoredKnowledge)) && // 装备有心识蕴藏之种
@@ -59,7 +59,7 @@ define status {
   on selfDispose {
     when :(
       :isSelfDisposeCausedByDefeatedHeuristically(
-        (e) => e.getReaction() !== null,
+        (e) => e.reactions.length > 0,
       )
     );
     :emitCustomEvent(TriggerOtherSeed);
@@ -222,14 +222,13 @@ define character {
  * 水元素：装备有此牌的纳西妲所生成的摩耶之殿初始持续回合+1。
  * （牌组中包含纳西妲，才能加入牌组）
  */
-define card {
+define equipment {
   id 217031 as TheSeedOfStoredKnowledge;
   since "v3.7.0";
   cost DiceType.Dendro, 3;
   cost DiceType.Energy, 2;
-  talent Nahida {
-    on staged {
-      :useSkill(IllusoryHeart);
-    };
+  talent Nahida;
+  on staged {
+    :useSkill(IllusoryHeart);
   };
 };

@@ -31,7 +31,7 @@ import {
  * @description
  * 随机舍弃1张原本元素骰费用最高的手牌，生成1个我方出战角色类型的元素骰。如果我方出战角色是「圣骸兽」角色，则使其获得1点充能。（每回合最多打出1张）
  */
-define card {
+define eventCard {
   id 124051 as private BonecrunchersEnergyBlock;
   until "v4.7.0";
   undiscoverable;
@@ -381,19 +381,18 @@ define summon {
  * 装备有此牌的阿贝多在场时，如果我方场上存在阳华，则我方角色进行下落攻击时造成的伤害+1。
  * （牌组中包含阿贝多，才能加入牌组）
  */
-define card {
+define equipment {
   id 216041 as private DescentOfDivinity;
   until "v4.7.0";
   cost DiceType.Geo, 3;
-  talent Albedo {
-    on staged {
-      :useSkill(AbiogenesisSolarIsotoma);
-    };
-    on increaseSkillDamage {
-      when :( :query($.my.summon.def(SolarIsotoma)) && :isUsingPlungingSkill(:e.via) );
-      listenTo samePlayer;
-      :e.increaseDamage(1);
-    };
+  talent Albedo;
+  on staged {
+    :useSkill(AbiogenesisSolarIsotoma);
+  };
+  on increaseSkillDamage {
+    when :( :query($.my.summon.def(SolarIsotoma)) && :isUsingPlungingSkill(:e.via) );
+    listenTo samePlayer;
+    :e.increaseDamage(1);
   };
 };
 
@@ -406,29 +405,28 @@ define card {
  * 我方出战角色在护盾角色状态或护盾出战状态的保护下时，我方召唤物造成的岩元素伤害+1。
  * （牌组中包含钟离，才能加入牌组）
  */
-define card {
+define equipment {
   id 216031 as private DominanceOfEarth;
   until "v4.7.0";
   cost DiceType.Geo, 5;
-  talent Zhongli {
-    on staged {
-      :useSkill(DominusLapidisStrikingStone);
+  talent Zhongli;
+  on staged {
+    :useSkill(DominusLapidisStrikingStone);
+  };
+  on increaseDamage {
+    when :{
+      return (
+        :e.type === DamageType.Geo &&
+        :e.source.definition.type === "summon" &&
+        !!:query(
+          $.my.combatStatus
+            .tag("shield")
+            .union($.typeStatus.tag("shield").at($.my.active)),
+        )
+      );
     };
-    on increaseDamage {
-      when :{
-        return (
-          :e.type === DamageType.Geo &&
-          :e.source.definition.type === "summon" &&
-          !!:query(
-            $.my.combatStatus
-              .tag("shield")
-              .union($.typeStatus.tag("shield").at($.my.active)),
-          )
-        );
-      };
-      listenTo samePlayer;
-      :e.increaseDamage(1);
-    };
+    listenTo samePlayer;
+    :e.increaseDamage(1);
   };
 };
 
@@ -510,24 +508,23 @@ define skill {
  * 装备有此牌的赛诺在启途誓使的「凭依」级数为偶数时，使用秘仪·律渊渡魂造成的伤害+1。
  * （牌组中包含赛诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 214041 as private FeatherfallJudgment;
   until "v4.7.0";
   cost DiceType.Electro, 3;
-  talent Cyno {
-    on staged {
-      :useSkill(SecretRiteChasmicSoulfarer);
+  talent Cyno;
+  on staged {
+    :useSkill(SecretRiteChasmicSoulfarer);
+  };
+  on increaseSkillDamage {
+    when :{
+      const status = :self.master.hasStatus(PactswornPathclearer)!;
+      return (
+        status.variables.reliance % 2 === 0 &&
+        :e.via.definition.id === SecretRiteChasmicSoulfarer
+      );
     };
-    on increaseSkillDamage {
-      when :{
-        const status = :self.master.hasStatus(PactswornPathclearer)!;
-        return (
-          status.variables.reliance % 2 === 0 &&
-          :e.via.definition.id === SecretRiteChasmicSoulfarer
-        );
-      };
-      :e.increaseDamage(1);
-    };
+    :e.increaseDamage(1);
   };
 };
 
@@ -556,7 +553,7 @@ define status {
  * @description
  * 我方至少剩余8个元素骰，且对方未宣布结束时，才能打出：本回合中，双方牌手进行「切换角色」行动时需要额外花费1个元素骰。
  */
-define card {
+define eventCard {
   id 332026 as private FallsAndFortune;
   until "v4.7.0";
   cost DiceType.Aligned, 1;
@@ -570,7 +567,7 @@ define card {
  * @description
  * 治疗我方出战角色1点，生成1个随机基础元素骰。
  */
-define card {
+define eventCard {
   id 303230 as private UnderseaTreasure;
   until "v4.7.0";
   :heal(1, $.my.active);
@@ -584,7 +581,7 @@ define card {
  * 将一个我方角色所装备的「圣遗物」返回手牌。
  * 本回合中，我方下次打出「圣遗物」手牌时：少花费2个元素骰。
  */
-define card {
+define eventCard {
   id 332024 as private Lyresong;
   until "v4.7.0";
   addTarget $.my.character.has($.equipped.tag("artifact"));
@@ -600,30 +597,29 @@ define card {
  * 可用次数：3
  * 【此卡含描述变量】
  */
-define card {
+define support {
   id 323007 as private LumenstoneAdjuvant;
   until "v4.7.0";
   cost DiceType.Aligned, 2;
-  support item {
-    variable playedCard, 0 {
-      visible false;
-    };
-    replaceDescription "[GCG_TOKEN_COUNTER]",
-      ((st, self) => self.variables.playedCard);
-    on playCard {
-      when :( :e.card.id !== :self.id );
-      :variables.playedCard += 1;
-    };
-    on playCard {
-      when :( :variables.playedCard === 3 );
-      usage perRound, 1;
-      usage 3;
-      :drawCards(1);
-      :generateDice(DiceType.Omni, 1);
-    };
-    on actionPhase {
-      :variables.playedCard = 0;
-    };
+  tags item;
+  variable playedCard, 0 {
+    visible false;
+  };
+  replaceDescription "[GCG_TOKEN_COUNTER]",
+    ((st, self) => self.variables.playedCard);
+  on playCard {
+    when :( :e.card.id !== :self.id );
+    :variables.playedCard += 1;
+  };
+  on playCard {
+    when :( :variables.playedCard === 3 );
+    usage perRound, 1;
+    usage 3;
+    :drawCards(1);
+    :generateDice(DiceType.Omni, 1);
+  };
+  on actionPhase {
+    :variables.playedCard = 0;
   };
 };
 
@@ -633,15 +629,14 @@ define card {
  * @description
  * 我方执行「切换角色」行动时：少花费1个元素骰。（每回合1次）
  */
-define card {
+define support {
   id 321004 as private DawnWinery;
   until "v4.7.0";
   cost DiceType.Aligned, 2;
-  support place {
-    on deductOmniDiceSwitch {
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  tags place;
+  on deductOmniDiceSwitch {
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };
 
@@ -652,30 +647,29 @@ define card {
  * 行动阶段开始时：舍弃最多2张元素骰费用最高的手牌，每舍弃1张，此牌就累积1点「记忆和梦」。（最多2点）
  * 我方角色使用技能时：如果我方本回合未打出过行动牌，则消耗1点「记忆和梦」，以使此技能少花费1个元素骰。
  */
-define card {
+define support {
   id 323008 as private Kusava;
   until "v4.7.0";
-  support item {
-    variable memory, 0 { range 2; };
-    variable cardPlayed, 0 {
-      visible false;
-    };
-    on actionPhase {
-      const memory = :variables.memory;
-      if (memory < 2) {
-        const disposed = :discardMaxCostHands(2 - memory);
-        const count = disposed.length;
-        :variables.memory += count;
-      }
-      :variables.cardPlayed = 0;
-    };
-    on playCard {
-      :variables.cardPlayed = 1;
-    };
-    on deductOmniDiceSkill {
-      when :( !:variables.cardPlayed && :variables.memory > 0 );
-      :e.deductOmniCost(1);
-      :variables.memory -= 1;
-    };
+  tags item;
+  variable memory, 0 { range 2; };
+  variable cardPlayed, 0 {
+    visible false;
+  };
+  on actionPhase {
+    const memory = :variables.memory;
+    if (memory < 2) {
+      const disposed = :discardMaxCostHands(2 - memory);
+      const count = disposed.length;
+      :variables.memory += count;
+    }
+    :variables.cardPlayed = 0;
+  };
+  on playCard {
+    :variables.cardPlayed = 1;
+  };
+  on deductOmniDiceSkill {
+    when :( !:variables.cardPlayed && :variables.memory > 0 );
+    :e.deductOmniCost(1);
+    :variables.memory -= 1;
   };
 };

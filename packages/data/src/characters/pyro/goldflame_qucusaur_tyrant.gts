@@ -156,14 +156,13 @@ define character {
  * 我方金焰形态触发时，额外舍弃1张随机手牌，金焰形态造成的伤害额外提高，其数值等同于所舍弃手牌的当前元素骰费用。
  * （牌组中包含金焰绒翼龙暴君，才能加入牌组）
  */
-define card {
+define equipment {
   id 223061 as FlamelordsBlessing;
   since "v6.4.0";
   cost DiceType.Pyro, 3;
   cost DiceType.Energy, 2;
-  talent GoldflameQucusaurTyrant {
-    on staged {
-      :useSkill(GoldflameExplosion);
-    };
+  talent GoldflameQucusaurTyrant;
+  on staged {
+    :useSkill(GoldflameExplosion);
   };
 };

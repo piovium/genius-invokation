@@ -50,14 +50,13 @@ define skill {
  * 装备有此牌的黄金王兽在场时，对方的黄金侵蚀最多可叠加到5次，并且所附属角色不在后台时也会生效。
  * （牌组中包含黄金王兽，才能加入牌组）
  */
-define card {
+define equipment {
   id 226031 as BeastlyCorrosion;
   until "v7.0.0";
   cost DiceType.Geo, 3;
-  talent GoldenWolflord {
-    on staged {
-      :useSkill(HowlingRiftcall);
-    };
+  talent GoldenWolflord;
+  on staged {
+    :useSkill(HowlingRiftcall);
   };
 };
 
@@ -69,18 +68,17 @@ define card {
  * 入场时：所附属角色获得1点最大生命值。
  * （「法器」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311111 as private EverlastingMoonglow;
   until "v7.0.0";
   cost DiceType.Aligned, 2;
-  weapon catalyst {
-    on increaseSkillDamage {
-      when :( :self.master.health >= 11 );
-      :e.increaseDamage(2);
-    };
-    on staged {
-      :increaseMaxHealth(1, :e.targets[0]);
-    };
+  weapon catalyst;
+  on increaseSkillDamage {
+    when :( :self.master.health >= 11 );
+    :e.increaseDamage(2);
+  };
+  on staged {
+    :increaseMaxHealth(1, :e.targets[0]);
   };
 };
 
@@ -95,33 +93,32 @@ define card {
  * 装备有此卡牌的爱诺在场时，我方触发感电、月感电、绽放及月绽放反应时：该次伤害+2，并且赋予我方当前元素骰费用最高的1张手牌赋能。（每回合1次）
  * （牌组中包含爱诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 212161 as private TheBurdenOfCreativeGenius;
   until "v7.0.0";
   cost DiceType.Hydro, 3;
   cost DiceType.Energy, 2;
-  talent Aino {
-    on staged {
-      :useSkill(PrecisionHydronicCooler);
-    };
-    on increaseDamage {
-      when :(
-        (
-          [
-            Reaction.ElectroCharged,
-            Reaction.LunarElectroCharged,
-            Reaction.Bloom,
-            Reaction.LunarBloom,
-          ] as (Reaction | null)[]
-        ).includes(:e.getReaction())
-      );
-      listenTo samePlayer;
-      usage perRound, 1;
-      :e.increaseDamage(2);
-      const [hand] = :maxCostHands(1);
-      if (hand) {
-        :attach(Empowerment, hand);
-      }
-    };
+  talent Aino;
+  on staged {
+    :useSkill(PrecisionHydronicCooler);
+  };
+  on increaseDamage {
+    when :(
+      (
+        [
+          Reaction.ElectroCharged,
+          Reaction.LunarElectroCharged,
+          Reaction.Bloom,
+          Reaction.LunarBloom,
+        ] as (Reaction | null)[]
+      ).includes(:e.getReaction())
+    );
+    listenTo samePlayer;
+    usage perRound, 1;
+    :e.increaseDamage(2);
+    const [hand] = :maxCostHands(1);
+    if (hand) {
+      :attach(Empowerment, hand);
+    }
   };
 };

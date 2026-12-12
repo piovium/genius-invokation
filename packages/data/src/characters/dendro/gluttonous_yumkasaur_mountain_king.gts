@@ -191,22 +191,21 @@ define character {
  * 我方打出名称不存在于本局最初牌组的牌时：触发贪食之王1次。（每回合1次）
  * （牌组中包含贪食匿叶龙山王，才能加入牌组）
  */
-define card {
+define equipment {
   id 227041 as TheAlldevourer;
   since "v5.8.0";
   cost DiceType.Dendro, 1;
-  talent GluttonousYumkasaurMountainKing, none {
-    on staged {
-      :drawCards(1, { who: "opp" });
-      const [handCard] = :maxCostHands(1, { who: "opp" });
-      if (handCard) {
-        :stealHandCard(handCard);
-      }
-    };
-    on playCard {
-      when :( !:isInInitialPile(:e.card) );
-      usage perRound, 1;
-      :emitCustomEvent(GluttonousRexTriggerFromTalent);
-    };
+  talent GluttonousYumkasaurMountainKing, none;
+  on staged {
+    :drawCards(1, { who: "opp" });
+    const [handCard] = :maxCostHands(1, { who: "opp" });
+    if (handCard) {
+      :stealHandCard(handCard);
+    }
+  };
+  on playCard {
+    when :( !:isInInitialPile(:e.card) );
+    usage perRound, 1;
+    :emitCustomEvent(GluttonousRexTriggerFromTalent);
   };
 };

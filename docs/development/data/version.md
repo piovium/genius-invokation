@@ -9,7 +9,7 @@ define character {
   // ...
 };
 
-define card {
+define eventCard {
   id 330005 as private InEveryHouseAStove;
   until "v4.6.1";
   legend;

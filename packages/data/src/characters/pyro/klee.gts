@@ -149,14 +149,13 @@ define character {
  * 装备有此牌的可莉生成的爆裂火花的可用次数+1。
  * （牌组中包含可莉，才能加入牌组）
  */
-define card {
+define equipment {
   id 213061 as PoundingSurprise;
   since "v3.4.0";
   cost DiceType.Pyro, 3;
-  talent Klee {
-    on staged {
-      :useSkill(JumpyDumpty);
-    };
+  talent Klee;
+  on staged {
+    :useSkill(JumpyDumpty);
   };
 };
 
@@ -170,23 +169,22 @@ define card {
  * 所附属角色进行重击后：造成2点火元素伤害。（每回合2次）
  * （牌组中包含可莉，才能加入牌组）
  */
-define card {
+define equipment {
   id 213062 as SparkborneMagic;
   since "v7.0.0";
   cost DiceType.Pyro, 1;
   tags hexenzirkel;
-  talent Klee, none {
-    on staged {
-      if (:e.targets[0].hasEquipment(PoundingSurprise)) {
-        :characterStatus(ExplosiveSpark01, :e.targets[0]);
-      } else {
-        :characterStatus(ExplosiveSpark, :e.targets[0]);
-      }
-    };
-    on useSkill {
-      when :( :isUsedChargedSkill(:e.skill) );
-      usage perRound, 2;
-      :damage(DamageType.Pyro, 2, $.macros.oppActivePrioritized);
-    };
+  talent Klee, none;
+  on staged {
+    if (:e.targets[0].hasEquipment(PoundingSurprise)) {
+      :characterStatus(ExplosiveSpark01, :e.targets[0]);
+    } else {
+      :characterStatus(ExplosiveSpark, :e.targets[0]);
+    }
+  };
+  on useSkill {
+    when :( :isUsedChargedSkill(:e.skill) );
+    usage perRound, 2;
+    :damage(DamageType.Pyro, 2, $.macros.oppActivePrioritized);
   };
 }

@@ -244,14 +244,13 @@ define character {
  * 装备有此牌的纯水精灵·洛蒂娅使用潮涌与激流时：我方所有召唤物可用次数+1。
  * （牌组中包含纯水精灵·洛蒂娅，才能加入牌组）
  */
-define card {
+define equipment {
   id 222011 as StreamingSurge;
   since "v3.3.0";
   cost DiceType.Hydro, 4;
   cost DiceType.Energy, 3;
-  talent RhodeiaOfLoch {
-    on staged {
-      :useSkill(TideAndTorrent);
-    };
+  talent RhodeiaOfLoch;
+  on staged {
+    :useSkill(TideAndTorrent);
   };
 };

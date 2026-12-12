@@ -2,18 +2,18 @@ import { expectTypeOf, test } from "vitest";
 import { $ } from "../src/query";
 import type { CharacterHandle, SummonHandle } from "../src/data";
 import type { AttachmentHandle } from "../src/data/type";
-import type { ContextMetaBase } from "../src/runtime/skill_context";
+import type { SkillContextMeta } from "../src/runtime/skill_context";
 import type { RxEntityState } from "../src/runtime/reactive";
 import type { InferResult, IQuery } from "../src/query/utils";
 import type { TypingInfoBase } from "../src/utils";
 
 declare const infer: <Q extends IQuery>(q: Q) => InferResult<Q>;
 declare const reactiveCharacter: RxEntityState<
-  ContextMetaBase,
+  SkillContextMeta,
   TypingInfoBase<"character">
 >;
 declare const reactiveStatus: RxEntityState<
-  ContextMetaBase,
+  SkillContextMeta,
   TypingInfoBase<"status">
 >;
 declare const summonId: SummonHandle;
@@ -206,7 +206,7 @@ test("query types", () => {
 });
 
 declare const reactiveEquipment: RxEntityState<
-  ContextMetaBase,
+  SkillContextMeta,
   {
     type: "equipment";
     areaType: "characters";
@@ -214,7 +214,7 @@ declare const reactiveEquipment: RxEntityState<
   }
 >;
 declare const reactiveHand: RxEntityState<
-  ContextMetaBase,
+  SkillContextMeta,
   {
     type: "equipment" | "support";
     areaType: "hands";

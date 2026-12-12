@@ -24,7 +24,7 @@ import { BattlePlan, Satiated, SharpenTheBlade } from "../../commons.gts";
  * 本回合中，目标角色下一次「普通攻击」造成的伤害+1。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333001 as JueyunGuoba;
   since "v3.3.0";
   food;
@@ -55,7 +55,7 @@ define status {
  * 本回合中，目标角色下一次「元素爆发」造成的伤害+3。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333002 as AdeptusTemptation;
   since "v3.3.0";
   cost DiceType.Void, 2;
@@ -87,7 +87,7 @@ define status {
  * 本回合中，目标角色下次受到的伤害-3。
  * （每回合中每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333003 as LotusFlowerCrisp;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
@@ -119,7 +119,7 @@ define status {
  * 本回合中，目标角色下一次「普通攻击」少花费1个无色元素。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333004 as NorthernSmokedChicken;
   since "v3.3.0";
   food;
@@ -150,7 +150,7 @@ define status {
  * 治疗目标角色1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333005;
   since "v3.3.0";
   food { injuredOnly; };
@@ -165,7 +165,7 @@ define card {
  * 治疗目标角色2点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333006 as MondstadtHashBrown;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
@@ -183,7 +183,7 @@ define card {
  * 治疗目标角色1点，两回合内结束阶段再治疗此角色1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333007 as MushroomPizza;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
@@ -235,7 +235,7 @@ define status {
  * 目标角色在本回合结束前，之后3次「普通攻击」都少花费1个无色元素。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333008 as MintyMeatRolls;
   since "v3.3.0";
   cost DiceType.Aligned, 1;
@@ -262,7 +262,7 @@ define combatStatus {
  * 复苏目标角色，并治疗此角色1点。
  * （每回合中，最多通过「料理」复苏1个角色，并且每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333009 as TeyvatFriedEgg;
   since "v3.7.0";
   cost DiceType.Aligned, 2;
@@ -282,7 +282,7 @@ define card {
  * 目标角色在本回合结束前，「普通攻击」造成的伤害+1。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333010 as SashimiPlatter;
   since "v3.7.0";
   cost DiceType.Aligned, 1;
@@ -314,7 +314,7 @@ define status {
  * 本回合中，所有我方角色下一次「元素战技」造成的伤害+2。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333011 as TandooriRoastChicken;
   since "v3.7.0";
   cost DiceType.Void, 2;
@@ -349,7 +349,7 @@ define status {
  * 本回合中，所有我方角色下次受到的伤害-2。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333012 as ButterCrab;
   since "v3.7.0";
   cost DiceType.Void, 2;
@@ -384,7 +384,7 @@ define status {
  * 本回合中，所有我方角色下次使用技能时少花费1个元素骰。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333013 as FishAndChips;
   since "v4.3.0";
   cost DiceType.Void, 2;
@@ -418,7 +418,7 @@ define status {
  * 治疗目标角色2点，3回合内的结束阶段再治疗此角色1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333014 as MatsutakeMeatRolls;
   since "v4.4.0";
   cost DiceType.Aligned, 2;
@@ -453,7 +453,7 @@ define status {
  * 治疗目标角色1点，该角色接下来3次受到伤害后再治疗其1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333015 as RainbowMacarons;
   since "v4.6.0";
   cost DiceType.Void, 2;
@@ -487,7 +487,7 @@ define status {
  * 本回合中，所有我方角色下一次「元素战技」造成的伤害+2。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 133085 as TandooriGrilledChicken; // 骗骗花
   reserved;
 };
@@ -499,7 +499,7 @@ define card {
  * 治疗目标角色1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 133097 as SweetMaam; // 骗骗花
   reserved;
 };
@@ -511,7 +511,7 @@ define card {
  * 治疗目标角色1点，该角色接下来3次受到伤害后再治疗其1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 133098 as DeliciousMacarons; // 骗骗花
   reserved;
 };
@@ -524,7 +524,7 @@ define card {
  * 本回合中，目标角色下一次使用「特技」少花费1个元素骰。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333016 as SaurusCrackers;
   since "v5.1.0";
   food;
@@ -554,7 +554,7 @@ define status {
  * 目标角色获得1点额外最大生命值。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333017 as GlitteringGemstones;
   since "v5.3.0";
   cost DiceType.Aligned, 1;
@@ -570,7 +570,7 @@ define card {
  * 接下来3次名称不存在于初始牌组中的牌加入我方手牌时，目标我方角色治疗自身1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333018 as PuffPops;
   since "v5.3.0";
   cost DiceType.Aligned, 1;
@@ -603,7 +603,7 @@ define status {
  * 治疗目标，其数值等同于我方场上召唤物的数量。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333019 as HotSpringOclock;
   since "v5.4.0";
   cost DiceType.Aligned, 1;
@@ -620,7 +620,7 @@ define card {
  * @description
  * 治疗目标角色2点。
  */
-define card {
+define eventCard {
   id 333021 as MystiqueSoupHealing;
   since "v5.5.0";
   food;
@@ -635,7 +635,7 @@ define card {
  * @description
  * 本回合中，目标角色下次使用技能时少花费2个元素骰。
  */
-define card {
+define eventCard {
   id 333022 as MystiqueSoupProvidence;
   since "v5.5.0";
   food;
@@ -681,7 +681,7 @@ define status {
  * @description
  * 本回合中，目标角色下次造成的伤害+1。（最多生效2次）
  */
-define card {
+define eventCard {
   id 333023 as MystiqueSoupFury;
   since "v5.5.0";
   food;
@@ -696,7 +696,7 @@ define card {
  * @description
  * 本回合中，目标角色下次受到的伤害-2。
  */
-define card {
+define eventCard {
   id 333024 as MystiqueSoupSerenity;
   since "v5.5.0";
   food;
@@ -727,7 +727,7 @@ define status {
  * @description
  * 本回合中，目标我方角色受到的伤害-1。（最多生效3次）
  */
-define card {
+define eventCard {
   id 333025 as MystiqueSoupSoothing;
   since "v5.5.0";
   food;
@@ -760,7 +760,7 @@ define status {
  * @description
  * 目标角色获得1点额外最大生命值。
  */
-define card {
+define eventCard {
   id 333026 as MystiqueSoupInspiration;
   since "v5.5.0";
   food;
@@ -776,7 +776,7 @@ define card {
  * 从3个随机效果中挑选1个，对目标角色生效。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333020 as MystiqueSoup;
   since "v5.5.0";
   cost DiceType.Aligned, 1;
@@ -803,7 +803,7 @@ define card {
  * 所有我方角色获得饱腹，抓2张牌，下2次切换角色少花费1个元素骰。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333027 as SingYourHeartOut;
   since "v5.6.0";
   cost DiceType.Void, 3;
@@ -837,7 +837,7 @@ define combatStatus {
  * 治疗目标角色1点，目标角色之后2次准备技能时：治疗自身1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333028 as HarvestsBoon;
   since "v5.7.0";
   cost DiceType.Aligned, 1;
@@ -874,7 +874,7 @@ define status {
  * 选择1个我方角色，我方下2次冒险或结束阶段时，治疗目标角色1点。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333029 as ChenyuBrew;
   since "v6.1.0";
   food;
@@ -913,7 +913,7 @@ define status {
  * 目标角色下次造成的伤害+1。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333030 as RouletteSpecial;
   since "v6.6.0";
   cost DiceType.Aligned, 4;
@@ -956,7 +956,7 @@ define status {
  * 本回合目标角色下2次使用技能少花费2个元素骰。
  * （每回合每个角色最多食用1次「料理」）
  */
-define card {
+define eventCard {
   id 333031 as LakkaberryPie;
   since "v6.7.0";
   cost DiceType.Aligned, 4;

@@ -120,19 +120,18 @@ define character {
  * 装备有此牌的辛焱使用技能时：如果我方手牌数量不多于1，则造成的伤害+2。（每回合1次）
  * （牌组中包含辛焱，才能加入牌组）
  */
-define card {
+define equipment {
   id 213121 as RockinInAFlamingWorld;
   since "v4.7.0";
   cost DiceType.Pyro, 1;
   cost DiceType.Void, 2;
-  talent Xinyan {
-    on staged {
-      :useSkill(DanceOnFire);
-    };
-    on increaseSkillDamage {
-      when :( :player.hands.length <= 1 );
-      usage perRound, 1;
-      :e.increaseDamage(2);
-    };
+  talent Xinyan;
+  on staged {
+    :useSkill(DanceOnFire);
+  };
+  on increaseSkillDamage {
+    when :( :player.hands.length <= 1 );
+    usage perRound, 1;
+    :e.increaseDamage(2);
   };
 };

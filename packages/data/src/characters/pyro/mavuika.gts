@@ -111,15 +111,11 @@ define status {
  * [1131541: 跃升] (1*Void) 消耗1点「夜魂值」，造成4点火元素伤害。
  * [1131542: ] ()
  */
-define card {
+define equipment {
   id 113154 as FlamestriderSoaringAscent;
   since "v5.7.0";
   undiscoverable;
   cost DiceType.Void, 3;
-  on selfDiscard {
-    enablePileTriggering;
-    :damage(DamageType.Pyro, 1);
-  };
   technique {
     target $.my.character.def(Mavuika);
     skill {
@@ -130,6 +126,9 @@ define card {
       :consumeNightsoul(:self.master);
       :damage(DamageType.Pyro, 4);
     };
+  };
+  on selfDiscard {
+    :damage(DamageType.Pyro, 1);
   };
 };
 
@@ -146,21 +145,13 @@ define card {
  * [1131551: 涉渡] () 我方切换到下一个角色，将2个元素骰转换为万能元素。（使用此技能后，我方可继续行动）
  * [1131552: ] ()
  */
-define card {
+define equipment {
   id 113155 as FlamestriderBlazingTrail;
   since "v5.7.0";
   undiscoverable;
   cost DiceType.Void, 2;
   technique {
     target $.my.character.def(Mavuika);
-    on staged {
-      :abortPreview();
-      const summons = :queryAll($.my.summon);
-      if (summons.length > 0) {
-        const summon = :random(summons);
-        :triggerEndPhaseSkill(summon);
-      }
-    };
     skill {
       id 1131551 as BlazingTrail;
       usage 2;
@@ -170,6 +161,14 @@ define card {
         :continueNextTurn();
       }
     };
+  };
+  on staged {
+    :abortPreview();
+    const summons = :queryAll($.my.summon);
+    if (summons.length > 0) {
+      const summon = :random(summons);
+      :triggerEndPhaseSkill(summon);
+    }
   };
 };
 
@@ -185,7 +184,7 @@ define card {
  * （角色最多装备1个「特技」）
  * [1131561: 疾驰] (2*Void) 消耗1点「夜魂值」，然后准备技能：驰轮车·疾驰。
  */
-define card {
+define equipment {
   id 113156 as FlamestriderFullThrottle;
   since "v5.7.0";
   undiscoverable;
@@ -350,24 +349,23 @@ define character {
  * 我方打出特技牌后：若可能，玛薇卡恢复1点「夜魂值」。（每回合1次）
  * （牌组中包含玛薇卡，才能加入牌组）
  */
-define card {
+define equipment {
   id 213151 as HumanitysNameUnfettered;
   since "v5.7.0";
   cost DiceType.Pyro, 1;
-  talent Mavuika, none {
-    on staged {
-      :selectAndCreateHandCard([
-        FlamestriderBlazingTrail,
-        FlamestriderFullThrottle,
-        FlamestriderSoaringAscent,
-      ]);
-    };
-    on playCard {
-      when :(
-        :e.hasCardTag("technique") && :self.master.hasStatus(NightsoulsBlessing)
-      );
-      usage perRound, 1;
-      :gainNightsoul(:self.master, 1);
-    };
+  talent Mavuika, none;
+  on staged {
+    :selectAndCreateHandCard([
+      FlamestriderBlazingTrail,
+      FlamestriderFullThrottle,
+      FlamestriderSoaringAscent,
+    ]);
+  };
+  on playCard {
+    when :(
+      :e.hasCardTag("technique") && :self.master.hasStatus(NightsoulsBlessing)
+    );
+    usage perRound, 1;
+    :gainNightsoul(:self.master, 1);
   };
 };

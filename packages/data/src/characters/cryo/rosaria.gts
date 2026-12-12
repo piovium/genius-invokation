@@ -159,24 +159,23 @@ define character {
  * 装备有此牌的罗莎莉亚在场时：使用噬罪的告解，或我方生成强攻破绽后，在手牌中生成1张换班时间。（每回合1次）
  * （牌组中包含罗莎莉亚，才能加入牌组）
  */
-define card {
+define equipment {
   id 211131 as DivineRetribution;
   since "v5.2.0";
   cost DiceType.Cryo, 3;
-  talent Rosaria {
-    on staged {
-      :useSkill(RavagingConfession);
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === RavagingConfession );
-      usage perRound, 1 { name "usagePerRound1"; };
-      :createHandCard(ChangingShifts);
-    };
-    on entityEnter {
-      when :( :e.entity.definition.id === StrikeWhereItHurts );
-      listenTo samePlayer;
-      usage perRound, 1 { name "usagePerRound1"; };
-      :createHandCard(ChangingShifts);
-    };
+  talent Rosaria;
+  on staged {
+    :useSkill(RavagingConfession);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === RavagingConfession );
+    usage perRound, 1 { name "usagePerRound1"; };
+    :createHandCard(ChangingShifts);
+  };
+  on entityEnter {
+    when :( :e.entity.definition.id === StrikeWhereItHurts );
+    listenTo samePlayer;
+    usage perRound, 1 { name "usagePerRound1"; };
+    :createHandCard(ChangingShifts);
   };
 };

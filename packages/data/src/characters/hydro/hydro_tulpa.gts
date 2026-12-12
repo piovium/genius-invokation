@@ -315,29 +315,28 @@ define status {
  * 装备有此牌的水形幻人在场时，我方宣布结束后，如果所附属角色生命值不低于3，则所附属角色受到2点穿透伤害，召唤1个独立的半幻人。
  * （牌组中包含水形幻人，才能加入牌组）
  */
-define card {
+define equipment {
   id 222061 as FlowConvergence;
   since "v6.1.0";
   cost DiceType.Hydro, 2;
-  talent HydroTulpa, none {
-    on staged {
-      :characterStatus(ElementalLifeformHydro, :e.targets[0]);
-    };
-    on declareEnd {
-      when :(
-        :self.master.health >= 3 &&
-          :queryAll($.my.summon).length < :state.config.maxSummonsCount
-      );
-      :damage(DamageType.Piercing, 2, :self.master);
-      if (!:query($.my.summon.def(HalfTulpa01))) {
-        :summon(HalfTulpa01);
-      } else if (!:query($.my.summon.def(HalfTulpa02))) {
-        :summon(HalfTulpa02);
-      } else if (!:query($.my.summon.def(HalfTulpa03))) {
-        :summon(HalfTulpa03);
-      } else {
-        :summon(HalfTulpa04);
-      }
-    };
+  talent HydroTulpa, none;
+  on staged {
+    :characterStatus(ElementalLifeformHydro, :e.targets[0]);
+  };
+  on declareEnd {
+    when :(
+      :self.master.health >= 3 &&
+        :queryAll($.my.summon).length < :state.config.maxSummonsCount
+    );
+    :damage(DamageType.Piercing, 2, :self.master);
+    if (!:query($.my.summon.def(HalfTulpa01))) {
+      :summon(HalfTulpa01);
+    } else if (!:query($.my.summon.def(HalfTulpa02))) {
+      :summon(HalfTulpa02);
+    } else if (!:query($.my.summon.def(HalfTulpa03))) {
+      :summon(HalfTulpa03);
+    } else {
+      :summon(HalfTulpa04);
+    }
   };
 };

@@ -42,7 +42,7 @@ function getCardTypeAndTags(card: EntityRawData) {
   const tags = card.tags.map((t) => TAG_MAP[t]).filter((t) => t);
   const TYPE_MAP: Record<string, string> = {
     GCG_CARD_ASSIST: "support",
-    GCG_CARD_EVENT: "event",
+    GCG_CARD_EVENT: "eventCard",
     GCG_CARD_MODIFY: "equipment",
   };
   const type = TYPE_MAP[card.type] || null;
@@ -68,7 +68,7 @@ export function getCardCode(card: EntityRawData, extra = "") {
   if (extra) {
     // Talent bodies are supplied by the character generator.
     mainCode = extra;
-  } else if (type === "event") {
+  } else if (type === "eventCard") {
     mainCode = `\n  ${TODO_LINE}`;
   } else if (type === "equipment") {
     const tag = takeTag([
@@ -81,24 +81,24 @@ export function getCardCode(card: EntityRawData, extra = "") {
       "claymore",
     ]);
     if (tag === "artifact") {
-      mainCode = `\n  artifact {\n    ${TODO_LINE}  }`;
+      mainCode = `\n  artifact;\n  ${TODO_LINE}`;
     } else if (tag === "technique") {
-      mainCode = `\n  technique {\n    ${TODO_LINE}  }`;
+      mainCode = `\n  technique {\n    skill {\n      ${TODO_LINE}    };\n  };\n`;
     } else if (
       tag &&
       ["bow", "sword", "catalyst", "pole", "claymore"].includes(tag)
     ) {
-      mainCode = `\n  weapon ${tag} {\n    ${TODO_LINE}  }`;
+      mainCode = `\n  weapon ${tag};\n  ${TODO_LINE}`;
     }
   } else if (type === "support") {
     const adventureSpotCode = takeTag(["adventureSpot"])
-      ? "    adventureSpot;\n"
+      ? "  adventureSpot;\n"
       : "";
     const tag = takeTag(["blessing", "ally", "place", "item"]);
     if (tag === "blessing") {
-      mainCode = `\n  support {\n    elementalBlessing;\n    ${TODO_LINE}  }`;
+      mainCode = `\n  elementalBlessing;\n  ${TODO_LINE}`;
     } else {
-      mainCode = `\n  support${tag ? ` ${tag}` : ""} {\n${adventureSpotCode}    ${TODO_LINE}  }`;
+      mainCode = `${tag ? `\n  tags ${tag};` : ""}\n${adventureSpotCode}  ${TODO_LINE}`;
     }
   }
   const tagCode =
@@ -107,7 +107,7 @@ export function getCardCode(card: EntityRawData, extra = "") {
   const undiscoverable = card.tags.includes("GCG_TAG_NON_DISCOVERABLE")
     ? "\n  undiscoverable;"
     : "";
-  const code = `define card {
+  const code = `define ${type} {
   id ${card.id} as ${identifier(card.englishName)};
   since "${NEW_VERSION}";${cost}${tagCode}${undiscoverable}${mainCode}
 }`;

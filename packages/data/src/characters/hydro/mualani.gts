@@ -62,17 +62,11 @@ define status {
  * [1121422: 鲨鲨冲浪板] (1*Hydro) 切换到上一个我方角色，使敌方出战角色附属1层啃咬目标。（若我方后台角色均被击倒，则额外消耗1点「夜魂值」）
  * [1121423: ] ()
  */
-define card {
+define equipment {
   id 112142 as BiteyShark;
   since "v5.3.0";
   technique {
     nightsoul;
-    on switchActive {
-      when :( :self.master.isActive() );
-      listenTo all;
-      :consumeNightsoul(:self.master);
-      :characterStatus(BiteTarget, $.opp.active);
-    };
     skill {
       id 1121422 as SharkySurfboard;
       cost DiceType.Hydro, 1;
@@ -82,6 +76,12 @@ define card {
         :consumeNightsoul(:self.master);
       }
     };
+  };
+  on switchActive {
+    when :( :self.master.isActive() );
+    listenTo all;
+    :consumeNightsoul(:self.master);
+    :characterStatus(BiteTarget, $.opp.active);
   };
 };
 
@@ -178,23 +178,22 @@ define character {
  * 装备有此牌的玛拉妮切换为「出战角色」时：触发1个随机我方「召唤物」的「结束阶段」效果。（每回合1次）
  * （牌组中包含玛拉妮，才能加入牌组）
  */
-define card {
+define equipment {
   id 212141 as NightRealmsGiftCrestsAndTroughs;
   since "v5.3.0";
   cost DiceType.Hydro, 1;
-  talent Mualani, none {
-    on switchActive {
-      when :(
-        :e.switchInfo.to.id === :self.master.id &&
-          :queryAll($.my.summon).length > 0
-      );
-      usage perRound, 1;
-      :abortPreview();
-      const summons = :queryAll($.my.summon);
-      if (summons.length > 0) {
-        const targetSummon = :random(summons);
-        :triggerEndPhaseSkill(targetSummon);
-      }
-    };
+  talent Mualani, none;
+  on switchActive {
+    when :(
+      :e.switchInfo.to.id === :self.master.id &&
+        :queryAll($.my.summon).length > 0
+    );
+    usage perRound, 1;
+    :abortPreview();
+    const summons = :queryAll($.my.summon);
+    if (summons.length > 0) {
+      const targetSummon = :random(summons);
+      :triggerEndPhaseSkill(targetSummon);
+    }
   };
 };

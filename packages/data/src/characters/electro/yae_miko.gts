@@ -155,14 +155,13 @@ define character {
  * 装备有此牌的八重神子通过大密法·天狐显真消灭了杀生樱后：本回合下次使用野干役咒·杀生樱时少花费2个元素骰。
  * （牌组中包含八重神子，才能加入牌组）
  */
-define card {
+define equipment {
   id 214081 as TheShrinesSacredShade;
   since "v3.7.0";
   cost DiceType.Electro, 3;
   cost DiceType.Energy, 2;
-  talent YaeMiko {
-    on staged {
-      :useSkill(GreatSecretArtTenkoKenshin);
-    };
+  talent YaeMiko;
+  on staged {
+    :useSkill(GreatSecretArtTenkoKenshin);
   };
 };

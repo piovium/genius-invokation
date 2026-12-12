@@ -29,6 +29,7 @@ import { VeteransVisage } from "@gi-tcg/data/internal/cards/equipment/artifacts.
 import {
   ChenyuBrew,
   ChenyuBrewInEffect,
+  PuffPopsInEffect,
 } from "@gi-tcg/data/internal/cards/event/food.gts";
 import { AnAncientSacrificeOfSacredBrocade } from "@gi-tcg/data/internal/cards/event/other.gts";
 import {
@@ -46,15 +47,20 @@ import { DiceType } from "@gi-tcg/typings";
 import { describe, expect, test } from "vitest";
 
 describe("adventure", () => {
-  test("chenyuvale basic", async () => {
+  test("selecting Chenyu Vale plays it without triggering hand insertion", async () => {
     const c = setup(
       <State>
+        <Character my active health={7}>
+          <Status def={PuffPopsInEffect} />
+        </Character>
         <Card my def={AnAncientSacrificeOfSacredBrocade} />
       </State>,
     );
     await c.me.card(AnAncientSacrificeOfSacredBrocade);
     await c.me.selectCard(ChenyuVale);
     c.expect($.my.support.def(ChenyuVale)).toHaveVariable({ exp: 1 });
+    c.expect($.my.active).toHaveVariable({ health: 7 });
+    c.expect($.my.def(PuffPopsInEffect)).toHaveVariable({ usage: 3 });
   });
 
   test("chasm basic", async () => {

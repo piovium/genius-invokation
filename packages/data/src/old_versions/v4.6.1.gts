@@ -14,7 +14,7 @@ import {
  * 我方抓当前的回合数-1数量的牌。（最多抓4张）
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330005 as private InEveryHouseAStove;
   until "v4.6.1";
   legend;
@@ -31,22 +31,21 @@ define card {
  * 装备有此牌的迪卢克每回合第2次使用逆焰之刃时：少花费1个火元素。
  * （牌组中包含迪卢克，才能加入牌组）
  */
-define card {
+define equipment {
   id 213011 as private FlowingFlame;
   until "v4.6.1";
   cost DiceType.Pyro, 3;
-  talent Diluc {
-    on staged {
-      :useSkill(SearingOnslaught);
-    };
-    on deductElementDiceSkill {
-      when :(
-        :e.action.skill.definition.id === SearingOnslaught &&
-          :countOfSkill(Diluc, SearingOnslaught) === 1 &&
-          :e.canDeductCostOfType(DiceType.Pyro)
-      );
-      :e.deductCost(DiceType.Pyro, 1);
-    };
+  talent Diluc;
+  on staged {
+    :useSkill(SearingOnslaught);
+  };
+  on deductElementDiceSkill {
+    when :(
+      :e.action.skill.definition.id === SearingOnslaught &&
+        :countOfSkill(Diluc, SearingOnslaught) === 1 &&
+        :e.canDeductCostOfType(DiceType.Pyro)
+    );
+    :e.deductCost(DiceType.Pyro, 1);
   };
 };
 
@@ -81,14 +80,13 @@ define status {
  * 装备有此牌的宵宫所生成的庭火焰硝初始可用次数+1，并且触发后额外造成1点火元素伤害。
  * （牌组中包含宵宫，才能加入牌组）
  */
-define card {
+define equipment {
   id 213051 as private NaganoharaMeteorSwarm;
   until "v4.6.1";
   cost DiceType.Pyro, 2;
-  talent Yoimiya {
-    on staged {
-      :useSkill(NiwabiFiredance);
-    };
+  talent Yoimiya;
+  on staged {
+    :useSkill(NiwabiFiredance);
   };
 };
 
@@ -150,23 +148,22 @@ define summon {
  * 装备有此牌的七七使用仙法·救苦度厄时：复苏我方所有倒下的角色，并治疗其2点。（整场牌局限制2次）
  * （牌组中包含七七，才能加入牌组）
  */
-define card {
+define equipment {
   id 211081 as RiteOfResurrection;
   until "v4.6.1";
   cost DiceType.Cryo, 5;
   cost DiceType.Energy, 3;
-  talent Qiqi {
-    on staged {
-      :useSkill(AdeptusArtPreserverOfFortune);
+  talent Qiqi;
+  on staged {
+    :useSkill(AdeptusArtPreserverOfFortune);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === AdeptusArtPreserverOfFortune );
+    usage 2 {
+      autoDispose false;
     };
-    on useSkill {
-      when :( :e.skill.definition.id === AdeptusArtPreserverOfFortune );
-      usage 2 {
-        autoDispose false;
-      };
-      for (const ch of :queryAll($.my.character.onlyDefeated)) {
-        ch.heal(2, { kind: "revive" });
-      }
-    };
+    for (const ch of :queryAll($.my.character.onlyDefeated)) {
+      ch.heal(2, { kind: "revive" });
+    }
   };
 };

@@ -25,7 +25,21 @@ import {
   SoaringAscent,
   TheNamedMoment,
 } from "@gi-tcg/data/internal/characters/pyro/mavuika.gts";
+import { SweepingFervor, Xinyan } from "@gi-tcg/data/internal/characters/pyro/xinyan.gts";
 import { expect, test } from "vitest";
+
+test("mavuika: discarding Soaring Ascent from hand deals 1 additional damage", async () => {
+  const c = setup(
+    <State>
+      <Character my active def={Xinyan} />
+      <Card my def={FlamestriderSoaringAscent} />
+      <Character opp active health={10} />
+    </State>,
+  );
+  await c.me.skill(SweepingFervor);
+  c.expect($.my.hand).toBeCount(0);
+  c.expect($.opp.active).toHaveVariable({ health: 7 });
+});
 
 test("mavuika: play 'E' card trigger ScionsOfTheCanopy", async () => {
   const mavuika = ref();

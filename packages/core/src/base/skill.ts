@@ -20,10 +20,10 @@ import {
   PreviewData,
   type ReadonlyDiceRequirement,
   type DiceRequirement,
-  type ExposedMutation,
   ActionValidity,
   Aura,
   type SelectOption,
+  type LunarReaction,
 } from "@gi-tcg/typings";
 import {
   type AnyState,
@@ -32,15 +32,14 @@ import {
   type GameState,
   type AttachmentState,
   stringifyState,
-  PlungingStatus,
+  EntryStatus,
 } from "./state";
-import type { Mutation } from "./mutation";
 import {
   REACTION_RELATIVES,
   type SwirlableElement,
   getReaction,
   isReactionRelatedTo,
-  isReactionSwirl,
+  getSwirledElement,
 } from "../base/reaction";
 import { GiTcgCoreInternalError, GiTcgDataError } from "../error";
 import type {
@@ -63,17 +62,19 @@ import {
   isCharacterInitiativeSkill,
   mixins,
   normalizeCost,
-  isChargedPlunging,
+  type Writable,
 } from "../utils";
-import type { IDetailLogger } from "../log";
-import type { CustomEvent } from "./custom_event";
+import type {
+  CustomEvent,
+  InlineCustomEvent,
+  StandaloneCustomEvent,
+} from "./custom_event";
 import { getRaw, NoReactiveSymbol } from "../runtime/reactive";
 import type { PlainCharacterState } from "../runtime/reactive/utils";
-import type { MoveEntityM, RemoveEntityM } from "./mutation";
-import type { LunarReaction } from "@gi-tcg/typings";
-import type { DamageOption, ReadonlyEventList } from "../mutator";
+import type { RemoveEntityM } from "./mutation";
 import type { SkillContext } from "../runtime/skill_context";
 import { freeze, immerable, type Immutable } from "immer";
+import type { PrimitiveOperations } from "../engine/primitive_operations";
 
 export interface SkillDefinitionBase<Arg> {
   readonly type: "skill";
@@ -81,51 +82,32 @@ export interface SkillDefinitionBase<Arg> {
   readonly skillType: SkillType | null;
   readonly id: number;
   readonly action: SkillDescription<Arg>;
-  readonly filter: SkillActionFilter<Arg>;
+  readonly filter: SkillFilter<Arg>;
   readonly usagePerRoundVariableName: UsagePerRoundVariableNames | null;
 }
 
-export type StateMutationAndExposedMutation = {
-  exposedMutations: ExposedMutation[];
-  stateMutations: Mutation[];
-};
-
-export interface CoreSkillResult {
-  readonly emittedEvents: ReadonlyEventList;
-  readonly causeDefeated: boolean;
-}
-
-export interface SkillResult extends CoreSkillResult {
-  readonly error: unknown;
-  readonly innerNotify: StateMutationAndExposedMutation;
-  readonly mainDamage: DamageInfo | null;
-}
-
-export type SkillDescriptionReturn = readonly [GameState, SkillResult];
-
-export type SkillDescription<Arg> = (
-  state: GameState,
+export type SkillCallback<Arg, Result> = (
+  ops: PrimitiveOperations,
   skillInfo: SkillInfo,
   arg: Arg,
-) => SkillDescriptionReturn;
+) => Result;
+
+export type SkillDescription<Arg> = SkillCallback<Arg, void>;
+export type SkillFilter<Arg> = SkillCallback<Arg, boolean>;
 
 export type CommonSkillType = "normal" | "elemental" | "burst" | "technique";
 export type SkillType = CommonSkillType | "playCard";
 
-export type InitiativeSkillFilter = (
-  state: GameState,
-  skillInfo: SkillInfo,
-  arg: InitiativeSkillEventArg,
-) => boolean;
+export type InitiativeSkillFilter = SkillFilter<InitiativeSkillEventArg>;
 
 export interface InitiativeSkillEventArg {
   targets: AnyState[];
 }
 
-export type InitiativeSkillTargetGetter = (
-  state: GameState,
-  skillInfo: SkillInfo,
-) => InitiativeSkillEventArg[];
+export type InitiativeSkillTargetGetter = SkillCallback<
+  void,
+  InitiativeSkillEventArg[]
+>;
 
 export interface InitiativeSkillConfig {
   readonly requiredCost: ReadonlyDiceRequirement;
@@ -151,9 +133,14 @@ export interface InitiativeSkillDefinition extends SkillDefinitionBase<Initiativ
   readonly initiativeSkillConfig: InitiativeSkillConfig;
 }
 
-export type SkillEnvironment = "normal" | "precalculate" | "preview";
+/**
+ * 结算环境：可能为
+ * - `normal`：常规结算
+ * - `precalculate`：预计算（骰子消耗和快速行动与否）
+ * - `preview`：渲染预览数据
+ */
+export type ResolutionMode = "normal" | "precalculate" | "preview";
 
-/** 使用 `defineSkillInfo` 创建 */
 export interface SkillInfo {
   readonly caller: AnyState;
   readonly definition: SkillDefinition;
@@ -162,23 +149,8 @@ export interface SkillInfo {
    * 则此字段指定上述技能的 `SkillInfo`
    */
   readonly requestBy: SkillInfo | null;
-  /** 准备技能 */
-  readonly prepared: boolean;
-  /**
-   * 结算环境：可能为
-   * - `normal`：常规结算
-   * - `precalculate`：预计算（骰子消耗和快速行动与否）
-   * - `preview`：渲染预览数据
-   */
-  readonly environment: SkillEnvironment;
-  /** 结算模式。
-   * - `simple`：简单结算，不执行事件重排、伤害合并、击倒与免于被击倒等结算
-   * - `standard`：标准结算。
-   */
-  readonly finalizeMode: "simple" | "standard";
-  /** @internal */
-  readonly logger?: IDetailLogger;
 }
+
 export interface InitiativeSkillInfo extends SkillInfo {
   readonly definition: InitiativeSkillDefinition;
 }
@@ -186,35 +158,11 @@ export interface PlayCardSkillInfo extends InitiativeSkillInfo {
   readonly caller: EntityState;
 }
 
-type RequiredWith<T, K extends keyof T> = T & Required<Pick<T, K>>;
-
-type InitSkillInfo = RequiredWith<
-  Partial<Omit<SkillInfo, "environment" | "mutatorConfig">>, // these properties will be added by SkillExecutor
-  "caller" | "definition" // This is required for every skill info
->;
-
-export function defineSkillInfo(
-  init: InitSkillInfo & { caller: EntityState },
-): PlayCardSkillInfo;
-export function defineSkillInfo(
-  init: InitSkillInfo & { definition: InitiativeSkillDefinition },
-): InitiativeSkillInfo;
-export function defineSkillInfo(init: InitSkillInfo): SkillInfo;
-export function defineSkillInfo(init: InitSkillInfo): SkillInfo {
-  return {
-    requestBy: null,
-    prepared: false,
-    environment: "normal",
-    finalizeMode: "standard",
-    ...init,
-  };
-}
-
 export type LooseSkillOperation<Ret = void> = (c: SkillContext<any>) => Ret;
 
 export class SkillContextOptions {
   [immerable] = true;
-  #phantomData = 0;
+
   /**
    * 当访问 setExtensionState 时操作的扩展点 id。
    * 在传入 SkillContext 时，由 GTS 运行时指定好。
@@ -224,16 +172,17 @@ export class SkillContextOptions {
    * 当访问 callSnippet 时查找的 snippet 表。
    *
    */
-  gtsSnippets: Map<string, LooseSkillOperation> = new Map();
+  readonly gtsSnippets = new Map<string, LooseSkillOperation>();
 
-  static fromExtId(extId: number | null): SkillContextOptions {
-    const result = new SkillContextOptions();
-    result.associatedExtensionId = extId;
-    return result;
-  }
-  static plain: Immutable<SkillContextOptions> = freeze(
+  static readonly plain: Immutable<SkillContextOptions> = freeze(
     new SkillContextOptions(),
   );
+
+  static fromExtId(extId: number | null) {
+    const options = new SkillContextOptions();
+    options.associatedExtensionId = extId;
+    return freeze(options);
+  }
 }
 
 export interface DamageInfo {
@@ -243,10 +192,22 @@ export interface DamageInfo {
   readonly via: SkillInfo;
   readonly target: CharacterState;
   readonly targetAura: Aura;
-  readonly isSkillMainDamage: boolean;
-  readonly causeDefeated: boolean;
   readonly fromReaction: Reaction | null;
-  readonly log?: string;
+  readonly enabledLunarReactions: readonly LunarReaction[];
+}
+
+export interface RecordedDamage extends DamageInfo {
+  readonly reaction: Reaction | null;
+  readonly newHealth: number;
+  readonly newAura: Aura;
+  readonly isSkillMainDamage: boolean;
+  readonly log: string;
+}
+
+export interface RecordedDamageSet {
+  readonly damages: readonly RecordedDamage[];
+  readonly totalValue: number;
+  readonly causeDefeated: boolean;
 }
 
 export type HealKind =
@@ -266,8 +227,6 @@ export interface HealInfo {
   readonly source: AnyState;
   readonly via: SkillInfo;
   readonly target: CharacterState;
-  readonly fromReaction: null;
-  readonly causeDefeated: false;
   readonly log?: string;
 }
 
@@ -752,91 +711,158 @@ export class PlayCardEventArg extends PlayerEventArg {
   }
 }
 
-export class DamageOrHealEventArg<
-  InfoT extends DamageInfo | HealInfo,
-> extends EventArg {
-  public readonly sourceWho: 0 | 1;
-  public readonly enabledLunarReactions: readonly LunarReaction[];
-  public readonly targetWho: 0 | 1;
+export class CharacterEventArg extends EventArg {
+  public readonly who: 0 | 1;
   constructor(
     state: GameState,
-    private readonly _damageInfo: InfoT,
-    public readonly option: DamageOption | "HEAL",
+    public readonly character: CharacterState,
   ) {
     super(state);
-    this.sourceWho =
-      typeof option === "object"
-        ? option.callerWho
-        : getEntityArea(state, _damageInfo.source.id).who;
-    this.targetWho = getEntityArea(state, _damageInfo.target.id).who;
-    this.enabledLunarReactions =
-      typeof option === "object" ? (option.enabledLunarReactions ?? []) : [];
+    this.who = getEntityArea(state, character.id).who;
   }
   toString() {
-    return stringifyDamageInfo(this.damageInfo).split("\n")[0];
+    return stringifyState(this.character);
   }
+}
 
-  get damageInfo() {
-    return this._damageInfo;
+export class DamageOrHealEventArg extends CharacterEventArg {
+  constructor(
+    state: GameState,
+    ...[info, payload]: [CharacterState, RecordedDamageSet] | [HealInfo, "HEAL"]
+  ) {
+    // The event map constructs the base directly. Subclasses only initialize the target.
+    if (new.target === DamageOrHealEventArg) {
+      return payload === "HEAL"
+        ? new HealEventArg(state, info)
+        : new DamageEventArg(state, info, payload);
+    }
+    super(state, payload === "HEAL" ? info.target : info);
   }
-  isDamageTypeDamage(): this is DamageOrHealEventArg<DamageInfo> {
-    return !this.isDamageTypeHeal();
+  isDamage(): this is DamageEventArg {
+    return this instanceof DamageEventArg;
   }
-  isDamageTypeHeal(): this is DamageOrHealEventArg<HealInfo> {
-    return this._damageInfo.type === DamageType.Heal;
+  isHeal(): this is HealEventArg {
+    return this instanceof HealEventArg;
   }
+}
 
-  get source() {
-    return this.damageInfo.source;
+export class DamageEventArg extends DamageOrHealEventArg {
+  constructor(
+    state: GameState,
+    target: CharacterState,
+    public readonly damageSet: RecordedDamageSet,
+  ) {
+    super(state, target, damageSet);
+  }
+  get targetWho() {
+    return this.who;
+  }
+  get damages() {
+    return this.damageSet.damages;
+  }
+  override toString() {
+    return this.damages.map(stringifyDamageInfo).join(", ");
+  }
+  get firstSource(): AnyState {
+    return this.damages[0].source;
   }
   get target() {
-    return this.damageInfo.target;
+    return this.character;
+  }
+  get types() {
+    return this.damages.map((dmg) => dmg.type);
+  }
+  hasElementalType() {
+    return this.types.some(
+      (type) => type !== DamageType.Physical && type !== DamageType.Piercing,
+    );
+  }
+  firstSwirlableType() {
+    return this.types.find(
+      (type) =>
+        type === DamageType.Cryo ||
+        type === DamageType.Hydro ||
+        type === DamageType.Pyro ||
+        type === DamageType.Electro,
+    );
+  }
+  isSwirl() {
+    return (
+      this.reactions.map(getSwirledElement).find((type) => type !== null) ??
+      null
+    );
+  }
+  get totalValue() {
+    return this.damageSet.totalValue;
+  }
+  get causeDefeated() {
+    return this.damageSet.causeDefeated;
+  }
+  get reactions(): Reaction[] {
+    return this.damages.map((dmg) => dmg.reaction).filter((r) => r !== null);
+  }
+  hasReaction(reaction: Reaction) {
+    return this.reactions.includes(reaction);
+  }
+  hasReactionRelatedTo(type: DamageType) {
+    return this.reactions.some((reaction) =>
+      REACTION_RELATIVES[reaction].includes(type),
+    );
+  }
+  get log() {
+    return this.damageSet.damages.map((damage) => damage.log ?? "").join("");
+  }
+}
+
+export class HealEventArg extends DamageOrHealEventArg {
+  public readonly sourceWho: 0 | 1;
+  constructor(
+    state: GameState,
+    private readonly _healInfo: HealInfo,
+  ) {
+    super(state, _healInfo, "HEAL");
+    this.sourceWho = getEntityArea(state, _healInfo.source.id).who;
+  }
+  get healInfo() {
+    return this._healInfo;
+  }
+  get expectedValue() {
+    return this.healInfo.expectedValue;
+  }
+  get targetWho() {
+    return this.who;
+  }
+  override toString() {
+    return stringifyDamageInfo(this.healInfo).split("\n")[0];
+  }
+  get source() {
+    return this.healInfo.source;
+  }
+  get target() {
+    return this.healInfo.target;
   }
   get type() {
-    return this.damageInfo.type;
+    return this.healInfo.type;
   }
   get value() {
-    return this.damageInfo.value;
+    return this.healInfo.value;
   }
   get via() {
-    return this.damageInfo.via;
-  }
-  getReaction(): Reaction | null {
-    if (!this.isDamageTypeDamage()) {
-      return null;
-    }
-    const { targetAura, type } = this.damageInfo;
-    return getReaction({
-      type,
-      targetAura,
-      enabledLunarReactions: this.enabledLunarReactions,
-    }).reaction;
-  }
-  isReactionRelatedTo(target: DamageType): boolean {
-    if (!this.isDamageTypeDamage()) {
-      return false;
-    }
-    return isReactionRelatedTo(this.damageInfo, target);
-  }
-  isSwirl(): SwirlableElement | null {
-    if (!this.isDamageTypeDamage()) {
-      return null;
-    }
-    return isReactionSwirl(this.damageInfo);
+    return this.healInfo.via;
   }
   viaSkillType(skillType: CommonSkillType): boolean {
     return this.via.definition.skillType === skillType;
   }
   get log() {
-    return this.damageInfo.log ?? "";
+    return this.healInfo.log ?? "";
   }
 }
 
-class ModifyHealEventArgBase extends DamageOrHealEventArg<HealInfo> {
+class ModifyHealEventArgBase extends HealEventArg {
   protected _increased = 0;
   protected _decreased = 0;
   protected _cancelled = false;
-  protected _log = super.damageInfo.log ?? "";
+  protected _log = super.healInfo.log ?? "";
 
   get cancelled() {
     return this._cancelled;
@@ -849,8 +875,8 @@ class ModifyHealEventArgBase extends DamageOrHealEventArg<HealInfo> {
     );
   }
 
-  override get damageInfo(): HealInfo {
-    const healInfo = super.damageInfo;
+  override get healInfo(): HealInfo {
+    const healInfo = super.healInfo;
     const expectedValue = Math.max(
       0,
       Math.ceil(healInfo.expectedValue + this._increased - this._decreased),
@@ -865,12 +891,6 @@ class ModifyHealEventArgBase extends DamageOrHealEventArg<HealInfo> {
       cancelled: this._cancelled,
       log: this._log,
     };
-  }
-  get healInfo() {
-    return this.damageInfo;
-  }
-  get expectedValue() {
-    return this.healInfo.expectedValue;
   }
 }
 
@@ -900,7 +920,8 @@ export const GenericModifyHealEventArg = mixins(ModifyHealEventArgBase, [
   ModifyHeal1EventArg,
 ]);
 
-export class ModifyDamageEventArgBase extends DamageOrHealEventArg<DamageInfo> {
+export class ModifyDamageEventArgBase extends CharacterEventArg {
+  public readonly sourceWho: 0 | 1;
   protected _newDamageType: Exclude<DamageType, typeof DamageType.Heal> | null =
     null;
   protected _increased = 0;
@@ -909,20 +930,69 @@ export class ModifyDamageEventArgBase extends DamageOrHealEventArg<DamageInfo> {
   protected _decreased = 0;
   protected _log = "";
 
-  override get damageInfo(): DamageInfo {
-    const targetHealth = super.damageInfo.target.variables.health;
-    const type = this._newDamageType ?? super.damageInfo.type;
-    let value = super.damageInfo.value;
+  constructor(
+    state: GameState,
+    private readonly _damageInfo: DamageInfo,
+  ) {
+    super(state, _damageInfo.target);
+    this.sourceWho = getEntityArea(state, _damageInfo.source.id).who;
+  }
+  get targetWho() {
+    return this.who;
+  }
+  get enabledLunarReactions() {
+    return this.damageInfo.enabledLunarReactions;
+  }
+  override toString() {
+    return stringifyDamageInfo(this.damageInfo).split("\n")[0];
+  }
+  get source() {
+    return this.damageInfo.source;
+  }
+  get target() {
+    return this.damageInfo.target;
+  }
+  get type() {
+    return this.damageInfo.type;
+  }
+  get value() {
+    return this.damageInfo.value;
+  }
+  get via() {
+    return this.damageInfo.via;
+  }
+  getReaction(): Reaction | null {
+    const { targetAura, type } = this.damageInfo;
+    return getReaction({
+      type,
+      targetAura,
+      enabledLunarReactions: this.enabledLunarReactions,
+    }).reaction;
+  }
+  isReactionRelatedTo(target: DamageType): boolean {
+    return isReactionRelatedTo(this.damageInfo, target);
+  }
+  isSwirl(): SwirlableElement | null {
+    return getSwirledElement(this.getReaction());
+  }
+  viaSkillType(skillType: CommonSkillType): boolean {
+    return this.via.definition.skillType === skillType;
+  }
+  get log() {
+    return this._log;
+  }
+
+  get damageInfo(): DamageInfo {
+    const type = this._newDamageType ?? this._damageInfo.type;
+    let value = this._damageInfo.value;
     value = value + this._increased; // 加
     const multiplier = (this._multiplied ?? 1) / this._divider;
     value = Math.ceil(value * multiplier); // 乘除
     value = Math.max(0, value - this._decreased); // 减
     return {
-      ...super.damageInfo,
+      ...this._damageInfo,
       type,
       value,
-      causeDefeated: value >= targetHealth,
-      log: this._log,
     };
   }
 }
@@ -944,16 +1014,13 @@ export class ModifyDamage0EventArg extends ModifyDamageEventArgBase {
 
 export class ModifyDamageByReactionEventArg extends ModifyDamageEventArgBase {
   increaseDamageByReaction(): Reaction | null {
-    const damageInfo = super.damageInfo;
     const reaction = this.getReaction();
     switch (reaction) {
       case Reaction.Melt:
       case Reaction.Vaporize:
       case Reaction.Overloaded:
         this._increased += 2;
-        this._log += `${
-          damageInfo.log ?? ""
-        }Reaction (${reaction}) increase damage by 2\n`;
+        this._log += `Reaction (${reaction}) increase damage by 2\n`;
         break;
       case Reaction.Superconduct:
       case Reaction.ElectroCharged:
@@ -968,7 +1035,7 @@ export class ModifyDamageByReactionEventArg extends ModifyDamageEventArgBase {
       case Reaction.LunarBloom:
       case Reaction.LunarCrystallizeHydro:
         this._increased += 1;
-        this._log += `${damageInfo.log}\nReaction (${reaction}) increase damage by 1`;
+        this._log += `Reaction (${reaction}) increase damage by 1`;
         break;
       default:
         // do nothing
@@ -1093,20 +1160,6 @@ export class DisposeEventArg extends EntityEventArg<EntityState> {
   }
 }
 
-export class CharacterEventArg extends EventArg {
-  public readonly who: 0 | 1;
-  constructor(
-    state: GameState,
-    public readonly character: CharacterState,
-  ) {
-    super(state);
-    this.who = getEntityArea(state, character.id).who;
-  }
-  toString() {
-    return stringifyState(this.character);
-  }
-}
-
 export class ReactionEventArg extends CharacterEventArg {
   private readonly _callerArea: EntityArea;
   constructor(
@@ -1181,7 +1234,7 @@ export interface ImmuneInfo {
   skill: SkillInfo;
 }
 
-export class ZeroHealthEventArg extends ModifyDamage1EventArg {
+export class ZeroHealthEventArg extends CharacterEventArg {
   _immuneInfo: null | ImmuneInfo = null;
   _log = "";
 
@@ -1195,25 +1248,19 @@ export class ZeroHealthEventArg extends ModifyDamage1EventArg {
     };
     return 0;
   }
-
-  override get damageInfo(): DamageInfo {
-    const damageInfo = super.damageInfo;
-    return {
-      ...damageInfo,
-      causeDefeated: damageInfo.causeDefeated && this._immuneInfo === null,
-    };
-  }
 }
 
 export class HandCardInsertedEventArg extends PlayerEventArg {
+  readonly fromDrawn: boolean;
+
   constructor(
     state: GameState,
     who: 0 | 1,
     public readonly card: EntityState,
-    public readonly reason: MoveEntityM["reason"] | "create",
     public readonly overflowed: boolean,
   ) {
     super(state, who);
+    this.fromDrawn = card.entryStatus === EntryStatus.PendingFromDrawn;
   }
 
   override toString(): string {
@@ -1308,12 +1355,15 @@ export class SelectOptionEventArg extends PlayerEventArg {
   }
 }
 
-export class CustomEventEventArg<T = unknown> extends EntityEventArg {
+export class CustomEventEventArg<
+  T = unknown,
+  E extends CustomEvent<T> = CustomEvent<T>,
+> extends EntityEventArg {
   arg: T extends {} ? T & { [NoReactiveSymbol]: true } : T;
   constructor(
     state: GameState,
     entity: AnyState,
-    public readonly customEvent: CustomEvent<T>,
+    public readonly customEvent: E,
     arg: T,
   ) {
     super(state, entity);
@@ -1326,7 +1376,6 @@ export class CustomEventEventArg<T = unknown> extends EntityEventArg {
 }
 
 export const EVENT_MAP = {
-  onBattleBegin: EventArg,
   onRoundBegin: EventArg,
   onRoundEnd: EventArg,
 
@@ -1352,7 +1401,6 @@ export const EVENT_MAP = {
   onDeclareEnd: PlayerEventArg,
 
   onSwitchActive: SwitchActiveEventArg,
-  onHandCardInserted: HandCardInsertedEventArg,
   onReaction: ReactionEventArg,
   onGenerateDice: GenerateDiceEventArg,
   modifyChangeVariable: BeforeVariableEventArg,
@@ -1375,25 +1423,31 @@ export const EVENT_MAP = {
   onDispose: DisposeEventArg,
 
   modifyZeroHealth: ZeroHealthEventArg,
-  onRevive: CharacterEventArg,
 
-  onCustomEvent: CustomEventEventArg,
+  onCharacterActivated: CharacterEventArg,
+  onHandCardInserted: HandCardInsertedEventArg,
+
+  onCustomEvent: CustomEventEventArg<unknown, StandaloneCustomEvent>,
+  onCustomEventInline: CustomEventEventArg<unknown, InlineCustomEvent>,
 } satisfies Record<string, new (...args: any[]) => EventArg>;
 
 export type EventMap = typeof EVENT_MAP;
 export type EventNames = keyof EventMap;
 
-export type InlineEventNames =
-  | "onCustomEvent"
-  | "modifyDamage0"
-  | "modifyDamage1"
-  | "modifyDamage2"
-  | "modifyDamage3"
-  | "modifyHeal0"
-  | "modifyHeal1"
-  | "modifyChangeVariable"
-  | "modifyReaction"
-  | "modifyZeroHealth";
+export const INLINE_EVENT_NAMES = [
+  "onCustomEventInline",
+  "modifyDamage0",
+  "modifyDamage1",
+  "modifyDamage2",
+  "modifyDamage3",
+  "modifyHeal0",
+  "modifyHeal1",
+  "modifyChangeVariable",
+  "modifyReaction",
+  "modifyZeroHealth",
+] as const;
+
+export type InlineEventNames = (typeof INLINE_EVENT_NAMES)[number];
 
 export type EventArgOf<E extends EventNames> = InstanceType<EventMap[E]>;
 
@@ -1466,17 +1520,11 @@ class RerollRequestArg extends RequestArg {
   }
 }
 
-export interface UseSkillRequestOption {
-  // 该技能是否将作为“准备技能”打出
-  asPrepared?: boolean;
-}
-
 class UseSkillRequestArg extends RequestArg {
   constructor(
     requestBy: SkillInfo,
     public readonly who: 0 | 1,
     public readonly requestingSkillId: number,
-    public readonly requestOption: UseSkillRequestOption,
   ) {
     super(requestBy);
   }
@@ -1524,40 +1572,36 @@ const REQUEST_MAP = {
 type RequestMap = typeof REQUEST_MAP;
 type RequestNames = keyof RequestMap;
 
-export type EventAndRequestNames = EventNames | RequestNames;
-type EventAndRequestMap = EventMap & RequestMap;
+export type QueuedEventNames = Exclude<EventNames, InlineEventNames>;
+export type EventOrRequestNames = QueuedEventNames | RequestNames;
+type EventOrRequestMap = EventMap & RequestMap;
 
-export type EventAndRequestConstructorArgs<E extends EventAndRequestNames> =
-  ConstructorParameters<EventAndRequestMap[E]>;
+export type EventOrRequestConstructorArgs<E extends EventOrRequestNames> =
+  ConstructorParameters<EventOrRequestMap[E]>;
 
-export type EventAndRequestArgOf<E extends EventAndRequestNames> = InstanceType<
-  EventAndRequestMap[E]
+export type EventOrRequestArgOf<E extends EventOrRequestNames> = InstanceType<
+  EventOrRequestMap[E]
 >;
 
-export function constructEventAndRequestArg<E extends EventAndRequestNames>(
+const EVENT_OR_REQUEST_MAP = { ...EVENT_MAP, ...REQUEST_MAP };
+
+export function constructEventOrRequestArg<E extends EventOrRequestNames>(
   event: E,
-  ...args: EventAndRequestConstructorArgs<E>
-): EventAndRequestArgOf<E> {
-  const Ctor = {
-    ...EVENT_MAP,
-    ...REQUEST_MAP,
-  }[event] as new (...args: any[]) => EventAndRequestArgOf<E>;
+  ...args: EventOrRequestConstructorArgs<E>
+): EventOrRequestArgOf<E> {
+  const Ctor = EVENT_OR_REQUEST_MAP[event] as new (
+    ...args: any[]
+  ) => EventOrRequestArgOf<E>;
   return new Ctor(...args);
 }
 
-export type EventAndRequest = {
-  [E in EventAndRequestNames]: [E, EventAndRequestArgOf<E>];
-}[EventAndRequestNames];
+export type EventOrRequest = {
+  [E in EventOrRequestNames]: [E, EventOrRequestArgOf<E>];
+}[EventOrRequestNames];
 
-export type Event = {
-  [E in EventNames]: [E, EventArgOf<E>];
-}[EventNames];
-
-export type SkillActionFilter<Arg> = (
-  state: GameState,
-  skillInfo: SkillInfo,
-  arg: Arg,
-) => boolean;
+export type QueuedEvent = {
+  [E in QueuedEventNames]: [E, EventArgOf<E>];
+}[QueuedEventNames];
 
 export interface TriggeredSkillDefinition<
   E extends EventNames = EventNames,

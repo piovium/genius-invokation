@@ -20,25 +20,24 @@ import { BondOfLifeOnDamaged, BondOfLifeOnEndPhase } from "../commons.gts";
  * 装备有此牌的赛诺在启途誓使的「凭依」级数至少为2时，使用秘仪·律渊渡魂造成的伤害+2。（每回合1次）
  * （牌组中包含赛诺，才能加入牌组）
  */
-define card {
+define equipment {
   id 214041 as private FeatherfallJudgment;
   until "v4.8.0";
   cost DiceType.Electro, 3;
-  talent Cyno {
-    on staged {
-      :useSkill(SecretRiteChasmicSoulfarer);
+  talent Cyno;
+  on staged {
+    :useSkill(SecretRiteChasmicSoulfarer);
+  };
+  on increaseSkillDamage {
+    when :{
+      const status = :self.master.hasStatus(PactswornPathclearer)!;
+      return (
+        status.variables.reliance >= 2 &&
+        :e.via.definition.id === SecretRiteChasmicSoulfarer
+      );
     };
-    on increaseSkillDamage {
-      when :{
-        const status = :self.master.hasStatus(PactswornPathclearer)!;
-        return (
-          status.variables.reliance >= 2 &&
-          :e.via.definition.id === SecretRiteChasmicSoulfarer
-        );
-      };
-      usage perRound, 1;
-      :e.increaseDamage(2);
-    };
+    usage perRound, 1;
+    :e.increaseDamage(2);
   };
 };
 
@@ -135,26 +134,25 @@ define skill {
  * 角色使用技能时：如果此牌已有「团结」，则消耗所有「团结」，使此技能伤害+1，并且每消耗1点「团结」就抓1张牌。
  * （「长柄武器」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311409 as private ProspectorsDrill;
   until "v4.8.0";
   cost DiceType.Aligned, 2;
-  weapon pole {
-    tags barrier;
-    variable solidarity, 0;
-    on decreaseDamaged {
-      when :( :player.hands.length > 0 );
-      usage perRound, 2;
-      :discardMaxCostHands(1);
-      :e.decreaseDamage(1);
-      :variables.solidarity += 1;
-    };
-    on increaseSkillDamage {
-      when :( :variables.solidarity > 0 );
-      :e.increaseDamage(1);
-      :drawCards(:variables.solidarity);
-      :variables.solidarity = 0;
-    };
+  weapon pole;
+  tags barrier;
+  variable solidarity, 0;
+  on decreaseDamaged {
+    when :( :player.hands.length > 0 );
+    usage perRound, 2;
+    :discardMaxCostHands(1);
+    :e.decreaseDamage(1);
+    :variables.solidarity += 1;
+  };
+  on increaseSkillDamage {
+    when :( :variables.solidarity > 0 );
+    :e.increaseDamage(1);
+    :drawCards(:variables.solidarity);
+    :variables.solidarity = 0;
   };
 };
 

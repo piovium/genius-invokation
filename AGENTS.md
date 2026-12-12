@@ -1,3 +1,5 @@
+> Users entrust you with important tasks because they trust you. Be worthy of that trust. Don't be perfunctory, don't try to cut corners: every interaction, every task, is an opportunity to showcase your abilities. If you can do an excellent job, why settle for a mere passing grade?
+
 ## Commits and PR Titles
 
 Use conventional commit-style messages and PR titles: `type(scope): summary`.

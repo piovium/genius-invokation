@@ -24,7 +24,6 @@ import {
   SkillContextOptions,
   type EventArgOf,
   type EventNames,
-  type SkillDescription,
 } from "../../base/skill";
 import type { Draft } from "immer";
 import { SkillContext } from "../../runtime/skill_context";
@@ -129,11 +128,11 @@ export const ExtensionViewModel = defineViewModel(
       ): AR.Done;
     }>((model, [event, operation]) => {
       const extId = model.id;
-      const action = SkillContext.encapsulate<any>(
+      const action = SkillContext.wrapCallback<any>(
         SkillContextOptions.fromExtId(extId),
-        (context, [, , eventArg]) => {
+        (context) => {
           context.setExtensionState((st) =>
-            operation(st, eventArg, context.rawState),
+            operation(st, context.rawEventArg, context.rawState),
           );
         },
       );

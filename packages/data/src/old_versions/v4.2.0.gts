@@ -19,7 +19,7 @@ import { WindAndFreedomInEffect } from "../cards/event/other.gts";
  * 本回合中，我方角色使用技能后：将下一个我方后台角色切换到场上。
  * （牌组包含至少2个「蒙德」角色，才能加入牌组）
  */
-define card {
+define eventCard {
   id 331801 as private WindAndFreedom;
   until "v4.2.0";
   cost DiceType.Aligned, 1;
@@ -34,7 +34,7 @@ define card {
  * 我方出战角色的元素类型为冰/水/火/雷/草时，才能打出：对我方所有具有元素附着的角色，附着我方出战角色类型的元素。
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
-define card {
+define eventCard {
   id 330003 as private JoyousCelebration;
   until "v4.2.0";
   cost DiceType.Aligned, 1;
@@ -187,32 +187,31 @@ define character {
  * 角色造成伤害时：消耗所有「海染泡沫」，每消耗1个都使造成的伤害+1。
  * （角色最多装备1件「圣遗物」）
  */
-define card {
+define equipment {
   id 312016 as private OceanhuedClam;
   until "v4.2.0";
   cost DiceType.Void, 3;
-  artifact {
-    variable healedPts, 0 {
-      visible false;
-    };
-    variable bubble, 0 { range 2; };
-    on staged {
-      :heal(3, :e.targets[0]);
-    };
-    on healed {
-      listenTo samePlayer;
-      :variables.healedPts += :e.value;
-      const totalPts = :variables.healedPts;
-      const generatedBubbleCount = Math.floor(totalPts / 3);
-      const restPts = totalPts % 3;
-      :variables.bubble += generatedBubbleCount;
-      :variables.healedPts = restPts;
-    };
-    on increaseSkillDamage {
-      const bubbleCount = :variables.bubble;
-      :variables.bubble = 0;
-      :e.increaseDamage(bubbleCount);
-    };
+  artifact;
+  variable healedPts, 0 {
+    visible false;
+  };
+  variable bubble, 0 { range 2; };
+  on staged {
+    :heal(3, :e.targets[0]);
+  };
+  on healed {
+    listenTo samePlayer;
+    :variables.healedPts += :e.value;
+    const totalPts = :variables.healedPts;
+    const generatedBubbleCount = Math.floor(totalPts / 3);
+    const restPts = totalPts % 3;
+    :variables.bubble += generatedBubbleCount;
+    :variables.healedPts = restPts;
+  };
+  on increaseSkillDamage {
+    const bubbleCount = :variables.bubble;
+    :variables.bubble = 0;
+    :e.increaseDamage(bubbleCount);
   };
 };
 
@@ -224,23 +223,22 @@ define card {
  * 结束阶段：补充1个「合成材料」。
  * 打出「圣遗物」手牌时：如可能，则支付等同于「圣遗物」总费用数量的「合成材料」，以免费装备此「圣遗物」。（每回合1次）
  */
-define card {
+define support {
   id 322003 as private Timaeus;
   until "v4.2.0";
   cost DiceType.Aligned, 2;
-  support ally {
-    variable material, 2;
-    on endPhase {
-      :variables.material += 1;
-    };
-    on deductAllDiceCard {
-      when :(
-        :e.hasCardTag("artifact") && :variables.material >= :e.diceCostSize()
-      );
-      usage perRound, 1;
-      :variables.material -= :e.diceCostSize();
-      :e.deductAllCost();
-    };
+  tags ally;
+  variable material, 2;
+  on endPhase {
+    :variables.material += 1;
+  };
+  on deductAllDiceCard {
+    when :(
+      :e.hasCardTag("artifact") && :variables.material >= :e.diceCostSize()
+    );
+    usage perRound, 1;
+    :variables.material -= :e.diceCostSize();
+    :e.deductAllCost();
   };
 };
 
@@ -252,23 +250,22 @@ define card {
  * 结束阶段：补充1个「锻造原胚」。
  * 打出「武器」手牌时：如可能，则支付等同于「武器」总费用数量的「锻造原胚」，以免费装备此「武器」。（每回合1次）
  */
-define card {
+define support {
   id 322004 as private Wagner;
   until "v4.2.0";
   cost DiceType.Aligned, 2;
-  support ally {
-    variable material, 2;
-    on endPhase {
-      :variables.material += 1;
-    };
-    on deductAllDiceCard {
-      when :(
-        :e.hasCardTag("weapon") && :variables.material >= :e.diceCostSize()
-      );
-      usage perRound, 1;
-      :variables.material -= :e.diceCostSize();
-      :e.deductAllCost();
-    };
+  tags ally;
+  variable material, 2;
+  on endPhase {
+    :variables.material += 1;
+  };
+  on deductAllDiceCard {
+    when :(
+      :e.hasCardTag("weapon") && :variables.material >= :e.diceCostSize()
+    );
+    usage perRound, 1;
+    :variables.material -= :e.diceCostSize();
+    :e.deductAllCost();
   };
 };
 

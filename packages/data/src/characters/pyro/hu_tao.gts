@@ -131,17 +131,16 @@ define character {
  * 装备有此牌的胡桃在生命值不多于6时：造成的火元素伤害+1。
  * （牌组中包含胡桃，才能加入牌组）
  */
-define card {
+define equipment {
   id 213071 as SanguineRouge;
   since "v3.7.0";
   cost DiceType.Pyro, 2;
-  talent HuTao {
-    on staged {
-      :useSkill(GuideToAfterlife);
-    };
-    on increaseSkillDamage {
-      when :( :self.master.health <= 6 && :e.type === DamageType.Pyro );
-      :e.increaseDamage(1);
-    };
+  talent HuTao;
+  on staged {
+    :useSkill(GuideToAfterlife);
+  };
+  on increaseSkillDamage {
+    when :( :self.master.health <= 6 && :e.type === DamageType.Pyro );
+    :e.increaseDamage(1);
   };
 };

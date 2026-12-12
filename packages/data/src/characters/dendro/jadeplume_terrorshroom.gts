@@ -38,15 +38,11 @@ define status {
     }
   };
   on dealDamage {
-    when :(
-      :e.type !== DamageType.Physical && :e.type !== DamageType.Piercing
-    );
+    when :( :e.hasElementalType() );
     :callSnippet.addVitality(:self.master);
   };
   on damaged {
-    when :(
-      :e.type !== DamageType.Physical && :e.type !== DamageType.Piercing
-    );
+    when :( :e.hasElementalType() );
     :callSnippet.addVitality(:self.master);
   };
   on endPhase {
@@ -119,10 +115,7 @@ define skill {
 define skill {
   id 27014 as RadicalVitality;
   skillType passive {
-    on battleBegin {
-      :characterStatus(RadicalVitalityStatus);
-    };
-    on revive {
+    on selfActivated {
       :characterStatus(RadicalVitalityStatus);
     };
   };
@@ -155,13 +148,12 @@ define character {
  * 装备有此牌的翠翎恐蕈，可累积的「活化激能」层数+1。
  * （牌组中包含翠翎恐蕈，才能加入牌组）
  */
-define card {
+define equipment {
   id 227011 as ProliferatingSpores;
   since "v3.3.0";
   cost DiceType.Dendro, 3;
-  talent JadeplumeTerrorshroom {
-    on staged {
-      :useSkill(VolatileSporeCloud);
-    };
+  talent JadeplumeTerrorshroom;
+  on staged {
+    :useSkill(VolatileSporeCloud);
   };
 };

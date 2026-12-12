@@ -178,22 +178,21 @@ define character {
  * 装备有此牌的卡维在场，我方触发迸发扫描的效果后：将1张所舍弃卡牌的复制加入你的手牌。如果该牌为「场地」牌，则使本回合中我方下次打出「场地」时少花费2个元素骰。（每回合1次）
  * （牌组中包含卡维，才能加入牌组）
  */
-define card {
+define equipment {
   id 217081 as TheArtOfBudgeting;
   since "v4.7.0";
   cost DiceType.Dendro, 3;
-  talent Kaveh {
-    on staged {
-      :useSkill(ArtisticIngenuity);
-    };
-    on ShouldTriggerTalent {
-      listenTo samePlayer;
-      usage perRound, 1;
-      const cardDef = :e.arg.definition;
-      :createHandCard(cardDef.id as CardHandle);
-      if (cardDef.tags.includes("place")) {
-        :combatStatus(TheArtOfBudgetingInEffect);
-      }
-    };
+  talent Kaveh;
+  on staged {
+    :useSkill(ArtisticIngenuity);
+  };
+  on ShouldTriggerTalent {
+    listenTo samePlayer;
+    usage perRound, 1;
+    const cardDef = :e.arg.definition;
+    :createHandCard(cardDef.id as CardHandle);
+    if (cardDef.tags.includes("place")) {
+      :combatStatus(TheArtOfBudgetingInEffect);
+    }
   };
 };

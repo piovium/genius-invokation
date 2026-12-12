@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { verifyRpcResponse } from "../src/io";
-import { StateMutator } from "../src/mutator";
-import { Game } from "../src/game";
+import { StateMutator } from "../src/engine/state_mutator";
+import { Game } from "../src/game/game";
 import { GiTcgIoNotProvideError } from "../src/error";
 
 test.each([
@@ -21,7 +21,6 @@ test("accepts an integer option index", () => {
   ).not.toThrow();
 });
 
-
 test("option selection stops previews without interaction IO", async () => {
   const state = Game.createInitialState({
     decks: [
@@ -39,7 +38,8 @@ test("option selection stops previews without interaction IO", async () => {
     onNotify: () => {},
     onPause: async () => {},
   });
+  const ops = mutator.createImmediateOperations(() => {});
   await expect(
-    mutator.selectOption(0, "Choose", [{ key: "one", text: "One" }]),
+    ops.selectOption(0, "Choose", [{ key: "one", text: "One" }]),
   ).rejects.toBeInstanceOf(GiTcgIoNotProvideError);
 });

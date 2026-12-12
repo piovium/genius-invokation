@@ -23,14 +23,13 @@ import { $, DiceType } from "@gi-tcg/core/data";
  * 角色造成的伤害+1。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311301 as WhiteIronGreatsword;
   since "v3.3.0";
   cost DiceType.Aligned, 2;
-  weapon claymore {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
+  weapon claymore;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
   };
 };
 
@@ -43,19 +42,18 @@ define card {
  * 角色使用「元素战技」后：生成1个此角色类型的元素骰。（每回合1次）
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311302 as SacrificialGreatsword;
   since "v3.3.0";
   cost DiceType.Aligned, 3;
-  weapon claymore {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :e.isSkillType("elemental") );
-      usage perRound, 1;
-      :generateDice(:self.master.element(), 1);
-    };
+  weapon claymore;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :e.isSkillType("elemental") );
+    usage perRound, 1;
+    :generateDice(:self.master.element(), 1);
   };
 };
 
@@ -68,18 +66,17 @@ define card {
  * 攻击剩余生命值不多于6的目标时，伤害额外+2。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311303 as WolfsGravestone;
   since "v3.3.0";
   cost DiceType.Aligned, 3;
-  weapon claymore {
-    on increaseSkillDamage {
-      if (:e.target.health <= 6) {
-        :e.increaseDamage(3);
-      } else {
-        :e.increaseDamage(1);
-      }
-    };
+  weapon claymore;
+  on increaseSkillDamage {
+    if (:e.target.health <= 6) {
+      :e.increaseDamage(3);
+    } else {
+      :e.increaseDamage(1);
+    }
   };
 };
 
@@ -92,19 +89,18 @@ define card {
  * 每回合1次：角色使用「普通攻击」造成的伤害额外+1。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311304 as SkywardPride;
   since "v3.7.0";
   cost DiceType.Aligned, 3;
-  weapon claymore {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on increaseSkillDamage {
-      when :( :e.viaSkillType("normal") );
-      usage perRound, 1;
-      :e.increaseDamage(1);
-    };
+  weapon claymore;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on increaseSkillDamage {
+    when :( :e.viaSkillType("normal") );
+    usage perRound, 1;
+    :e.increaseDamage(1);
   };
 };
 
@@ -128,18 +124,17 @@ define combatStatus {
  * 角色使用技能后：为我方出战角色提供1点护盾。（每回合1次，可叠加到2点）
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311305 as TheBell;
   since "v3.7.0";
   cost DiceType.Aligned, 3;
-  weapon claymore {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      usage perRound, 1;
-      :combatStatus(RebelliousShield);
-    };
+  weapon claymore;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    usage perRound, 1;
+    :combatStatus(RebelliousShield);
   };
 };
 
@@ -181,23 +176,22 @@ define status {
  * 角色受到伤害后：本回合内，角色下次造成的伤害额外+1。（每回合1次）
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311306 as BeaconOfTheReedSea;
   since "v4.3.0";
   cost DiceType.Aligned, 3;
-  weapon claymore {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on useSkill {
-      when :( :e.isSkillType("elemental") );
-      usage perRound, 1;
-      :characterStatus(DesertWatchTakeTheInitiative, :self.master);
-    };
-    on damaged {
-      usage perRound, 1;
-      :characterStatus(DesertWatchOffensiveDefense, :self.master);
-    };
+  weapon claymore;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on useSkill {
+    when :( :e.isSkillType("elemental") );
+    usage perRound, 1;
+    :characterStatus(DesertWatchTakeTheInitiative, :self.master);
+  };
+  on damaged {
+    usage perRound, 1;
+    :characterStatus(DesertWatchOffensiveDefense, :self.master);
   };
 };
 
@@ -225,17 +219,16 @@ define status {
  * 入场时：所附属角色在本回合中，下次使用「普通攻击」后：生成2个此角色类型的元素骰。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311307 as ForestRegalia;
   since "v4.7.0";
   cost DiceType.Void, 3;
-  weapon claymore {
-    on increaseSkillDamage {
-      :e.increaseDamage(1);
-    };
-    on staged {
-      :characterStatus(ForestRegaliaInEffect, :e.targets[0]);
-    };
+  weapon claymore;
+  on increaseSkillDamage {
+    :e.increaseDamage(1);
+  };
+  on staged {
+    :characterStatus(ForestRegaliaInEffect, :e.targets[0]);
   };
 };
 
@@ -268,31 +261,30 @@ define extension {
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  * 【此卡含描述变量】
  */
-define card {
+define equipment {
   id 311308 as UltimateOverlordsMegaMagicSword;
   since "v4.8.0";
   cost DiceType.Aligned, 2;
-  weapon claymore {
-    variable supp, 0;
-    associateExtension NonInitialPlayedCardExtension;
-    replaceDescription "[GCG_TOKEN_COUNTER]",
-      ((_, { area }, ext) => ext.defIds[area.who].length);
-    on staged {
-      :variables.supp = :getExtensionState().defIds[:self.who].length;
-    };
-    on playCard {
-      :variables.supp = :getExtensionState().defIds[:self.who].length;
-    };
-    on increaseSkillDamage {
-      const supp = :variables.supp;
-      if (supp >= 9) {
-        :e.increaseDamage(3);
-      } else if (supp >= 4) {
-        :e.increaseDamage(2);
-      } else if (supp >= 2) {
-        :e.increaseDamage(1);
-      }
-    };
+  weapon claymore;
+  variable supp, 0;
+  associateExtension NonInitialPlayedCardExtension;
+  replaceDescription "[GCG_TOKEN_COUNTER]",
+    ((_, { area }, ext) => ext.defIds[area.who].length);
+  on staged {
+    :variables.supp = :getExtensionState().defIds[:self.who].length;
+  };
+  on playCard {
+    :variables.supp = :getExtensionState().defIds[:self.who].length;
+  };
+  on increaseSkillDamage {
+    const supp = :variables.supp;
+    if (supp >= 9) {
+      :e.increaseDamage(3);
+    } else if (supp >= 4) {
+      :e.increaseDamage(2);
+    } else if (supp >= 2) {
+      :e.increaseDamage(1);
+    }
   };
 };
 
@@ -305,27 +297,26 @@ define card {
  * 角色造成伤害时：如果此牌已有「坚忍标记」，则消耗所有「坚忍标记」，使此伤害+1，并且每消耗1点「坚忍标记」就抓1张牌。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311309 as PortablePowerSaw;
   since "v5.1.0";
   cost DiceType.Aligned, 2;
-  weapon claymore {
-    tags barrier;
-    variable barrierUsage, 0; // no io hint for now
-    variable stoic, 0;
-    on decreaseDamaged {
-      when :( :player.hands.length > 0 );
-      usage perRound, 1;
-      :discardMaxCostHands(1);
-      :e.decreaseDamage(1);
-      :variables.stoic += 1;
-    };
-    on increaseSkillDamage {
-      when :( :variables.stoic > 0 );
-      :e.increaseDamage(1);
-      :drawCards(:variables.stoic);
-      :variables.stoic = 0;
-    };
+  weapon claymore;
+  tags barrier;
+  variable barrierUsage, 0; // no io hint for now
+  variable stoic, 0;
+  on decreaseDamaged {
+    when :( :player.hands.length > 0 );
+    usage perRound, 1;
+    :discardMaxCostHands(1);
+    :e.decreaseDamage(1);
+    :variables.stoic += 1;
+  };
+  on increaseSkillDamage {
+    when :( :variables.stoic > 0 );
+    :e.increaseDamage(1);
+    :drawCards(:variables.stoic);
+    :variables.stoic = 0;
   };
 };
 
@@ -338,23 +329,22 @@ define card {
  * 我方引发元素反应时：累计1层盛放的思绪，当盛放的思绪不低于2层时，消耗2层盛放的思绪使所附属角色获得1点充能。
  * （「双手剑」角色才能装备。角色最多装备1件「武器」）
  */
-define card {
+define equipment {
   id 311310 as FlameforgedInsight;
   since "v6.3.0";
   cost DiceType.Void, 2;
-  weapon claymore {
-    variable thought, 0;
-    on increaseSkillDamage {
-      when :( :e.viaSkillType("burst") );
-      :e.increaseDamage(2);
-    };
-    on dealReaction {
-      listenTo samePlayer;
-      :variables.thought += 1;
-      if (:variables.thought >= 2) {
-        :variables.thought -= 2;
-        :gainEnergy(1, :self.master);
-      }
-    };
+  weapon claymore;
+  variable thought, 0;
+  on increaseSkillDamage {
+    when :( :e.viaSkillType("burst") );
+    :e.increaseDamage(2);
+  };
+  on dealReaction {
+    listenTo samePlayer;
+    :variables.thought += 1;
+    if (:variables.thought >= 2) {
+      :variables.thought -= 2;
+      :gainEnergy(1, :self.master);
+    }
   };
 };

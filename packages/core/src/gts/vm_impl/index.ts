@@ -28,8 +28,20 @@ import { AttachmentViewModel } from "./attachment";
 import { ExtensionViewModel } from "./extension";
 import { CharacterSkillViewModel } from "./skill";
 import type { AttachmentDefinition, EntityDefinition } from "../..";
-import { CardViewModel } from "./card";
+import {
+  type CardModel,
+  EventCardViewModel,
+  SupportViewModel,
+  EquipmentViewModel,
+} from "./card";
 import { RESERVED } from "./reserved";
+
+function registerCard(model: CardModel) {
+  const entry = model.getEntry();
+  if (entry !== RESERVED) {
+    registerEntity(entry as EntityDefinition);
+  }
+}
 
 export default defineViewModel(class RootModel {}, (h) => ({
   character: h.attribute<{
@@ -95,15 +107,24 @@ export default defineViewModel(class RootModel {}, (h) => ({
       .bind("summon")
       .narrow(null! as DefaultEntityVMMeta<"summon">),
   ),
-  card: h.attribute<{
-    (): AR.With<typeof CardViewModel>;
-  }>((_, [], subView) => {
-    const cardModel = CardViewModel.parse(subView);
-    const entry = cardModel.getEntry();
-    if (entry !== RESERVED) {
-      registerEntity(entry as EntityDefinition);
-    }
-  }, CardViewModel),
+  support: h.attribute<{
+    (): AR.With<typeof SupportViewModel>;
+  }>(
+    (_, [], subView) => registerCard(SupportViewModel.parse(subView)),
+    SupportViewModel,
+  ),
+  equipment: h.attribute<{
+    (): AR.With<typeof EquipmentViewModel>;
+  }>(
+    (_, [], subView) => registerCard(EquipmentViewModel.parse(subView)),
+    EquipmentViewModel,
+  ),
+  eventCard: h.attribute<{
+    (): AR.With<typeof EventCardViewModel>;
+  }>(
+    (_, [], subView) => registerCard(EventCardViewModel.parse(subView)),
+    EventCardViewModel,
+  ),
   attachment: h.attribute<{
     (): AR.With<typeof AttachmentViewModel>;
   }>((_, [], subView) => {

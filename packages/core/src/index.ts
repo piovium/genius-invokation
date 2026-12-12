@@ -22,9 +22,9 @@ export {
   type GameOption,
   type ErrorLevel,
   mergeGameConfigWithDefault,
-} from "./game";
+} from "./game/game";
 export { setAsyncContext } from "./async_context";
-export { type Player, type PlayerConfig } from "./player";
+export { type Player, type PlayerConfig } from "./game/player";
 export {
   type GameStateLogEntry,
   DetailLogType,
@@ -33,7 +33,12 @@ export {
   deserializeGameStateLog,
 } from "./log";
 export type * from "./base/state";
-export { StateSymbol, PlungingStatus, getVersionBehavior } from "./base/state";
+export {
+  StateSymbol,
+  EntryStatus,
+  PlungingStatus,
+  getVersionBehavior,
+} from "./base/state";
 export { type Mutation } from "./base/mutation";
 export { type CommonSkillType } from "./base/skill";
 export {

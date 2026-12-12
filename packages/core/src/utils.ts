@@ -49,8 +49,6 @@ import {
   type WeaponTag,
 } from "./base/character";
 import {
-  defineSkillInfo,
-  EventArg,
   type EventNames,
   type InitiativeSkillEventArg,
   type InitiativeSkillDefinition,
@@ -66,8 +64,9 @@ import {
   GiTcgCoreInternalEntityNotFoundError,
   GiTcgCoreInternalError,
 } from "./error";
-import type { ActionInfoWithModification } from "./preview";
-import type { PlayerConfig } from "./player";
+import type { ModifiedActionInfo } from "./game/preview";
+import type { PlayerConfig } from "./game/player";
+import type { PrimitiveOperations } from "./engine/primitive_operations";
 import type { MoveEntityM } from "./base/mutation";
 import type { ExEntityType } from "./data/type";
 
@@ -341,28 +340,9 @@ function getAllEntitiesImpl(
   return withArea ? resultWithArea : result;
 }
 
-/**
- * Get all characters may be able to trigger on `onBattleBegin`.
- * Consider `config.hostRelatedExecution`.
- * @param state
- * @returns
- */
-export function getAllCharacters(state: GameState): CharacterState[] {
-  if (state.config.hostRelatedExecution) {
-    return [
-      ...state.players[state.config.hostWho].characters,
-      ...state.players[flip(state.config.hostWho)].characters,
-    ];
-  } else {
-    return getAllEntities(state).filter(
-      (st): st is CharacterState => st.definition.type === "character",
-    );
-  }
-}
-
-export interface CallerAndTriggeredSkill {
+export interface CallerAndTriggeredSkill<E extends EventNames = EventNames> {
   caller: AnyState;
-  skill: TriggeredSkillDefinition;
+  skill: TriggeredSkillDefinition<E>;
 }
 
 export interface CallerAndInitiativeSkill {
@@ -420,11 +400,14 @@ export function initiativeSkillsOfPlayer(
  * @param triggerOn
  * @returns
  */
-export function allSkills(
+export function allSkills<E extends EventNames>(
   state: GameState,
-  triggerOn: EventNames,
-): CallerAndTriggeredSkill[] {
-  const result: CallerAndTriggeredSkill[] = [];
+  triggerOn: E,
+): CallerAndTriggeredSkill<E>[] {
+  const matches = (
+    skill: SkillDefinition,
+  ): skill is TriggeredSkillDefinition<E> => skill.triggerOn === triggerOn;
+  const result: CallerAndTriggeredSkill<E>[] = [];
   const activeChId = state.players[state.currentTurn].activeCharacterId;
   if (activeChId) {
     const caller = getEntityById(
@@ -433,17 +416,15 @@ export function allSkills(
     ) as CharacterState;
     for (const ext of state.extensions) {
       for (const skill of ext.definition.skills) {
-        if (skill.triggerOn === triggerOn) {
+        if (matches(skill)) {
           result.push({ caller, skill });
         }
       }
     }
   }
-  const collectFn =
-    triggerOn === "onBattleBegin" ? getAllCharacters : getAllEntities;
-  for (const entity of collectFn(state)) {
+  for (const entity of getAllEntities(state)) {
     for (const skill of entity.definition.skills) {
-      if (skill.triggerOn === triggerOn) {
+      if (matches(skill)) {
         result.push({ caller: entity, skill });
       }
     }
@@ -583,27 +564,6 @@ export function getActiveCharacterIndex(player: PlayerState): number {
 export interface CheckPreparingResult {
   status: EntityState;
   skillId: number;
-}
-
-export function findReplaceAction(
-  state: GameState,
-  eventArg: EventArg,
-): SkillInfo | null {
-  const skills = allSkills(state, "replaceAction");
-  for (const { caller, skill } of skills) {
-    const area = getEntityArea(state, caller.id);
-    if (area.type !== "characters") {
-      continue;
-    }
-    const skillInfo = defineSkillInfo({
-      caller,
-      definition: skill,
-    });
-    if (skill.filter(state, skillInfo, eventArg)) {
-      return skillInfo;
-    }
-  }
-  return null;
 }
 
 export function isSkillDisabled(character: CharacterState): boolean {
@@ -753,10 +713,10 @@ export function isChargedPlunging(
 }
 
 export function applyAutoSelectedDiceToAction(
-  actionInfo: ActionInfoWithModification,
+  actionInfo: ModifiedActionInfo,
   player: PlayerState,
   config: PlayerConfig,
-): ActionInfoWithModification {
+): ModifiedActionInfo {
   if (actionInfo.validity !== ActionValidity.VALID) {
     return actionInfo;
   }
@@ -820,20 +780,20 @@ export function playSkillOfCard(
 
 /** Get target candidates for playing a card, including support replacement. */
 export function getPlayCardTargetCandidates(
-  state: GameState,
+  ops: PrimitiveOperations,
   who: 0 | 1,
-  card: EntityState,
   skillInfo: PlayCardSkillInfo,
 ): InitiativeSkillEventArg[] {
+  const { state } = ops.mutator;
   const player = state.players[who];
   if (
-    card.definition.type === "support" &&
+    skillInfo.caller.definition.type === "support" &&
     player.supports.length === state.config.maxSupportsCount
   ) {
     return player.supports.map((support) => ({ targets: [support] }));
   }
   return (0, skillInfo.definition.initiativeSkillConfig.getTarget)(
-    state,
+    ops,
     skillInfo,
   );
 }

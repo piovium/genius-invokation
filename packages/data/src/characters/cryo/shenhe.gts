@@ -173,13 +173,12 @@ define character {
  * 装备有此牌的申鹤生成的冰翎被我方角色的「普通攻击」触发时：不消耗可用次数。（每回合1次）
  * （牌组中包含申鹤，才能加入牌组）
  */
-define card {
+define equipment {
   id 211071 as MysticalAbandon;
   since "v3.7.0";
   cost DiceType.Cryo, 3;
-  talent Shenhe {
-    on staged {
-      :useSkill(SpringSpiritSummoning);
-    };
+  talent Shenhe;
+  on staged {
+    :useSkill(SpringSpiritSummoning);
   };
 };

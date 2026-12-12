@@ -164,10 +164,7 @@ define skill {
 define skill {
   id 21024 as MightOfDelusion;
   skillType passive {
-    on battleBegin {
-      :characterStatus(IcesealedCrimsonWitchOfEmbers);
-    };
-    on revive {
+    on selfActivated {
       // 女士在转变形态前被击倒，复活后会重新附着复活甲
       :characterStatus(IcesealedCrimsonWitchOfEmbers);
     };
@@ -223,25 +220,24 @@ define character {
  * 角色受到至少为3点的伤害时：抵消1点伤害，然后根据「女士」的形态对敌方出战角色附属严寒或炽热。（每回合1次）
  * （牌组中包含「女士」，才能加入牌组）
  */
-define card {
+define equipment {
   id 221021 as PainForPain;
   since "v4.3.0";
   cost DiceType.Aligned, 3;
-  talent [LaSignora, CrimsonWitchOfEmbers], active {
-    tags barrier;
-    variable barrierUsage, 0; // no io hint for now
-    on staged {
-      :generateDice(:e.targets[0].element(), 3);
-    };
-    on decreaseDamaged {
-      when :( :e.value >= 3 );
-      usage perRound, 1;
-      :e.decreaseDamage(1);
-      if (:self.master.definition.id === LaSignora) {
-        :characterStatus(SheerCold, $.opp.active);
-      } else {
-        :characterStatus(BlazingHeat, $.opp.active);
-      }
-    };
+  talent [LaSignora, CrimsonWitchOfEmbers], active;
+  tags barrier;
+  variable barrierUsage, 0; // no io hint for now
+  on staged {
+    :generateDice(:e.targets[0].element(), 3);
+  };
+  on decreaseDamaged {
+    when :( :e.value >= 3 );
+    usage perRound, 1;
+    :e.decreaseDamage(1);
+    if (:self.master.definition.id === LaSignora) {
+      :characterStatus(SheerCold, $.opp.active);
+    } else {
+      :characterStatus(BlazingHeat, $.opp.active);
+    }
   };
 };

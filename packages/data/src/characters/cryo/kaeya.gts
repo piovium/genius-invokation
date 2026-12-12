@@ -102,18 +102,17 @@ define character {
  * 装备有此牌的凯亚使用霜袭后：治疗自身2点。（每回合1次）
  * （牌组中包含凯亚，才能加入牌组）
  */
-define card {
+define equipment {
   id 211031 as ColdbloodedStrike;
   since "v3.3.0";
   cost DiceType.Cryo, 3;
-  talent Kaeya {
-    on staged {
-      :useSkill(Frostgnaw);
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === Frostgnaw );
-      usage perRound, 1;
-      :heal(2, :self.master);
-    };
+  talent Kaeya;
+  on staged {
+    :useSkill(Frostgnaw);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === Frostgnaw );
+    usage perRound, 1;
+    :heal(2, :self.master);
   };
 };

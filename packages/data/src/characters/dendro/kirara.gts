@@ -146,18 +146,17 @@ define character {
  * 装备有此牌的绮良良为出战角色，我方进行「切换角色」行动时：少花费1个元素骰。（每回合1次）
  * （牌组中包含绮良良，才能加入牌组）
  */
-define card {
+define equipment {
   id 217071 as CountlessSightsToSee;
   since "v4.5.0";
   cost DiceType.Dendro, 3;
-  talent Kirara {
-    on staged {
-      :useSkill(MeowteorKick);
-    };
-    on deductOmniDiceSwitch {
-      when :( :self.master.isActive() );
-      usage perRound, 1;
-      :e.deductOmniCost(1);
-    };
+  talent Kirara;
+  on staged {
+    :useSkill(MeowteorKick);
+  };
+  on deductOmniDiceSwitch {
+    when :( :self.master.isActive() );
+    usage perRound, 1;
+    :e.deductOmniCost(1);
   };
 };

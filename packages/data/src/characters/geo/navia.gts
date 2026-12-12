@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { $, DamageType, DiceType, Reaction } from "@gi-tcg/core/data";
+import { $, DamageType, DiceType } from "@gi-tcg/core/data";
 
 /**
  * @id 116081
@@ -22,7 +22,7 @@ import { $, DamageType, DiceType, Reaction } from "@gi-tcg/core/data";
  * @description
  * 对敌方「出战角色」造成1点物理伤害，抓1张牌。
  */
-define card {
+define eventCard {
   id 116081 as CrystalShrapnel;
   since "v4.8.0";
   undiscoverable;
@@ -130,17 +130,7 @@ define skill {
   id 16084 as MutualAssistanceNetwork;
   skillType passive {
     on damaged {
-      when :(
-        (
-          [
-            Reaction.CrystallizeCryo,
-            Reaction.CrystallizeElectro,
-            Reaction.CrystallizeHydro,
-            Reaction.CrystallizePyro,
-            Reaction.LunarCrystallizeHydro,
-          ] as Reaction[]
-        ).includes(:e.getReaction()!) && !:e.target.isMine()
-      );
+      when :( :e.hasReactionRelatedTo(DamageType.Geo) && !:e.target.isMine() );
       listenTo all;
       :createPileCards(CrystalShrapnel, 3, "random");
     };
@@ -177,17 +167,16 @@ define character {
  * 装备有此牌的娜维娅使用技能后：抓2张裂晶弹片。（每回合1次）
  * （牌组中包含娜维娅，才能加入牌组）
  */
-define card {
+define equipment {
   id 216081 as UndisclosedDistributionChannels;
   since "v4.8.0";
   cost DiceType.Geo, 3;
-  talent Navia {
-    on staged {
-      :useSkill(CeremonialCrystalshot);
-    };
-    on useSkill {
-      usage perRound, 1;
-      :drawCards(2, { withDefinition: CrystalShrapnel });
-    };
+  talent Navia;
+  on staged {
+    :useSkill(CeremonialCrystalshot);
+  };
+  on useSkill {
+    usage perRound, 1;
+    :drawCards(2, { withDefinition: CrystalShrapnel });
   };
 };

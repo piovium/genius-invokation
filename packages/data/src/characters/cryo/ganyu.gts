@@ -83,10 +83,15 @@ define extension {
   idHint 11013 as FrostflakeArrowUsedExtension;
   schema ({ used: "pair<boolean>" });
   initialState ({ used: [false, false] });
+  description "记录甘雨是否在本场对局中被使用过霜华矢";
   mutateWhen onDamageOrHeal,
     ((st, e) => {
       // 甘雨倒下时重置
-      if (e.target.definition.id === Ganyu && e.damageInfo.causeDefeated) {
+      if (
+        e.isDamage() &&
+        e.target.definition.id === Ganyu &&
+        e.causeDefeated
+      ) {
         st.used[e.targetWho] = false;
       }
     });
@@ -160,13 +165,12 @@ define character {
  * 装备有此牌的甘雨使用霜华矢时：如果此技能在本场对局中曾经被使用过，则其对敌方后台角色造成的穿透伤害改为3点。
  * （牌组中包含甘雨，才能加入牌组）
  */
-define card {
+define equipment {
   id 211011 as UndividedHeart;
   since "v3.3.0";
   cost DiceType.Cryo, 5;
-  talent Ganyu {
-    on staged {
-      :useSkill(FrostflakeArrow);
-    };
+  talent Ganyu;
+  on staged {
+    :useSkill(FrostflakeArrow);
   };
 };

@@ -1,5 +1,6 @@
 import {
   CURRENT_VERSION,
+  EntryStatus,
   StateSymbol,
   PlungingStatus,
   getVersionBehavior,
@@ -55,6 +56,7 @@ export function createCharacterState(
     [StateSymbol]: "character",
     id,
     definition: definition as Draft<CharacterDefinition>,
+    entryStatus: EntryStatus.Settled,
     entities: [],
     variables: buildCharacterVariables(definition),
   };
@@ -63,11 +65,13 @@ export function createCharacterState(
 export function createEntityState(
   definition: EntityDefinition,
   id: number,
+  entryStatus = EntryStatus.Settled,
 ): Draft<EntityState> {
   return {
     [StateSymbol]: "entity",
     id,
     definition: definition as Draft<EntityDefinition>,
+    entryStatus,
     variables: buildEntityVariables(definition),
     attachments: [],
   };
@@ -136,7 +140,6 @@ export function createDefaultGameState(): GameState {
     randomSeed,
     unexpectedInsufficientDice: "skipConsume",
     hostWho: 0,
-    hostRelatedExecution: false,
     randomElementIncludesOmni: false,
   } as const satisfies GameConfig;
   const extensions: ExtensionState[] = Array.from(data.extensions.values()).map(
@@ -235,6 +238,6 @@ export function buildImportedPileStates(
   cardIds: readonly number[],
 ): Draft<EntityState>[] {
   return buildImportedPileDefinitions(draft.data, cardIds).map((definition) =>
-    createEntityState(definition, allocateId(draft)),
+    createEntityState(definition, allocateId(draft), EntryStatus.Pending),
   );
 }

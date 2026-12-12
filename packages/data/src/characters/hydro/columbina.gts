@@ -311,43 +311,42 @@ define character {
  * 敌方受到月结晶后：自动免费打出手牌中当前元素骰费用最高的1张月笼协奏。（每回合2次）
  * （牌组中包含哥伦比娅，才能加入牌组）
  */
-define card {
+define equipment {
   id 212171 as RadianceOverBlossomsAndPeaks;
   since "v7.1.0";
   cost DiceType.Hydro, 3;
-  talent Columbina {
-    on staged {
-      :useSkill(EternalTides);
-    };
-    on reaction {
-      listenTo all;
-      when :(
-        !:e.target.isMine() &&
-          (
-            [
-              Reaction.LunarElectroCharged,
-              Reaction.LunarBloom,
-              Reaction.LunarCrystallizeHydro,
-            ] as Reaction[]
-          ).includes(:e.type)
+  talent Columbina;
+  on staged {
+    :useSkill(EternalTides);
+  };
+  on reaction {
+    listenTo all;
+    when :(
+      !:e.target.isMine() &&
+        (
+          [
+            Reaction.LunarElectroCharged,
+            Reaction.LunarBloom,
+            Reaction.LunarCrystallizeHydro,
+          ] as Reaction[]
+        ).includes(:e.type)
+    );
+    usage perRound, 2;
+    if (:e.type === Reaction.LunarElectroCharged) {
+      :gainEnergy(1, $.macros.myFirstEnergyNotFull);
+    } else if (:e.type === Reaction.LunarBloom) {
+      :combatStatus(ResColumbina);
+    } else if (:e.type === Reaction.LunarCrystallizeHydro) {
+      const targetCard = :query(
+        $.my.hand
+          .def(LunarSymphony)
+          .orderBy(0, "-", $.keys.diceCost)
+          .limit(1),
       );
-      usage perRound, 2;
-      if (:e.type === Reaction.LunarElectroCharged) {
-        :gainEnergy(1, $.macros.myFirstEnergyNotFull);
-      } else if (:e.type === Reaction.LunarBloom) {
-        :combatStatus(ResColumbina);
-      } else if (:e.type === Reaction.LunarCrystallizeHydro) {
-        const targetCard = :query(
-          $.my.hand
-            .def(LunarSymphony)
-            .orderBy(0, "-", $.keys.diceCost)
-            .limit(1),
-        );
-        if (targetCard) {
-          :playCard(targetCard, "random");
-        }
+      if (targetCard) {
+        :playCard(targetCard, "random");
       }
-    };
+    }
   };
 };
 

@@ -188,19 +188,18 @@ define character {
  * 我方角色引发水元素相关反应后：装备有此牌的那维莱特接下来2次造成的伤害+1。
  * （牌组中包含那维莱特，才能加入牌组）
  */
-define card {
+define equipment {
   id 212101 as HeirToTheAncientSeasAuthority;
   since "v4.5.0";
   cost DiceType.Hydro, 1;
   cost DiceType.Void, 2;
-  talent Neuvillette {
-    on staged {
-      :useSkill(AsWaterSeeksEquilibrium);
-    };
-    on useSkill {
-      when :( :hasPhaseReaction("my", (e) => e.relatedTo(DamageType.Hydro)) );
-      listenTo samePlayer;
-      :characterStatus(PastDraconicGlories, :self.master);
-    };
+  talent Neuvillette;
+  on staged {
+    :useSkill(AsWaterSeeksEquilibrium);
+  };
+  on useSkill {
+    when :( :hasPhaseReaction("my", (e) => e.relatedTo(DamageType.Hydro)) );
+    listenTo samePlayer;
+    :characterStatus(PastDraconicGlories, :self.master);
   };
 };

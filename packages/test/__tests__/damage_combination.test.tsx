@@ -13,9 +13,23 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { ref, setup, Character, State, Equipment, $ } from "#test";
+import {
+  ref,
+  setup,
+  Card,
+  Character,
+  CombatStatus,
+  State,
+  Equipment,
+  $,
+} from "#test";
 import { VeteransVisage } from "@gi-tcg/data/internal/cards/equipment/artifacts.gts";
-import { Sucrose, WindSpiritCreation } from "@gi-tcg/data/internal/characters/anemo/sucrose.gts";
+import { WaterAndJustice } from "@gi-tcg/data/internal/cards/event/other.gts";
+import { Arlecchino, BlooddebtDirective } from "@gi-tcg/data/internal/characters/pyro/arlecchino.gts";
+import {
+  Sucrose,
+  WindSpiritCreation,
+} from "@gi-tcg/data/internal/characters/anemo/sucrose.gts";
 import { Aura } from "@gi-tcg/typings";
 import { test } from "vitest";
 
@@ -27,7 +41,7 @@ test("damage combination", async () => {
       <Character opp active def={Sucrose} />
       <Character my active aura={Aura.Electro} />
       <Character my aura={Aura.Cryo} />
-      <Character my aura={Aura.Cryo} ref={target} health={10} >
+      <Character my aura={Aura.Cryo} ref={target} health={10}>
         <Equipment def={VeteransVisage} ref={veteran} />
       </Character>
     </State>,
@@ -40,4 +54,20 @@ test("damage combination", async () => {
   // 伤害合并后，只触发一次老兵，不抽牌
   c.expect(veteran).toHaveVariable({ count: 1 });
   c.expect($.my.hand).toBeCount(0);
+});
+
+test("Water and Justice triggers Blooddebt Directive only during damage redistribution", async () => {
+  const directive = ref();
+  const c = setup(
+    <State>
+      <Character opp active def={Arlecchino} />
+      <Character my active health={10} />
+      <Character my health={7} />
+      <Character my health={7} />
+      <CombatStatus my def={BlooddebtDirective} ref={directive} />
+      <Card my def={WaterAndJustice} />
+    </State>,
+  );
+  await c.me.card(WaterAndJustice);
+  c.expect(directive).toHaveVariable({ usage: 2 });
 });

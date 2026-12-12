@@ -56,11 +56,11 @@ test("flower of paradise lost: actionPhase and reaction share the same usage per
   // 行动阶段中途装备圣遗物
   await c.me.card(FlowerOfParadiseLost, myActive);
   // 将「花冠水晶」设置为 5 层
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (c.game as any).mutator.mutate({
+  c.game.mutate({
     type: "modifyEntityVar",
     state: findFlower(),
     varName: "crystal",
+    oldValue: 0,
     value: 5,
     direction: null,
   });

@@ -23,10 +23,7 @@ import type { AssetsManagerOption } from "@gi-tcg/assets-manager";
 import type { z } from "zod";
 import type { modSchema, inlinePluginSchema, presetSchema } from "./schema";
 
-export type ProfileGameConfig = Omit<
-  GameConfig,
-  "randomSeed" | "hostWho" | "hostRelatedExecution"
->;
+export type ProfileGameConfig = Omit<GameConfig, "randomSeed" | "hostWho">;
 export interface ModSource extends z.infer<typeof modSchema> {}
 export interface PluginConfig extends z.output<typeof inlinePluginSchema> {}
 export interface Preset extends z.output<typeof presetSchema> {}

@@ -149,14 +149,13 @@ define character {
  * 仪来羽衣存在期间，化海月造成的伤害+1。
  * （牌组中包含珊瑚宫心海，才能加入牌组）
  */
-define card {
+define equipment {
   id 212051 as TamakushiCasket;
   since "v3.5.0";
   cost DiceType.Hydro, 3;
   cost DiceType.Energy, 2;
-  talent SangonomiyaKokomi {
-    on staged {
-      :useSkill(NereidsAscension);
-    };
+  talent SangonomiyaKokomi;
+  on staged {
+    :useSkill(NereidsAscension);
   };
 };

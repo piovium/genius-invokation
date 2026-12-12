@@ -29,7 +29,7 @@ import type {
   InitiativeSkillDefinition,
   TriggeredSkillDefinition,
 } from "./skill";
-import { randomSeed } from "../random";
+import { randomSeed } from "./random";
 import type { Version } from "..";
 import { versionLt } from "./version";
 import type {
@@ -73,18 +73,9 @@ export interface GameConfig {
   readonly unexpectedInsufficientDice: InsufficientDiceBehavior;
 
   /**
-   * 房主玩家编号。当开启 `hostRelatedExecution` 时，房主-房客顺序将影响部分结算效果。
+   * 角色激活和 HCI 事件先收集房主一方，默认玩家 0。
    */
   readonly hostWho: 0 | 1;
-
-  /**
-   * 是否启用房主-房客相关的结算执行顺序。
-   * 1. 战斗开始时的事件响应顺序将改为房主 -> 房客，而非默认的 0 -> 1。
-   * 2. HCI 事件的重排顺序将改为 0 -> 1，而非触发先后顺序。
-   *
-   * @defaults `false`
-   */
-  readonly hostRelatedExecution: boolean;
 
   readonly randomElementIncludesOmni: boolean;
 }
@@ -102,7 +93,6 @@ export const getDefaultGameConfig = (): GameConfig => ({
   randomSeed: randomSeed(),
   unexpectedInsufficientDice: "skipConsume",
   hostWho: 0,
-  hostRelatedExecution: false,
   randomElementIncludesOmni: false,
 });
 
@@ -204,7 +194,7 @@ export interface PlayerState {
    */
   readonly roundSkillLog: ReadonlyMap<number, number[]>;
   /**
-   * 我方在当前阶段造成的伤害 DamageEventArg 记录列表
+   * 我方角色在当前阶段受到的伤害 DamageEventArg 记录列表
    */
   readonly phaseDamageLog: unknown[];
   /**
@@ -224,14 +214,24 @@ export interface CharacterState {
   readonly [StateSymbol]: "character";
   readonly id: number;
   readonly definition: CharacterDefinition;
+  readonly entryStatus: EntryStatus;
   readonly entities: readonly EntityState[];
   readonly variables: CharacterVariables;
+}
+
+export enum EntryStatus {
+  Settled,
+  /** 等待触发角色激活或进入手牌后 */
+  Pending,
+  /** 等待触发抓牌后 */
+  PendingFromDrawn,
 }
 
 export interface EntityState<Ty extends EntityType = EntityType> {
   readonly [StateSymbol]: "entity";
   readonly id: number;
   readonly definition: EntityDefinition<Ty>;
+  readonly entryStatus: EntryStatus;
   readonly variables: Variables;
   readonly attachments: AttachmentState[];
 }

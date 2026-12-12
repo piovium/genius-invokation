@@ -141,15 +141,14 @@ define character {
  * 切换到装备有此牌的丽莎后：使敌方出战角色附属引雷。（每回合1次）
  * （牌组中包含丽莎，才能加入牌组）
  */
-define card {
+define equipment {
   id 214091 as PulsatingWitch;
   since "v4.0.0";
   cost DiceType.Electro, 1;
-  talent Lisa, none {
-    on switchActive {
-      when :( :e.switchInfo.to.id === :self.master.id );
-      usage perRound, 1;
-      :characterStatus(ConductiveLisa, $.opp.active);
-    };
+  talent Lisa, none;
+  on switchActive {
+    when :( :e.switchInfo.to.id === :self.master.id );
+    usage perRound, 1;
+    :characterStatus(ConductiveLisa, $.opp.active);
   };
 };

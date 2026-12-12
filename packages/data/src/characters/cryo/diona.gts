@@ -134,13 +134,12 @@ define character {
  * 装备有此牌的迪奥娜生成的猫爪护盾，所提供的护盾值+1。
  * （牌组中包含迪奥娜，才能加入牌组）
  */
-define card {
+define equipment {
   id 211021 as ShakenNotPurred;
   since "v3.3.0";
   cost DiceType.Cryo, 3;
-  talent Diona {
-    on staged {
-      :useSkill(IcyPaws);
-    };
+  talent Diona;
+  on staged {
+    :useSkill(IcyPaws);
   };
 };

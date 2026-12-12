@@ -163,18 +163,17 @@ define character {
  * 我方角色引发雷元素相关反应后:本回合克洛琳德下次造成的伤害+1。(可叠加，最多叠加到+3)
  * （牌组中包含克洛琳德，才能加入牌组）
  */
-define card {
+define equipment {
   id 214121 as DarkshatteringFlame;
   since "v5.3.0";
   cost DiceType.Electro, 2;
-  talent Clorinde {
-    on staged {
-      :useSkill(HuntersVigil);
-    };
-    on useSkill {
-      when :( :hasPhaseReaction("my", (e) => e.relatedTo(DamageType.Electro)) );
-      listenTo samePlayer;
-      :characterStatus(DarkshatteringFlameInEffect, :self.master);
-    };
+  talent Clorinde;
+  on staged {
+    :useSkill(HuntersVigil);
+  };
+  on useSkill {
+    when :( :hasPhaseReaction("my", (e) => e.relatedTo(DamageType.Electro)) );
+    listenTo samePlayer;
+    :characterStatus(DarkshatteringFlameInEffect, :self.master);
   };
 };

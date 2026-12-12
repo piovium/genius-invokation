@@ -144,13 +144,12 @@ define character {
  * 装备有此牌的黄金王兽在场时，对方的黄金侵蚀最多可叠加到5次，并且所附属角色不在后台时也会生效。
  * （牌组中包含黄金王兽，才能加入牌组）
  */
-define card {
+define equipment {
   id 226031 as BeastlyCorrosion;
   since "v5.2.0";
   cost DiceType.Geo, 4;
-  talent GoldenWolflord {
-    on staged {
-      :useSkill(HowlingRiftcall);
-    };
+  talent GoldenWolflord;
+  on staged {
+    :useSkill(HowlingRiftcall);
   };
 };

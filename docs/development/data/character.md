@@ -39,10 +39,7 @@ define character {
 define skill {
   id 12094 as Breakthrough;
   skillType passive {
-    on battleBegin {
-      :characterStatus(BreakthroughStatus);
-    };
-    on revive {
+    on selfActivated {
       :characterStatus(BreakthroughStatus);
     };
   };

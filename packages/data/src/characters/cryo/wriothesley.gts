@@ -195,23 +195,22 @@ define character {
  * 装备有此牌的莱欧斯利使用技能时：如果已有3点「惩戒计数」，则消耗3点使此技能伤害+1。
  * （牌组中包含莱欧斯利，才能加入牌组）
  */
-define card {
+define equipment {
   id 211111 as TerrorForTheEvildoers;
   since "v4.7.0";
   cost DiceType.Cryo, 1;
   cost DiceType.Void, 2;
-  talent Wriothesley {
-    variable count, 0;
-    on staged {
-      :useSkill(ForcefulFistsOfFrost);
-    };
-    on damagedOrHealed {
-      :variables.count += 1;
-    };
-    on increaseSkillDamage {
-      when :( :variables.count >= 3 );
-      :variables.count -= 3;
-      :e.increaseDamage(1);
-    };
+  talent Wriothesley;
+  variable count, 0;
+  on staged {
+    :useSkill(ForcefulFistsOfFrost);
+  };
+  on damagedOrHealed {
+    :variables.count += 1;
+  };
+  on increaseSkillDamage {
+    when :( :variables.count >= 3 );
+    :variables.count -= 3;
+    :e.increaseDamage(1);
   };
 };

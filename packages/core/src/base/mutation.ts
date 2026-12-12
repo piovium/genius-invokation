@@ -26,6 +26,7 @@ import {
   stringifyState,
   type AnyState,
   StateSymbol,
+  EntryStatus,
   type PlungingStatus,
   type StateKind,
   type AttachmentState,
@@ -39,12 +40,8 @@ import {
 } from "./entity";
 import type { CharacterDefinition } from "./character";
 import { GiTcgCoreInternalError } from "../error";
-import { nextRandom } from "../random";
-import type {
-  DamageInfo,
-  DamageOrHealEventArg,
-  ReactionEventArg,
-} from "./skill";
+import { nextRandom } from "./random";
+import type { DamageEventArg, ReactionEventArg } from "./skill";
 
 enableMapSet();
 
@@ -133,6 +130,12 @@ export interface MoveEntityM {
     | "unequip"
     | "unsupport"
     | "unspecified";
+}
+
+export interface MarkEntryStatusM {
+  readonly type: "markEntryStatus";
+  readonly value: CharacterState | EntityState;
+  readonly status: EntryStatus;
 }
 
 export interface RemoveEntityM {
@@ -234,7 +237,7 @@ export interface ClearRoundLogsM {
 }
 export interface PushPhaseDamageLogM {
   readonly type: "pushPhaseDamageLog";
-  readonly damageEvent: DamageOrHealEventArg<DamageInfo>;
+  readonly damageEvent: DamageEventArg;
 }
 export interface PushPhaseReactionLogM {
   readonly type: "pushPhaseReactionLog";
@@ -260,6 +263,7 @@ export type Mutation =
   | CreateEntityM
   | CreateAttachmentM
   | MoveEntityM
+  | MarkEntryStatusM
   | RemoveEntityM
   | ModifyEntityVarM
   | TransformDefinitionM
@@ -351,7 +355,10 @@ function doMutation(state: GameState, m: Mutation): GameState {
         if (m.value.id === 0) {
           m.value.id = draft.iterators.id--;
         }
-        const value = createDraft<CharacterState>("character", m.value);
+        const value = createDraft<CharacterState>("character", {
+          ...m.value,
+          entryStatus: EntryStatus.Pending,
+        });
         draft.players[m.who].characters.push(value);
       });
     }
@@ -419,8 +426,19 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "moveEntity": {
       return produce(state, (draft) => {
-        const latestState = removeEntity(draft, m.value.id);
+        const latestState = removeEntity(
+          draft,
+          m.value.id,
+        ) as Draft<EntityState>;
         const { target: to, targetIndex } = m;
+        if (to.type === "pile" || to.type === "hands") {
+          latestState.entryStatus =
+            m.reason === "draw" || m.reason === "switch"
+              ? EntryStatus.PendingFromDrawn
+              : EntryStatus.Pending;
+        } else {
+          latestState.entryStatus = EntryStatus.Settled;
+        }
         let area: Draft<EntityState[]>;
         if (to.type === "characters") {
           const character = draft.players[to.who].characters.find(
@@ -440,10 +458,18 @@ function doMutation(state: GameState, m: Mutation): GameState {
           targetIndex < 0 ||
           targetIndex > area.length
         ) {
-          area.push(latestState as Draft<EntityState>);
+          area.push(latestState);
         } else {
-          area.splice(targetIndex, 0, latestState as Draft<EntityState>);
+          area.splice(targetIndex, 0, latestState);
         }
+      });
+    }
+    case "markEntryStatus": {
+      return produce(state, (draft) => {
+        const entity = getEntityById(draft, m.value.id) as Draft<
+          CharacterState | EntityState
+        >;
+        entity.entryStatus = m.status;
       });
     }
     case "removeEntity": {
@@ -456,7 +482,10 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "modifyEntityVar": {
       // Not representable, skip.
-      if (m.value > DEFAULT_VARIABLE_UPPER_BOUND || m.value < DEFAULT_VARIABLE_LOWER_BOUND) {
+      if (
+        m.value > DEFAULT_VARIABLE_UPPER_BOUND ||
+        m.value < DEFAULT_VARIABLE_LOWER_BOUND
+      ) {
         return state;
       }
       const newState = produce(state, (draft) => {
@@ -474,11 +503,13 @@ function doMutation(state: GameState, m: Mutation): GameState {
         );
       }
       const newState = produce(state, (draft) => {
-        const entity = getEntityById(
-          draft,
-          m.state.id,
-        ) as Draft<CharacterState>;
-        entity.definition = m.newDefinition as Draft<CharacterDefinition>;
+        const entity = getEntityById(draft, m.state.id) as Draft<
+          CharacterState | EntityState
+        >;
+        entity.definition = m.newDefinition as Draft<
+          CharacterDefinition | EntityDefinition
+        >;
+        entity.entryStatus = EntryStatus.Pending;
         // 如果是转换角色形态，则移动 skillLog 到新的定义 id 下
         if (m.state.definition.type === "character") {
           const { who } = getEntityArea(draft, m.state.id);
@@ -490,7 +521,7 @@ function doMutation(state: GameState, m: Mutation): GameState {
           player.roundSkillLog.delete(m.state.definition.id);
         }
       });
-      m.state = getEntityById(newState, m.state.id) as CharacterState;
+      m.state = getEntityById(newState, m.state.id);
       return newState;
     }
     case "resetVariables": {
@@ -572,7 +603,7 @@ function doMutation(state: GameState, m: Mutation): GameState {
     }
     case "pushPhaseDamageLog": {
       return produce(state, (draft) => {
-        draft.players[m.damageEvent.sourceWho].phaseDamageLog.push(
+        draft.players[m.damageEvent.targetWho].phaseDamageLog.push(
           m.damageEvent,
         );
       });

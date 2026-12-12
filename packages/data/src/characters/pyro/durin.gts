@@ -203,27 +203,26 @@ define character {
  * 所附属角色使用黑度法·如星阴燃后：我方杜林与黑度之否造成的伤害+2。
  * （牌组中包含杜林，才能加入牌组）
  */
-define card {
+define equipment {
   id 213171 as AdamahsRedemption;
   since "v7.0.0";
   cost DiceType.Pyro, 4;
   cost DiceType.Energy, 2;
-  talent [DurinWhite, DurinBlack] {
-    on staged {
-      if (:e.targets[0].definition.id === DurinWhite) {
-        :useSkill(PrincipleOfPurityAsTheLightShifts);
-      } else if (:e.targets[0].definition.id === DurinBlack) {
-        :useSkill(PrincipleOfDarknessAsTheStarsSmolder);
-      }
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === PrincipleOfPurityAsTheLightShifts );
-      :combatStatus(DragonOfWhiteFlameInEffect);
-    };
-    on useSkill {
-      when :( :e.skill.definition.id === PrincipleOfDarknessAsTheStarsSmolder );
-      :combatStatus(DragonOfDarkDecayInEffect);
-    };
+  talent [DurinWhite, DurinBlack];
+  on staged {
+    if (:e.targets[0].definition.id === DurinWhite) {
+      :useSkill(PrincipleOfPurityAsTheLightShifts);
+    } else if (:e.targets[0].definition.id === DurinBlack) {
+      :useSkill(PrincipleOfDarknessAsTheStarsSmolder);
+    }
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === PrincipleOfPurityAsTheLightShifts );
+    :combatStatus(DragonOfWhiteFlameInEffect);
+  };
+  on useSkill {
+    when :( :e.skill.definition.id === PrincipleOfDarknessAsTheStarsSmolder );
+    :combatStatus(DragonOfDarkDecayInEffect);
   };
 }
 
@@ -316,28 +315,27 @@ define combatStatus {
  * 打出此牌与每个行动阶段开始，我方场上至少有2张魔导牌时：根据我方的杜林当前「元素爆发」获得以下效果：本回合敌方下3次受到的火元素伤害+1。或杜林为出战角色时，我方下次造成的蒸发与融化伤害+3。
  * （牌组中包含杜林，才能加入牌组）
  */
-define card {
+define equipment {
   id 213172 as OdeToAscension;
   since "v7.2.0";
   cost DiceType.Pyro, 1;
   tags hexenzirkel;
-  talent [DurinWhite, DurinBlack], none {
-    on staged {
-      if (:queryAll($.my.equipped.tag("hexenzirkel")).length >= 2) {
-        if (:e.targets[0].definition.id === DurinWhite) {
-          :combatStatus(HymnOfSublimationActive);
-        } else if (:e.targets[0].definition.id === DurinBlack) {
-          :combatStatus(SublimeAnthemActive);
-        }
-      }
-    };
-    on actionPhase {
-      when :( :queryAll($.my.equipped.tag("hexenzirkel")).length >= 2 );
-      if (:self.master.definition.id === DurinWhite) {
+  talent [DurinWhite, DurinBlack], none;
+  on staged {
+    if (:queryAll($.my.equipped.tag("hexenzirkel")).length >= 2) {
+      if (:e.targets[0].definition.id === DurinWhite) {
         :combatStatus(HymnOfSublimationActive);
-      } else if (:self.master.definition.id === DurinBlack) {
+      } else if (:e.targets[0].definition.id === DurinBlack) {
         :combatStatus(SublimeAnthemActive);
       }
-    };
+    }
+  };
+  on actionPhase {
+    when :( :queryAll($.my.equipped.tag("hexenzirkel")).length >= 2 );
+    if (:self.master.definition.id === DurinWhite) {
+      :combatStatus(HymnOfSublimationActive);
+    } else if (:self.master.definition.id === DurinBlack) {
+      :combatStatus(SublimeAnthemActive);
+    }
   };
 };

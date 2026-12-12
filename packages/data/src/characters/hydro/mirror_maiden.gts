@@ -138,13 +138,12 @@ define character {
  * 装备有此牌的愚人众·藏镜仕女生成的水光破镜初始持续回合+1，并且会使所附属角色受到的水元素伤害+1。
  * （牌组中包含愚人众·藏镜仕女，才能加入牌组）
  */
-define card {
+define equipment {
   id 222021 as MirrorCage;
   since "v3.3.0";
   cost DiceType.Hydro, 3;
-  talent MirrorMaiden {
-    on staged {
-      :useSkill(InfluxBlast);
-    };
+  talent MirrorMaiden;
+  on staged {
+    :useSkill(InfluxBlast);
   };
 };

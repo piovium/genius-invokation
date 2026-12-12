@@ -149,26 +149,25 @@ define character {
  * 我方触发月感电反应后：赋予敌方随机1张手牌费用增加。
  * （牌组中包含伊涅芙，才能加入牌组）
  */
-define card {
+define equipment {
   id 214171 as RectifyingProcessor;
   since "v6.4.0";
   cost DiceType.Electro, 1;
-  talent Ineffa, none {
-    on staged {
-      for (let i = 0; i < 2; i++) {
-        const target = :random(:oppPlayer.hands);
-        if (target) {
-          :attach(Conductive, target);
-        }
-      }
-    };
-    on dealReaction {
-      when :( :e.type === Reaction.LunarElectroCharged );
-      listenTo samePlayer;
+  talent Ineffa, none;
+  on staged {
+    for (let i = 0; i < 2; i++) {
       const target = :random(:oppPlayer.hands);
       if (target) {
-        :attachCostIncrease(target);
+        :attach(Conductive, target);
       }
-    };
+    }
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.LunarElectroCharged );
+    listenTo samePlayer;
+    const target = :random(:oppPlayer.hands);
+    if (target) {
+      :attachCostIncrease(target);
+    }
   };
 };

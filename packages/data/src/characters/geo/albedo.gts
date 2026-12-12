@@ -113,24 +113,23 @@ define character {
  * 装备有此牌的阿贝多在场时，如果我方场上存在阳华，则我方角色进行下落攻击时少花费1个无色元素，并且造成的伤害+1。
  * （牌组中包含阿贝多，才能加入牌组）
  */
-define card {
+define equipment {
   id 216041 as DescentOfDivinity;
   since "v4.0.0";
   cost DiceType.Geo, 3;
-  talent Albedo {
-    on staged {
-      :useSkill(AbiogenesisSolarIsotoma);
-    };
-    on deductVoidDiceSkill {
-      when :( :query($.my.summon.def(SolarIsotoma)) && :isUsingPlungingSkill(:e.action.skill) );
-      listenTo samePlayer;
-      :e.deductVoidCost(1);
-    };
-    on increaseSkillDamage {
-      when :( :query($.my.summon.def(SolarIsotoma)) && :isUsingPlungingSkill(:e.via) );
-      listenTo samePlayer;
-      :e.increaseDamage(1);
-    };
+  talent Albedo;
+  on staged {
+    :useSkill(AbiogenesisSolarIsotoma);
+  };
+  on deductVoidDiceSkill {
+    when :( :query($.my.summon.def(SolarIsotoma)) && :isUsingPlungingSkill(:e.action.skill) );
+    listenTo samePlayer;
+    :e.deductVoidCost(1);
+  };
+  on increaseSkillDamage {
+    when :( :query($.my.summon.def(SolarIsotoma)) && :isUsingPlungingSkill(:e.via) );
+    listenTo samePlayer;
+    :e.increaseDamage(1);
   };
 };
 
@@ -163,20 +162,19 @@ define combatStatus {
  * 我方召唤阳华时，生成2层瑰银，并生成1个随机基础元素骰。
  * （牌组中包含阿贝多，才能加入牌组）
  */
-define card {
+define equipment {
   id 216042 as BookOfBlindingLight;
   since "v7.1.0";
   cost DiceType.Geo, 2;
   tags hexenzirkel;
-  talent Albedo, none {
-    on staged {
-      :summon(SolarIsotoma);
-    };
-    on entityEnter {
-      listenTo samePlayer;
-      when :( :e.entity.definition.id === SolarIsotoma );
-      :combatStatus(SilverIsotoma);
-      :generateDice("randomElement", 1);
-    };
+  talent Albedo, none;
+  on staged {
+    :summon(SolarIsotoma);
+  };
+  on entityEnter {
+    listenTo samePlayer;
+    when :( :e.entity.definition.id === SolarIsotoma );
+    :combatStatus(SilverIsotoma);
+    :generateDice("randomElement", 1);
   };
 };

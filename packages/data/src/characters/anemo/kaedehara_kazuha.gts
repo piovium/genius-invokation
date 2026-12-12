@@ -373,31 +373,30 @@ define character {
  * 装备有此牌的枫原万叶引发扩散反应后：使我方角色和召唤物接下来2次所造成的被扩散元素类型的伤害+1。（每种元素类型分别计算次数）
  * （牌组中包含枫原万叶，才能加入牌组）
  */
-define card {
+define equipment {
   id 215051 as PoeticsOfFuubutsu;
   since "v3.8.0";
   cost DiceType.Anemo, 3;
-  talent KaedeharaKazuha {
-    on staged {
-      :useSkill(Chihayaburu);
-    };
-    on dealDamage {
-      when :( :e.isSwirl() );
-      const swirled = :e.isSwirl()!;
-      switch (swirled) {
-        case DamageType.Cryo:
-          :combatStatus(PoeticsOfFuubutsuCryo);
-          break;
-        case DamageType.Electro:
-          :combatStatus(PoeticsOfFuubutsuElectro);
-          break;
-        case DamageType.Hydro:
-          :combatStatus(PoeticsOfFuubutsuHydro);
-          break;
-        case DamageType.Pyro:
-          :combatStatus(PoeticsOfFuubutsuPyro);
-          break;
-      }
-    };
+  talent KaedeharaKazuha;
+  on staged {
+    :useSkill(Chihayaburu);
+  };
+  on dealDamage {
+    when :( :e.isSwirl() );
+    const swirled = :e.isSwirl()!;
+    switch (swirled) {
+      case DamageType.Cryo:
+        :combatStatus(PoeticsOfFuubutsuCryo);
+        break;
+      case DamageType.Electro:
+        :combatStatus(PoeticsOfFuubutsuElectro);
+        break;
+      case DamageType.Hydro:
+        :combatStatus(PoeticsOfFuubutsuHydro);
+        break;
+      case DamageType.Pyro:
+        :combatStatus(PoeticsOfFuubutsuPyro);
+        break;
+    }
   };
 };

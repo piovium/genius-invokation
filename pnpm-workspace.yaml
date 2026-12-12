@@ -13,7 +13,7 @@ catalog:
   solid-js: ~2.0.1
   "@solidjs/web": ~2.0.1
   execa: ^9.6.1
-  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.8.0"
+  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.8.1"
   "@gi-tcg/gts-runtime": *GTS_VERSION
   "@gi-tcg/gtsc": *GTS_VERSION
   "@gi-tcg/unplugin-gts": *GTS_VERSION

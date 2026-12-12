@@ -20,7 +20,7 @@ define skill {
 };
 ```
 
-`define` 的类型为 `character`、`skill`、`status`、`combatStatus`、`summon`、`card`、`attachment` 或 `extension`。块内以分号结束语句；带 `:` 的表达式会在结算时以技能上下文执行，例如 `:damage(...)`、`:self` 和 `:e`。不带 `:` 的 TypeScript 代码在定义的技能执行时按原样运行；可用它组织局部变量、条件和循环。
+`define` 的类型为 `character`、`skill`、`status`、`combatStatus`、`summon`、`eventCard`、`equipment`、`support`、`attachment` 或 `extension`。块内以分号结束语句；带 `:` 的表达式会在结算时以技能上下文执行，例如 `:damage(...)`、`:self` 和 `:e`。不带 `:` 的 TypeScript 代码在定义的技能执行时按原样运行；可用它组织局部变量、条件和循环。
 
 ## 定义与引用
 
@@ -63,7 +63,7 @@ define skill {
 同一 id 可在不同版本下拥有多个定义。`since` 与 `until` 写在对应定义块内：
 
 ```gts
-define card {
+define eventCard {
   id 330005 as InEveryHouseAStove;
   until "v4.6.1";
   legend;

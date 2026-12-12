@@ -49,7 +49,6 @@ import {
 const DEFAULT_GAME_CONFIG: ProfileGameConfig = (({
   randomSeed,
   hostWho,
-  hostRelatedExecution,
   ...config
 }) => config)(mergeGameConfigWithDefault());
 

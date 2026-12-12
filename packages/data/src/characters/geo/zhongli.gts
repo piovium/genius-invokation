@@ -143,26 +143,25 @@ define character {
  * 装备有此牌的钟离生命值至少为7时，钟离造成的伤害和我方召唤物造成的岩元素伤害+1。（每回合3次）
  * （牌组中包含钟离，才能加入牌组）
  */
-define card {
+define equipment {
   id 216031 as DominanceOfEarth;
   since "v3.7.0";
   cost DiceType.Geo, 5;
-  talent Zhongli {
-    on staged {
-      :useSkill(DominusLapidisStrikingStone);
+  talent Zhongli;
+  on staged {
+    :useSkill(DominusLapidisStrikingStone);
+  };
+  on increaseDamage {
+    when :{
+      return (
+        :self.master.health >= 7 &&
+        (:e.source.definition.id === Zhongli ||
+          (:e.type === DamageType.Geo &&
+            :e.source.definition.type === "summon"))
+      );
     };
-    on increaseDamage {
-      when :{
-        return (
-          :self.master.health >= 7 &&
-          (:e.source.definition.id === Zhongli ||
-            (:e.type === DamageType.Geo &&
-              :e.source.definition.type === "summon"))
-        );
-      };
-      listenTo samePlayer;
-      usage perRound, 3;
-      :e.increaseDamage(1);
-    };
+    listenTo samePlayer;
+    usage perRound, 3;
+    :e.increaseDamage(1);
   };
 };
