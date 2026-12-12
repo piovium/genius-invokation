@@ -65,14 +65,17 @@ import type { ReactiveVariables } from "./variable";
 
 export type CharacterPosition = "active" | "next" | "prev" | "standby";
 
+type CharacterTypingInfo<Vars extends string> = RegularTypingInfo<
+  "character",
+  CoreCharacterVariableNames | Vars
+>;
+
 /**
  * 提供一些针对角色的便利方法，不需要 SkillContext 参与。
  * 仅当保证 GameState 不发生变化时使用。
  */
-export class CharacterBase
-  extends ReactiveStateBase<
-    RegularTypingInfo<"character", CoreCharacterVariableNames>
-  >
+export class CharacterBase<Vars extends string = never>
+  extends ReactiveStateBase<CharacterTypingInfo<Vars>>
   implements PlainCharacterState
 {
   override get [ReactiveStateSymbol](): "character" {
@@ -204,7 +207,8 @@ export class CharacterBase
 
 export class ReadonlyCharacter<
   Meta extends SkillContextMeta,
-> extends CharacterBase {
+  Vars extends string = never,
+> extends CharacterBase<Vars> {
   constructor(
     protected readonly skillContext: SkillContext<Meta>,
     id: number,
@@ -300,10 +304,9 @@ export class ReadonlyCharacter<
 
 export class Character<
   Meta extends SkillContextMeta,
-> extends ReadonlyCharacter<Meta> {
-  declare variables: ReactiveVariables<
-    RegularTypingInfo<"character", CoreCharacterVariableNames>
-  >;
+  Vars extends string = never,
+> extends ReadonlyCharacter<Meta, Vars> {
+  declare variables: ReactiveVariables<CharacterTypingInfo<Vars>>;
   override setVariable(prop: string, value: number) {
     this.skillContext.setVariable(prop, value, this.state);
   }
@@ -363,5 +366,9 @@ export class Character<
   }
 }
 
-export type TypedCharacter<Meta extends SkillContextMeta> =
-  Meta["readonly"] extends true ? ReadonlyCharacter<Meta> : Character<Meta>;
+export type TypedCharacter<
+  Meta extends SkillContextMeta,
+  Vars extends string = never,
+> = Meta["readonly"] extends true
+  ? ReadonlyCharacter<Meta, Vars>
+  : Character<Meta, Vars>;
