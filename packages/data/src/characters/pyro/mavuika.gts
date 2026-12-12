@@ -116,7 +116,8 @@ define equipment {
   since "v5.7.0";
   undiscoverable;
   cost DiceType.Void, 3;
-  onInHand selfDiscard {
+  on selfDiscard {
+    enableHandTriggering;
     enablePileTriggering;
     :damage(DamageType.Pyro, 1);
   };

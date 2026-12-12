@@ -22,8 +22,6 @@ import {
   EntityModel,
   EntityViewModel,
   type EntityVMMeta,
-  type ThisWithType,
-  type ICaller,
   type PushMetaVar,
   type TriggeredSkillVMMetaFromCard,
   type WithIdVMMeta,
@@ -40,7 +38,6 @@ import {
   DisposeSameVM,
   InitiativeSkillModel,
   initiativeSkillAttributes,
-  type AttributeHelper,
   TriggeredSkillModel,
   TriggeredSkillViewModel,
   type DefaultDisposeSameVMMeta,
@@ -54,32 +51,9 @@ import type { Computed } from "../../utils";
 import type { ReservedMeta } from "./reserved";
 import type { InitiativeSkillEventArg } from "../../base/skill";
 import type { Character } from "../../runtime/reactive/character";
-import type { CustomEvent } from "../../base/custom_event";
 import { techniqueAttributes } from "./technique";
 
 const SATIATED_ID = 303300 as StatusHandle;
-
-class OffStageTriggeredSkillModel extends TriggeredSkillModel {
-  constructor(
-    caller: ICaller,
-    detailedEventName: DetailedEventNames | CustomEvent,
-  ) {
-    super(caller, detailedEventName);
-    this.enableHandTriggering = true;
-    this.enableOnStageTriggering = false;
-  }
-}
-
-const OffStageTriggeredSkillViewModel = TriggeredSkillViewModel.extend(
-  OffStageTriggeredSkillModel,
-  (h) => ({
-    enablePileTriggering: h.simpleAttribute({
-      uniqueKey: "enablePileTriggering",
-    })(function () {
-      this.enablePileTriggering = true;
-    }),
-  }),
-);
 
 export type TalentRequirement = "action" | "actionSkill" | "active" | "none";
 
@@ -250,75 +224,6 @@ type NoTargetSpecifiedThis<Meta extends CardVMMeta> = [
   ? AR.This<Meta>
   : never;
 
-function handTrigger(h: AttributeHelper<CardModel>) {
-  return h.attribute<{
-    <Meta extends CardVMMeta>(
-      this: ThisWithType<Meta, "eventCard">,
-      eventName: "selfDiscard",
-      doSameMark: "=play",
-    ): AR.With<typeof DisposeSameVM>;
-    <Meta extends CardVMMeta>(
-      this: ThisWithType<Meta, "eventCard">,
-      eventName: "selfHandCardInserted",
-      onlyMark: "only",
-    ): AR.WithRewriteMeta<
-      // rewrite meta to disable ~action
-      Computed<
-        Omit<Meta, "isInitiativeSkill"> & {
-          readonly isInitiativeSkill: false;
-        },
-        CardVMMeta
-      >,
-      typeof OffStageTriggeredSkillViewModel,
-      TriggeredSkillVMMetaFromCard<Meta, "selfHandCardInserted">
-    >;
-    <Meta extends CardVMMeta, const Event extends DetailedEventNames>(
-      this: AR.This<Meta>,
-      eventName: Event,
-    ): AR.With<
-      typeof OffStageTriggeredSkillViewModel,
-      TriggeredSkillVMMetaFromCard<Meta, Event>
-    >;
-    mergeMeta<Meta extends CardVMMeta>(
-      meta: Meta,
-      innerMeta: DefaultDisposeSameVMMeta,
-    ): Meta;
-    mergeMeta<Meta extends CardVMMeta, InnerMeta extends TriggeredSkillVMMeta>(
-      meta: Meta,
-      innerMeta: InnerMeta,
-    ): PushMetaVar<Meta, InnerMeta["variables"]>;
-  }>((model, [eventName, maybeMark], subView) => {
-    if (eventName === "selfDiscard" && maybeMark === "=play") {
-      const skillModel = DisposeSameVM.parse(subView, model);
-      skillModel.id = model.getSubId();
-      skillModel.enableHandTriggering = true;
-      model.doSameWhenDisposedSkillModel = skillModel;
-    } else {
-      const onlySelfHci =
-        eventName === "selfHandCardInserted" && maybeMark === "only";
-      const skillModel = OffStageTriggeredSkillViewModel.parse(
-        subView,
-        model,
-        eventName,
-      );
-      skillModel.id = model.getSubId();
-      if (onlySelfHci) {
-        skillModel.postOperations.push((c) => {
-          if (c.self.area.type !== "removedEntities") {
-            c.dispose(c.self.cast<"eventCard">(), {
-              reason: "eventCardDrawn",
-              direct: true,
-            });
-          }
-        });
-        model.onlySelfHci = true;
-      }
-      const skillDef = skillModel.buildSkillDefinition();
-      model.handSkills.push(skillDef);
-    }
-  });
-}
-
 const CardViewModel = EntityViewModel.extend(CardModel, (h) => ({
   ...initiativeSkillAttributes(h, (model) => model.playSkill),
   id: h.attribute<{
@@ -361,7 +266,70 @@ const CardViewModel = EntityViewModel.extend(CardModel, (h) => ({
 export class EventCardViewModel extends CardViewModel.extend(
   CardModel,
   (h) => ({
-    on: handTrigger(h),
+    on: h.attribute<{
+      <Meta extends CardVMMeta>(
+        this: AR.This<Meta>,
+        eventName: "selfDiscard",
+        doSameMark: "=play",
+      ): AR.With<typeof DisposeSameVM>;
+      <Meta extends CardVMMeta>(
+        this: AR.This<Meta>,
+        eventName: "selfHandCardInserted",
+        onlyMark: "only",
+      ): AR.WithRewriteMeta<
+        // rewrite meta to disable ~action
+        Computed<
+          Omit<Meta, "isInitiativeSkill"> & {
+            readonly isInitiativeSkill: false;
+          },
+          CardVMMeta
+        >,
+        typeof TriggeredSkillViewModel,
+        TriggeredSkillVMMetaFromCard<Meta, "selfHandCardInserted">
+      >;
+      <Meta extends CardVMMeta, const Event extends DetailedEventNames>(
+        this: AR.This<Meta>,
+        eventName: Event,
+      ): AR.With<
+        typeof TriggeredSkillViewModel,
+        TriggeredSkillVMMetaFromCard<Meta, Event>
+      >;
+      mergeMeta<Meta extends CardVMMeta>(
+        meta: Meta,
+        innerMeta: DefaultDisposeSameVMMeta,
+      ): Meta;
+      mergeMeta<Meta extends CardVMMeta, InnerMeta extends TriggeredSkillVMMeta>(
+        meta: Meta,
+        innerMeta: InnerMeta,
+      ): PushMetaVar<Meta, InnerMeta["variables"]>;
+    }>((model, [eventName, maybeMark], subView) => {
+      if (eventName === "selfDiscard" && maybeMark === "=play") {
+        const skillModel = DisposeSameVM.parse(subView, model);
+        skillModel.id = model.getSubId();
+        model.doSameWhenDisposedSkillModel = skillModel;
+      } else {
+        const onlySelfHci =
+          eventName === "selfHandCardInserted" && maybeMark === "only";
+        const skillModel = TriggeredSkillViewModel.parse(
+          subView,
+          model,
+          eventName,
+        );
+        skillModel.id = model.getSubId();
+        if (onlySelfHci) {
+          skillModel.postOperations.push((c) => {
+            if (c.self.area.type !== "removedEntities") {
+              c.dispose(c.self.cast<"eventCard">(), {
+                reason: "eventCardDrawn",
+                direct: true,
+              });
+            }
+          });
+          model.onlySelfHci = true;
+        }
+        model.handSkills.push(skillModel.buildSkillDefinition());
+      }
+    }),
     eventTalent: h.attribute<{
       <Meta extends CardVMMeta>(
         this: NoTargetSpecifiedThis<Meta>,
@@ -440,17 +408,13 @@ export class EventCardViewModel extends CardViewModel.extend(
   .bind("eventCard")
   .narrow(null! as DefaultCardVMMeta<"eventCard">) {}
 
-export class SupportViewModel extends CardViewModel.extend(CardModel, (h) => ({
-  onInHand: handTrigger(h),
-}))
-  .bind("support")
+export class SupportViewModel extends CardViewModel.bind("support")
   .narrow(null! as DefaultCardVMMeta<"support">) {}
 
 export class EquipmentViewModel extends CardViewModel.extend(
   CardModel,
   (h) => ({
     ...techniqueAttributes(h),
-    onInHand: handTrigger(h),
     weapon: h.simpleAttribute({ uniqueKey: "equipmentType" })(function (
       weaponType: WeaponCardTag,
     ) {

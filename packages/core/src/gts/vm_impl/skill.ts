@@ -20,7 +20,7 @@ import type {
 } from "../../data/registry";
 import { type AnyState } from "../../base/state";
 import { $, toExpression, type InferResult, type IQuery } from "../../query";
-import type { EntityArea, UsagePerRoundVariableNames } from "../../base/entity";
+import type { UsagePerRoundVariableNames } from "../../base/entity";
 import {
   ListenTo,
   buildTargetGetter,
@@ -145,7 +145,6 @@ export class TriggeredSkillModel extends SkillModel {
   detailedEventName: DetailedEventNames | CustomEvent;
   enableHandTriggering = false;
   enablePileTriggering = false;
-  enableOnStageTriggering = true;
   usageOpt: { name: string; autoDecrease: boolean } | null = null;
   usagePerRoundOpt: {
     name: UsagePerRoundVariableNames;
@@ -246,14 +245,6 @@ export class TriggeredSkillModel extends SkillModel {
         return c.self.area.type !== "pile";
       });
     }
-    // 1'. off-stage 触发技能禁止场上触发
-    if (!this.enableOnStageTriggering) {
-      this.filters.push((c) => {
-        return (
-          ["hands", "pile", "removedEntities"] as EntityArea["type"][]
-        ).includes(c.self.area.type);
-      });
-    }
     // 2. 被动技能要求角色存活
     if (
       this.caller.type === "character" &&
@@ -333,6 +324,16 @@ type TriggeredSkillFilterOfVM<Meta extends TriggeredSkillVMMeta> =
 export const TriggeredSkillViewModel = defineViewModel(
   TriggeredSkillModel,
   (h) => ({
+    enableHandTriggering: h.simpleAttribute({
+      uniqueKey: "enableHandTriggering",
+    })(function () {
+      this.enableHandTriggering = true;
+    }),
+    enablePileTriggering: h.simpleAttribute({
+      uniqueKey: "enablePileTriggering",
+    })(function () {
+      this.enablePileTriggering = true;
+    }),
     listenTo: h.simpleAttribute({
       uniqueKey: "listenTo",
     })(function (listenTo: ListenTo) {
