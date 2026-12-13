@@ -15,7 +15,7 @@
 
 ## Generative AI disclosure (REQUIRED)
 
-- [ ] No generative AI were used in preparing this PR.
+- [ ] No generative AI was used in preparing this PR.
 - [ ] I have disclosed my use of generative AI in this PR body and agree to the [AI policy](https://github.com/piovium/genius-invokation/blob/main/docs/AI_POLICY.md).
 
 <!-- If you did use generative AI, describe here how you used it and which parts it helped with. Do not list AI tools or models in Co-Authored-By trailers. -->
