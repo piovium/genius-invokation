@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
+import { createHash } from "node:crypto";
 import { AwsClient } from "aws4fetch";
 
 interface S3ArchiveOptions {
@@ -32,8 +33,10 @@ interface GameArchive {
 
 function buildS3Target(s3: S3ArchiveOptions) {
   const baseUrl = new URL(s3.endpoint);
-  // 匹配 @aws-sdk/client-s3 默认的 virtual-hosted-style 寻址（兼容 Railway Storage Buckets）
-  baseUrl.hostname = `${s3.bucket}.${baseUrl.hostname}`;
+  // 匹配 @aws-sdk/client-s3 默认的 virtual-hosted-style 寻址（兼容 Railway/Tigris Storage Buckets）
+  if (!baseUrl.hostname.startsWith(`${s3.bucket}.`)) {
+    baseUrl.hostname = `${s3.bucket}.${baseUrl.hostname}`;
+  }
   const client = new AwsClient({
     accessKeyId: s3.accessKeyId,
     secretAccessKey: s3.secretAccessKey,
@@ -62,10 +65,16 @@ export function createGameArchive(
         `${target.keyPrefix}logs/${date}/${time}-${roomId}.json`,
         target.baseUrl,
       );
+      const payloadHash = createHash("sha256")
+        .update(serializedLog)
+        .digest("hex");
       void target.client
         .fetch(url, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-amz-content-sha256": payloadHash,
+          },
           body: serializedLog,
         })
         .then(async (response) => {
