@@ -14,14 +14,48 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { hash } from "node:crypto";
 import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { Hono, type Handler } from "hono";
 import { etag } from "hono/etag";
 import mime from "mime";
+import { acceptsGzip } from "../http.ts";
 
+const gzipAsync = promisify(gzip);
 const PUBLIC_DIR = path.resolve(import.meta.dirname, "../../public");
+const COMPRESSIBLE_MIME_REGEX =
+  /^(?:text\/|application\/(?:javascript|json|manifest\+json|xml)|image\/svg\+xml)\b/i;
+
+async function createAssetHandler(
+  buffer: NonSharedBuffer,
+  type: string,
+  cacheControl: string,
+): Promise<Handler> {
+  const tag = `"${hash("sha1", buffer, "hex")}"`;
+  const compressed =
+    buffer.byteLength >= 1024 && COMPRESSIBLE_MIME_REGEX.test(type)
+      ? await gzipAsync(buffer)
+      : null;
+  const weakTag = `W/${tag}`;
+  return (c) => {
+    c.header("Cache-Control", cacheControl);
+    c.header("Content-Type", type);
+    if (compressed) {
+      c.header("Vary", "Accept-Encoding");
+      if (acceptsGzip(c.req.header("Accept-Encoding"))) {
+        c.header("Content-Encoding", "gzip");
+        c.header("ETag", weakTag);
+        return c.body(compressed);
+      }
+    }
+    c.header("ETag", tag);
+    return c.body(buffer);
+  };
+}
 
 export async function createFrontendApp(isProduction: boolean) {
   const frontendApp = new Hono().use(etag());
@@ -51,21 +85,19 @@ export async function createFrontendApp(isProduction: boolean) {
     if (name === "index.html") {
       continue;
     }
-    const buffer = new Uint8Array(await readFile(filepath));
-    const type = mime.getType(name) ?? "application/octet-stream";
-    frontendApp.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => {
-      c.header(
-        "Cache-Control",
+    frontendApp.get(
+      `${WEB_CLIENT_BASE_PATH}${name}`,
+      await createAssetHandler(
+        await readFile(filepath),
+        mime.getType(name) ?? "application/octet-stream",
         name === "sw.js"
           ? "public, no-cache, must-revalidate"
           : "public, max-age=31536000, immutable",
-      );
-      c.header("Content-Type", type);
-      return c.body(buffer);
-    });
+      ),
+    );
   }
 
-  const indexHtmlBuffer = new TextEncoder().encode(
+  const indexHtmlBuffer = Buffer.from(
     indexHtml
       .replace(
         "<!-- server:head -->",
@@ -73,13 +105,15 @@ export async function createFrontendApp(isProduction: boolean) {
       )
       .replace("<!-- server:body -->", ""),
   );
-  const indexHtmlHandler: Handler = (c) => {
-    c.header("Cache-Control", "public, no-cache, must-revalidate");
-    c.header("Content-Type", "text/html");
-    return c.body(indexHtmlBuffer);
-  };
-  const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
-  frontendApp.get(baseNoSuffix, indexHtmlHandler);
+  const indexHtmlHandler = await createAssetHandler(
+    indexHtmlBuffer,
+    "text/html",
+    "public, no-cache, must-revalidate",
+  );
+  frontendApp.get(
+    WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1"),
+    indexHtmlHandler,
+  );
   frontendApp.get(`${WEB_CLIENT_BASE_PATH}*`, indexHtmlHandler);
   return frontendApp;
 }

@@ -154,16 +154,16 @@
     "__schema0": {
       "anyOf": [
         {
-          "type": "null"
-        },
-        {
-          "type": "boolean"
+          "type": "string"
         },
         {
           "type": "number"
         },
         {
-          "type": "string"
+          "type": "boolean"
+        },
+        {
+          "type": "null"
         },
         {
           "type": "array",

@@ -30,33 +30,38 @@ interface DatabaseOptions {
   isProduction: boolean;
 }
 
-interface DatabaseClient extends AsyncDisposable {
-  readonly db: Database;
-}
-
 const DEFAULT_PGLITE_DIR = path.resolve(import.meta.dirname, "../../.pglite");
 
-export async function createDatabase(
+async function connectDatabase(
   options: DatabaseOptions,
-): Promise<DatabaseClient> {
-  await using disposeStack = new AsyncDisposableStack();
-  let db: Database;
+  disposeStack: AsyncDisposableStack,
+): Promise<Database> {
   if (options.url) {
-    const pool = new pg.Pool({
-      connectionString: options.url,
-      max: options.connectionLimit,
-    });
-    disposeStack.defer(() => pool.end());
-    db = drizzle({ client: pool });
-  } else if (!options.isProduction) {
-    const { PGlite } = await import("@electric-sql/pglite");
-    const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
-    const pglite = new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR);
-    disposeStack.defer(() => pglite.close());
-    db = drizzlePglite({ client: pglite });
-  } else {
-    throw new Error("DATABASE_URL is not set");
+    const pool = disposeStack.adopt(
+      new pg.Pool({
+        connectionString: options.url,
+        max: options.connectionLimit,
+      }),
+      (client) => client.end(),
+    );
+    return drizzle({ client: pool });
   }
+  if (!options.isProduction) {
+    const [{ PGlite }, { drizzle: drizzlePglite }] = await Promise.all([
+      import("@electric-sql/pglite"),
+      import("drizzle-orm/pglite"),
+    ]);
+    const pglite = disposeStack.use(
+      new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR),
+    );
+    return drizzlePglite({ client: pglite });
+  }
+  throw new Error("DATABASE_URL is not set");
+}
+
+export async function createDatabase(options: DatabaseOptions) {
+  await using disposeStack = new AsyncDisposableStack();
+  const db = await connectDatabase(options, disposeStack);
   await db.execute(sql`select 1`);
   const ownedStack = disposeStack.move();
   return {
@@ -69,20 +74,25 @@ export async function migrateDatabase(
   options: DatabaseOptions,
   migrationsFolder: string,
 ) {
-  await using disposeStack = new AsyncDisposableStack();
   if (options.url) {
-    const pool = new pg.Pool({ connectionString: options.url, max: 1 });
-    disposeStack.defer(() => pool.end());
+    await using disposeStack = new AsyncDisposableStack();
+    const pool = disposeStack.adopt(
+      new pg.Pool({ connectionString: options.url, max: 1 }),
+      (client) => client.end(),
+    );
     await migratePg(drizzle({ client: pool }), { migrationsFolder });
     return;
   }
   if (!options.isProduction) {
-    const { PGlite } = await import("@electric-sql/pglite");
-    const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
-    const { migrate: migratePglite } =
-      await import("drizzle-orm/pglite/migrator");
-    const pglite = new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR);
-    disposeStack.defer(() => pglite.close());
+    const [{ PGlite }, { drizzle: drizzlePglite }, { migrate: migratePglite }] =
+      await Promise.all([
+        import("@electric-sql/pglite"),
+        import("drizzle-orm/pglite"),
+        import("drizzle-orm/pglite/migrator"),
+      ]);
+    await using pglite = new PGlite(
+      options.pgliteDataDir ?? DEFAULT_PGLITE_DIR,
+    );
     await migratePglite(drizzlePglite({ client: pglite }), {
       migrationsFolder,
     });

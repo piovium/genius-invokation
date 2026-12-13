@@ -80,6 +80,3 @@ export const decks = pgTable(
       .onUpdate("cascade"),
   ],
 );
-export type Deck = typeof decks.$inferSelect;
-export type Game = typeof games.$inferSelect;
-export type PlayerOnGames = typeof playersOnGames.$inferSelect;

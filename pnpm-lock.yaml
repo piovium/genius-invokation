@@ -681,9 +681,6 @@ importers:
       pg:
         specifier: ^8.16.3
         version: 8.16.3
-      semver:
-        specifier: ^7.8.0
-        version: 7.8.0
       smol-toml:
         specifier: ^1.9.1
         version: 1.9.1
@@ -703,9 +700,6 @@ importers:
       '@types/pg':
         specifier: ^8.15.6
         version: 8.20.0
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       drizzle-kit:
         specifier: 1.0.0-rc.4
         version: 1.0.0-rc.4
@@ -3570,9 +3564,6 @@ packages:
 
   '@types/pg@8.20.0':
     resolution: {integrity: sha512-bEPFOaMAHTEP1EzpvHTbmwR8UsFyHSKsRisLIHVMXnpNefSbGA1bD6CVy+qKjGSqmZqNqBDV2azOBo8TgkcVow==}
-
-  '@types/semver@7.7.1':
-    resolution: {integrity: sha512-FmgJfu+MOcQ370SD0ev7EI8TlCAfKYU+B4m5T3yXc1CiRN94g/SZPtsCkk506aUDtlMnFZvasDwHHUcZUEaYuA==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -9049,8 +9040,6 @@ snapshots:
       '@types/node': 26.6.3
       pg-protocol: 1.10.3
       pg-types: 2.2.0
-
-  '@types/semver@7.7.1': {}
 
   '@types/trusted-types@2.0.7':
     optional: true

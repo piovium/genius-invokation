@@ -23,14 +23,9 @@ import {
   officialProfile,
   officialProfileMeta,
 } from "./compiler.ts";
-import type { CompiledProfile, Profile, ProfileSummary } from "./types.ts";
+import type { CompiledProfile, ProfileMeta, ProfileSummary } from "./types.ts";
 
 const HISTORICAL_OFFICIAL_CACHE_LIMIT = 4;
-
-interface ProfileMeta {
-  readonly profile: Profile;
-  readonly summary: ProfileSummary;
-}
 
 export class ProfileRegistry {
   readonly defaultProfileId = `official/${CURRENT_VERSION}`;
@@ -38,6 +33,10 @@ export class ProfileRegistry {
   readonly #pinned: Map<string, CompiledProfile>;
   readonly #lazyOfficialVersions: Map<string, Version>;
   readonly #officialCache = new Map<string, CompiledProfile>();
+  readonly #listResponse: Readonly<{
+    defaultProfileId: string;
+    profiles: readonly ProfileSummary[];
+  }>;
 
   private constructor(
     metadata: Map<string, ProfileMeta>,
@@ -47,6 +46,15 @@ export class ProfileRegistry {
     this.#metadata = metadata;
     this.#pinned = pinned;
     this.#lazyOfficialVersions = lazyOfficialVersions;
+    this.#listResponse = Object.freeze({
+      defaultProfileId: this.defaultProfileId,
+      profiles: Object.freeze(
+        metadata
+          .values()
+          .map(({ summary }) => summary)
+          .toArray(),
+      ),
+    });
   }
 
   static async load(): Promise<ProfileRegistry> {
@@ -58,10 +66,7 @@ export class ProfileRegistry {
     for (const version of VERSIONS) {
       if (version === CURRENT_VERSION) {
         const compiled = officialProfile(version);
-        metadata.set(compiled.profile.id, {
-          profile: compiled.profile,
-          summary: compiled.summary,
-        });
+        metadata.set(compiled.profile.id, compiled);
         pinned.set(compiled.profile.id, compiled);
       } else {
         const meta = officialProfileMeta(version);
@@ -75,10 +80,7 @@ export class ProfileRegistry {
         new URL("../../presets/", import.meta.url),
         { recursive: true },
       )) {
-        metadata.set(compiled.profile.id, {
-          profile: compiled.profile,
-          summary: compiled.summary,
-        });
+        metadata.set(compiled.profile.id, compiled);
         pinned.set(compiled.profile.id, compiled);
         lazyOfficialVersions.delete(compiled.profile.id);
       }
@@ -122,24 +124,12 @@ export class ProfileRegistry {
   }
 
   list() {
-    return {
-      defaultProfileId: this.defaultProfileId,
-      profiles: this.#metadata
-        .values()
-        .map(({ summary }) => summary)
-        .toArray(),
-    };
+    return this.#listResponse;
   }
 }
 
 export function createProfilesRoutes(profiles: ProfileRegistry) {
   return new Hono()
     .get("/", (c) => c.json(profiles.list()))
-    .get("/:id", (c) => {
-      const {
-        profile: { assets },
-        summary,
-      } = profiles.getMeta(c.req.param("id"));
-      return c.json({ ...summary, assets });
-    });
+    .get("/:id", (c) => c.json(profiles.getMeta(c.req.param("id")).detail));
 }

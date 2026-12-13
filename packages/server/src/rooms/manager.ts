@@ -17,10 +17,7 @@
 import console from "node:console";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Deck } from "@gi-tcg/typings";
-import {
-  DeckVerificationError,
-  verifyDeckForProfile,
-} from "../decks/verification.ts";
+import { checkDeckForProfile } from "../decks/verification.ts";
 import { httpError } from "../http.ts";
 import type { ProfileRegistry } from "../profiles/registry.ts";
 import type { Profile } from "../profiles/types.ts";
@@ -118,7 +115,7 @@ export class RoomManager {
 
     await assertDeckValidForProfile(playerInfo.deck, compiledProfile.profile);
 
-    const roomId = this.#roomIdPool[0];
+    const roomId = this.#roomIdPool.shift();
     if (typeof roomId === "undefined") {
       throw httpError(500, "no room available");
     }
@@ -129,7 +126,6 @@ export class RoomManager {
       this.#hooks.onGameError,
     );
     this.#rooms.set(roomId, room);
-    this.#roomIdPool.shift();
     console.log(`Room ${room.id} created, host is ${playerInfo.name}`);
 
     // 闲置五分钟后自动关闭未开始的房间
@@ -208,7 +204,7 @@ export class RoomManager {
     return this.#requireRoom(roomId).getRoomInfo();
   }
 
-  getRoomGameLog(playerId: PlayerId, roomId: number) {
+  getRoomGameLog(playerId: PlayerId, roomId: number, acceptsGzip: boolean) {
     const room = this.#requireRoom(roomId);
     if (room.status !== RoomStatus.Finished) {
       throw httpError(409, `Room ${roomId} is not finished`);
@@ -217,7 +213,7 @@ export class RoomManager {
       room.config.watchable ||
       room.getPlayers().some((p) => p.playerInfo.id === playerId)
     ) {
-      return room.getSerializedStateLog();
+      return room.getGameLog(acceptsGzip);
     }
     throw httpError(
       401,
@@ -311,13 +307,9 @@ export class RoomManager {
 }
 
 async function assertDeckValidForProfile(deck: Deck, profile: Profile) {
-  try {
-    await verifyDeckForProfile(deck, profile);
-  } catch (error) {
-    if (error instanceof DeckVerificationError) {
-      throw httpError(400, `Deck verification failed: ${error.message}`);
-    }
-    throw error;
+  const error = await checkDeckForProfile(deck, profile);
+  if (error !== null) {
+    throw httpError(400, `Deck verification failed: ${error}`);
   }
 }
 

@@ -42,7 +42,8 @@ import type {
 
 interface RpcResolver {
   id: number;
-  request: RpcRequest;
+  readonly expectedCase: string | undefined;
+  readonly encodedRequest: string;
   timeout: number;
   readonly totalTimeout: number;
   readonly timer: ReturnType<typeof setInterval>;
@@ -140,9 +141,7 @@ export class Player implements PlayerIO {
           data: {
             id: this.#rpcResolver.id,
             timer: this.getTimer()!,
-            request: base64Encode(
-              PbRpcRequest.encode(this.#rpcResolver.request).finish(),
-            ),
+            request: this.#rpcResolver.encodedRequest,
           },
         }
       : { type: "rpc", data: null };
@@ -169,7 +168,7 @@ export class Player implements PlayerIO {
       const rpcResponse = PbRpcResponse.decode(base64Decode(encodedResponse));
       if (
         !rpcResponse.response ||
-        rpcResponse.response.$case !== this.#rpcResolver.request.request?.$case
+        rpcResponse.response.$case !== this.#rpcResolver.expectedCase
       ) {
         throw new Error("RPC response method mismatch");
       }
@@ -240,35 +239,35 @@ export class Player implements PlayerIO {
           this.#mutationExtraTimeout = 0;
         };
 
+    const { promise, resolve, reject } = Promise.withResolvers<RpcResponse>();
+    const resolver: RpcResolver = {
+      id,
+      expectedCase: request.request?.$case,
+      encodedRequest: base64Encode(PbRpcRequest.encode(request).finish()),
+      timeout,
+      totalTimeout,
+      timer: setInterval(() => {
+        resolver.timeout--;
+        if (resolver.timeout <= -2) {
+          clearInterval(resolver.timer);
+          setRoundTimeout(0);
+          Promise.try(() => this.#timeoutRpc(request))
+            .then(resolve)
+            .catch(reject);
+        }
+      }, 1000),
+      resolve: (r) => {
+        clearInterval(resolver.timer);
+        setRoundTimeout(resolver.timeout);
+        this.#contiguousTimeoutRpcExecuted = 0;
+        resolve(r);
+      },
+    };
     try {
-      return await new Promise<RpcResponse>((resolve, reject) => {
-        const timer = setInterval(() => {
-          resolver.timeout--;
-          if (resolver.timeout <= -2) {
-            clearInterval(timer);
-            setRoundTimeout(0);
-            Promise.try(() => this.#timeoutRpc(request))
-              .then(resolve)
-              .catch(reject);
-          }
-        }, 1000);
-        const resolver: RpcResolver = {
-          id,
-          request,
-          timeout,
-          totalTimeout,
-          timer,
-          resolve: (r) => {
-            clearInterval(timer);
-            setRoundTimeout(resolver.timeout);
-            this.#contiguousTimeoutRpcExecuted = 0;
-            resolve(r);
-          },
-        };
-        this.#rpcResolver = resolver;
-        this.#emit(this.currentAction());
-        this.#oppPlayer?.sendOppRpc(this.getTimer()!);
-      });
+      this.#rpcResolver = resolver;
+      this.#emit(this.currentAction());
+      this.#oppPlayer?.sendOppRpc(this.getTimer()!);
+      return await promise;
     } finally {
       this.#rpcResolver = null;
       this.#emit(this.currentAction());

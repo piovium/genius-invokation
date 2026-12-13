@@ -80,8 +80,7 @@ export function createDeployCoordinator(
       }
       const activeRoomsCount = await redis.hlen(ACTIVE_ROOMS_KEY);
       if (activeRoomsCount > 0) {
-        await redis.set(DEPLOYING_KEY, Date.now());
-        await redis.expire(DEPLOYING_KEY, METADATA_TTL_SECONDS);
+        await redis.set(DEPLOYING_KEY, Date.now(), "EX", METADATA_TTL_SECONDS);
         return activeRoomsCount;
       }
       await redis.del(DEPLOYING_KEY);

@@ -45,7 +45,10 @@ export async function recordGame(
   { playerIds, ...data }: RecordGameOption,
 ) {
   return db.transaction(async (tx) => {
-    const [inserted] = await tx.insert(games).values(data).returning();
+    const [inserted] = await tx
+      .insert(games)
+      .values(data)
+      .returning({ id: games.id });
     if (playerIds.length) {
       await tx.insert(playersOnGames).values(
         playerIds.map((playerId, who) => ({
@@ -83,13 +86,15 @@ export function createGamesRoutes(deps: { db: Database; auth: Auth }) {
                 ),
               )
           : [];
+        const playersByGameId = Object.groupBy(players, (p) => p.gameId);
         return {
           count: total!.count,
           data: data.map((game) => ({
             ...game,
-            players: players
-              .filter((p) => p.gameId === game.id)
-              .map((p) => ({ player: { id: p.playerId }, who: p.who })),
+            players: (playersByGameId[game.id] ?? []).map((p) => ({
+              player: { id: p.playerId },
+              who: p.who,
+            })),
           })),
         };
       });

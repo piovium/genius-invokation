@@ -47,23 +47,10 @@ export const handleError: ErrorHandler = (error, c) => {
   return c.json({ error: "Internal Server Error" }, 500);
 };
 
-export function validate<
-  Target extends keyof ValidationTargets,
-  Schema extends z.ZodType,
->(target: Target, schema: Schema) {
-  return validator(target, (value): z.output<Schema> => {
-    const result = schema.safeParse(value);
-    if (!result.success) {
-      const message = result.error.issues
-        .map((issue) => issue.message)
-        .join("; ");
-      throw httpError(400, message || "Validation failed");
-    }
-    return result.data;
-  });
-}
-
-export function parseSchema<T>(schema: z.ZodType<T>, value: unknown): T {
+export function parseSchema<Schema extends z.ZodType>(
+  schema: Schema,
+  value: unknown,
+): z.output<Schema> {
   const result = schema.safeParse(value);
   if (!result.success) {
     throw httpError(400, z.prettifyError(result.error));
@@ -71,17 +58,18 @@ export function parseSchema<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
+export function validate<
+  Target extends keyof ValidationTargets,
+  Schema extends z.ZodType,
+>(target: Target, schema: Schema) {
+  return validator(target, (value) => parseSchema(schema, value));
+}
+
 export const intParam = z
   .string()
   .regex(/^-?\d+$/, "Expected an integer")
   .transform(Number)
-  .refine(Number.isSafeInteger, "Expected an integer");
-
-const queryInteger = z
-  .string()
-  .refine((value) => value.trim() !== "", "Expected an integer")
-  .transform(Number)
-  .refine(Number.isSafeInteger, "Expected an integer");
+  .pipe(z.int());
 
 // Match Unicode code-point length rather than UTF-16 code units.
 export function unicodeLength(min: number, max: number) {
@@ -92,8 +80,8 @@ export function unicodeLength(min: number, max: number) {
 }
 
 export const paginationSchema = z.object({
-  skip: queryInteger.pipe(z.number().gt(0)).optional(),
-  take: queryInteger.pipe(z.number().gt(0).lte(30)).optional(),
+  skip: intParam.pipe(z.int().gt(0)).optional(),
+  take: intParam.pipe(z.int().gt(0).lte(30)).optional(),
 });
 
 const GUEST_ID_REGEX = /^guest-[a-z0-9]{16,36}$/;
@@ -104,4 +92,11 @@ export function createGuestId() {
 
 export function isGuestId(id: unknown): id is string {
   return typeof id === "string" && GUEST_ID_REGEX.test(id);
+}
+
+export function acceptsGzip(acceptEncoding = "") {
+  return (
+    /\bgzip\b/i.test(acceptEncoding) &&
+    !/\bgzip\s*;\s*q=0(?:\.0+)?\b/i.test(acceptEncoding)
+  );
 }

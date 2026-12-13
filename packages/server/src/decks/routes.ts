@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { VERSIONS } from "@gi-tcg/core";
 import type { Deck } from "@gi-tcg/typings";
 import { and, count, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -33,13 +32,13 @@ import type { ProfileRegistry } from "../profiles/registry.ts";
 import {
   ASSETS_MANAGER,
   buildDeckMatchesProfileDbFilter,
-  deckMatchesProfile,
-  verifyDeck,
+  checkDeck,
+  filterDecksForProfile,
 } from "./verification.ts";
 
 export const deckSchema = z.object({
-  characters: z.array(z.number().int().positive()).length(3),
-  cards: z.array(z.number().int().positive()).length(30),
+  characters: z.array(z.int().positive()).length(3),
+  cards: z.array(z.int().positive()).length(30),
 });
 
 const createDeckSchema = deckSchema.extend({
@@ -73,19 +72,15 @@ export async function getUserDeck(
 }
 
 async function encodeVerifiedDeck(deck: Deck) {
-  try {
-    const sinceVersion = await verifyDeck(deck);
-    return {
-      ...deck,
-      code: ASSETS_MANAGER.encode(deck),
-      requiredVersion: VERSIONS.indexOf(sinceVersion),
-    };
-  } catch (error) {
-    if (error instanceof Error) {
-      throw httpError(400, error.message);
-    }
-    throw error;
+  const result = await checkDeck(deck);
+  if (!result.ok) {
+    throw httpError(400, result.error);
   }
+  return {
+    ...deck,
+    code: ASSETS_MANAGER.encode(deck),
+    requiredVersion: result.requiredVersion,
+  };
 }
 
 export function createDecksRoutes(deps: {
@@ -101,9 +96,7 @@ export function createDecksRoutes(deps: {
       const { profileId, decks: candidates } = c.req.valid("json");
       const { profile } = deps.profiles.getMeta(profileId);
       return c.json({
-        matches: await Promise.all(
-          candidates.map((deck) => deckMatchesProfile(deck, profile)),
-        ),
+        matches: await filterDecksForProfile(candidates, profile),
       });
     })
     .use(deps.auth.requireUser)
@@ -119,7 +112,7 @@ export function createDecksRoutes(deps: {
           ownerUserId: c.var.userId,
           requiredVersion,
         })
-        .returning();
+        .returning({ id: decks.id });
       return c.json({ id: model!.id, code }, 201);
     })
     .get("/", validate("query", queryDecksSchema), async (c) => {
@@ -132,7 +125,7 @@ export function createDecksRoutes(deps: {
               deps.profiles.getMeta(profileId).profile,
             ),
       );
-      const [models, total] = await deps.db.transaction(async (tx) =>
+      const [models, [total]] = await deps.db.transaction(async (tx) =>
         Promise.all([
           tx
             .select()
@@ -149,7 +142,7 @@ export function createDecksRoutes(deps: {
           ...model,
           code: ASSETS_MANAGER.encode(model),
         })),
-        count: total[0]!.count,
+        count: total!.count,
       });
     })
     .get("/:deckId", validate("param", deckParamSchema), async (c) => {

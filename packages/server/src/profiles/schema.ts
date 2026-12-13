@@ -21,9 +21,9 @@ import type { VersionBehavior } from "@gi-tcg/core";
 const versionSchema = z
   .union([z.enum(VERSIONS), z.literal("latest")])
   .transform((version) => (version === "latest" ? CURRENT_VERSION : version));
-const nonnegativeInteger = z.number().int().safe().nonnegative();
+const nonnegativeInteger = z.int().nonnegative();
 const configSchema = z
-  .object({
+  .strictObject({
     initialHandsCount: nonnegativeInteger,
     maxHandsCount: nonnegativeInteger,
     maxPileCount: nonnegativeInteger,
@@ -36,10 +36,9 @@ const configSchema = z
     randomElementIncludesOmni: z.boolean(),
     unexpectedInsufficientDice: z.enum(["throw", "skipConsume", "skipAction"]),
   } satisfies Record<keyof ProfileGameConfig, z.ZodTypeAny>)
-  .strict()
   .partial();
 const behaviorSchema = z
-  .object({
+  .strictObject({
     defaultRecreateBehavior: z.enum(["overwrite", "takeMax"]),
     foodOmitInjuredOnly: z.boolean(),
     discardMaxCostHandsAbortPreview: z.boolean(),
@@ -58,60 +57,40 @@ export const versionMapSchema = z.record(
     .refine((id) => Number.isSafeInteger(Number(id))),
   versionSchema,
 );
-export const modSchema = z
-  .object({
-    fileUri: z.string().optional(),
-    content: z.string(),
-  })
-  .strict();
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-const jsonSchema: z.ZodType<Json> = z.lazy(() =>
-  z.union([
-    z.null(),
-    z.boolean(),
-    z.number().finite(),
-    z.string(),
-    z.array(jsonSchema),
-    z.record(z.string(), jsonSchema),
-  ]),
-);
+export const modSchema = z.strictObject({
+  fileUri: z.string().optional(),
+  content: z.string(),
+});
 // Static keyword IDs may be negative; arbitrary fields must remain JSON data.
-export const overrideSchema = z
-  .object({ id: z.number().int().safe() })
-  .catchall(jsonSchema);
+const overrideSchema = z.object({ id: z.int() }).catchall(z.json());
 export const overridesSchema = z.union([
   z.array(overrideSchema),
   overrideSchema.transform((override) => [override]),
 ]);
-export const inlinePluginSchema = z
-  .object({
-    $schema_version: z.literal(1).optional(),
-    name: z.string().optional(),
-    version_maps: z.array(z.union([z.string(), versionMapSchema])).optional(),
-    mods: z.array(z.union([z.string(), modSchema])).optional(),
-    static_data_overrides: z
-      .array(z.union([z.string(), overrideSchema, z.array(overrideSchema)]))
-      .optional(),
-  })
-  .strict();
+export const inlinePluginSchema = z.strictObject({
+  $schema_version: z.literal(1).optional(),
+  name: z.string().optional(),
+  version_maps: z.array(z.union([z.string(), versionMapSchema])).optional(),
+  mods: z.array(z.union([z.string(), modSchema])).optional(),
+  static_data_overrides: z
+    .array(z.union([z.string(), overrideSchema, z.array(overrideSchema)]))
+    .optional(),
+});
 export const pluginSchema = inlinePluginSchema.extend({
   $schema_version: z.literal(1),
 });
-export const presetSchema = z
-  .object({
-    $schema_version: z.literal(1),
-    id: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-    name: z.string().optional(),
-    version: versionSchema.optional(),
-    deck: z
-      .object({
-        blacklist: z.array(z.number().int().safe().positive()).optional(),
-        whitelist: z.array(z.number().int().safe().positive()).optional(),
-      })
-      .strict()
-      .optional(),
-    version_behavior: behaviorSchema.optional(),
-    config: configSchema.optional(),
-    plugins: z.array(z.union([z.string(), inlinePluginSchema])).optional(),
-  })
-  .strict();
+export const presetSchema = z.strictObject({
+  $schema_version: z.literal(1),
+  id: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
+  name: z.string().optional(),
+  version: versionSchema.optional(),
+  deck: z
+    .strictObject({
+      blacklist: z.array(z.int().positive()).optional(),
+      whitelist: z.array(z.int().positive()).optional(),
+    })
+    .optional(),
+  version_behavior: behaviorSchema.optional(),
+  config: configSchema.optional(),
+  plugins: z.array(z.union([z.string(), inlinePluginSchema])).optional(),
+});

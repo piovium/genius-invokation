@@ -21,6 +21,7 @@ import { findUserById, type Auth } from "../auth.ts";
 import type { Database } from "../db/client.ts";
 import { deckSchema, getUserDeck } from "../decks/routes.ts";
 import {
+  acceptsGzip,
   createGuestId,
   httpError,
   intParam,
@@ -50,7 +51,7 @@ const createRoomSchema = z.object({
 });
 
 const userCreateRoomSchema = createRoomSchema.extend({
-  hostDeckId: z.number().int(),
+  hostDeckId: z.int(),
 });
 
 const guestJoinRoomSchema = z.object({
@@ -64,35 +65,15 @@ const guestCreateRoomSchema = createRoomSchema.extend(
 );
 
 const userJoinRoomSchema = z.object({
-  deckId: z.number().int(),
+  deckId: z.int(),
 });
 
 const playerActionResponseSchema = z.object({
-  id: z.number().int(),
+  id: z.int(),
   response: z.base64(),
 });
 
-const playerIdParam = z.string().transform((value, ctx) => {
-  if (value.trim() === "") {
-    ctx.addIssue({
-      code: "custom",
-      message: "Expected a non-empty playerId",
-    });
-    return z.NEVER;
-  }
-  const number = Number(value);
-  if (Number.isInteger(number)) {
-    return number;
-  }
-  if (isGuestId(value)) {
-    return value;
-  }
-  ctx.addIssue({
-    code: "custom",
-    message: `Expected a valid playerId, got ${value}`,
-  });
-  return z.NEVER;
-});
+const playerIdParam = z.union([intParam, z.string().refine(isGuestId)]);
 
 const roomParamSchema = z.object({ roomId: intParam });
 const playerParamSchema = roomParamSchema.extend({
@@ -136,7 +117,7 @@ export function createRoomsRoutes(deps: {
       );
     })
     .get("/current", async (c) => {
-      const playerId = await deps.auth.getUserOrGuestId(c);
+      const playerId = await deps.auth.getPlayerId(c);
       return c.json(
         playerId === null ? null : deps.rooms.currentRoom(playerId),
       );
@@ -153,15 +134,25 @@ export function createRoomsRoutes(deps: {
       "/:roomId/gameLog",
       deps.auth.requirePlayer,
       validate("param", roomParamSchema),
-      (c) =>
-        c.body(
-          deps.rooms.getRoomGameLog(
-            c.var.playerId,
-            c.req.valid("param").roomId,
-          ),
+      async (c) => {
+        const gzippedRequest = acceptsGzip(c.req.header("Accept-Encoding"));
+        const { body, gzipped } = await deps.rooms.getRoomGameLog(
+          c.var.playerId,
+          c.req.valid("param").roomId,
+          gzippedRequest,
+        );
+        return c.body(
+          body,
           200,
-          { "Content-Type": "application/json" },
-        ),
+          gzipped
+            ? {
+                "Content-Type": "application/json",
+                "Content-Encoding": "gzip",
+                Vary: "Accept-Encoding",
+              }
+            : { "Content-Type": "application/json" },
+        );
+      },
     )
     .delete(
       "/:roomId",
@@ -208,7 +199,7 @@ export function createRoomsRoutes(deps: {
       validate("param", playerParamSchema),
       async (c) => {
         const { roomId, targetPlayerId } = c.req.valid("param");
-        const playerId = await deps.auth.getUserOrGuestId(c);
+        const playerId = await deps.auth.getPlayerId(c);
         const session = deps.rooms.watchPlayer(
           roomId,
           playerId,
@@ -263,11 +254,13 @@ async function resolveUserPlayer(
   userId: number,
   deckId: number,
 ): Promise<PlayerInfo> {
-  const user = await findUserById(db, getUserApiUrl, userId);
+  const [user, deck] = await Promise.all([
+    findUserById(db, getUserApiUrl, userId),
+    getUserDeck(db, userId, deckId),
+  ]);
   if (user === null) {
     throw httpError(404, `User ${userId} not found`);
   }
-  const deck = await getUserDeck(db, userId, deckId);
   if (deck === null) {
     throw httpError(404, `Deck ${deckId} not found`);
   }
@@ -329,11 +322,10 @@ function streamNotification(
       stopped = true;
       onDisconnect();
     });
-    const pingTimer = setInterval(
+    using _ping = setInterval(
       () => enqueue({ type: "ping" }),
       PING_INTERVAL_MS,
     );
-    cleanup.defer(() => clearInterval(pingTimer));
 
     stream.onAbort(() => {
       stopped = true;

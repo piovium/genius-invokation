@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import { AwsClient } from "aws4fetch";
 
 interface S3ArchiveOptions {
@@ -65,9 +65,7 @@ export function createGameArchive(
         `${target.keyPrefix}logs/${date}/${time}-${roomId}.json`,
         target.baseUrl,
       );
-      const payloadHash = createHash("sha256")
-        .update(serializedLog)
-        .digest("hex");
+      const payloadHash = hash("sha256", serializedLog, "hex");
       void target.client
         .fetch(url, {
           method: "PUT",

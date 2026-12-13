@@ -14,8 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { inspect } from "node:util";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { inspect, promisify } from "node:util";
+import { gunzip, gzip } from "node:zlib";
 import {
   CORE_VERSION,
   Game as InternalGame,
@@ -34,6 +34,9 @@ import {
   type RoomConfig,
   type RoomInfo,
 } from "./types.ts";
+
+const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
 
 export interface FinishedGameResult {
   readonly winner: 0 | 1 | null;
@@ -57,7 +60,7 @@ export class Room {
 
   #status: RoomStatus = RoomStatus.Waiting;
   #game: InternalGame | null = null;
-  #archivedLogGzip: Buffer | null = null;
+  #archivedLogGzip: Promise<NonSharedBuffer> | null = null;
   #host: Player | null = null;
   #participant: Player | null = null;
   #terminated = false;
@@ -148,11 +151,13 @@ export class Room {
     this.#status = RoomStatus.Playing;
     game.onPause = async (pausedState, mutations, canResume) => {
       this.#stateLog.push({ state: pausedState, canResume });
-      for (const mut of mutations) {
-        if (mut.type === "changePhase" && mut.newPhase === "roll") {
-          player0.resetRoundTimeout();
-          player1.resetRoundTimeout();
-        }
+      if (
+        mutations.some(
+          (mut) => mut.type === "changePhase" && mut.newPhase === "roll",
+        )
+      ) {
+        player0.resetRoundTimeout();
+        player1.resetRoundTimeout();
       }
     };
     game.onIoError = (e) => {
@@ -199,13 +204,13 @@ export class Room {
     this.#players[0]?.complete();
     this.#players[1]?.complete();
 
-    // 对局结束时一次性序列化并压缩日志，随即释放 InternalGame 与完整状态快照以回收内存
+    // 对局结束时序列化并通过线程池异步压缩日志，随即释放 InternalGame 与完整状态快照以回收内存
     const game = this.#game;
     let result: FinishedGameResult | null = null;
     if (game) {
       this.#status = RoomStatus.Finished;
       const serializedLog = JSON.stringify(this.#buildStateLog());
-      this.#archivedLogGzip = gzipSync(serializedLog);
+      this.#archivedLogGzip = gzipAsync(serializedLog);
       this.#stateLog.length = 0;
       this.#game = null;
       result = {
@@ -224,11 +229,19 @@ export class Room {
     this.#onStopHandlers.push(cb);
   }
 
-  getSerializedStateLog(): string {
+  async getGameLog(
+    acceptsGzip: boolean,
+  ): Promise<{ body: NonSharedBuffer | string; gzipped: boolean }> {
     if (this.#archivedLogGzip) {
-      return gunzipSync(this.#archivedLogGzip).toString("utf8");
+      const compressed = await this.#archivedLogGzip;
+      return acceptsGzip
+        ? { body: compressed, gzipped: true }
+        : {
+            body: (await gunzipAsync(compressed)).toString("utf8"),
+            gzipped: false,
+          };
     }
-    return JSON.stringify(this.#buildStateLog());
+    return { body: JSON.stringify(this.#buildStateLog()), gzipped: false };
   }
 
   #buildStateLog() {

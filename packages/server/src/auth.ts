@@ -33,6 +33,8 @@ import {
 
 const JWT_ALG = "HS256";
 const JWT_EXPIRATION_SECONDS = 42 * 24 * 60 * 60;
+const GITHUB_CACHE_TTL_MS = 5 * 60 * 1000;
+const GITHUB_CACHE_MAX = 512;
 
 interface GitHubOptions {
   clientId?: string;
@@ -56,6 +58,11 @@ interface GitHubUserResponse {
   avatar_url?: string;
   message?: string;
 }
+
+const gitHubUserCache = new Map<
+  string,
+  { expiresAt: number; data: GitHubUserResponse }
+>();
 
 const githubCallbackSchema = z.object({ code: z.string().min(1) });
 const userIdParamSchema = z.object({ id: intParam });
@@ -83,6 +90,15 @@ const extractBearerToken = (c: Context) => {
 };
 
 async function fetchGitHubUser(getUserApiUrl: string, token: string) {
+  const cacheKey = `${getUserApiUrl}\n${token}`;
+  const cached = gitHubUserCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    gitHubUserCache.delete(cacheKey);
+    gitHubUserCache.set(cacheKey, cached);
+    return { status: 200, ok: true, data: cached.data };
+  }
+  gitHubUserCache.delete(cacheKey);
+
   const response = await fetch(getUserApiUrl, {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -93,6 +109,23 @@ async function fetchGitHubUser(getUserApiUrl: string, token: string) {
   const data = (await response
     .json()
     .catch(() => null)) as GitHubUserResponse | null;
+  if (response.status === 200 && data?.login && data.avatar_url) {
+    if (gitHubUserCache.size >= GITHUB_CACHE_MAX) {
+      const oldestKey = gitHubUserCache.keys().next().value;
+      if (typeof oldestKey !== "undefined") {
+        gitHubUserCache.delete(oldestKey);
+      }
+    }
+    gitHubUserCache.set(cacheKey, {
+      expiresAt: Date.now() + GITHUB_CACHE_TTL_MS,
+      data: {
+        id: data.id,
+        login: data.login,
+        name: data.name,
+        avatar_url: data.avatar_url,
+      },
+    });
+  }
   return { status: response.status, ok: response.ok, data };
 }
 
@@ -116,6 +149,13 @@ export function createAuth(jwtSecret: string) {
     );
   };
 
+  const getPlayerId = async (c: Context): Promise<number | string | null> => {
+    const payload = await getJwtPayload(c);
+    return payload && (isUserJwtPayload(payload) || isGuestJwtPayload(payload))
+      ? payload.sub
+      : null;
+  };
+
   const requireUser = createMiddleware<{ Variables: { userId: number } }>(
     async (c, next) => {
       const payload = await getJwtPayload(c);
@@ -133,14 +173,11 @@ export function createAuth(jwtSecret: string) {
   const requirePlayer = createMiddleware<{
     Variables: { playerId: number | string };
   }>(async (c, next) => {
-    const payload = await getJwtPayload(c);
-    if (
-      !payload ||
-      (!isUserJwtPayload(payload) && !isGuestJwtPayload(payload))
-    ) {
+    const playerId = await getPlayerId(c);
+    if (playerId === null) {
       throw httpError(401);
     }
-    c.set("playerId", payload.sub);
+    c.set("playerId", playerId);
     await next();
   });
 
@@ -153,13 +190,7 @@ export function createAuth(jwtSecret: string) {
       const payload = await getJwtPayload(c);
       return payload && isUserJwtPayload(payload) ? payload.sub : null;
     },
-    async getUserOrGuestId(c: Context): Promise<number | string | null> {
-      const payload = await getJwtPayload(c);
-      return payload &&
-        (isUserJwtPayload(payload) || isGuestJwtPayload(payload))
-        ? payload.sub
-        : null;
-    },
+    getPlayerId,
   };
 }
 
@@ -249,7 +280,7 @@ export function createAuthRoutes(deps: {
     document.body.innerHTML += \`\${event.type}: \${event.message}\\n\`;
   });
   window.opener.postMessage(
-    { type: "login", token: "${accessToken}" },
+    ${JSON.stringify({ type: "login", token: accessToken })},
     ${originStr}
   );
   window.close();
@@ -280,25 +311,19 @@ export function createUsersRoutes(deps: {
     .patch("/me", validate("json", updateUserInfoSchema), async (c) => {
       const input = c.req.valid("json");
       const userId = c.var.userId;
-      if (
+      const [user] =
         typeof input.name === "undefined" &&
         typeof input.chessboardColor === "undefined"
-      ) {
-        const [existing] = await deps.db
-          .select({ id: users.id })
-          .from(users)
-          .where(eq(users.id, userId));
-        if (!existing) {
-          throw httpError(404, "User not found");
-        }
-        return c.body(null, 200);
-      }
-      const [updated] = await deps.db
-        .update(users)
-        .set(input)
-        .where(eq(users.id, userId))
-        .returning({ id: users.id });
-      if (!updated) {
+          ? await deps.db
+              .select({ id: users.id })
+              .from(users)
+              .where(eq(users.id, userId))
+          : await deps.db
+              .update(users)
+              .set(input)
+              .where(eq(users.id, userId))
+              .returning({ id: users.id });
+      if (!user) {
         throw httpError(404, "User not found");
       }
       return c.body(null, 200);

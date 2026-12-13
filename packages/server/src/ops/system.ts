@@ -16,12 +16,14 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { CORE_VERSION, CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import { Hono } from "hono";
-import { httpError } from "../http.ts";
+import { acceptsGzip, httpError } from "../http.ts";
 import type { DeployCoordinator } from "./deploy.ts";
 
 const execFileAsync = promisify(execFile);
+const gzipAsync = promisify(gzip);
 
 interface RailwayInfo {
   serviceName: string;
@@ -66,25 +68,19 @@ async function readGitRevision(
     return { hash, date, message, refs, body, author_name, author_email };
   }
 
-  return railway
-    ? {
-        message: railway.gitCommitMessage || "",
-        hash: railway.gitCommitSha || "unknown",
-        author_email: `${railway.serviceName}@${railway.publicDomain}`,
-        author_name: railway.gitAuthor || "unknown",
-        body: "",
-        date: new Date().toISOString(),
-        refs: `HEAD -> ${railway.gitBranch}, origin/${railway.gitBranch}`,
-      }
-    : {
-        message: "",
-        hash: "unknown",
-        author_email: "unknown@.local",
-        author_name: "unknown",
-        body: "",
-        date: new Date().toISOString(),
-        refs: "",
-      };
+  return {
+    message: railway?.gitCommitMessage || "",
+    hash: railway?.gitCommitSha || "unknown",
+    author_email: railway
+      ? `${railway.serviceName}@${railway.publicDomain}`
+      : "unknown@.local",
+    author_name: railway?.gitAuthor || "unknown",
+    body: "",
+    date: new Date().toISOString(),
+    refs: railway
+      ? `HEAD -> ${railway.gitBranch}, origin/${railway.gitBranch}`
+      : "",
+  };
 }
 
 export function createSystemRoutes(deps: {
@@ -105,8 +101,23 @@ export function createSystemRoutes(deps: {
     )
     .get("/data_code_analyzer_result", async (c) => {
       const { analyzeResult } = await import("@gi-tcg/data-code-analyzer");
-      c.header("Access-Control-Allow-Origin", "*");
-      return c.json(analyzeResult);
+      const json = JSON.stringify(analyzeResult);
+      const gzipped = acceptsGzip(c.req.header("Accept-Encoding"));
+      return c.body(
+        gzipped ? await gzipAsync(json) : json,
+        200,
+        gzipped
+          ? {
+              "Access-Control-Allow-Origin": "*",
+              "Content-Type": "application/json",
+              "Content-Encoding": "gzip",
+              Vary: "Accept-Encoding",
+            }
+          : {
+              "Access-Control-Allow-Origin": "*",
+              "Content-Type": "application/json",
+            },
+      );
     })
     .get("/teapot", () => {
       throw httpError(418, "I'm a teapot~");
