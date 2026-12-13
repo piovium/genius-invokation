@@ -17,19 +17,18 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import type { Auth } from "../auth.ts";
+import { findUserById, type Auth } from "../auth.ts";
 import type { Database } from "../db/client.ts";
 import { deckSchema, getUserDeck } from "../decks/routes.ts";
-import { httpError } from "../errors.ts";
-import { findUserById } from "../users.ts";
 import {
   createGuestId,
+  httpError,
   intParam,
   isGuestId,
   parseSchema,
   unicodeLength,
   validate,
-} from "../validation.ts";
+} from "../http.ts";
 import type { RoomManager } from "./manager.ts";
 import type { PlayerInfo, SSEPayload } from "./types.ts";
 

@@ -16,17 +16,17 @@
 
 import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
-import mime from "mime";
+import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { Hono, type Handler } from "hono";
 import { etag } from "hono/etag";
-import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import mime from "mime";
 
 const HTML_INJECTION_PLACEHOLDERS = {
   head: "<!-- server:head -->",
   body: "<!-- server:body -->",
 } as const;
 
-const PUBLIC_DIR = path.resolve(import.meta.dirname, "../public");
+const PUBLIC_DIR = path.resolve(import.meta.dirname, "../../public");
 
 export function injectHtml(
   html: string,

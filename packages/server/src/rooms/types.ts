@@ -47,14 +47,7 @@ export interface CreateRoomOptions {
 }
 
 export type PlayerInfo = (
-  | {
-      isGuest: true;
-      id: string;
-    }
-  | {
-      isGuest: false;
-      id: number;
-    }
+  { isGuest: true; id: string } | { isGuest: false; id: number }
 ) & {
   name: string;
   deck: Deck;
@@ -68,56 +61,25 @@ export interface RpcTimer {
   total: number;
 }
 
-export interface SSEWaiting {
-  type: "waiting";
-}
-
-export interface SSEPing {
-  type: "ping";
-}
-
-export interface SSEInitialized {
-  type: "initialized";
-  profile: ProfileSummary;
-  who: 0 | 1;
-  config: RoomConfig | null;
-  myPlayerInfo: PlayerInfo;
-  oppPlayerInfo: PlayerInfo;
-}
-
-export interface SSENotification {
-  type: "notification";
-  data: string;
-}
-
-export interface SSEError {
-  type: "error";
-  message: string;
-}
-
-export interface SSERpc {
-  type: "rpc";
-  /** The current RPC request. `null` means that the previous RPC has ended. */
-  data: {
-    id: number;
-    timer: RpcTimer;
-    request: string;
-  } | null;
-}
-
-export interface SSEOppRpc {
-  type: "oppRpc";
-  oppTimer: RpcTimer | null;
-}
-
 export type SSEPayload =
-  | SSEPing
-  | SSERpc
-  | SSEWaiting
-  | SSEInitialized
-  | SSENotification
-  | SSEOppRpc
-  | SSEError;
+  | { type: "waiting" }
+  | { type: "ping" }
+  | {
+      type: "initialized";
+      profile: ProfileSummary;
+      who: 0 | 1;
+      config: RoomConfig | null;
+      myPlayerInfo: PlayerInfo;
+      oppPlayerInfo: PlayerInfo;
+    }
+  | { type: "notification"; data: string }
+  | { type: "error"; message: string }
+  | {
+      type: "rpc";
+      /** The current RPC request. `null` means that the previous RPC has ended. */
+      data: { id: number; timer: RpcTimer; request: string } | null;
+    }
+  | { type: "oppRpc"; oppTimer: RpcTimer | null };
 
 export const RoomStatus = {
   Waiting: "waiting",

@@ -15,37 +15,47 @@
 
 import console from "node:console";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import type { ServerConfig } from "../config.ts";
+
+export interface S3ArchiveOptions {
+  endpoint: string;
+  region?: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  prefix?: string;
+}
 
 export interface GameArchive {
   uploadGameLog(roomId: number, serializedLog: string): void;
   sendDebugLog(name: string, payload: unknown): void;
 }
 
-export function createGameArchive(config: ServerConfig): GameArchive {
-  const { s3: s3Config, debugLogReceiveUrl } = config;
-  const s3Client = s3Config
+export function createGameArchive(
+  s3: S3ArchiveOptions | null,
+  debugLogReceiveUrl?: string,
+): GameArchive {
+  const s3Client = s3
     ? new S3Client({
-        region: s3Config.region,
-        endpoint: s3Config.endpoint,
+        region: s3.region,
+        endpoint: s3.endpoint,
         credentials: {
-          accessKeyId: s3Config.accessKeyId,
-          secretAccessKey: s3Config.secretAccessKey,
+          accessKeyId: s3.accessKeyId,
+          secretAccessKey: s3.secretAccessKey,
         },
       })
     : null;
-  const keyPrefix = s3Config?.prefix ? `${s3Config.prefix}/` : "";
+  const keyPrefix = s3?.prefix ? `${s3.prefix}/` : "";
 
   return {
     uploadGameLog(roomId, serializedLog) {
-      if (!s3Client || !s3Config) {
+      if (!s3Client || !s3) {
         return;
       }
       const now = new Date().toISOString();
       const date = now.slice(0, 10);
       const time = now.slice(11, 19).replaceAll(":", "");
       const command = new PutObjectCommand({
-        Bucket: s3Config.bucket,
+        Bucket: s3.bucket,
         Key: `${keyPrefix}logs/${date}/${time}-${roomId}.json`,
         Body: serializedLog,
         ContentType: "application/json",

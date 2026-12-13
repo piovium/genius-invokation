@@ -8,7 +8,7 @@ RUN PUPPETEER_SKIP_DOWNLOAD=true pnpm install --frozen-lockfile && pnpm build:no
 RUN pnpm --filter @gi-tcg/server deploy --legacy --prod \
     --config.allowUnusedPatches=true --config.autoInstallPeers=false /deploy
 
-FROM node:26 AS deploy
+FROM node:26-slim AS deploy
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /deploy/ ./

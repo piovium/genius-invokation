@@ -14,41 +14,86 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { drizzle } from "drizzle-orm/node-postgres";
-import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import path from "node:path";
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
+import type { PgAsyncDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import pg from "pg";
-import type { ServerConfig } from "../config.ts";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
+
+export interface DatabaseOptions {
+  url?: string;
+  connectionLimit?: number;
+  pgliteDataDir?: string;
+  isProduction: boolean;
+}
 
 export interface DatabaseClient extends AsyncDisposable {
   readonly db: Database;
 }
 
+const DEFAULT_PGLITE_DIR = path.resolve(import.meta.dirname, "../../.pglite");
+
 export async function createDatabase(
-  config: ServerConfig,
+  options: DatabaseOptions,
 ): Promise<DatabaseClient> {
-  const client = await connectDatabase(config);
+  const client = await connectDatabase(options);
   await client.db.execute(sql`select 1`);
   return client;
 }
 
-async function connectDatabase(config: ServerConfig): Promise<DatabaseClient> {
-  if (config.database.url) {
+export async function migrateDatabase(
+  options: DatabaseOptions,
+  migrationsFolder: string,
+) {
+  if (options.url) {
+    const pool = new pg.Pool({ connectionString: options.url, max: 1 });
+    try {
+      await migratePg(drizzle({ client: pool }), { migrationsFolder });
+    } finally {
+      await pool.end();
+    }
+    return;
+  }
+  if (!options.isProduction) {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
+    const { migrate: migratePglite } =
+      await import("drizzle-orm/pglite/migrator");
+    const pglite = new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR);
+    try {
+      await migratePglite(drizzlePglite({ client: pglite }), {
+        migrationsFolder,
+      });
+    } finally {
+      await pglite.close();
+    }
+    return;
+  }
+  throw new Error(
+    "DATABASE_URL is required (or PGLITE_DATA_DIR for local development)",
+  );
+}
+
+async function connectDatabase(
+  options: DatabaseOptions,
+): Promise<DatabaseClient> {
+  if (options.url) {
     const pool = new pg.Pool({
-      connectionString: config.database.url,
-      max: config.database.connectionLimit,
+      connectionString: options.url,
+      max: options.connectionLimit,
     });
     return {
       db: drizzle({ client: pool }),
       [Symbol.asyncDispose]: () => pool.end(),
     };
   }
-  if (!config.isProduction) {
+  if (!options.isProduction) {
     const { PGlite } = await import("@electric-sql/pglite");
     const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
-    const pglite = new PGlite(config.database.pgliteDataDir);
+    const pglite = new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR);
     return {
       db: drizzlePglite({ client: pglite }),
       [Symbol.asyncDispose]: () => pglite.close(),

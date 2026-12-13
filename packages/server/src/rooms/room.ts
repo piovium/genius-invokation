@@ -23,7 +23,7 @@ import {
   type GameStateLogEntry,
 } from "@gi-tcg/core";
 import { flip } from "@gi-tcg/utils";
-import { httpError } from "../errors.ts";
+import { httpError } from "../http.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
 import type { Player } from "./player.ts";
 import {

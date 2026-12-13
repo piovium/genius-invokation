@@ -14,22 +14,52 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { sValidator } from "@hono/standard-validator";
-import { createId as createCuid, isCuid } from "@paralleldrive/cuid2";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
-import type { ValidationTargets } from "hono";
+import console from "node:console";
+import { randomBytes } from "node:crypto";
+import { STATUS_CODES } from "node:http";
+import { DrizzleQueryError } from "drizzle-orm";
+import type { ErrorHandler, ValidationTargets } from "hono";
+import { HTTPException } from "hono/http-exception";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { validator } from "hono/validator";
 import { z } from "zod";
-import { httpError } from "./errors.ts";
+
+export function httpError(status: ContentfulStatusCode, message?: string) {
+  return new HTTPException(status, { message });
+}
+
+export const handleError: ErrorHandler = (error, c) => {
+  if (error instanceof DrizzleQueryError) {
+    const cause = error.cause as { code?: string } | undefined;
+    if (cause?.code === "23505") {
+      return c.json({ error: "Record already exists" }, 409);
+    }
+  }
+  if (error instanceof HTTPException) {
+    return c.json(
+      {
+        error: error.message || STATUS_CODES[error.status] || "Error",
+      },
+      error.status,
+    );
+  }
+  console.error(error);
+  return c.json({ error: "Internal Server Error" }, 500);
+};
 
 export function validate<
   Target extends keyof ValidationTargets,
-  Schema extends StandardSchemaV1,
+  Schema extends z.ZodType,
 >(target: Target, schema: Schema) {
-  return sValidator(target, schema, (result) => {
+  return validator(target, (value): z.output<Schema> => {
+    const result = schema.safeParse(value);
     if (!result.success) {
-      const message = result.error.map((issue) => issue.message).join("; ");
+      const message = result.error.issues
+        .map((issue) => issue.message)
+        .join("; ");
       throw httpError(400, message || "Validation failed");
     }
+    return result.data;
   });
 }
 
@@ -66,21 +96,12 @@ export const paginationSchema = z.object({
   take: queryInteger.pipe(z.number().gt(0).lte(30)).optional(),
 });
 
-export type PaginationQuery = z.output<typeof paginationSchema>;
-
-export interface PaginationResult<T> {
-  count: number;
-  data: T[];
-}
+const GUEST_ID_REGEX = /^guest-[a-z0-9]{16,36}$/;
 
 export function createGuestId() {
-  return `guest-${createCuid()}`;
+  return `guest-${randomBytes(12).toString("hex")}`;
 }
 
 export function isGuestId(id: unknown): id is string {
-  if (typeof id !== "string") {
-    return false;
-  }
-  const [tag, cuid] = id.split("-");
-  return tag === "guest" && Boolean(cuid) && isCuid(cuid!);
+  return typeof id === "string" && GUEST_ID_REGEX.test(id);
 }

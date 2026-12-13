@@ -22,14 +22,14 @@ import { z } from "zod";
 import type { Auth } from "../auth.ts";
 import type { Database } from "../db/client.ts";
 import { decks, type Deck as DeckModel } from "../db/schema.ts";
-import { httpError } from "../errors.ts";
-import type { ProfileRegistry } from "../profiles/registry.ts";
 import {
+  httpError,
   intParam,
   paginationSchema,
   unicodeLength,
   validate,
-} from "../validation.ts";
+} from "../http.ts";
+import type { ProfileRegistry } from "../profiles/registry.ts";
 import {
   ASSETS_MANAGER,
   buildDeckMatchesProfileDbFilter,

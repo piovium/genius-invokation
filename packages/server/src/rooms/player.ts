@@ -31,17 +31,8 @@ import {
   RpcRequest as PbRpcRequest,
   RpcResponse as PbRpcResponse,
 } from "@gi-tcg/typings";
-import { httpError } from "../errors.ts";
-import type {
-  PlayerInfo,
-  RoomConfig,
-  RpcTimer,
-  SSEError,
-  SSEInitialized,
-  SSENotification,
-  SSEPayload,
-  SSERpc,
-} from "./types.ts";
+import { httpError } from "../http.ts";
+import type { PlayerInfo, RoomConfig, RpcTimer, SSEPayload } from "./types.ts";
 
 interface RpcResolver {
   id: number;
@@ -58,9 +49,10 @@ export class Player implements PlayerIO {
   readonly playerInfo: PlayerInfo;
 
   readonly #listeners = new Set<StreamListener>();
-  #initialized: SSEInitialized | null = null;
-  #lastNotification: SSENotification | null = null;
-  #lastError: SSEError | null = null;
+  #initialized: Extract<SSEPayload, { type: "initialized" }> | null = null;
+  #lastNotification: Extract<SSEPayload, { type: "notification" }> | null =
+    null;
+  #lastError: Extract<SSEPayload, { type: "error" }> | null = null;
   #completed = false;
 
   #nextRpcId = 0;
@@ -136,7 +128,7 @@ export class Player implements PlayerIO {
       this.#timeoutConfig?.roundTotalActionTime ?? Number.POSITIVE_INFINITY;
   }
 
-  currentAction(): SSERpc {
+  currentAction(): Extract<SSEPayload, { type: "rpc" }> {
     if (this.#rpcResolver) {
       return {
         type: "rpc",
@@ -185,7 +177,7 @@ export class Player implements PlayerIO {
   }
 
   notify(notification: Notification) {
-    const event: SSENotification = {
+    const event: Extract<SSEPayload, { type: "notification" }> = {
       type: "notification",
       data: base64Encode(PbNotification.encode(notification).finish()),
     };
@@ -282,7 +274,10 @@ export class Player implements PlayerIO {
   }
 
   onError(e: unknown) {
-    const event: SSEError = { type: "error", message: inspect(e) };
+    const event: Extract<SSEPayload, { type: "error" }> = {
+      type: "error",
+      message: inspect(e),
+    };
     this.#lastError = event;
     this.#emit(event);
   }

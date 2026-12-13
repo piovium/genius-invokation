@@ -14,18 +14,59 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { CORE_VERSION, CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import { Hono } from "hono";
-import simpleGit, { type LogResult } from "simple-git";
-import type { ServerConfig } from "./config.ts";
-import { httpError } from "./errors.ts";
-import type { DeployCoordinator } from "./infra/deploy_coordinator.ts";
+import { httpError } from "../http.ts";
+import type { DeployCoordinator } from "./deploy.ts";
 
-const git = simpleGit();
+const execFileAsync = promisify(execFile);
 
-function createFallbackGitLog(config: ServerConfig): LogResult {
-  const { railway } = config;
-  const latestLog: LogResult["latest"] = railway
+export interface RailwayInfo {
+  serviceName: string;
+  publicDomain?: string;
+  gitCommitMessage?: string;
+  gitCommitSha?: string;
+  gitAuthor?: string;
+  gitBranch?: string;
+}
+
+interface GitRevision {
+  hash: string;
+  date: string;
+  message: string;
+  refs: string;
+  body: string;
+  author_name: string;
+  author_email: string;
+}
+
+async function readGitRevision(
+  railway: RailwayInfo | null,
+): Promise<GitRevision> {
+  const output = await execFileAsync("git", [
+    "log",
+    "-1",
+    "--format=%H%x1f%aI%x1f%s%x1f%D%x1f%b%x1f%an%x1f%ae",
+  ])
+    .then(({ stdout }) => stdout.trim())
+    .catch(() => null);
+
+  if (output) {
+    const [
+      hash = "unknown",
+      date = new Date().toISOString(),
+      message = "",
+      refs = "",
+      body = "",
+      author_name = "unknown",
+      author_email = "unknown@.local",
+    ] = output.split("\x1f");
+    return { hash, date, message, refs, body, author_name, author_email };
+  }
+
+  return railway
     ? {
         message: railway.gitCommitMessage || "",
         hash: railway.gitCommitSha || "unknown",
@@ -44,29 +85,24 @@ function createFallbackGitLog(config: ServerConfig): LogResult {
         date: new Date().toISOString(),
         refs: "",
       };
-  return {
-    latest: latestLog,
-    all: [latestLog],
-    total: 1,
-  };
 }
 
 export function createSystemRoutes(deps: {
-  config: ServerConfig;
+  railway: RailwayInfo | null;
   deploy: DeployCoordinator;
 }) {
+  // 进程生命周期内 git revision 不会改变，缓存一次避免每次请求 fork 子进程
+  const revisionPromise = readGitRevision(deps.railway);
+
   return new Hono()
-    .get("/version", async (c) => {
-      const { latest } = await git
-        .log({ maxCount: 1 })
-        .catch(() => createFallbackGitLog(deps.config));
-      return c.json({
-        revision: latest,
+    .get("/version", async (c) =>
+      c.json({
+        revision: await revisionPromise,
         supportedGameVersions: VERSIONS,
         currentGameVersion: CURRENT_VERSION,
         coreVersion: CORE_VERSION,
-      });
-    })
+      }),
+    )
     .get("/data_code_analyzer_result", async (c) => {
       const { analyzeResult } = await import("@gi-tcg/data-code-analyzer");
       c.header("Access-Control-Allow-Origin", "*");

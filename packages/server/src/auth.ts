@@ -15,22 +15,57 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
+import { eq } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { sign, verify } from "hono/jwt";
 import type { JWTPayload } from "hono/utils/jwt/types";
 import { z } from "zod";
-import type { ServerConfig } from "./config.ts";
 import type { Database } from "./db/client.ts";
-import { httpError } from "./errors.ts";
-import { upsertUser } from "./users.ts";
-import { isGuestId, validate } from "./validation.ts";
+import { users } from "./db/schema.ts";
+import {
+  httpError,
+  intParam,
+  isGuestId,
+  unicodeLength,
+  validate,
+} from "./http.ts";
 
 const JWT_ALG = "HS256";
 const JWT_EXPIRATION_SECONDS = 42 * 24 * 60 * 60;
 
-const githubCallbackSchema = z.object({
-  code: z.string().min(1),
+export interface GitHubOptions {
+  clientId?: string;
+  clientSecret?: string;
+  codeExchangeUrl: string;
+  getUserApiUrl: string;
+}
+
+export interface UserInfo {
+  id: number;
+  login: string;
+  name?: string;
+  avatarUrl: string;
+  chessboardColor?: string | null;
+}
+
+interface GitHubUserResponse {
+  id?: number;
+  login?: string;
+  name?: string;
+  avatar_url?: string;
+  message?: string;
+}
+
+const githubCallbackSchema = z.object({ code: z.string().min(1) });
+const userIdParamSchema = z.object({ id: intParam });
+const updateUserInfoSchema = z.object({
+  chessboardColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .nullable()
+    .optional(),
+  name: unicodeLength(1, 64).optional(),
 });
 
 function isUserJwtPayload(
@@ -58,12 +93,26 @@ function extractBearerToken(c: Context): string | null {
   return header.slice(7);
 }
 
-export function createAuth(config: ServerConfig) {
+async function fetchGitHubUser(getUserApiUrl: string, token: string) {
+  const response = await fetch(getUserApiUrl, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  const data = (await response
+    .json()
+    .catch(() => null)) as GitHubUserResponse | null;
+  return { status: response.status, ok: response.ok, data };
+}
+
+export function createAuth(jwtSecret: string) {
   const signPayload = (payload: { user: number; sub: number | string }) => {
     const iat = Math.floor(Date.now() / 1000);
     return sign(
       { ...payload, iat, exp: iat + JWT_EXPIRATION_SECONDS },
-      config.jwtSecret,
+      jwtSecret,
       JWT_ALG,
     );
   };
@@ -73,10 +122,9 @@ export function createAuth(config: ServerConfig) {
     if (!token) {
       return null;
     }
-    return verify(token, config.jwtSecret, {
-      alg: JWT_ALG,
-      iat: false,
-    }).catch(() => null);
+    return verify(token, jwtSecret, { alg: JWT_ALG, iat: false }).catch(
+      () => null,
+    );
   };
 
   const requireUser = createMiddleware<{ Variables: { userId: number } }>(
@@ -113,24 +161,81 @@ export function createAuth(config: ServerConfig) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
+export async function findUserById(
+  db: Database,
+  getUserApiUrl: string,
+  id: number,
+): Promise<UserInfo | null> {
+  const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  if (!user || !user.ghToken) {
+    return null;
+  }
+  const { status, data } = await fetchGitHubUser(getUserApiUrl, user.ghToken);
+  if (status !== 200 || !data?.login || !data.avatar_url) {
+    console.error("Get User detail failure", status, data);
+    return null;
+  }
+  return {
+    id: user.id,
+    login: data.login,
+    name: user.name || data.name,
+    avatarUrl: data.avatar_url,
+    chessboardColor: user.chessboardColor ?? null,
+  };
+}
+
 export function createAuthRoutes(deps: {
   db: Database;
-  config: ServerConfig;
+  github: GitHubOptions;
+  isProduction: boolean;
   auth: Auth;
 }) {
   return new Hono().get(
     "/github/callback",
     validate("query", githubCallbackSchema),
     async (c) => {
-      const { id, ghToken } = await exchangeGitHubCode(
-        deps.config,
-        c.req.valid("query").code,
+      const { code } = c.req.valid("query");
+      const tokenRes = await fetch(deps.github.codeExchangeUrl, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          client_id: deps.github.clientId,
+          client_secret: deps.github.clientSecret,
+          code,
+        }),
+      });
+      const tokenData = (await tokenRes.json().catch(() => null)) as {
+        access_token?: string;
+        error_description?: string;
+      } | null;
+      if (!tokenRes.ok || !tokenData?.access_token) {
+        console.error("Code exchange failure", code, tokenData);
+        throw httpError(
+          401,
+          `code exchange failure: ${tokenData?.error_description}`,
+        );
+      }
+
+      const ghToken = tokenData.access_token;
+      const { ok, data: userData } = await fetchGitHubUser(
+        deps.github.getUserApiUrl,
+        ghToken,
       );
-      await upsertUser(deps.db, id, ghToken);
-      const accessToken = await deps.auth.signUser(id);
-      const originStr = deps.config.isProduction
-        ? "window.location.origin"
-        : '"*"';
+      if (!ok || typeof userData?.id !== "number") {
+        console.error("Get User detail failure", userData);
+        throw httpError(401, `get user detail failure: ${userData?.message}`);
+      }
+
+      await deps.db
+        .insert(users)
+        .values({ id: userData.id, ghToken })
+        .onConflictDoUpdate({ target: users.id, set: { ghToken } });
+
+      const accessToken = await deps.auth.signUser(userData.id);
+      const originStr = deps.isProduction ? "window.location.origin" : '"*"';
       return c.html(
         `<!DOCTYPE html>
 <title>Login Success</title>
@@ -150,46 +255,59 @@ export function createAuthRoutes(deps: {
   );
 }
 
-async function exchangeGitHubCode(config: ServerConfig, code: string) {
-  const tokenRes = await fetch(config.github.codeExchangeUrl, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      client_id: config.github.clientId,
-      client_secret: config.github.clientSecret,
-      code,
-    }),
-  });
-  const tokenData = (await tokenRes.json().catch(() => null)) as {
-    access_token?: string;
-    error_description?: string;
-  } | null;
-  if (!tokenRes.ok || !tokenData?.access_token) {
-    console.error("Code exchange failure", code, tokenData);
-    throw httpError(
-      401,
-      `code exchange failure: ${tokenData?.error_description}`,
-    );
-  }
-
-  const accessToken = tokenData.access_token;
-  const userRes = await fetch(config.github.getUserApiUrl, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  });
-  const userData = (await userRes.json().catch(() => null)) as {
-    id?: number;
-    message?: string;
-  } | null;
-  if (!userRes.ok || typeof userData?.id !== "number") {
-    console.error("Get User detail failure", userData);
-    throw httpError(401, `get user detail failure: ${userData?.message}`);
-  }
-  return { id: userData.id, ghToken: accessToken };
+export function createUsersRoutes(deps: {
+  db: Database;
+  getUserApiUrl: string;
+  auth: Auth;
+}) {
+  return new Hono()
+    .get("/me", async (c) => {
+      const userId = await deps.auth.getUserId(c);
+      if (userId === null) {
+        return c.json(null);
+      }
+      const user = await findUserById(deps.db, deps.getUserApiUrl, userId);
+      if (!user) {
+        throw httpError(404);
+      }
+      return c.json(user);
+    })
+    .use(deps.auth.requireUser)
+    .patch("/me", validate("json", updateUserInfoSchema), async (c) => {
+      const input = c.req.valid("json");
+      const userId = c.var.userId;
+      if (
+        typeof input.name === "undefined" &&
+        typeof input.chessboardColor === "undefined"
+      ) {
+        const [existing] = await deps.db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.id, userId));
+        if (!existing) {
+          throw httpError(404, "User not found");
+        }
+        return c.body(null, 200);
+      }
+      const [updated] = await deps.db
+        .update(users)
+        .set(input)
+        .where(eq(users.id, userId))
+        .returning({ id: users.id });
+      if (!updated) {
+        throw httpError(404, "User not found");
+      }
+      return c.body(null, 200);
+    })
+    .get("/:id", validate("param", userIdParamSchema), async (c) => {
+      const user = await findUserById(
+        deps.db,
+        deps.getUserApiUrl,
+        c.req.valid("param").id,
+      );
+      if (!user) {
+        throw httpError(404);
+      }
+      return c.json(user);
+    });
 }

@@ -16,7 +16,7 @@
 import { IS_BETA } from "@gi-tcg/config";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import { Hono } from "hono";
-import { httpError } from "../errors.ts";
+import { httpError } from "../http.ts";
 import { loadPresets, officialProfile } from "./compiler.ts";
 import type { CompiledProfile } from "./types.ts";
 

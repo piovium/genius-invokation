@@ -21,7 +21,7 @@ import type { Auth } from "./auth.ts";
 import type { Database } from "./db/client.ts";
 import { games, playersOnGames } from "./db/schema.ts";
 import type { Profile } from "./profiles/types.ts";
-import { intParam, paginationSchema, validate } from "./validation.ts";
+import { intParam, paginationSchema, validate } from "./http.ts";
 
 export interface RecordGameOption {
   playerIds: number[];

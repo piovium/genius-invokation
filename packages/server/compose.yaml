@@ -3,6 +3,8 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 2s
@@ -11,28 +13,30 @@ services:
 
   migrate:
     image: genius-invokation-server
-    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: packages/server/Dockerfile
+      args:
+        DEFAULT_STATIC_DATA_API_BASE_URL: ${DEFAULT_STATIC_DATA_API_BASE_URL}
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
     depends_on:
       db:
         condition: service_healthy
     command: ["node", "scripts/migrate.ts"]
-    build:
-      context: ../..
-      dockerfile: packages/server/Dockerfile
-      args:
-        DEFAULT_STATIC_DATA_API_BASE_URL: ${DEFAULT_STATIC_DATA_API_BASE_URL}
 
   server:
     image: genius-invokation-server
     pull_policy: never
+    ports:
+      - "${PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
       JWT_SECRET: ${JWT_SECRET}
-      GH_CLIENT_ID: ${GH_CLIENT_ID}
-      GH_CLIENT_SECRET: ${GH_CLIENT_SECRET}
-      DEBUG_LOG_RECEIVE_URL: ${DEBUG_LOG_RECEIVE_URL}
+      GH_CLIENT_ID: ${GH_CLIENT_ID:-}
+      GH_CLIENT_SECRET: ${GH_CLIENT_SECRET:-}
+      REDIS_URL: ${REDIS_URL:-}
+      HEALTHZ_HOST: ${HEALTHZ_HOST:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

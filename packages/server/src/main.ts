@@ -17,19 +17,16 @@
 import console from "node:console";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
-import { createApp } from "./app.ts";
-import { loadConfig, type ServerConfig } from "./config.ts";
-import { createRuntime } from "./runtime.ts";
+import { createServer, loadConfig, type ServerConfig } from "./server.ts";
 
 export async function startServer(config: ServerConfig = loadConfig()) {
   await using disposeStack = new AsyncDisposableStack();
-  const runtime = disposeStack.use(await createRuntime(config));
-  const app = await createApp(runtime);
+  const serverRuntime = disposeStack.use(await createServer(config));
 
   const { promise, resolve, reject } = Promise.withResolvers<AddressInfo>();
-  const server = serve(
+  const httpServer = serve(
     {
-      fetch: app.fetch,
+      fetch: serverRuntime.app.fetch,
       port: config.port,
       hostname: "::",
       serverOptions: {
@@ -39,11 +36,11 @@ export async function startServer(config: ServerConfig = loadConfig()) {
     },
     resolve,
   );
-  server.once("error", reject);
+  httpServer.once("error", reject);
   const { address, port } = await promise;
-  server.off("error", reject);
-  disposeStack.use(server);
-  disposeStack.defer(() => runtime.rooms.waitForShutdown());
+  httpServer.off("error", reject);
+  disposeStack.use(httpServer);
+  disposeStack.defer(() => serverRuntime.rooms.waitForShutdown());
   console.log(`Server listening at http://[${address}]:${port}`);
   return disposeStack.move();
 }

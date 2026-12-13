@@ -21,8 +21,7 @@ import {
   DeckVerificationError,
   verifyDeckForProfile,
 } from "../decks/verification.ts";
-import { httpError } from "../errors.ts";
-import type { RoomMetricsSnapshot } from "../metrics.ts";
+import { httpError } from "../http.ts";
 import type { ProfileRegistry } from "../profiles/registry.ts";
 import type { CompiledProfile } from "../profiles/types.ts";
 import { Player } from "./player.ts";
@@ -42,7 +41,6 @@ const IDLE_ROOM_TIMEOUT_MS = 5 * 60 * 1000;
 
 export interface RoomManagerHooks {
   readonly isDeploying?: () => Promise<boolean>;
-  readonly onRoomCreated?: (room: Room) => void;
   readonly onRoomStarted?: (room: Room) => Promise<void> | void;
   readonly onRoomFinished?: (room: Room, game: InternalGame) => void;
   readonly onRoomRemoved?: (room: Room) => Promise<void> | void;
@@ -85,24 +83,6 @@ export class RoomManager {
       }
     }
     return null;
-  }
-
-  getMetricsSnapshot(): RoomMetricsSnapshot {
-    const snapshot: RoomMetricsSnapshot = {
-      activeRooms: 0,
-      roomPlayers: 0,
-      roomsByStatus: { waiting: 0, playing: 0, finished: 0 },
-    };
-    for (const room of this.#rooms.values()) {
-      if (room.status === RoomStatus.Finished) {
-        snapshot.roomsByStatus.finished++;
-      } else {
-        snapshot.roomsByStatus[room.status]++;
-        snapshot.activeRooms++;
-        snapshot.roomPlayers += room.getPlayers().length;
-      }
-    }
-    return snapshot;
   }
 
   async createRoom(
@@ -156,7 +136,6 @@ export class RoomManager {
     );
     this.#rooms.set(roomId, room);
     this.#roomIdPool.shift();
-    this.#hooks.onRoomCreated?.(room);
     console.log(`Room ${room.id} created, host is ${playerInfo.name}`);
 
     // 闲置五分钟后自动关闭未开始的房间
