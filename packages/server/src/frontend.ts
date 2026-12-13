@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -45,9 +46,12 @@ export function injectHtml(
   );
 }
 
-export const frontendApp = new Hono().use(etag());
+export async function createFrontendApp(isProduction: boolean) {
+  const frontendApp = new Hono().use(etag());
+  if (!isProduction) {
+    return frontendApp;
+  }
 
-if (process.env.NODE_ENV === "production") {
   const indexHtml = await readFile(
     path.join(PUBLIC_DIR, "index.html"),
     "utf8",
@@ -84,10 +88,11 @@ if (process.env.NODE_ENV === "production") {
     });
   }
 
-  const indexHtmlContent = injectHtml(indexHtml, {
-    head: IS_BETA ? '<meta name="robots" content="noindex">' : "",
-  });
-  const indexHtmlBuffer = new TextEncoder().encode(indexHtmlContent);
+  const indexHtmlBuffer = new TextEncoder().encode(
+    injectHtml(indexHtml, {
+      head: IS_BETA ? '<meta name="robots" content="noindex">' : "",
+    }),
+  );
   const indexHtmlHandler: Handler = (c) => {
     c.header("Cache-Control", "public, no-cache, must-revalidate");
     c.header("Content-Type", "text/html");
@@ -96,4 +101,5 @@ if (process.env.NODE_ENV === "production") {
   const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
   frontendApp.get(baseNoSuffix, indexHtmlHandler);
   frontendApp.get(`${WEB_CLIENT_BASE_PATH}*`, indexHtmlHandler);
+  return frontendApp;
 }

@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -20,42 +21,40 @@ import {
   type CharacterRawData,
   type EntityRawData,
 } from "@gi-tcg/assets-manager";
-import { type } from "arktype";
 import { CURRENT_VERSION, VERSIONS, type Version } from "@gi-tcg/core";
 import { compare as semverCompare } from "semver";
-import { createId as createCuid, isCuid } from "@paralleldrive/cuid2";
-import { BadRequestException } from "./errors";
-import type { CompiledProfile } from "./profiles/types";
-import { decks } from "./db/schema";
 import { and, lte, sql } from "drizzle-orm";
+import type { CompiledProfile } from "../profiles/types.ts";
+import { decks } from "../db/schema.ts";
 
-export enum DeckVerificationErrorCode {
-  SizeError = "SizeError",
-  NotFoundError = "NotFoundError",
-  CountLimitError = "CountLimitError",
-  RelationError = "RelationError",
-  VersionError = "VersionError",
-  CardRestrictionError = "CardRestrictionError",
-}
+export const DeckVerificationErrorCode = {
+  SizeError: "SizeError",
+  NotFoundError: "NotFoundError",
+  CountLimitError: "CountLimitError",
+  RelationError: "RelationError",
+  VersionError: "VersionError",
+  CardRestrictionError: "CardRestrictionError",
+} as const;
+
+export type DeckVerificationErrorCode =
+  (typeof DeckVerificationErrorCode)[keyof typeof DeckVerificationErrorCode];
 
 export class DeckVerificationError extends Error {
-  constructor(
-    public readonly code: DeckVerificationErrorCode,
-    message: string,
-  ) {
+  readonly code: DeckVerificationErrorCode;
+
+  constructor(code: DeckVerificationErrorCode, message: string) {
     super(message);
+    this.code = code;
   }
 }
 
 export const ASSETS_MANAGER = DEFAULT_ASSETS_MANAGER;
 
-ASSETS_MANAGER.prepareForSync();
-
-const getData = <T extends AnyData>(id: number): Promise<T | undefined> => {
-  return ASSETS_MANAGER.getData(id) as Promise<T | undefined>;
-};
-
 const SINGLETON_REQUIRED_TAGS = ["GCG_TAG_LEGEND", "GCG_TAG_CARD_BLESSING"];
+
+function getData<T extends AnyData>(id: number): Promise<T | undefined> {
+  return ASSETS_MANAGER.getData(id) as Promise<T | undefined>;
+}
 
 /**
  * 校验牌组合法性
@@ -63,34 +62,32 @@ const SINGLETON_REQUIRED_TAGS = ["GCG_TAG_LEGEND", "GCG_TAG_CARD_BLESSING"];
  * @returns 牌组可以打出的最低游戏版本
  */
 export async function verifyDeck(deck: Deck): Promise<Version> {
-  const DEC = DeckVerificationErrorCode;
   const { characters = [], cards = [] } = deck ?? {};
   const versions = new Set<string | null>();
-  const characterSet = new Set(characters);
-  if (characters.length !== 3 || characterSet.size !== 3) {
+  if (characters.length !== 3 || new Set(characters).size !== 3) {
     throw new DeckVerificationError(
-      DEC.SizeError,
+      DeckVerificationErrorCode.SizeError,
       "deck must contain 3 characters",
     );
   }
   if (cards.length !== 30) {
     throw new DeckVerificationError(
-      DEC.SizeError,
+      DeckVerificationErrorCode.SizeError,
       "deck must contain 30 cards",
     );
   }
-  const characterTags = [];
+  const characterTags: string[] = [];
   for (const chId of characters) {
     const character = await getData<CharacterRawData>(chId);
     if (!character) {
       throw new DeckVerificationError(
-        DEC.NotFoundError,
+        DeckVerificationErrorCode.NotFoundError,
         `character id ${chId} not found`,
       );
     }
     if (typeof character.shareId !== "number") {
       throw new DeckVerificationError(
-        DEC.NotFoundError,
+        DeckVerificationErrorCode.NotFoundError,
         `character id ${chId} not obtainable`,
       );
     }
@@ -102,20 +99,21 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
     const card = await getData<EntityRawData>(cardId);
     if (!card) {
       throw new DeckVerificationError(
-        DEC.NotFoundError,
+        DeckVerificationErrorCode.NotFoundError,
         `card id ${cardId} not found`,
       );
     }
     const cardMaxCount = SINGLETON_REQUIRED_TAGS.some((tag) =>
-      card?.tags.includes(tag),
+      card.tags.includes(tag),
     )
       ? 1
       : 2;
-    if (cardCounts.has(cardId)) {
-      const count = cardCounts.get(cardId)! + 1;
+    const existingCount = cardCounts.get(cardId);
+    if (typeof existingCount !== "undefined") {
+      const count = existingCount + 1;
       if (count > cardMaxCount) {
         throw new DeckVerificationError(
-          DEC.CountLimitError,
+          DeckVerificationErrorCode.CountLimitError,
           `card id ${cardId} exceeds max count`,
         );
       }
@@ -123,7 +121,7 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
     } else {
       if (typeof card.shareId !== "number") {
         throw new DeckVerificationError(
-          DEC.RelationError,
+          DeckVerificationErrorCode.RelationError,
           `card id ${cardId} not obtainable`,
         );
       }
@@ -132,7 +130,7 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
         !characters.includes(card.relatedCharacterId)
       ) {
         throw new DeckVerificationError(
-          DEC.RelationError,
+          DeckVerificationErrorCode.RelationError,
           `card id ${cardId} related character not in deck`,
         );
       }
@@ -141,7 +139,7 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
         const idx = tempCharacterTags.indexOf(requiredTag);
         if (idx === -1) {
           throw new DeckVerificationError(
-            DEC.RelationError,
+            DeckVerificationErrorCode.RelationError,
             `card id ${cardId} related character tags not in deck`,
           );
         }
@@ -182,21 +180,18 @@ export async function verifyDeckForProfile(
 }
 
 export function buildDeckMatchesProfileDbFilter(profile: CompiledProfile) {
-  const {
-    baseVersion,
-    deck: { whitelist, blacklist } = {},
-  } = profile.profile;
+  const { baseVersion, deck: { whitelist, blacklist } = {} } = profile.profile;
   return and(
     lte(decks.requiredVersion, VERSIONS.indexOf(baseVersion)),
     whitelist
       ? sql`(${decks.characters} || ${decks.cards}) <@ ${JSON.stringify(whitelist)}::jsonb`
-      : void 0,
+      : undefined,
     blacklist?.length
       ? sql`not exists (
           select 1 from jsonb_array_elements(${decks.characters} || ${decks.cards}) as card(id)
           where ${JSON.stringify(blacklist)}::jsonb @> jsonb_build_array(card.id)
         )`
-      : void 0,
+      : undefined,
   );
 }
 
@@ -214,83 +209,8 @@ export async function deckMatchesProfile(deck: Deck, profile: CompiledProfile) {
 
 function maxVersion(versions: Iterable<string | null>): Version {
   const ver = [...versions]
-    .filter((v): v is string => !!v)
+    .filter((v): v is string => Boolean(v))
     .toSorted(semverCompare)
     .at(-1);
-  if (!VERSIONS.includes(ver as Version)) {
-    return CURRENT_VERSION;
-  } else {
-    return ver as Version;
-  }
-}
-
-export async function minimumRequiredVersionOfDeck({
-  characters,
-  cards,
-}: Deck): Promise<Version> {
-  return maxVersion(
-    await Promise.all(
-      [...characters, ...cards].map((p) =>
-        getData<CharacterRawData | EntityRawData>(p).then(
-          (d) => d?.sinceVersion ?? null,
-        ),
-      ),
-    ),
-  );
-}
-
-export function parseStringToInt(value: string): number {
-  return value.trim() === "" ? NaN : Number(value);
-}
-
-export const QueryInteger = type("string")
-  .pipe(parseStringToInt)
-  .to("number.integer");
-export const IntParam = type(/^-?\d+$/)
-  .pipe(Number)
-  .to("number.integer");
-
-// Match class-validator's length constraint, including Unicode code points.
-export function stringLength(min: number, max: number) {
-  return type("string").narrow((value, ctx) => {
-    const length = [...value].length;
-    return (
-      (length >= min && length <= max) ||
-      ctx.reject(`a string of ${min}–${max} characters`)
-    );
-  });
-}
-
-export function createGuestId() {
-  return `guest-${createCuid()}`;
-}
-
-export function isGuestId(id: unknown): id is string {
-  if (typeof id !== "string") {
-    return false;
-  }
-  const [tag, cuid] = id.split("-");
-  return tag === "guest" && !!cuid && isCuid(cuid);
-}
-
-export const PaginationDto = type({
-  "skip?": QueryInteger.to("number > 0"),
-  "take?": QueryInteger.to("0 < number <= 30"),
-});
-export type PaginationDto = typeof PaginationDto.infer;
-
-export interface PaginationResult<T> {
-  count: number;
-  data: T[];
-}
-
-export function validate<const T, R = type.infer.Out<T>>(
-  schema: type.validate<T>,
-  value: unknown,
-): R {
-  const result = type(schema as {})(value);
-  if (result instanceof type.errors) {
-    throw new BadRequestException(result.summary);
-  }
-  return result as R;
+  return VERSIONS.includes(ver as Version) ? (ver as Version) : CURRENT_VERSION;
 }

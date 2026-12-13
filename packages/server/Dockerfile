@@ -14,4 +14,4 @@ ENV NODE_ENV=production
 COPY --from=build /deploy/ ./
 COPY --from=build /app/packages/web-client/dist/ ./public/
 
-CMD ["node", "--experimental-vm-modules", "--enable-source-maps", "--import", "./scripts/ts_preload.js", "src/main.ts"]
+CMD ["node", "--experimental-vm-modules", "--enable-source-maps", "src/main.ts"]

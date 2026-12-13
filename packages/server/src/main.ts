@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -14,18 +15,22 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import { serve } from "@hono/node-server";
-import { root } from "./app.module";
-import { initializeServices, roomsService } from "./services";
 import type { AddressInfo } from "node:net";
+import { serve } from "@hono/node-server";
+import { createApp } from "./app.ts";
+import { loadConfig, type ServerConfig } from "./config.ts";
+import { createRuntime } from "./runtime.ts";
 
-export async function startServer() {
-  await using disposeStack = await initializeServices();
+export async function startServer(config: ServerConfig = loadConfig()) {
+  await using disposeStack = new AsyncDisposableStack();
+  const runtime = disposeStack.use(await createRuntime(config));
+  const app = await createApp(runtime);
+
   const { promise, resolve, reject } = Promise.withResolvers<AddressInfo>();
   const server = serve(
     {
-      fetch: root.fetch,
-      port: Number(process.env.PORT ?? 3000),
+      fetch: app.fetch,
+      port: config.port,
       hostname: "::",
       serverOptions: {
         keepAliveTimeout: 65000,
@@ -38,12 +43,17 @@ export async function startServer() {
   const { address, port } = await promise;
   server.off("error", reject);
   disposeStack.use(server);
-  disposeStack.defer(() => roomsService.waitForShutdown());
+  disposeStack.defer(() => runtime.rooms.waitForShutdown());
   console.log(`Server listening at http://[${address}]:${port}`);
   return disposeStack.move();
 }
 
 if (import.meta.main) {
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught exception:", err);
+    process.exit(1);
+  });
+
   const disposeStack = await startServer();
   let stopping = false;
   const onShutdown = () => {
