@@ -32,7 +32,13 @@ import {
   RpcResponse as PbRpcResponse,
 } from "@gi-tcg/typings";
 import { httpError } from "../http.ts";
-import type { PlayerInfo, RoomConfig, RpcTimer, SSEPayload } from "./types.ts";
+import type {
+  PlayerInfo,
+  RoomConfig,
+  RpcTimer,
+  SSEEvent,
+  SSEPayload,
+} from "./types.ts";
 
 interface RpcResolver {
   id: number;
@@ -49,10 +55,9 @@ export class Player implements PlayerIO {
   readonly playerInfo: PlayerInfo;
 
   readonly #listeners = new Set<StreamListener>();
-  #initialized: Extract<SSEPayload, { type: "initialized" }> | null = null;
-  #lastNotification: Extract<SSEPayload, { type: "notification" }> | null =
-    null;
-  #lastError: Extract<SSEPayload, { type: "error" }> | null = null;
+  #initialized: SSEEvent<"initialized"> | null = null;
+  #lastNotification: SSEEvent<"notification"> | null = null;
+  #lastError: SSEEvent<"error"> | null = null;
   #completed = false;
 
   #nextRpcId = 0;
@@ -128,30 +133,28 @@ export class Player implements PlayerIO {
       this.#timeoutConfig?.roundTotalActionTime ?? Number.POSITIVE_INFINITY;
   }
 
-  currentAction(): Extract<SSEPayload, { type: "rpc" }> {
-    if (this.#rpcResolver) {
-      return {
-        type: "rpc",
-        data: {
-          id: this.#rpcResolver.id,
-          timer: this.getTimer()!,
-          request: base64Encode(
-            PbRpcRequest.encode(this.#rpcResolver.request).finish(),
-          ),
-        },
-      };
-    }
-    return { type: "rpc", data: null };
+  currentAction(): SSEEvent<"rpc"> {
+    return this.#rpcResolver
+      ? {
+          type: "rpc",
+          data: {
+            id: this.#rpcResolver.id,
+            timer: this.getTimer()!,
+            request: base64Encode(
+              PbRpcRequest.encode(this.#rpcResolver.request).finish(),
+            ),
+          },
+        }
+      : { type: "rpc", data: null };
   }
 
   getTimer(): RpcTimer | null {
-    if (this.#rpcResolver) {
-      return {
-        current: this.#rpcResolver.timeout,
-        total: this.#rpcResolver.totalTimeout,
-      };
-    }
-    return null;
+    return this.#rpcResolver
+      ? {
+          current: this.#rpcResolver.timeout,
+          total: this.#rpcResolver.totalTimeout,
+        }
+      : null;
   }
 
   receiveResponse(id: number, encodedResponse: string) {
@@ -177,7 +180,7 @@ export class Player implements PlayerIO {
   }
 
   notify(notification: Notification) {
-    const event: Extract<SSEPayload, { type: "notification" }> = {
+    const event: SSEEvent<"notification"> = {
       type: "notification",
       data: base64Encode(PbNotification.encode(notification).finish()),
     };
@@ -274,7 +277,7 @@ export class Player implements PlayerIO {
   }
 
   onError(e: unknown) {
-    const event: Extract<SSEPayload, { type: "error" }> = {
+    const event: SSEEvent<"error"> = {
       type: "error",
       message: inspect(e),
     };

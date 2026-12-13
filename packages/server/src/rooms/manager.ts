@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Deck } from "@gi-tcg/typings";
 import {
   DeckVerificationError,
@@ -71,17 +72,18 @@ export class RoomManager {
   }
 
   currentRoom(playerId: PlayerId): RoomInfo | null {
-    for (const room of this.#rooms.values()) {
-      if (room.status === RoomStatus.Finished) {
-        continue;
-      }
-      if (
-        room.getPlayers().some((player) => player.playerInfo.id === playerId)
-      ) {
-        return room.getRoomInfo();
-      }
-    }
-    return null;
+    return (
+      this.#rooms
+        .values()
+        .find(
+          (room) =>
+            room.status !== RoomStatus.Finished &&
+            room
+              .getPlayers()
+              .some((player) => player.playerInfo.id === playerId),
+        )
+        ?.getRoomInfo() ?? null
+    );
   }
 
   async createRoom(
@@ -98,14 +100,7 @@ export class RoomManager {
       );
     }
 
-    const hostWho: 0 | 1 =
-      typeof options.hostFirst === "undefined"
-        ? Math.random() > 0.5
-          ? 0
-          : 1
-        : options.hostFirst
-          ? 0
-          : 1;
+    const hostWho: 0 | 1 = (options.hostFirst ?? Math.random() > 0.5) ? 0 : 1;
 
     const compiledProfile = this.#profiles.get(options.profileId);
     const roomConfig: CreateRoomConfig = {
@@ -157,7 +152,7 @@ export class RoomManager {
       );
       console.log(`Room ${stoppedRoom.id} game phase: ${result?.phase}`);
       if (stoppedRoom.status !== RoomStatus.Waiting) {
-        await new Promise((resolve) => setTimeout(resolve, keepRoomDuration));
+        await delay(keepRoomDuration);
       }
       console.log(`Room ${stoppedRoom.id} removed`);
       await this.#hooks.onRoomRemoved?.(stoppedRoom);
@@ -231,14 +226,16 @@ export class RoomManager {
   }
 
   getAllRooms(guest: boolean): RoomInfo[] {
-    return [...this.#rooms.values()]
+    return this.#rooms
+      .values()
       .filter(
         (room) =>
           room.status !== RoomStatus.Finished &&
           !room.config.private &&
           (!guest || room.config.allowGuest),
       )
-      .map((room) => room.getRoomInfo());
+      .map((room) => room.getRoomInfo())
+      .toArray();
   }
 
   watchPlayer(

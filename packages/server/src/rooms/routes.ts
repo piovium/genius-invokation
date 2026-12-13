@@ -124,21 +124,12 @@ export function createRoomsRoutes(deps: {
         return c.json({ room: await deps.rooms.createRoom(player, dto) }, 201);
       }
       const dto = parseSchema(guestCreateRoomSchema, payload);
-      const playerId = createGuestId();
-      const room = await deps.rooms.createRoom(
-        {
-          isGuest: true,
-          id: playerId,
-          name: dto.name,
-          deck: dto.deck,
-          avatarUrl: dto.avatarUrl,
-        },
-        dto,
-      );
+      const guest = createGuestPlayer(dto);
+      const room = await deps.rooms.createRoom(guest, dto);
       return c.json(
         {
-          accessToken: await deps.auth.signGuest(playerId),
-          playerId,
+          accessToken: await deps.auth.signGuest(guest.id),
+          playerId: guest.id,
           room,
         },
         201,
@@ -158,25 +149,29 @@ export function createRoomsRoutes(deps: {
       }
       return c.json(room);
     })
-    .get("/:roomId/gameLog", validate("param", roomParamSchema), async (c) => {
-      const playerId = await deps.auth.getUserOrGuestId(c);
-      if (playerId === null) {
-        throw httpError(401);
-      }
-      return c.body(
-        deps.rooms.getRoomGameLog(playerId, c.req.valid("param").roomId),
-        200,
-        { "Content-Type": "application/json" },
-      );
-    })
-    .delete("/:roomId", validate("param", roomParamSchema), async (c) => {
-      const playerId = await deps.auth.getUserOrGuestId(c);
-      if (playerId === null) {
-        throw httpError(401);
-      }
-      deps.rooms.deleteRoom(playerId, c.req.valid("param").roomId);
-      return c.body(null, 200);
-    })
+    .get(
+      "/:roomId/gameLog",
+      deps.auth.requirePlayer,
+      validate("param", roomParamSchema),
+      (c) =>
+        c.body(
+          deps.rooms.getRoomGameLog(
+            c.var.playerId,
+            c.req.valid("param").roomId,
+          ),
+          200,
+          { "Content-Type": "application/json" },
+        ),
+    )
+    .delete(
+      "/:roomId",
+      deps.auth.requirePlayer,
+      validate("param", roomParamSchema),
+      (c) => {
+        deps.rooms.deleteRoom(c.var.playerId, c.req.valid("param").roomId);
+        return c.body(null, 200);
+      },
+    )
     .post(
       "/:roomId/players",
       validate("param", roomParamSchema),
@@ -197,21 +192,12 @@ export function createRoomsRoutes(deps: {
           return c.body(null, 201);
         }
         const dto = parseSchema(guestJoinRoomSchema, payload);
-        const playerId = createGuestId();
-        await deps.rooms.joinRoom(
-          {
-            isGuest: true,
-            id: playerId,
-            name: dto.name,
-            deck: dto.deck,
-            avatarUrl: dto.avatarUrl,
-          },
-          roomId,
-        );
+        const guest = createGuestPlayer(dto);
+        await deps.rooms.joinRoom(guest, roomId);
         return c.json(
           {
-            accessToken: await deps.auth.signGuest(playerId),
-            playerId,
+            accessToken: await deps.auth.signGuest(guest.id),
+            playerId: guest.id,
           },
           201,
         );
@@ -233,32 +219,42 @@ export function createRoomsRoutes(deps: {
     )
     .post(
       "/:roomId/players/:targetPlayerId/actionResponse",
+      deps.auth.requirePlayer,
       validate("param", playerParamSchema),
       validate("json", playerActionResponseSchema),
-      async (c) => {
-        const playerId = await deps.auth.getUserOrGuestId(c);
+      (c) => {
         const { roomId, targetPlayerId } = c.req.valid("param");
-        if (playerId !== targetPlayerId) {
+        if (c.var.playerId !== targetPlayerId) {
           throw httpError(401, "You can only post your own action responses");
         }
         const { id, response } = c.req.valid("json");
-        deps.rooms.receivePlayerResponse(roomId, playerId, id, response);
+        deps.rooms.receivePlayerResponse(roomId, c.var.playerId, id, response);
         return c.json({ message: "response received" }, 201);
       },
     )
     .post(
       "/:roomId/players/:targetPlayerId/giveUp",
+      deps.auth.requirePlayer,
       validate("param", playerParamSchema),
-      async (c) => {
-        const playerId = await deps.auth.getUserOrGuestId(c);
+      (c) => {
         const { roomId, targetPlayerId } = c.req.valid("param");
-        if (playerId !== targetPlayerId) {
+        if (c.var.playerId !== targetPlayerId) {
           throw httpError(401, "You can only give up your own game");
         }
-        deps.rooms.receivePlayerGiveUp(roomId, playerId);
+        deps.rooms.receivePlayerGiveUp(roomId, c.var.playerId);
         return c.json({ message: "given up" }, 201);
       },
     );
+}
+
+function createGuestPlayer(dto: z.output<typeof guestJoinRoomSchema>) {
+  return {
+    isGuest: true as const,
+    id: createGuestId(),
+    name: dto.name,
+    deck: dto.deck,
+    avatarUrl: dto.avatarUrl,
+  };
 }
 
 async function resolveUserPlayer(
@@ -328,30 +324,30 @@ function streamNotification(
         });
     };
 
+    using cleanup = new DisposableStack();
+    cleanup.defer(() => {
+      stopped = true;
+      onDisconnect();
+    });
     const pingTimer = setInterval(
       () => enqueue({ type: "ping" }),
       PING_INTERVAL_MS,
     );
-    let unsubscribe = () => {};
+    cleanup.defer(() => clearInterval(pingTimer));
 
     stream.onAbort(() => {
       stopped = true;
       finished.resolve();
     });
 
-    try {
-      if (stream.aborted) {
-        return;
-      }
-      unsubscribe = subscribe(enqueue, () => {
-        void pending.then(() => finished.resolve());
-      });
-      await finished.promise;
-    } finally {
-      stopped = true;
-      clearInterval(pingTimer);
-      unsubscribe();
-      onDisconnect();
+    if (stream.aborted) {
+      return;
     }
+    cleanup.defer(
+      subscribe(enqueue, () => {
+        void pending.then(() => finished.resolve());
+      }),
+    );
+    await finished.promise;
   });
 }

@@ -89,7 +89,7 @@ export class Room {
   }
 
   getPlayers(): Player[] {
-    return this.#players.filter((player): player is Player => player !== null);
+    return this.#players.filter((player) => player !== null);
   }
 
   get status(): RoomStatus {
@@ -156,11 +156,7 @@ export class Room {
       }
     };
     game.onIoError = (e) => {
-      if (e.who === 0) {
-        player0.onError(e);
-      } else if (e.who === 1) {
-        player1.onError(e);
-      }
+      this.#players[e.who]?.onError(e);
     };
     game.players[0].io = player0;
     game.players[1].io = player1;
@@ -187,13 +183,11 @@ export class Room {
   }
 
   giveUp(userId: PlayerId) {
-    if (this.#players[0]?.playerInfo.id === userId) {
-      this.#game?.giveUp(0);
-    } else if (this.#players[1]?.playerInfo.id === userId) {
-      this.#game?.giveUp(1);
-    } else {
+    const who = this.#players.findIndex((p) => p?.playerInfo.id === userId);
+    if (who !== 0 && who !== 1) {
       throw httpError(404, `Player ${userId} not found`);
     }
+    this.#game?.giveUp(who);
   }
 
   stop() {

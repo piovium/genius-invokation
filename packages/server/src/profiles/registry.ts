@@ -124,7 +124,10 @@ export class ProfileRegistry {
   list() {
     return {
       defaultProfileId: this.defaultProfileId,
-      profiles: [...this.#metadata.values()].map(({ summary }) => summary),
+      profiles: this.#metadata
+        .values()
+        .map(({ summary }) => summary)
+        .toArray(),
     };
   }
 }

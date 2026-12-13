@@ -68,30 +68,19 @@ const updateUserInfoSchema = z.object({
   name: unicodeLength(1, 64).optional(),
 });
 
-function isUserJwtPayload(
+const isUserJwtPayload = (
   payload: JWTPayload,
-): payload is JWTPayload & { user: 1; sub: number } {
-  return (
-    "user" in payload &&
-    payload.user === 1 &&
-    "sub" in payload &&
-    typeof payload.sub === "number"
-  );
-}
+): payload is JWTPayload & { user: 1; sub: number } =>
+  payload.user === 1 && typeof payload.sub === "number";
 
-function isGuestJwtPayload(
+const isGuestJwtPayload = (
   payload: JWTPayload,
-): payload is JWTPayload & { sub: string } {
-  return "sub" in payload && isGuestId(payload.sub);
-}
+): payload is JWTPayload & { sub: string } => isGuestId(payload.sub);
 
-function extractBearerToken(c: Context): string | null {
+const extractBearerToken = (c: Context) => {
   const header = c.req.header("Authorization");
-  if (!header || !header.startsWith("Bearer ")) {
-    return null;
-  }
-  return header.slice(7);
-}
+  return header?.startsWith("Bearer ") ? header.slice(7) : null;
+};
 
 async function fetchGitHubUser(getUserApiUrl: string, token: string) {
   const response = await fetch(getUserApiUrl, {
@@ -141,8 +130,23 @@ export function createAuth(jwtSecret: string) {
     },
   );
 
+  const requirePlayer = createMiddleware<{
+    Variables: { playerId: number | string };
+  }>(async (c, next) => {
+    const payload = await getJwtPayload(c);
+    if (
+      !payload ||
+      (!isUserJwtPayload(payload) && !isGuestJwtPayload(payload))
+    ) {
+      throw httpError(401);
+    }
+    c.set("playerId", payload.sub);
+    await next();
+  });
+
   return {
     requireUser,
+    requirePlayer,
     signUser: (userId: number) => signPayload({ user: 1, sub: userId }),
     signGuest: (playerId: string) => signPayload({ user: 0, sub: playerId }),
     async getUserId(c: Context): Promise<number | null> {

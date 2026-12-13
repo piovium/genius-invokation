@@ -42,7 +42,7 @@ function getDeckData() {
 export async function verifyDeck(deck: Deck): Promise<Version> {
   const deckData = await getDeckData();
   const { characters = [], cards = [] } = deck ?? {};
-  const versions = new Set<string | null>();
+  const versions = new Set<string>();
   if (characters.length !== 3 || new Set(characters).size !== 3) {
     throw new DeckVerificationError("deck must contain 3 characters");
   }
@@ -56,7 +56,10 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
       throw new DeckVerificationError(`character id ${chId} not found`);
     }
     characterTags.push(...character.tags);
-    versions.add(deckData.allVersions[character.version] ?? null);
+    const ver = deckData.allVersions[character.version];
+    if (ver) {
+      versions.add(ver);
+    }
   }
   const cardCounts = new Map<number, number>();
   for (const cardId of cards) {
@@ -95,7 +98,10 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
         );
       }
       cardCounts.set(cardId, 1);
-      versions.add(deckData.allVersions[card.version] ?? null);
+      const ver = deckData.allVersions[card.version];
+      if (ver) {
+        versions.add(ver);
+      }
     }
   }
   return maxVersion(versions);
@@ -150,10 +156,7 @@ export async function deckMatchesProfile(deck: Deck, profile: Profile) {
   }
 }
 
-function maxVersion(versions: Iterable<string | null>): Version {
-  const ver = [...versions]
-    .filter((v): v is string => Boolean(v))
-    .toSorted(semverCompare)
-    .at(-1);
+function maxVersion(versions: Iterable<string>): Version {
+  const ver = [...versions].toSorted(semverCompare).at(-1);
   return VERSIONS.includes(ver as Version) ? (ver as Version) : CURRENT_VERSION;
 }

@@ -68,13 +68,11 @@ export async function migrateDatabase(
   options: DatabaseOptions,
   migrationsFolder: string,
 ) {
+  await using disposeStack = new AsyncDisposableStack();
   if (options.url) {
     const pool = new pg.Pool({ connectionString: options.url, max: 1 });
-    try {
-      await migratePg(drizzle({ client: pool }), { migrationsFolder });
-    } finally {
-      await pool.end();
-    }
+    disposeStack.defer(() => pool.end());
+    await migratePg(drizzle({ client: pool }), { migrationsFolder });
     return;
   }
   if (!options.isProduction) {
@@ -83,13 +81,10 @@ export async function migrateDatabase(
     const { migrate: migratePglite } =
       await import("drizzle-orm/pglite/migrator");
     const pglite = new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR);
-    try {
-      await migratePglite(drizzlePglite({ client: pglite }), {
-        migrationsFolder,
-      });
-    } finally {
-      await pglite.close();
-    }
+    disposeStack.defer(() => pglite.close());
+    await migratePglite(drizzlePglite({ client: pglite }), {
+      migrationsFolder,
+    });
     return;
   }
   throw new Error(

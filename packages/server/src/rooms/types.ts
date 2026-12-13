@@ -81,6 +81,8 @@ export type SSEPayload =
     }
   | { type: "oppRpc"; oppTimer: RpcTimer | null };
 
+export type SSEEvent<T extends string> = Extract<SSEPayload, { type: T }>;
+
 export const RoomStatus = {
   Waiting: "waiting",
   Playing: "playing",
