@@ -27,9 +27,9 @@ https://standalone.piovium.org でお試しください。
 - ~ベータサーバーの新カード先行公開~
 - 現在も**多くのバグ**があり、さらなるテストが必要です
 
-## [開発について](./docs/development/README.md)
+## Contributing
 
-上記のリンクで（おそらく古い）開発文書とメモを確認できます。
+See the [contributing guide](./CONTRIBUTING.md) for setup instructions, DCO sign-off requirements, and the generative AI policy.
 
 プロジェクトにご興味がある方、または詳しい情報を知りたい方は、[Discord サーバー](https://discord.gg/vGjh6XAKqk)にご参加ください。(主に英語と中国語で運営しています)
 

@@ -1,0 +1,15 @@
+[commit]
+conventional_commits = true
+require_signed_off_by = true
+ai_attribution = "disclose"
+
+[branch]
+conventional_branch = false
+
+[pull_request]
+check = "squash"
+body_ai_attribution = true
+ai_declaration_checkboxes = [
+  "No generative AI were used",
+  "I have disclosed my use of generative AI",
+]

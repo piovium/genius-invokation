@@ -1,14 +1,21 @@
-<!--
-Thank you for your contribution! To help us review your pull request more efficiently, please fill out the following sections:
+<!-- See https://github.com/piovium/genius-invokation/blob/main/CONTRIBUTING.md before submitting. -->
 
-- Clearly describe what you changed and why.
-- Explain how you verified that your changes are correct.
--->
+## What changed and why
 
-## What Changed
+<!-- Describe the problem, your solution, and any related issues. -->
 
-<!-- Describe the changes you made. What functionality, code, or files did you update? Why was this change necessary? -->
+## How I verified the changes
 
-## How to Prove It Works
+<!-- List the tests or manual checks you ran and their results. Mention anything you could not verify. -->
 
-<!-- Explain how you tested your changes. Did you run unit tests, integration tests, or manual verifications? Please provide steps or evidence that demonstrate your change is correct. -->
+## Contributor checklist
+
+- [ ] I reviewed the entire diff and take full responsibility for this contribution.
+- [ ] Each of my commits includes my `Signed-off-by` trailer (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org/).
+
+## Generative AI disclosure (REQUIRED)
+
+- [ ] No generative AI was used in preparing this PR.
+- [ ] I have disclosed my use of generative AI in this PR body and agree to the [AI policy](https://github.com/piovium/genius-invokation/blob/main/docs/AI_POLICY.md).
+
+<!-- If you did use generative AI, describe here how you used it and which parts it helped with. Do not list AI tools or models in Co-Authored-By trailers. -->

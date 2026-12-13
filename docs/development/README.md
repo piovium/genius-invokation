@@ -88,52 +88,6 @@ interface PlayerIO {
 
 ## 参与开发
 
-配置开发环境。安装 Node.js v26+，随后在仓库根目录下执行下述命令既可：
+The [contributing guide](../../CONTRIBUTING.md) now includes the [development quick start](../../CONTRIBUTING.md#development-quick-start), with examples for running the simulator, testing cards and game rules, and updating the protocol.
 
-```sh
-corepack enable
-pnpm build
-```
-
-随后即可调试修改数据定义包、核心包或者其它代码。
-
-### 关于运行时
-
-由于项目使用 TypeScript 和 GTS 编写，且包含历史代码、生成代码等，许多源码不能直接作为普通 JavaScript 执行（如 `enum`、构造函数自动参数、不带扩展名的 `import`、legacy 装饰器与 `.gts` 文件）。`@gi-tcg/config` 的 `gnx`（auGmented Node eXecution）包装 `node`，提供 TypeScript 模块解析和转译；GTS 文件则由对应的构建与类型检查工具处理。
-
-- 在 `scripts` 中，使用 `gnx` 来替代 `node`，如: `gnx scripts/foo.ts`；
-- 在命令行中，使用 `pnpm gnx`。
-
-### 例：启动 `@gi-tcg/standalone` 项目的开发服务器
-
-```
-cd packages/standalone
-pnpm dev
-```
-
-### 例：修改卡牌定义
-
-定义卡牌数据被设计为“应当”非常简单的操作。请查阅 `@gi-tcg/data` 包的代码。参考文档位于 [data](./data/README.md)。
-
-编辑完成后，可使用 `@gi-tcg/web-ui-core` 库测试修改。具体来说，可以修改 `web-ui-core` 库的 `src/dev.tsx` 的 `PlayerConfig` 以包含需要测试的卡牌，并使用 Vite 预览对局。
-
-```sh
-cd packages/web-ui-core
-# 编辑 src/dev.tsx
-pnpm dev # 查看效果
-```
-
-### 例：参与游戏核心设计细节
-
-在阅读 `@gi-tcg/core` 的源码之前，可以先参阅下述文档：
-- **[一份全面但过时的 slides](https://kdocs.cn/l/chWGWwQNLHGo)**
-- [核心数据结构](./state.md)
-- [结算流程设计](./process.md)
-
-同样地，可以使用 `@gi-tcg/web-ui-core` 来测试核心的修改情况，流程与上节相同。
-
-### 例：修改前后端通信数据格式
-
-修改 `@gi-tcg/typings` 中定义的数据结构后，请使用 `pnpm build` 生成对应的 JSON Schema 文件。（否则核心可能会校验失败，切记！）
-
-核心库中的 `src/io.ts` 中存在翻译 `GameState` 到对应数据格式的代码，你可能也要一并修改。
+The [original engine design slides](https://kdocs.cn/l/chWGWwQNLHGo) provide historical context. Some details are out of date.
