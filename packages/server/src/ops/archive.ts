@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { AwsClient } from "aws4fetch";
 
 interface S3ArchiveOptions {
   endpoint: string;
@@ -30,39 +30,54 @@ interface GameArchive {
   sendDebugLog(name: string, payload: unknown): void;
 }
 
+function buildS3Target(s3: S3ArchiveOptions) {
+  const baseUrl = new URL(s3.endpoint);
+  // 匹配 @aws-sdk/client-s3 默认的 virtual-hosted-style 寻址（兼容 Railway Storage Buckets）
+  baseUrl.hostname = `${s3.bucket}.${baseUrl.hostname}`;
+  const client = new AwsClient({
+    accessKeyId: s3.accessKeyId,
+    secretAccessKey: s3.secretAccessKey,
+    region: s3.region || "auto",
+    service: "s3",
+  });
+  const keyPrefix = s3.prefix ? `${s3.prefix}/` : "";
+  return { client, baseUrl, keyPrefix };
+}
+
 export function createGameArchive(
   s3: S3ArchiveOptions | null,
   debugLogReceiveUrl?: string,
 ): GameArchive {
-  const s3Client = s3
-    ? new S3Client({
-        region: s3.region,
-        endpoint: s3.endpoint,
-        credentials: {
-          accessKeyId: s3.accessKeyId,
-          secretAccessKey: s3.secretAccessKey,
-        },
-      })
-    : null;
-  const keyPrefix = s3?.prefix ? `${s3.prefix}/` : "";
+  const target = s3 ? buildS3Target(s3) : null;
 
   return {
     uploadGameLog(roomId, serializedLog) {
-      if (!s3Client || !s3) {
+      if (!target) {
         return;
       }
       const now = new Date().toISOString();
       const date = now.slice(0, 10);
       const time = now.slice(11, 19).replaceAll(":", "");
-      const command = new PutObjectCommand({
-        Bucket: s3.bucket,
-        Key: `${keyPrefix}logs/${date}/${time}-${roomId}.json`,
-        Body: serializedLog,
-        ContentType: "application/json",
-      });
-      void s3Client.send(command).catch((error) => {
-        console.warn(`Failed to upload room ${roomId} game log: ${error}`);
-      });
+      const url = new URL(
+        `${target.keyPrefix}logs/${date}/${time}-${roomId}.json`,
+        target.baseUrl,
+      );
+      void target.client
+        .fetch(url, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: serializedLog,
+        })
+        .then(async (response) => {
+          if (!response.ok) {
+            throw new Error(
+              `HTTP ${response.status}: ${await response.text()}`,
+            );
+          }
+        })
+        .catch((error) => {
+          console.warn(`Failed to upload room ${roomId} game log: ${error}`);
+        });
     },
 
     sendDebugLog(name, payload) {
