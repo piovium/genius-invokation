@@ -9,7 +9,7 @@ include(FetchContent)
 FetchContent_Declare(
   v8-cmake
   GIT_REPOSITORY https://github.com/piovium/v8-cmake-barbara.git
-  GIT_TAG        ee9857bfca130149314326efd12ac647e3f7d1b7
+  GIT_TAG        d51ed6181cf900f66320f04e0cd854462a5b29ef
 )
 FetchContent_MakeAvailable(v8-cmake)
 
