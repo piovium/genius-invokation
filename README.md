@@ -38,8 +38,8 @@
 - ~测试服卡牌抢先看~
 - 目前**仍有很多 bug**，需要更多测试
 
-## [关于开发](./docs/development/README.md)
+## Contributing
 
-上述链接可查看（可能是过时的）开发文档和注记。
+See the [contributing guide](./CONTRIBUTING.md) for setup instructions, DCO sign-off requirements, and the generative AI policy.
 
 If you are interested in our project or want to have more information, welcome to join our [Discord server](https://discord.gg/vGjh6XAKqk).

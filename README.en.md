@@ -29,10 +29,9 @@ https://standalone.piovium.org
 - ~Sneak peeks at the beta cards~
 - Currently **there are still a lot of bugs**, need more testing
 
-## [About Development](./docs/development/README.md)
+## Contributing
 
-The above link provides access to (possibly outdated) development documentation and notes.
-
+See the [contributing guide](./CONTRIBUTING.md) for setup instructions, DCO sign-off requirements, and the generative AI policy.
 
 If you are interested in our project or want to have more information, welcome to join our [Discord server](https://discord.gg/vGjh6XAKqk).
 
