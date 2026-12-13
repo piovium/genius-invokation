@@ -14,18 +14,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { Deck } from "@gi-tcg/typings";
-import {
-  DEFAULT_ASSETS_MANAGER,
-  type AnyData,
-  type CharacterRawData,
-  type EntityRawData,
-} from "@gi-tcg/assets-manager";
+import { DEFAULT_ASSETS_MANAGER, type DeckData } from "@gi-tcg/assets-manager";
 import { CURRENT_VERSION, VERSIONS, type Version } from "@gi-tcg/core";
-import { compare as semverCompare } from "semver";
+import type { Deck } from "@gi-tcg/typings";
 import { and, lte, sql } from "drizzle-orm";
-import type { CompiledProfile } from "../profiles/types.ts";
+import { compare as semverCompare } from "semver";
 import { decks } from "../db/schema.ts";
+import type { Profile } from "../profiles/types.ts";
 
 export class DeckVerificationError extends Error {}
 
@@ -33,8 +28,10 @@ export const ASSETS_MANAGER = DEFAULT_ASSETS_MANAGER;
 
 const SINGLETON_REQUIRED_TAGS = ["GCG_TAG_LEGEND", "GCG_TAG_CARD_BLESSING"];
 
-function getData<T extends AnyData>(id: number): Promise<T | undefined> {
-  return ASSETS_MANAGER.getData(id) as Promise<T | undefined>;
+let deckDataPromise: Promise<DeckData> | undefined;
+
+function getDeckData() {
+  return (deckDataPromise ??= ASSETS_MANAGER.getDeckData());
 }
 
 /**
@@ -43,6 +40,7 @@ function getData<T extends AnyData>(id: number): Promise<T | undefined> {
  * @returns 牌组可以打出的最低游戏版本
  */
 export async function verifyDeck(deck: Deck): Promise<Version> {
+  const deckData = await getDeckData();
   const { characters = [], cards = [] } = deck ?? {};
   const versions = new Set<string | null>();
   if (characters.length !== 3 || new Set(characters).size !== 3) {
@@ -53,19 +51,16 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
   }
   const characterTags: string[] = [];
   for (const chId of characters) {
-    const character = await getData<CharacterRawData>(chId);
+    const character = deckData.characters.get(chId);
     if (!character) {
       throw new DeckVerificationError(`character id ${chId} not found`);
     }
-    if (typeof character.shareId !== "number") {
-      throw new DeckVerificationError(`character id ${chId} not obtainable`);
-    }
     characterTags.push(...character.tags);
-    versions.add(character.sinceVersion);
+    versions.add(deckData.allVersions[character.version] ?? null);
   }
   const cardCounts = new Map<number, number>();
   for (const cardId of cards) {
-    const card = await getData<EntityRawData>(cardId);
+    const card = deckData.actionCards.get(cardId);
     if (!card) {
       throw new DeckVerificationError(`card id ${cardId} not found`);
     }
@@ -82,9 +77,6 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
       }
       cardCounts.set(cardId, count);
     } else {
-      if (typeof card.shareId !== "number") {
-        throw new DeckVerificationError(`card id ${cardId} not obtainable`);
-      }
       if (
         card.relatedCharacterId !== null &&
         !characters.includes(card.relatedCharacterId)
@@ -93,34 +85,30 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
           `card id ${cardId} related character not in deck`,
         );
       }
-      const tempCharacterTags = [...characterTags];
-      for (const requiredTag of card.relatedCharacterTags) {
-        const idx = tempCharacterTags.indexOf(requiredTag);
-        if (idx === -1) {
-          throw new DeckVerificationError(
-            `card id ${cardId} related character tags not in deck`,
-          );
-        }
-        tempCharacterTags.splice(idx, 1);
+      if (
+        card.relatedCharacterTag !== null &&
+        characterTags.filter((tag) => tag === card.relatedCharacterTag).length <
+          2
+      ) {
+        throw new DeckVerificationError(
+          `card id ${cardId} related character tags not in deck`,
+        );
       }
       cardCounts.set(cardId, 1);
-      versions.add(card.sinceVersion);
+      versions.add(deckData.allVersions[card.version] ?? null);
     }
   }
   return maxVersion(versions);
 }
 
-export async function verifyDeckForProfile(
-  deck: Deck,
-  profile: CompiledProfile,
-) {
+export async function verifyDeckForProfile(deck: Deck, profile: Profile) {
   const version = await verifyDeck(deck);
-  if (semverCompare(version, profile.profile.baseVersion) > 0) {
+  if (semverCompare(version, profile.baseVersion) > 0) {
     throw new DeckVerificationError(
-      `Deck version required ${version}, it's higher game version ${profile.profile.baseVersion}`,
+      `Deck version required ${version}, it's higher game version ${profile.baseVersion}`,
     );
   }
-  const { whitelist, blacklist } = profile.profile.deck ?? {};
+  const { whitelist, blacklist } = profile.deck ?? {};
   const ids = [...deck.characters, ...deck.cards];
   if (whitelist && ids.some((id) => !whitelist.includes(id))) {
     throw new DeckVerificationError(
@@ -134,8 +122,8 @@ export async function verifyDeckForProfile(
   }
 }
 
-export function buildDeckMatchesProfileDbFilter(profile: CompiledProfile) {
-  const { baseVersion, deck: { whitelist, blacklist } = {} } = profile.profile;
+export function buildDeckMatchesProfileDbFilter(profile: Profile) {
+  const { baseVersion, deck: { whitelist, blacklist } = {} } = profile;
   return and(
     lte(decks.requiredVersion, VERSIONS.indexOf(baseVersion)),
     whitelist
@@ -150,7 +138,7 @@ export function buildDeckMatchesProfileDbFilter(profile: CompiledProfile) {
   );
 }
 
-export async function deckMatchesProfile(deck: Deck, profile: CompiledProfile) {
+export async function deckMatchesProfile(deck: Deck, profile: Profile) {
   try {
     await verifyDeckForProfile(deck, profile);
     return true;

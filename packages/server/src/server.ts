@@ -24,7 +24,6 @@ import { cors } from "hono/cors";
 import { createAuth, createAuthRoutes, createUsersRoutes } from "./auth.ts";
 import { createDatabase } from "./db/client.ts";
 import { createDecksRoutes } from "./decks/routes.ts";
-import { ASSETS_MANAGER } from "./decks/verification.ts";
 import { createGamesRoutes, recordGame } from "./games.ts";
 import { handleError, httpError } from "./http.ts";
 import { createGameArchive } from "./ops/archive.ts";
@@ -95,7 +94,6 @@ export async function createServer(config: ServerConfig = loadConfig()) {
   await using disposeStack = new AsyncDisposableStack();
 
   await setAsyncContext(true);
-  await ASSETS_MANAGER.prepareForSync();
 
   const profiles = await ProfileRegistry.load();
   const { db } = disposeStack.use(
@@ -113,10 +111,9 @@ export async function createServer(config: ServerConfig = loadConfig()) {
   const rooms = new RoomManager(profiles, {
     isDeploying: () => deploy.isDeploying(),
     onRoomStarted: (room) => deploy.markRoomActive(room.id, room.config),
-    onRoomFinished: (room, game) => {
+    onRoomFinished: (room, result) => {
       const players = room.getPlayers();
-      const gameData = JSON.stringify(room.getStateLog());
-      archive.uploadGameLog(room.id, gameData);
+      archive.uploadGameLog(room.id, result.serializedLog);
       if (players.some((player) => player.playerInfo.isGuest)) {
         return;
       }
@@ -124,12 +121,12 @@ export async function createServer(config: ServerConfig = loadConfig()) {
         (player) => player.playerInfo.id,
       ) as number[];
       const winnerId =
-        game.state.winner === null ? null : playerIds[game.state.winner]!;
+        result.winner === null ? null : playerIds[result.winner]!;
       void recordGame(db, {
         coreVersion: Room.CORE_VERSION,
         gameVersion: room.compiledProfile.profile.id,
         profile: room.compiledProfile.profile,
-        data: gameData,
+        data: result.serializedLog,
         winnerId,
         playerIds,
       }).catch((error) => {

@@ -99,7 +99,7 @@ export function createDecksRoutes(deps: {
     )
     .post("/filter", validate("json", filterDecksSchema), async (c) => {
       const { profileId, decks: candidates } = c.req.valid("json");
-      const profile = deps.profiles.get(profileId);
+      const { profile } = deps.profiles.getMeta(profileId);
       return c.json({
         matches: await Promise.all(
           candidates.map((deck) => deckMatchesProfile(deck, profile)),
@@ -128,7 +128,9 @@ export function createDecksRoutes(deps: {
         eq(decks.ownerUserId, c.var.userId),
         typeof profileId === "undefined"
           ? undefined
-          : buildDeckMatchesProfileDbFilter(deps.profiles.get(profileId)),
+          : buildDeckMatchesProfileDbFilter(
+              deps.profiles.getMeta(profileId).profile,
+            ),
       );
       const [models, total] = await deps.db.transaction(async (tx) =>
         Promise.all([

@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { inspect } from "node:util";
+import { gunzipSync, gzipSync } from "node:zlib";
 import {
   CORE_VERSION,
   Game as InternalGame,
@@ -34,7 +35,13 @@ import {
   type RoomInfo,
 } from "./types.ts";
 
-type RoomStopHandler = (room: Room, game: InternalGame | null) => void;
+export interface FinishedGameResult {
+  readonly winner: 0 | 1 | null;
+  readonly phase: string;
+  readonly serializedLog: string;
+}
+
+type RoomStopHandler = (room: Room, result: FinishedGameResult | null) => void;
 
 export class Room {
   static readonly CORE_VERSION = CORE_VERSION;
@@ -48,7 +55,9 @@ export class Room {
   readonly #stateLog: GameStateLogEntry[] = [];
   readonly #onStopHandlers: RoomStopHandler[] = [];
 
+  #status: RoomStatus = RoomStatus.Waiting;
   #game: InternalGame | null = null;
+  #archivedLogGzip: Buffer | null = null;
   #host: Player | null = null;
   #participant: Player | null = null;
   #terminated = false;
@@ -84,13 +93,7 @@ export class Room {
   }
 
   get status(): RoomStatus {
-    if (!this.#game) {
-      return RoomStatus.Waiting;
-    }
-    if (this.#terminated) {
-      return RoomStatus.Finished;
-    }
-    return RoomStatus.Playing;
+    return this.#status;
   }
 
   setHost(player: Player) {
@@ -142,6 +145,7 @@ export class Room {
     this.#startedAt = new Date();
     const game = new InternalGame(state);
     this.#game = game;
+    this.#status = RoomStatus.Playing;
     game.onPause = async (pausedState, mutations, canResume) => {
       this.#stateLog.push({ state: pausedState, canResume });
       for (const mut of mutations) {
@@ -200,8 +204,25 @@ export class Room {
     this.#endedAt = new Date();
     this.#players[0]?.complete();
     this.#players[1]?.complete();
+
+    // 对局结束时一次性序列化并压缩日志，随即释放 InternalGame 与完整状态快照以回收内存
+    const game = this.#game;
+    let result: FinishedGameResult | null = null;
+    if (game) {
+      this.#status = RoomStatus.Finished;
+      const serializedLog = JSON.stringify(this.#buildStateLog());
+      this.#archivedLogGzip = gzipSync(serializedLog);
+      this.#stateLog.length = 0;
+      this.#game = null;
+      result = {
+        winner: game.state.winner,
+        phase: game.state.phase,
+        serializedLog,
+      };
+    }
+
     for (const cb of this.#onStopHandlers) {
-      cb(this, this.#game);
+      cb(this, result);
     }
   }
 
@@ -209,7 +230,14 @@ export class Room {
     this.#onStopHandlers.push(cb);
   }
 
-  getStateLog() {
+  getSerializedStateLog(): string {
+    if (this.#archivedLogGzip) {
+      return gunzipSync(this.#archivedLogGzip).toString("utf8");
+    }
+    return JSON.stringify(this.#buildStateLog());
+  }
+
+  #buildStateLog() {
     const players = ([0, 1] as const).map((who) => {
       const player = this.#players[who]?.playerInfo;
       return player && { who, id: player.id, name: player.name };

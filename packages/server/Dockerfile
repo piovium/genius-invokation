@@ -11,6 +11,7 @@ RUN pnpm --filter @gi-tcg/server deploy --legacy --prod \
 FROM node:26-slim AS deploy
 WORKDIR /app
 ENV NODE_ENV=production
+ENV MALLOC_ARENA_MAX=2
 COPY --from=build /deploy/ ./
 COPY --from=build /app/packages/web-client/dist/ ./public/
 

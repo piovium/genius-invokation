@@ -305,11 +305,16 @@ export class Player implements PlayerIO {
       return;
     }
     this.#completed = true;
-    // 对局结束（如认输/关闭）时停止挂起中的 RPC 倒计时，避免定时器泄漏
+    // 对局结束（如认输/关闭）时停止挂起中的 RPC 倒计时并释放重引用，避免定时器与对象图泄漏
     if (this.#rpcResolver) {
       clearInterval(this.#rpcResolver.timer);
       this.#rpcResolver = null;
     }
+    this.#game = null;
+    this.#oppPlayer = null;
+    this.#initialized = null;
+    this.#lastNotification = null;
+    this.#lastError = null;
     for (const listener of this.#listeners) {
       listener(null);
     }

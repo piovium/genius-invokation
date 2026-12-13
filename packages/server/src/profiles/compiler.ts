@@ -59,17 +59,13 @@ function freeze<T>(value: T): T {
   }
   return value;
 }
-export function finishProfile(
-  profile: Profile,
-  data: GameData,
-): CompiledProfile {
+export function buildProfileMeta(profile: Profile) {
   // Hash the same representation served to clients and stored in archives.
   const serialized = JSON.stringify(profile);
   const profileHash = createHash("sha256").update(serialized).digest("hex");
   const { id, name, baseVersion, officialDeckCompatible } = profile;
   return {
-    profile: freeze(JSON.parse(serialized)),
-    data,
+    profile: freeze(JSON.parse(serialized)) as Profile,
     summary: freeze({
       id,
       name,
@@ -80,26 +76,40 @@ export function finishProfile(
   };
 }
 
-export function officialProfile(baseVersion: Version): CompiledProfile {
-  return finishProfile(
-    {
-      id: `official/${baseVersion}`,
-      name: `Official ${baseVersion}`,
-      baseVersion,
+export function finishProfile(
+  profile: Profile,
+  data: GameData,
+): CompiledProfile {
+  return {
+    ...buildProfileMeta(profile),
+    data,
+  };
+}
+
+export function officialProfileMeta(baseVersion: Version) {
+  return buildProfileMeta({
+    id: `official/${baseVersion}`,
+    name: `Official ${baseVersion}`,
+    baseVersion,
+    officialDeckCompatible: true,
+    gameConfig: { ...DEFAULT_GAME_CONFIG },
+    versionBehavior: getVersionBehavior(baseVersion),
+    versionMap: {},
+    mods: [],
+    assets: {
+      version: baseVersion,
+      customData: [],
+      overrideData: [],
       officialDeckCompatible: true,
-      gameConfig: { ...DEFAULT_GAME_CONFIG },
-      versionBehavior: getVersionBehavior(baseVersion),
-      versionMap: {},
-      mods: [],
-      assets: {
-        version: baseVersion,
-        customData: [],
-        overrideData: [],
-        officialDeckCompatible: true,
-      },
     },
-    getData(baseVersion),
-  );
+  });
+}
+
+export function officialProfile(baseVersion: Version): CompiledProfile {
+  return {
+    ...officialProfileMeta(baseVersion),
+    data: getData(baseVersion),
+  };
 }
 
 export async function compilePreset(

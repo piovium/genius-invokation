@@ -15,7 +15,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import type { Game as InternalGame } from "@gi-tcg/core";
 import type { Deck } from "@gi-tcg/typings";
 import {
   DeckVerificationError,
@@ -23,9 +22,9 @@ import {
 } from "../decks/verification.ts";
 import { httpError } from "../http.ts";
 import type { ProfileRegistry } from "../profiles/registry.ts";
-import type { CompiledProfile } from "../profiles/types.ts";
+import type { Profile } from "../profiles/types.ts";
 import { Player } from "./player.ts";
-import { Room } from "./room.ts";
+import { Room, type FinishedGameResult } from "./room.ts";
 import {
   RoomStatus,
   type CreateRoomConfig,
@@ -42,7 +41,7 @@ const IDLE_ROOM_TIMEOUT_MS = 5 * 60 * 1000;
 interface RoomManagerHooks {
   readonly isDeploying?: () => Promise<boolean>;
   readonly onRoomStarted?: (room: Room) => Promise<void> | void;
-  readonly onRoomFinished?: (room: Room, game: InternalGame) => void;
+  readonly onRoomFinished?: (room: Room, result: FinishedGameResult) => void;
   readonly onRoomRemoved?: (room: Room) => Promise<void> | void;
   readonly onGameError?: (payload: unknown) => void;
 }
@@ -122,7 +121,7 @@ export class RoomManager {
       allowGuest: options.allowGuest ?? true,
     };
 
-    await assertDeckValidForProfile(playerInfo.deck, compiledProfile);
+    await assertDeckValidForProfile(playerInfo.deck, compiledProfile.profile);
 
     const roomId = this.#roomIdPool[0];
     if (typeof roomId === "undefined") {
@@ -145,10 +144,10 @@ export class RoomManager {
       }
     }, IDLE_ROOM_TIMEOUT_MS);
 
-    room.onStop(async (stoppedRoom, game) => {
+    room.onStop(async (stoppedRoom, result) => {
       clearTimeout(idleTimer);
-      if (game) {
-        this.#hooks.onRoomFinished?.(stoppedRoom, game);
+      if (result) {
+        this.#hooks.onRoomFinished?.(stoppedRoom, result);
       }
       const deploying = Boolean(await this.#hooks.isDeploying?.());
       const keepRoomDuration =
@@ -156,7 +155,7 @@ export class RoomManager {
       console.log(
         `Room ${stoppedRoom.id} stopped, status ${stoppedRoom.status}, keep it for ${keepRoomDuration} ms`,
       );
-      console.log(`Room ${stoppedRoom.id} game phase: ${game?.state.phase}`);
+      console.log(`Room ${stoppedRoom.id} game phase: ${result?.phase}`);
       if (stoppedRoom.status !== RoomStatus.Waiting) {
         await new Promise((resolve) => setTimeout(resolve, keepRoomDuration));
       }
@@ -186,7 +185,10 @@ export class RoomManager {
       throw httpError(409, `Player ${playerInfo.id} is already in a room`);
     }
 
-    await assertDeckValidForProfile(playerInfo.deck, room.compiledProfile);
+    await assertDeckValidForProfile(
+      playerInfo.deck,
+      room.compiledProfile.profile,
+    );
 
     room.setParticipant(new Player(playerInfo));
     room.start();
@@ -220,7 +222,7 @@ export class RoomManager {
       room.config.watchable ||
       room.getPlayers().some((p) => p.playerInfo.id === playerId)
     ) {
-      return room.getStateLog();
+      return room.getSerializedStateLog();
     }
     throw httpError(
       401,
@@ -311,7 +313,7 @@ export class RoomManager {
   }
 }
 
-async function assertDeckValidForProfile(deck: Deck, profile: CompiledProfile) {
+async function assertDeckValidForProfile(deck: Deck, profile: Profile) {
   try {
     await verifyDeckForProfile(deck, profile);
   } catch (error) {

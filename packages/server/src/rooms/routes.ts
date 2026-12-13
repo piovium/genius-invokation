@@ -34,6 +34,7 @@ import type { PlayerInfo, SSEPayload } from "./types.ts";
 
 // Keepalive ping interval (10 seconds to prevent proxy/gateway timeout)
 const PING_INTERVAL_MS = 10_000;
+const MAX_SSE_QUEUE = 64;
 
 const createRoomSchema = z.object({
   hostFirst: z.boolean().optional(),
@@ -162,8 +163,10 @@ export function createRoomsRoutes(deps: {
       if (playerId === null) {
         throw httpError(401);
       }
-      return c.json(
+      return c.body(
         deps.rooms.getRoomGameLog(playerId, c.req.valid("param").roomId),
+        200,
+        { "Content-Type": "application/json" },
       );
     })
     .delete("/:roomId", validate("param", roomParamSchema), async (c) => {
@@ -292,10 +295,21 @@ function streamNotification(
   return streamSSE(c, async (stream) => {
     const finished = Promise.withResolvers<void>();
     let pending = Promise.resolve();
+    let queued = 0;
     let stopped = false;
     let id = 0;
 
     const enqueue = (data: SSEPayload) => {
+      if (stopped) {
+        return;
+      }
+      // 防止僵尸慢连接在背压下无限堆积待发送事件
+      if (queued >= MAX_SSE_QUEUE) {
+        stopped = true;
+        finished.resolve();
+        return;
+      }
+      queued++;
       pending = pending
         .then(async () => {
           if (!stopped) {
@@ -308,6 +322,9 @@ function streamNotification(
         .catch((error) => {
           stopped = true;
           finished.reject(error);
+        })
+        .finally(() => {
+          queued--;
         });
     };
 
