@@ -9,7 +9,6 @@
     "types": [
       "node"
     ],
-    "allowJs": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "isolatedModules": true,

@@ -23,7 +23,7 @@ import type { DeployCoordinator } from "./deploy.ts";
 
 const execFileAsync = promisify(execFile);
 
-export interface RailwayInfo {
+interface RailwayInfo {
   serviceName: string;
   publicDomain?: string;
   gitCommitMessage?: string;

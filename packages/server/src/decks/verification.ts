@@ -27,26 +27,7 @@ import { and, lte, sql } from "drizzle-orm";
 import type { CompiledProfile } from "../profiles/types.ts";
 import { decks } from "../db/schema.ts";
 
-export const DeckVerificationErrorCode = {
-  SizeError: "SizeError",
-  NotFoundError: "NotFoundError",
-  CountLimitError: "CountLimitError",
-  RelationError: "RelationError",
-  VersionError: "VersionError",
-  CardRestrictionError: "CardRestrictionError",
-} as const;
-
-export type DeckVerificationErrorCode =
-  (typeof DeckVerificationErrorCode)[keyof typeof DeckVerificationErrorCode];
-
-export class DeckVerificationError extends Error {
-  readonly code: DeckVerificationErrorCode;
-
-  constructor(code: DeckVerificationErrorCode, message: string) {
-    super(message);
-    this.code = code;
-  }
-}
+export class DeckVerificationError extends Error {}
 
 export const ASSETS_MANAGER = DEFAULT_ASSETS_MANAGER;
 
@@ -65,31 +46,19 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
   const { characters = [], cards = [] } = deck ?? {};
   const versions = new Set<string | null>();
   if (characters.length !== 3 || new Set(characters).size !== 3) {
-    throw new DeckVerificationError(
-      DeckVerificationErrorCode.SizeError,
-      "deck must contain 3 characters",
-    );
+    throw new DeckVerificationError("deck must contain 3 characters");
   }
   if (cards.length !== 30) {
-    throw new DeckVerificationError(
-      DeckVerificationErrorCode.SizeError,
-      "deck must contain 30 cards",
-    );
+    throw new DeckVerificationError("deck must contain 30 cards");
   }
   const characterTags: string[] = [];
   for (const chId of characters) {
     const character = await getData<CharacterRawData>(chId);
     if (!character) {
-      throw new DeckVerificationError(
-        DeckVerificationErrorCode.NotFoundError,
-        `character id ${chId} not found`,
-      );
+      throw new DeckVerificationError(`character id ${chId} not found`);
     }
     if (typeof character.shareId !== "number") {
-      throw new DeckVerificationError(
-        DeckVerificationErrorCode.NotFoundError,
-        `character id ${chId} not obtainable`,
-      );
+      throw new DeckVerificationError(`character id ${chId} not obtainable`);
     }
     characterTags.push(...character.tags);
     versions.add(character.sinceVersion);
@@ -98,10 +67,7 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
   for (const cardId of cards) {
     const card = await getData<EntityRawData>(cardId);
     if (!card) {
-      throw new DeckVerificationError(
-        DeckVerificationErrorCode.NotFoundError,
-        `card id ${cardId} not found`,
-      );
+      throw new DeckVerificationError(`card id ${cardId} not found`);
     }
     const cardMaxCount = SINGLETON_REQUIRED_TAGS.some((tag) =>
       card.tags.includes(tag),
@@ -112,25 +78,18 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
     if (typeof existingCount !== "undefined") {
       const count = existingCount + 1;
       if (count > cardMaxCount) {
-        throw new DeckVerificationError(
-          DeckVerificationErrorCode.CountLimitError,
-          `card id ${cardId} exceeds max count`,
-        );
+        throw new DeckVerificationError(`card id ${cardId} exceeds max count`);
       }
       cardCounts.set(cardId, count);
     } else {
       if (typeof card.shareId !== "number") {
-        throw new DeckVerificationError(
-          DeckVerificationErrorCode.RelationError,
-          `card id ${cardId} not obtainable`,
-        );
+        throw new DeckVerificationError(`card id ${cardId} not obtainable`);
       }
       if (
         card.relatedCharacterId !== null &&
         !characters.includes(card.relatedCharacterId)
       ) {
         throw new DeckVerificationError(
-          DeckVerificationErrorCode.RelationError,
           `card id ${cardId} related character not in deck`,
         );
       }
@@ -139,7 +98,6 @@ export async function verifyDeck(deck: Deck): Promise<Version> {
         const idx = tempCharacterTags.indexOf(requiredTag);
         if (idx === -1) {
           throw new DeckVerificationError(
-            DeckVerificationErrorCode.RelationError,
             `card id ${cardId} related character tags not in deck`,
           );
         }
@@ -159,7 +117,6 @@ export async function verifyDeckForProfile(
   const version = await verifyDeck(deck);
   if (semverCompare(version, profile.profile.baseVersion) > 0) {
     throw new DeckVerificationError(
-      DeckVerificationErrorCode.VersionError,
       `Deck version required ${version}, it's higher game version ${profile.profile.baseVersion}`,
     );
   }
@@ -167,13 +124,11 @@ export async function verifyDeckForProfile(
   const ids = [...deck.characters, ...deck.cards];
   if (whitelist && ids.some((id) => !whitelist.includes(id))) {
     throw new DeckVerificationError(
-      DeckVerificationErrorCode.CardRestrictionError,
       "Deck contains cards outside the profile whitelist",
     );
   }
   if (blacklist && ids.some((id) => blacklist.includes(id))) {
     throw new DeckVerificationError(
-      DeckVerificationErrorCode.CardRestrictionError,
       "Deck contains cards in the profile blacklist",
     );
   }

@@ -34,14 +34,14 @@ import {
 const JWT_ALG = "HS256";
 const JWT_EXPIRATION_SECONDS = 42 * 24 * 60 * 60;
 
-export interface GitHubOptions {
+interface GitHubOptions {
   clientId?: string;
   clientSecret?: string;
   codeExchangeUrl: string;
   getUserApiUrl: string;
 }
 
-export interface UserInfo {
+interface UserInfo {
   id: number;
   login: string;
   name?: string;

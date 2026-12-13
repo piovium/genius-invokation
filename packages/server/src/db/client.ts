@@ -23,14 +23,14 @@ import pg from "pg";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
 
-export interface DatabaseOptions {
+interface DatabaseOptions {
   url?: string;
   connectionLimit?: number;
   pgliteDataDir?: string;
   isProduction: boolean;
 }
 
-export interface DatabaseClient extends AsyncDisposable {
+interface DatabaseClient extends AsyncDisposable {
   readonly db: Database;
 }
 
@@ -39,7 +39,27 @@ const DEFAULT_PGLITE_DIR = path.resolve(import.meta.dirname, "../../.pglite");
 export async function createDatabase(
   options: DatabaseOptions,
 ): Promise<DatabaseClient> {
-  const client = await connectDatabase(options);
+  let client: DatabaseClient;
+  if (options.url) {
+    const pool = new pg.Pool({
+      connectionString: options.url,
+      max: options.connectionLimit,
+    });
+    client = {
+      db: drizzle({ client: pool }),
+      [Symbol.asyncDispose]: () => pool.end(),
+    };
+  } else if (!options.isProduction) {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
+    const pglite = new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR);
+    client = {
+      db: drizzlePglite({ client: pglite }),
+      [Symbol.asyncDispose]: () => pglite.close(),
+    };
+  } else {
+    throw new Error("DATABASE_URL is not set");
+  }
   await client.db.execute(sql`select 1`);
   return client;
 }
@@ -75,29 +95,4 @@ export async function migrateDatabase(
   throw new Error(
     "DATABASE_URL is required (or PGLITE_DATA_DIR for local development)",
   );
-}
-
-async function connectDatabase(
-  options: DatabaseOptions,
-): Promise<DatabaseClient> {
-  if (options.url) {
-    const pool = new pg.Pool({
-      connectionString: options.url,
-      max: options.connectionLimit,
-    });
-    return {
-      db: drizzle({ client: pool }),
-      [Symbol.asyncDispose]: () => pool.end(),
-    };
-  }
-  if (!options.isProduction) {
-    const { PGlite } = await import("@electric-sql/pglite");
-    const { drizzle: drizzlePglite } = await import("drizzle-orm/pglite");
-    const pglite = new PGlite(options.pgliteDataDir ?? DEFAULT_PGLITE_DIR);
-    return {
-      db: drizzlePglite({ client: pglite }),
-      [Symbol.asyncDispose]: () => pglite.close(),
-    };
-  }
-  throw new Error("DATABASE_URL is not set");
 }

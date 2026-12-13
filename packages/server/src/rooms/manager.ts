@@ -39,7 +39,7 @@ import {
 const BLOCKED_ROOM_IDS = new Set([8964]);
 const IDLE_ROOM_TIMEOUT_MS = 5 * 60 * 1000;
 
-export interface RoomManagerHooks {
+interface RoomManagerHooks {
   readonly isDeploying?: () => Promise<boolean>;
   readonly onRoomStarted?: (room: Room) => Promise<void> | void;
   readonly onRoomFinished?: (room: Room, game: InternalGame) => void;

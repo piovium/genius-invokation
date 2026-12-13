@@ -21,7 +21,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Auth } from "../auth.ts";
 import type { Database } from "../db/client.ts";
-import { decks, type Deck as DeckModel } from "../db/schema.ts";
+import { decks } from "../db/schema.ts";
 import {
   httpError,
   intParam,
@@ -59,15 +59,11 @@ const filterDecksSchema = z.object({
   decks: z.array(deckSchema),
 });
 
-export interface DeckWithCode extends DeckModel {
-  code: string;
-}
-
 export async function getUserDeck(
   db: Database,
   userId: number,
   deckId: number,
-): Promise<DeckWithCode | null> {
+) {
   const [model] = await db
     .select()
     .from(decks)

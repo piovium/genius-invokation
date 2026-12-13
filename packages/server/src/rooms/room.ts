@@ -34,7 +34,7 @@ import {
   type RoomInfo,
 } from "./types.ts";
 
-export type RoomStopHandler = (room: Room, game: InternalGame | null) => void;
+type RoomStopHandler = (room: Room, game: InternalGame | null) => void;
 
 export class Room {
   static readonly CORE_VERSION = CORE_VERSION;
@@ -77,10 +77,6 @@ export class Room {
     return this.#hostWho === 0
       ? [this.#host, this.#participant]
       : [this.#participant, this.#host];
-  }
-
-  getPlayer(who: 0 | 1): Player | null {
-    return this.#players[who];
   }
 
   getPlayers(): Player[] {
@@ -140,7 +136,7 @@ export class Room {
       this.stop();
       throw httpError(
         500,
-        `Failed to create initial game state: ${e}; propably due to invalid decks`,
+        `Failed to create initial game state: ${e}; probably due to invalid decks`,
       );
     }
     this.#startedAt = new Date();
@@ -215,7 +211,7 @@ export class Room {
 
   getStateLog() {
     const players = ([0, 1] as const).map((who) => {
-      const player = this.getPlayer(who)?.playerInfo;
+      const player = this.#players[who]?.playerInfo;
       return player && { who, id: player.id, name: player.name };
     });
     return {

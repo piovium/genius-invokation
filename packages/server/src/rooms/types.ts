@@ -54,7 +54,7 @@ export type PlayerInfo = (
   avatarUrl?: string | null;
 };
 
-export type PlayerId = PlayerInfo["id"];
+export type PlayerId = number | string;
 
 export interface RpcTimer {
   current: number;

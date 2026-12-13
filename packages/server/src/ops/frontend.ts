@@ -21,30 +21,7 @@ import { Hono, type Handler } from "hono";
 import { etag } from "hono/etag";
 import mime from "mime";
 
-const HTML_INJECTION_PLACEHOLDERS = {
-  head: "<!-- server:head -->",
-  body: "<!-- server:body -->",
-} as const;
-
 const PUBLIC_DIR = path.resolve(import.meta.dirname, "../../public");
-
-export function injectHtml(
-  html: string,
-  injections: Partial<Record<keyof typeof HTML_INJECTION_PLACEHOLDERS, string>>,
-) {
-  return (
-    Object.keys(HTML_INJECTION_PLACEHOLDERS) as Array<
-      keyof typeof HTML_INJECTION_PLACEHOLDERS
-    >
-  ).reduce(
-    (result, position) =>
-      result.replace(
-        HTML_INJECTION_PLACEHOLDERS[position],
-        injections[position] ?? "",
-      ),
-    html,
-  );
-}
 
 export async function createFrontendApp(isProduction: boolean) {
   const frontendApp = new Hono().use(etag());
@@ -89,9 +66,12 @@ export async function createFrontendApp(isProduction: boolean) {
   }
 
   const indexHtmlBuffer = new TextEncoder().encode(
-    injectHtml(indexHtml, {
-      head: IS_BETA ? '<meta name="robots" content="noindex">' : "",
-    }),
+    indexHtml
+      .replace(
+        "<!-- server:head -->",
+        IS_BETA ? '<meta name="robots" content="noindex">' : "",
+      )
+      .replace("<!-- server:body -->", ""),
   );
   const indexHtmlHandler: Handler = (c) => {
     c.header("Cache-Control", "public, no-cache, must-revalidate");

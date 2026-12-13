@@ -16,7 +16,7 @@
 import console from "node:console";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
-export interface S3ArchiveOptions {
+interface S3ArchiveOptions {
   endpoint: string;
   region?: string;
   accessKeyId: string;
@@ -25,7 +25,7 @@ export interface S3ArchiveOptions {
   prefix?: string;
 }
 
-export interface GameArchive {
+interface GameArchive {
   uploadGameLog(roomId: number, serializedLog: string): void;
   sendDebugLog(name: string, payload: unknown): void;
 }
