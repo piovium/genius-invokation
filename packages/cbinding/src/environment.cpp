@@ -51,13 +51,13 @@ constexpr v8::FunctionCallback io_fn_callback =
     [](const v8::FunctionCallbackInfo<v8::Value>& args) {
       auto isolate = args.GetIsolate();
       auto context = isolate->GetCurrentContext();
-      auto data = context->GetEmbedderData(ENVIRONMENT_THIS_SLOT);
+      auto data = context->GetEmbedderDataV2(ENVIRONMENT_THIS_SLOT);
       auto environment = static_cast<Environment*>(
           data.As<v8::External>()->Value(v8::kExternalPointerTypeTagDefault));
       auto gameId = args[0].As<v8::Number>()->Value();
       int ioType = args[1].As<v8::Number>()->Value();
       auto who = args[2].As<v8::Number>()->Value();
-      auto request = args[3].As<v8::Uint8Array>()->Buffer();
+      auto request = args[3].As<v8::Uint8Array>()->GetBuffer();
       auto buf_len = request->ByteLength();
       auto buf_data = static_cast<char*>(request->Data());
       auto game = environment->get_game(gameId);
@@ -120,7 +120,7 @@ constexpr v8::FunctionCallback io_fn_callback =
 
 constexpr v8::Module::SyntheticModuleEvaluationSteps io_module_eval_callback =
     [](v8::Local<v8::Context> context,
-       v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Value> {
+       v8::Local<v8::Module> module) -> v8::MaybeLocal<v8::Promise> {
   auto isolate = v8::Isolate::GetCurrent();
   auto io_str = v8::String::NewFromUtf8Literal(isolate, "io");
   auto io_fn = v8::FunctionTemplate::New(isolate, io_fn_callback);
@@ -193,7 +193,7 @@ Environment::Environment() {
   auto context = v8::Context::New(isolate);
   this->context.Reset(isolate, context);
   context->Enter();
-  context->SetEmbedderData(
+  context->SetEmbedderDataV3(
       ENVIRONMENT_THIS_SLOT,
       v8::External::New(isolate, this, v8::kExternalPointerTypeTagDefault));
 
