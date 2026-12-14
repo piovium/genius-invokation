@@ -257,12 +257,7 @@ define support {
   tags place;
   adventureSpot;
   on staged {
-    const excludeTags = ["food", "legend"] as const;
-    const candidates = :allCardDefinitions(
-      (card) =>
-        card.type === "eventCard" &&
-        !excludeTags.some((tag) => card.tags.includes(tag)),
-    );
+    const candidates = :allCardDefinitions(:eligibleEventCardFilter);
     const cards = :randomSubset(candidates, 5);
     for (const card of cards) {
       :createPileCards(card.id as CardHandle, 1, "random");
