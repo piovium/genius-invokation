@@ -551,7 +551,9 @@ define combatStatus {
  * @name 浮槃之歌
  * @cost 2*Aligned, 1*Legend
  * @description
- * 我方队伍中存在3种不同元素类型的角色时才可打出，将我方3个元素骰转换为万能元素，本局游戏中我方投掷阶段：总是投出3个万能元素骰。我方引发元素反应时：造成的伤害+1。我方引发元素反应后：治疗我方受伤最多角色1点。
+ * 我方队伍中存在3种不同元素类型的角色时才可打出，将我方3个元素骰转换为万能元素，本局游戏中我方投掷阶段：总是投出3个万能元素骰。
+ * 我方引发元素反应时：造成的伤害+1。（每回合3次）
+ * 我方引发元素反应后：治疗我方受伤最多角色1点。（每回合3次）
  * （整局游戏只能打出一张「秘传」卡牌；这张牌一定在你的起始手牌中）
  */
 define eventCard {
@@ -573,8 +575,8 @@ define eventCard {
  * @name 统一盟誓
  * @description
  * 投掷阶段：总是投出3个万能元素骰。
- * 我方引发元素反应时：造成的伤害+1。
- * 我方引发元素反应后：治疗我方受伤最多角色1点。
+ * 我方引发元素反应时：造成的伤害+1。（每回合3次）
+ * 我方引发元素反应后：治疗我方受伤最多角色1点。（每回合3次）
  */
 define combatStatus {
   id 330016 as PledgeOfUnity;
@@ -584,12 +586,14 @@ define combatStatus {
   };
   on increaseDamage {
     when :( :e.getReaction() );
+    usage perRound, 3;
     :e.increaseDamage(1);
   };
   // 实为敌方受到元素反应伤害后
   on damaged {
     listenTo all;
     when :( !:e.target.isMine() && :e.reactions.length > 0 );
+    usage perRound, 3;
     :heal(1, $.macros.myMostInjured);
   };
 };

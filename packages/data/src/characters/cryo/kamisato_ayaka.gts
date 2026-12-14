@@ -179,7 +179,7 @@ define skill {
 /**
  * @id 1105
  * @name 神里绫华
- * @hp 10
+ * @hp 11
  * @energy 3
  * @description
  * 如霜凝华，如鹭在庭。
@@ -188,7 +188,7 @@ define character {
   id 1105 as KamisatoAyaka;
   since "v3.3.0";
   tags cryo, sword, inazuma;
-  health 10;
+  health 11;
   energy 3;
   skills KamisatoArtKabuki,
     KamisatoArtHyouka,

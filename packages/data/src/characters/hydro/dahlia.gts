@@ -108,7 +108,7 @@ define skill {
 /**
  * @id 1215
  * @name 塔利雅
- * @hp 10
+ * @hp 12
  * @energy 2
  * @description
  * 悠悠圣歌，酿风成诗。
@@ -117,7 +117,7 @@ define character {
   id 1215 as Dahlia;
   since "v6.5.0";
   tags hydro, sword, mondstadt;
-  health 10;
+  health 12;
   energy 2;
   skills FavoniusBladeworkRitual, ImmersiveOrdinance, RadiantPsalter;
 };

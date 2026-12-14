@@ -120,7 +120,7 @@ define skill {
 /**
  * @id 1514
  * @name 梦见月瑞希
- * @hp 10
+ * @hp 12
  * @energy 2
  * @description
  * 愁云拂散，梦间月明。
@@ -129,7 +129,7 @@ define character {
   id 1514 as YumemizukiMizuki;
   since "v6.0.0";
   tags anemo, catalyst, inazuma;
-  health 10;
+  health 12;
   energy 2;
   skills PureHeartPureDreams,
     AisaUtamakuraPilgrimage,

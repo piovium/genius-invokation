@@ -56,6 +56,7 @@ export const VERSIONS = [
   "v7.0.0",
   "v7.1.0",
   "v7.2.0",
+  "v7.3.0",
   ...BETA_VERSIONS,
 ] as const;
 

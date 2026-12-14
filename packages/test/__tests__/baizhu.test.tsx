@@ -102,7 +102,7 @@ test("baizhu shield: onReaction responses precede modifyDamage responses", async
   const mona = ref();
   const baizhu = ref();
   const c = setup(
-    <State>
+    <State dataVersion="v7.2.0">
       <Character my active def={Mona} ref={mona} health={10} />
       <Support my def={VaporizeBlessingRagingWaves} />
       <Character

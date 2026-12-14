@@ -170,7 +170,7 @@ define skill {
 /**
  * @id 1309
  * @name 迪希雅
- * @hp 10
+ * @hp 12
  * @energy 2
  * @description
  * 鹫鸟的眼睛，狮子的灵魂，沙漠自由的女儿。
@@ -179,7 +179,7 @@ define character {
   id 1309 as Dehya;
   since "v4.1.0";
   tags pyro, claymore, sumeru, eremite;
-  health 10;
+  health 12;
   energy 2;
   skills SandstormAssault,
     MoltenInferno,

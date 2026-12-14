@@ -135,7 +135,7 @@ define skill {
 /**
  * @id 1113
  * @name 罗莎莉亚
- * @hp 10
+ * @hp 11
  * @energy 2
  * @description
  * 「黑影源于光明，光明却不统御黑影。」
@@ -144,7 +144,7 @@ define character {
   id 1113 as Rosaria;
   since "v5.2.0";
   tags cryo, pole, mondstadt;
-  health 10;
+  health 11;
   energy 2;
   skills SpearOfTheChurch, RavagingConfession, RitesOfTermination;
 };

@@ -2281,12 +2281,15 @@ define eventCard {
  * @name 以极限之名
  * @cost 4*Aligned
  * @description
- * 交换双方手牌，然后手牌较少的一方抓牌直到手牌数等同于手牌多的一方。
+ * 战斗行动：交换双方手牌，然后手牌较少的一方抓牌直到手牌数等同于手牌多的一方。
+ * 对方手牌数量大于5时可用。
  */
 define eventCard {
   id 332044 as InTheNameOfTheExtreme;
   since "v5.5.0";
   cost DiceType.Aligned, 4;
+  tags action;
+  filter :( :oppPlayer.hands.length > 5 );
   :swapPlayerHandCards();
   const oppHandsCount = :oppPlayer.hands.length;
   const myHandsCount = :player.hands.length;
@@ -3280,4 +3283,21 @@ define eventCard {
     :query($.my.support.def(HallOfAThousandPillars))?.variables.exp ?? 0;
   const healAmount = Math.min(Math.floor(exp / 4), 3) + 2;
   :heal(healAmount, $.macros.myMostInjured);
+};
+
+/**
+ * @id 332067
+ * @name 奔月
+ * @cost 1*Aligned
+ * @description
+ * 抓1张「场地」牌，我方支援区每有1张卡牌，则额外赋予其1层费用降低。
+ */
+define eventCard {
+  id 332067 as ToTheMoon;
+  since "v7.3.0";
+  cost DiceType.Aligned, 1;
+  const [target] = :drawCards(1, { withTag: "place" });
+  if (target && :query(target)) {
+    :attachCostReduction(target, :player.supports.length);
+  }
 };

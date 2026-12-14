@@ -123,7 +123,7 @@ define skill {
 /**
  * @id 1203
  * @name 莫娜
- * @hp 10
+ * @hp 11
  * @energy 3
  * @description
  * 无论胜负平弃，都是命当如此。
@@ -132,7 +132,7 @@ define character {
   id 1203 as Mona;
   since "v3.3.0";
   tags hydro, catalyst, mondstadt;
-  health 10;
+  health 11;
   energy 3;
   skills RippleOfFate,
     MirrorReflectionOfDoom,

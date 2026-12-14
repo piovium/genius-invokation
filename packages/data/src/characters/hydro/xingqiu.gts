@@ -121,7 +121,7 @@ define skill {
 /**
  * @id 1202
  * @name 行秋
- * @hp 10
+ * @hp 11
  * @energy 2
  * @description
  * 「怎么最近小说里的主角，都是些私塾里的学生…」
@@ -130,7 +130,7 @@ define character {
   id 1202 as Xingqiu;
   since "v3.3.0";
   tags hydro, sword, liyue;
-  health 10;
+  health 11;
   energy 2;
   skills GuhuaStyle, FatalRainscreen, Raincutter;
 };

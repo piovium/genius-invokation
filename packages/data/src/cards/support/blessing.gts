@@ -24,6 +24,7 @@ import {
 import {
   BurningFlame,
   CatalyzingField,
+  Frozen,
   NoTuningAllowed,
   Shield,
 } from "../../commons.gts";
@@ -861,5 +862,105 @@ define support {
       BurningBlessingSupremeSymphony,
     ]);
     :dispose();
+  };
+};
+
+/**
+ * @id 331014
+ * @name 元素幻变：冻结祝佑
+ * @cost 2*Aligned
+ * @description
+ * 元素幻变：水元素冰元素
+ * 投掷阶段：总是投出2个水元素骰和2个冰元素骰。
+ * 我方触发冻结反应后：弃置此牌并从冻结祝佑·寒水和冻结祝佑·冰裂中挑选一项加入手牌。
+ */
+define support {
+  id 331014 as ElementalTransfigurationFrozenBlessing;
+  since "v7.3.0";
+  cost DiceType.Aligned, 2;
+  undiscoverable;
+  elementalBlessing DiceType.Hydro, DiceType.Cryo;
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Cryo, 2);
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Frozen );
+    :selectAndCreateHandCard([
+      FrozenBlessingColdWater,
+      FrozenBlessingIceShatter,
+    ]);
+    :dispose();
+  };
+};
+
+/**
+ * @id 303141
+ * @name 冻结祝佑·寒水
+ * @description
+ * 投掷阶段：总是投出2个水元素骰和2个冰元素骰。
+ * 我方触发冻结反应后：赋予敌方当前元素骰费用最低的2张手牌费用增加和不可调和。
+ * 结束阶段：对敌方出战角色附着冰元素。如果敌方本回合内打出的行动牌小于2张，则治疗我方受伤最多的角色2点。
+ */
+define support {
+  id 303141 as FrozenBlessingColdWater;
+  since "v7.3.0";
+  cost DiceType.Hydro, 1;
+  undiscoverable;
+  variable oppDrawnCount, 0;
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Cryo, 2);
+  };
+  // 实际统计此牌入场后敌方的抓牌数，在结束阶段结算后清零。
+  on drawCard {
+    listenTo all;
+    when :( :e.who !== :self.who );
+    :variables.oppDrawnCount++;
+  };
+  on dealReaction {
+    when :( :e.type === Reaction.Frozen );
+    const targets = :queryAll($.opp.hand.orderBy($.keys.diceCost).limit(2));
+    for (const card of targets) {
+      :attachCostIncrease(card);
+      :attach(NoTuningAllowed, card);
+    }
+  };
+  on endPhase {
+    :apply(DamageType.Cryo, $.opp.active);
+    if (:variables.oppDrawnCount < 2) {
+      :heal(2, $.macros.myMostInjured);
+    }
+    :variables.oppDrawnCount = 0;
+  };
+};
+
+/**
+ * @id 303142
+ * @name 冻结祝佑·冰裂
+ * @description
+ * 投掷阶段：总是投出2个水元素骰和2个冰元素骰。
+ * 我方造成的物理伤害+1。
+ * 结束阶段：对敌方被冻结的角色造成0点物理伤害。
+ */
+define support {
+  id 303142 as FrozenBlessingIceShatter;
+  since "v7.3.0";
+  cost DiceType.Cryo, 1;
+  undiscoverable;
+  on roll {
+    :e.fixDice(DiceType.Hydro, 2);
+    :e.fixDice(DiceType.Cryo, 2);
+  };
+  on increaseDamage {
+    when :( :e.type === DamageType.Physical );
+    :e.increaseDamage(1);
+  };
+  on endPhase {
+    :damage(
+      DamageType.Physical,
+      0,
+      $.opp.character.has($.typeStatus.def(Frozen)),
+    );
   };
 };
