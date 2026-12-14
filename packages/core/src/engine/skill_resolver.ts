@@ -404,6 +404,14 @@ export class SkillResolver {
           DetailLogType.Event,
           `request player ${arg.who} to play card ${stringifyState(arg.card)}`,
         );
+        const area = getEntityArea(this.state, arg.card.id);
+        if (area.type !== "hands" || area.who !== arg.who) {
+          this.mutator.log(
+            DetailLogType.Other,
+            `Card ${stringifyState(arg.card)} is not in player ${arg.who}'s hands, skip playing`,
+          );
+          continue;
+        }
 
         let played = false;
         using disposeViaSelectCard_ = {

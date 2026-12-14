@@ -1801,20 +1801,13 @@ export class SkillContext<Meta extends SkillContextMeta> {
     card: PlainEntityState,
     target: PlayCardTarget<PlainCharacterState | PlainEntityState>,
   ) {
-    const cardEntity = this.get(card);
-    const cardState = cardEntity.latest();
-    if (cardEntity.area.type !== "hands") {
-      throw new GiTcgDataError(
-        `Cannot play card ${stringifyState(cardState)} from player ${
-          cardEntity.area.who
-        }, not found in hands`,
-      );
-    }
+    // checking card area here is unnecessary since the request is deferred
+    // and someone may move or dispose the card
     this.emitEvent(
       "requestPlayCard",
       this.skillInfo,
       this.self.who,
-      cardState,
+      this.get(card).latest(),
       {
         target:
           typeof target !== "string"
