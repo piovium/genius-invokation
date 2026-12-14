@@ -526,7 +526,7 @@ define combatStatus {
   id 301022 as TheMausoleumOfKingDeshretInEffect;
   oneDuration;
   on selfEnter {
-    :createPileCards(ForbiddenKnowledge, 2, "top");
+    :createPileCards(ForbiddenKnowledge, 1, "top");
   };
   on drawCard {
     :createPileCards(ForbiddenKnowledge, 1, "random");
@@ -538,7 +538,7 @@ define combatStatus {
  * @name 赤王陵
  * @cost 1*Aligned
  * @description
- * 对方累积抓4张牌后：弃置此牌，在对方牌库顶生成2张禁忌知识。然后直到本回合结束前，对方每抓1张牌，就立刻生成1张禁忌知识，随机地置入对方牌库中。
+ * 对方累积抓3张牌后：弃置此牌，在对方牌库顶生成1张禁忌知识。然后直到本回合结束前，对方每抓1张牌，就立刻生成1张禁忌知识，随机地置入对方牌库中。
  */
 define support {
   id 321020 as TheMausoleumOfKingDeshret;
@@ -550,7 +550,7 @@ define support {
     when :( :e.who !== :self.who );
     listenTo all;
     :variables.drawnCardCount += 1;
-    if (:variables.drawnCardCount === 4) {
+    if (:variables.drawnCardCount === 3) {
       :combatStatus(TheMausoleumOfKingDeshretInEffect, "opp");
       :dispose();
     }
@@ -1009,19 +1009,22 @@ define support {
  * @name 汐印石
  * @cost
  * @description
- * 行动阶段开始时：赋予敌方随机1张手牌费用增加和不可调和。
+ * 敌方每打出1张行动牌后：赋予敌方当前元素骰费用最低的1张手牌费用增加和不可调和。
  * 可用次数：2
  */
 define support {
   id 321036 as TidesealStone;
   since "v6.4.0";
   tags place;
-  on actionPhase {
-    when :( :oppPlayer.hands.length > 0 );
+  on playCard {
+    listenTo all;
+    when :( :e.who !== :self.who && :oppPlayer.hands.length > 0 );
     usage 2;
-    const target = :random(:oppPlayer.hands);
-    :attachCostIncrease(target);
-    :attach(NoTuningAllowed, target);
+    const target = :query($.opp.hand.orderBy($.keys.diceCost));
+    if (target) {
+      :attachCostIncrease(target);
+      :attach(NoTuningAllowed, target);
+    }
   };
 };
 
@@ -1138,6 +1141,42 @@ define support {
     :callSnippet();
   };
   on actionPhase {
+    :callSnippet();
+  };
+};
+
+/**
+ * @id 321043
+ * @name 伊比尼伯龙之眼
+ * @cost 6*Aligned
+ * @description
+ * 此卡牌进入手牌时：治疗我方受伤最多的角色1点。
+ * 我方宣布结束时：如果此牌在手牌中，则随机将其置于我方牌组中。
+ * 入场与结束阶段时：赋予我方随机4张手牌费用降低。
+ */
+define support {
+  id 321043 as TheEyeOfIbnibelum;
+  since "v7.3.0";
+  cost DiceType.Aligned, 6;
+  tags place;
+  on selfHandCardInserted {
+    enableHandTriggering;
+    :heal(1, $.macros.myMostInjured);
+  };
+  on declareEnd {
+    enableHandTriggering;
+    when :( :self.area.type === "hands" );
+    :undrawCards([:self], "random");
+  };
+  defineSnippet {
+    for (const card of :randomSubset(:queryAll($.macros.myHandsNotFree), 4)) {
+      :attachCostReduction(card);
+    }
+  };
+  on staged {
+    :callSnippet();
+  };
+  on endPhase {
     :callSnippet();
   };
 };

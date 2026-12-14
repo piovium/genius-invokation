@@ -128,6 +128,7 @@ import "./characters/geo/golden_wolflord.gts";
 import "./characters/geo/gorou.gts";
 import "./characters/geo/illuga.gts";
 import "./characters/geo/kachina.gts";
+import "./characters/geo/linnea.gts";
 import "./characters/geo/navia.gts";
 import "./characters/geo/ningguang.gts";
 import "./characters/geo/noelle.gts";
@@ -218,6 +219,7 @@ import "./old_versions/v6.6.0.gts";
 import "./old_versions/v6.7.0.gts";
 import "./old_versions/v7.0.0.gts";
 import "./old_versions/v7.1.0.gts";
+import "./old_versions/v7.2.0.gts";
 
 export * from "./end.ts";
 export { default } from "./end.ts";

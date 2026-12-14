@@ -53,13 +53,13 @@ define summon {
  * @id 111061
  * @name 冷酷之心
  * @description
- * 所附属角色使用冰潮的涡旋时：移除此状态，使本次伤害+3。
+ * 所附属角色使用冰潮的涡旋时：移除此状态，使本次伤害+2。
  */
 define status {
   id 111061 as Grimheart;
   on increaseSkillDamage {
     when :( :e.damageInfo.via.definition.id === IcetideVortex );
-    :e.increaseDamage(3);
+    :e.increaseDamage(2);
     :dispose();
   };
 };
@@ -88,7 +88,7 @@ define skill {
  * @name 冰潮的涡旋
  * @cost 3*Cryo
  * @description
- * 造成2点冰元素伤害，如果本角色未附属冷酷之心，则使其附属冷酷之心。
+ * 造成3点冰元素伤害，如果本角色未附属冷酷之心，则使其附属冷酷之心。
  */
 define skill {
   id 11062 as IcetideVortex;
@@ -96,7 +96,7 @@ define skill {
   cost DiceType.Cryo, 3;
   noEnergy;
   const hasHeart = :self.hasStatus(Grimheart);
-  :damage(DamageType.Cryo, 2);
+  :damage(DamageType.Cryo, 3);
   if (!hasHeart) {
     :characterStatus(Grimheart, :self);
   }
@@ -124,7 +124,7 @@ define skill {
 /**
  * @id 1106
  * @name 优菈
- * @hp 10
+ * @hp 11
  * @energy 2
  * @description
  * 这只是一场游戏，无论是取胜或落败，你都不会因此被添上罪状。
@@ -133,7 +133,7 @@ define character {
   id 1106 as Eula;
   since "v3.5.0";
   tags cryo, claymore, mondstadt;
-  health 10;
+  health 11;
   energy 2;
   skills FavoniusBladeworkEdel, IcetideVortex, GlacialIllumination;
 };

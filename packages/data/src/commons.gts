@@ -440,6 +440,22 @@ define combatStatus {
 };
 
 /**
+ * @id 218
+ * @name 召唤物伤害增加
+ * @description
+ * 我方召唤物下一次造成的伤害+1。（可叠加，无上限）
+ */
+define combatStatus {
+  id 218 as SummonDMGBonus;
+  since "v7.3.0";
+  on increaseDamage {
+    when :( :e.source.definition.type === "summon" );
+    usage 1 { append; };
+    :e.increaseDamage(1);
+  };
+};
+
+/**
  * @id 201
  * @name 费用增加
  * @description

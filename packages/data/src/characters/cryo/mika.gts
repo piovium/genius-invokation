@@ -195,7 +195,7 @@ define skill {
 /**
  * @id 1117
  * @name 米卡
- * @hp 10
+ * @hp 11
  * @energy 2
  * @description
  * 翎羽如穗，绘摹殊境。
@@ -204,7 +204,7 @@ define character {
   id 1117 as Mika;
   since "v6.4.0";
   tags cryo, pole, mondstadt;
-  health 10;
+  health 11;
   energy 2;
   skills SpearOfFavoniusArrowsPassage,
     StarfrostSwirl,

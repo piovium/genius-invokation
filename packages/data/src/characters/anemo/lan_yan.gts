@@ -92,7 +92,7 @@ define skill {
 /**
  * @id 1512
  * @name 蓝砚
- * @hp 10
+ * @hp 11
  * @energy 2
  * @description
  * 巧燕衔枝，欣悦盈门。
@@ -101,7 +101,7 @@ define character {
   id 1512 as LanYan;
   since "v5.8.0";
   tags anemo, catalyst, liyue;
-  health 10;
+  health 11;
   energy 2;
   skills BlackPheasantStridesOnWater, SwallowwispPinionDance, LustrousMoonrise;
 };

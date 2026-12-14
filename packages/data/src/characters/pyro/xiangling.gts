@@ -98,7 +98,7 @@ define skill {
 /**
  * @id 1302
  * @name 香菱
- * @hp 10
+ * @hp 12
  * @energy 2
  * @description
  * 身为一个厨师，她几乎什么都做得到。
@@ -107,7 +107,7 @@ define character {
   id 1302 as Xiangling;
   since "v3.3.0";
   tags pyro, pole, liyue;
-  health 10;
+  health 12;
   energy 2;
   skills DoughFu, GuobaAttack, Pyronado;
 };

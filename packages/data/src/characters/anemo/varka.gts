@@ -128,10 +128,10 @@ define status {
  * @name 烈风终坠
  * @cost 2*Aligned
  * @description
- * 为法尔伽挑选一项技能，在下个回合开始移除我方1个骰子，切换至法尔伽，并准备对应技能：
+ * 为法尔伽挑选一项技能，在下个回合开始移除我方1个骰子，切换至法尔伽，并准备技能：
  * 造成6点风元素伤害。
  * 或
- * 根据我方角色附属对应的元素附魔。然后进行2次「普通攻击」。
+ * 根据我方角色附属对应的元素附魔。然后准备技能：2次「普通攻击」。
  */
 define eventCard {
   id 115172 as WindboundExecution;
@@ -289,7 +289,7 @@ define skill {
 /**
  * @id 1517
  * @name 法尔伽
- * @hp 12
+ * @hp 11
  * @energy 3
  * @description
  * 凡铁之剑，斩魔之锋。
@@ -298,7 +298,7 @@ define character {
   id 1517 as Varka;
   since "v7.2.0";
   tags anemo, claymore, mondstadt;
-  health 12;
+  health 11;
   energy 3;
   skills FavoniusBladeworkDancingRadiance,
     LieFengJiangZhui,

@@ -129,7 +129,7 @@ define skill {
 /**
  * @id 1104
  * @name 重云
- * @hp 10
+ * @hp 11
  * @energy 3
  * @description
  * 「夏天啊，你还是悄悄过去吧…」
@@ -138,7 +138,7 @@ define character {
   id 1104 as Chongyun;
   since "v3.3.0";
   tags cryo, claymore, liyue;
-  health 10;
+  health 11;
   energy 3;
   skills Demonbane, ChonghuasLayeredFrost, CloudpartingStar;
 };
