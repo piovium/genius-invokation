@@ -8,7 +8,7 @@ import {
   primaryKey,
   foreignKey,
 } from "drizzle-orm/pg-core";
-import type { Profile } from "../profiles/types";
+import type { Profile } from "../profiles/types.ts";
 
 // Preserve Prisma's physical names, timestamp precision and referential actions.
 const createdAt = () =>
@@ -80,6 +80,3 @@ export const decks = pgTable(
       .onUpdate("cascade"),
   ],
 );
-export type Deck = typeof decks.$inferSelect;
-export type Game = typeof games.$inferSelect;
-export type PlayerOnGames = typeof playersOnGames.$inferSelect;

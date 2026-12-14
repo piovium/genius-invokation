@@ -6,75 +6,6 @@
       "type": "number",
       "const": 1
     },
-    "name": {
-      "type": "string"
-    },
-    "version_maps": {
-      "type": "array",
-      "items": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "object",
-            "propertyNames": {
-              "type": "string",
-              "pattern": "^[1-9]\\d*$"
-            },
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "enum": [
-                    "v3.3.0",
-                    "v3.4.0",
-                    "v3.5.0",
-                    "v3.6.0",
-                    "v3.7.0",
-                    "v3.8.0",
-                    "v4.0.0",
-                    "v4.1.0",
-                    "v4.2.0",
-                    "v4.3.0",
-                    "v4.4.0",
-                    "v4.5.0",
-                    "v4.6.0",
-                    "v4.6.1",
-                    "v4.7.0",
-                    "v4.8.0",
-                    "v5.0.0",
-                    "v5.1.0",
-                    "v5.2.0",
-                    "v5.3.0",
-                    "v5.4.0",
-                    "v5.5.0",
-                    "v5.6.0",
-                    "v5.7.0",
-                    "v5.8.0",
-                    "v6.0.0",
-                    "v6.1.0",
-                    "v6.2.0",
-                    "v6.3.0",
-                    "v6.4.0",
-                    "v6.5.0",
-                    "v6.6.0",
-                    "v6.7.0",
-                    "v7.0.0",
-                    "v7.1.0",
-                    "v7.2.0"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "const": "latest"
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
     "mods": {
       "type": "array",
       "items": {
@@ -85,10 +16,10 @@
           {
             "type": "object",
             "properties": {
-              "fileUri": {
+              "content": {
                 "type": "string"
               },
-              "content": {
+              "fileUri": {
                 "type": "string"
               }
             },
@@ -99,6 +30,9 @@
           }
         ]
       }
+    },
+    "name": {
+      "type": "string"
     },
     "static_data_overrides": {
       "type": "array",
@@ -112,15 +46,15 @@
             "properties": {
               "id": {
                 "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991
               }
             },
             "required": [
               "id"
             ],
             "additionalProperties": {
-              "$ref": "#/definitions/__schema0"
+              "$ref": "#/definitions/Json"
             }
           },
           {
@@ -130,17 +64,75 @@
               "properties": {
                 "id": {
                   "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991
                 }
               },
               "required": [
                 "id"
               ],
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/definitions/Json"
               }
             }
+          }
+        ]
+      }
+    },
+    "version_maps": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "patternProperties": {
+              "^[1-9]\\d*$": {
+                "type": "string",
+                "enum": [
+                  "latest",
+                  "v3.3.0",
+                  "v3.4.0",
+                  "v3.5.0",
+                  "v3.6.0",
+                  "v3.7.0",
+                  "v3.8.0",
+                  "v4.0.0",
+                  "v4.1.0",
+                  "v4.2.0",
+                  "v4.3.0",
+                  "v4.4.0",
+                  "v4.5.0",
+                  "v4.6.0",
+                  "v4.6.1",
+                  "v4.7.0",
+                  "v4.8.0",
+                  "v5.0.0",
+                  "v5.1.0",
+                  "v5.2.0",
+                  "v5.3.0",
+                  "v5.4.0",
+                  "v5.5.0",
+                  "v5.6.0",
+                  "v5.7.0",
+                  "v5.8.0",
+                  "v6.0.0",
+                  "v6.1.0",
+                  "v6.2.0",
+                  "v6.3.0",
+                  "v6.4.0",
+                  "v6.5.0",
+                  "v6.6.0",
+                  "v6.7.0",
+                  "v7.0.0",
+                  "v7.1.0",
+                  "v7.2.0"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         ]
       }
@@ -151,14 +143,8 @@
   ],
   "additionalProperties": false,
   "definitions": {
-    "__schema0": {
+    "Json": {
       "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "boolean"
-        },
         {
           "type": "number"
         },
@@ -166,19 +152,22 @@
           "type": "string"
         },
         {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/__schema0"
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Json"
           }
         },
         {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "$ref": "#/definitions/__schema0"
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Json"
           }
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
         }
       ]
     }

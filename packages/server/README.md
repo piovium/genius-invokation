@@ -1,25 +1,23 @@
 # `@gi-tcg/server` 对战平台后端
 
-
 ## 本地开发与调试
 
-1. 安装构建依赖：根目录执行 `pnpm build server...`）。
-2. 在 `packages/server/.env` 设置 `JWT_SECRET=任意字符串`。
-  - 可选： `GH_CLIENT_ID`、`GH_CLIENT_SECRET` 启用 GitHub OAuth
-3. 在 `packages/server` 执行 `pnpm dev`
+1. 构建上游依赖：在仓库根目录执行 `pnpm build server...`。
+2. 在 `packages/server/.env` 中设置 `JWT_SECRET=任意字符串`（可选配 `GH_CLIENT_ID`、`GH_CLIENT_SECRET` 启用 GitHub OAuth）。
+3. 在 `packages/server` 目录执行 `pnpm dev`（或 `pnpm debug` 开启调试端口）。
 
-未设置 `DATABASE_URL` 时，本地数据保存于 `packages/server/.pglite`；设置 `DATABASE_URL` 时使用指定 Postgres 数据库。
+未设置 `DATABASE_URL` 时，本地开发默认使用内置 PGlite 并持久化到 `packages/server/.pglite`；设置 `DATABASE_URL` 时连接指定 PostgreSQL。
 
-## ORM 迁移
+## 数据库迁移
 
 修改 `src/db/schema.ts` 后执行 `pnpm db:generate` 和 `pnpm db:migrate`。
 
 ## 部署
 
-- 使用 Docker。在 Monorepo 根目录下执行 `docker build -f packages/server/Dockerfile .` 构建 Docker 镜像。运行时，设置 `JWT_SECRET` 等环境变量并将 `DATABASE_URL` 指向 Postgres 数据库链接串。
+必填环境变量：`JWT_SECRET`、`DATABASE_URL`（可选：`PORT`、`GH_CLIENT_ID`/`GH_CLIENT_SECRET`、`REDIS_URL`/`HEALTHZ_HOST`、`S3_*`、`DEBUG_LOG_RECEIVE_URL`）。
 
-- 使用 Docker Compose。在当前目录 (`packages/server`) 创建 `.env` 文件，设置 `JWT_SECRET` 等环境变量，并运行运行 `docker compose up`。
-
-- 或者，通过 Railway 一键部署对战平台。Railway 非免费部署平台；如果想要在 Railway 上降低部署对战平台的成本，可以开启 `genius-invokation` 服务的 Serverless 选项，详情可参见 [Railway Serverless](https://docs.railway.com/reference/app-sleeping)。
+- **Docker**：在仓库根目录执行 `docker build -f packages/server/Dockerfile .`，启动前运行 `node scripts/migrate.ts`。
+- **Docker Compose**：在 `packages/server` 创建 `.env`（至少设置 `JWT_SECRET`）并执行 `docker compose up`。
+- **Railway**：一键部署（非免费平台；如需降低成本可开启服务的 [Serverless](https://docs.railway.com/reference/app-sleeping) 选项）。
 
   [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/genius-invokation?referralCode=JF0EXE&utm_medium=integration&utm_source=template&utm_campaign=generic)

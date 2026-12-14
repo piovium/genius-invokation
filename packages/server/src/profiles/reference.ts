@@ -20,12 +20,23 @@ import { createJiti } from "jiti";
 import { parse as parseYaml } from "yaml";
 import JSON5 from "json5";
 import { parse as parseToml } from "smol-toml";
-import type { z } from "zod";
 
-export interface LoadedReference<T = unknown> {
+interface LoadedReference<T = unknown> {
   value: T;
   source: URL;
 }
+
+const jiti = createJiti(import.meta.url);
+
+const TEXT_PARSERS: Record<string, (text: string) => unknown> = {
+  ".json": (text) => JSON5.parse(text),
+  ".jsonc": (text) => JSON5.parse(text),
+  ".json5": (text) => JSON5.parse(text),
+  ".yaml": (text) => parseYaml(text),
+  ".yml": (text) => parseYaml(text),
+  ".toml": (text) => parseToml(text),
+};
+
 const isRemote = (url: URL) =>
   url.protocol === "https:" || url.protocol === "http:";
 
@@ -34,22 +45,18 @@ const hasProtocol = (reference: string) =>
 
 const isRelativePath = (reference: string) => /^\.{1,2}[\\/]/.test(reference);
 
-export function resolveReference(reference: string, parent: URL): URL {
+function resolveReference(reference: string, parent: URL): URL {
   if (isRemote(parent)) {
     return resolveRemoteReference(reference, parent);
   }
-
-  let url: URL;
-  if (isAbsolute(reference)) {
-    url = pathToFileURL(reference);
-  } else if (hasProtocol(reference)) {
-    url = new URL(reference);
-  } else if (isRelativePath(reference)) {
-    url = new URL(reference.replaceAll("\\", "/"), parent);
-  } else {
-    // package name
-    url = new URL(import.meta.resolve(reference, parent.href));
-  }
+  const url = isAbsolute(reference)
+    ? pathToFileURL(reference)
+    : hasProtocol(reference)
+      ? new URL(reference)
+      : isRelativePath(reference)
+        ? new URL(reference.replaceAll("\\", "/"), parent)
+        : // package name
+          new URL(import.meta.resolve(reference, parent.href));
   if (url.protocol === "file:") {
     // normalize
     return pathToFileURL(fileURLToPath(url));
@@ -60,20 +67,24 @@ export function resolveReference(reference: string, parent: URL): URL {
   return url;
 }
 
-function resolveRemoteReference(reference: string, parent: URL): URL {
-  let url: URL;
+function parseRemoteReferenceUrl(reference: string, parent: URL): URL {
   if (reference.startsWith("/")) {
-    url = new URL(reference, parent);
-  } else if (isAbsolute(reference)) {
-    throw new Error("Remote configuration cannot reference local files");
-  } else if (hasProtocol(reference)) {
-    url = new URL(reference);
-  } else if (isRelativePath(reference)) {
-    url = new URL(reference.replaceAll("\\", "/"), parent);
-  } else {
-    // package name
-    throw new Error("Remote configuration cannot resolve local packages");
+    return new URL(reference, parent);
   }
+  if (isAbsolute(reference)) {
+    throw new Error("Remote configuration cannot reference local files");
+  }
+  if (hasProtocol(reference)) {
+    return new URL(reference);
+  }
+  if (isRelativePath(reference)) {
+    return new URL(reference.replaceAll("\\", "/"), parent);
+  }
+  throw new Error("Remote configuration cannot resolve local packages");
+}
+
+function resolveRemoteReference(reference: string, parent: URL): URL {
+  const url = parseRemoteReferenceUrl(reference, parent);
   if (!isRemote(url)) {
     throw new Error(
       `Unsupported remote configuration protocol: ${url.protocol}`,
@@ -82,79 +93,62 @@ function resolveRemoteReference(reference: string, parent: URL): URL {
   return url;
 }
 
+async function readReferenceText(source: URL) {
+  if (!isRemote(source)) {
+    return { source, text: await readFile(source, "utf8") };
+  }
+  const response = await fetch(source);
+  if (!response.ok) {
+    throw new Error(`Cannot load ${source}: HTTP ${response.status}`);
+  }
+  return { source: new URL(response.url), text: await response.text() };
+}
+
 async function loadExternalReference(
   reference: string,
   parent: URL,
   context?: unknown,
 ): Promise<LoadedReference> {
-  let source = resolveReference(reference, parent);
-  const extension = extname(source.pathname).toLowerCase();
+  const initialSource = resolveReference(reference, parent);
+  const extension = extname(initialSource.pathname).toLowerCase();
   if (/^\.[cm]?[jt]s$/.test(extension)) {
-    if (isRemote(source)) {
+    if (isRemote(initialSource)) {
       throw new Error("Remote executable configuration is not supported");
     }
-    const jiti = createJiti(parent.href);
-    let value = await jiti.import(fileURLToPath(source), { default: true });
-    if (typeof value === "function") {
-      value = await value(context);
-    }
-    return { value, source };
+    const imported = await jiti.import(fileURLToPath(initialSource), {
+      default: true,
+    });
+    const value =
+      typeof imported === "function" ? await imported(context) : imported;
+    return { value, source: initialSource };
   }
-  let text: string;
-  if (isRemote(source)) {
-    const response = await fetch(source);
-    if (!response.ok) {
-      throw new Error(`Cannot load ${source}: HTTP ${response.status}`);
-    }
-    source = new URL(response.url);
-    text = await response.text();
-  } else {
-    text = await readFile(source, "utf8");
+  const { source, text } = await readReferenceText(initialSource);
+  if (extension === ".gts") {
+    return { value: { fileUri: source.href, content: text }, source };
   }
-  let value: unknown;
-  switch (extension) {
-    case ".json":
-    case ".jsonc":
-    case ".json5":
-      value = JSON5.parse(text);
-      break;
-    case ".yaml":
-    case ".yml":
-      value = parseYaml(text);
-      break;
-    case ".toml":
-      value = parseToml(text);
-      break;
-    case ".gts":
-      value = { fileUri: source.href, content: text };
-      break;
-    default:
-      throw new Error(`Unsupported configuration format: ${source}`);
+  const parse = TEXT_PARSERS[extension];
+  if (!parse) {
+    throw new Error(`Unsupported configuration format: ${source}`);
   }
-  return { value, source };
+  return { value: parse(text), source };
 }
 
 export async function loadReference<T>(
   entry: unknown,
   parent: URL,
-  schema: z.ZodType<T>,
-  inlineSchema = schema,
+  schema: { assert: (data: unknown) => T },
+  inlineSchema: { assert: (data: unknown) => T } = schema,
   context?: unknown,
 ): Promise<LoadedReference<T>> {
-  if (typeof entry === "string") {
-    const { value, source } = await loadExternalReference(
-      entry,
-      parent,
-      context,
-    );
+  if (typeof entry !== "string") {
     return {
-      value: schema.parse(value),
-      source,
-    };
-  } else {
-    return {
-      value: inlineSchema.parse(entry),
+      value: inlineSchema.assert(entry),
       source: parent,
     };
   }
+  const { value, source } = await loadExternalReference(entry, parent, context);
+  return {
+    value: schema.assert(value),
+    source,
+  };
 }

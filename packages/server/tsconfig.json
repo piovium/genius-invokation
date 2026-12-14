@@ -9,8 +9,8 @@
     "types": [
       "node"
     ],
-    "allowJs": true,
     "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
@@ -25,10 +25,5 @@
     "src",
     "scripts",
     "drizzle.config.ts"
-  ],
-  "ts-node": {
-    "esm": true,
-    "swc": true,
-    "experimentalSpecifierResolution": "node"
-  }
+  ]
 }

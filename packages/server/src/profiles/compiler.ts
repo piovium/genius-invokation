@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { createHash } from "node:crypto";
-import { readdir, stat } from "node:fs/promises";
+import { hash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -22,7 +23,6 @@ import {
   createOfficialVersionResolver,
   getVersionBehavior,
   mergeGameConfigWithDefault,
-  type GameData,
   type Version,
 } from "@gi-tcg/core";
 import getData from "@gi-tcg/data";
@@ -34,9 +34,9 @@ import type {
   ModSource,
   Preset,
   Profile,
-  ProfileGameConfig,
-} from "./types";
-import { loadReference } from "./reference";
+  ProfileMeta,
+} from "./types.ts";
+import { loadReference } from "./reference.ts";
 import {
   presetSchema,
   inlinePluginSchema,
@@ -44,13 +44,13 @@ import {
   versionMapSchema,
   modSchema,
   overridesSchema,
-} from "./schema";
+} from "./schema.ts";
 
-const DEFAULT_GAME_CONFIG: ProfileGameConfig = (({
-  randomSeed,
-  hostWho,
-  ...config
-}) => config)(mergeGameConfigWithDefault());
+const {
+  randomSeed: _randomSeed,
+  hostWho: _hostWho,
+  ...DEFAULT_GAME_CONFIG
+} = mergeGameConfigWithDefault();
 
 function freeze<T>(value: T): T {
   if (value && typeof value === "object") {
@@ -59,50 +59,55 @@ function freeze<T>(value: T): T {
   }
   return value;
 }
-export function finishProfile(
-  profile: Profile,
-  data: GameData,
-): CompiledProfile {
+
+function buildProfileMeta(profile: Profile): ProfileMeta {
   // Hash the same representation served to clients and stored in archives.
   const serialized = JSON.stringify(profile);
-  const profileHash = createHash("sha256").update(serialized).digest("hex");
-  const { id, name, baseVersion, officialDeckCompatible } = profile;
+  const profileHash = hash("sha256", serialized, "hex");
+  const frozenProfile = freeze(JSON.parse(serialized) as Profile);
+  const { id, name, baseVersion, officialDeckCompatible, assets } =
+    frozenProfile;
+  const summary = freeze({
+    id,
+    name,
+    baseVersion,
+    officialDeckCompatible,
+    profileHash,
+  });
   return {
-    profile: freeze(JSON.parse(serialized)),
-    data,
-    summary: freeze({
-      id,
-      name,
-      baseVersion,
-      officialDeckCompatible,
-      profileHash,
-    }),
+    profile: frozenProfile,
+    summary,
+    detail: freeze({ ...summary, assets }),
   };
 }
 
-export function officialProfile(baseVersion: Version): CompiledProfile {
-  return finishProfile(
-    {
-      id: `official/${baseVersion}`,
-      name: `Official ${baseVersion}`,
-      baseVersion,
+export function officialProfileMeta(baseVersion: Version) {
+  return buildProfileMeta({
+    id: `official/${baseVersion}`,
+    name: `Official ${baseVersion}`,
+    baseVersion,
+    officialDeckCompatible: true,
+    gameConfig: { ...DEFAULT_GAME_CONFIG },
+    versionBehavior: getVersionBehavior(baseVersion),
+    versionMap: {},
+    mods: [],
+    assets: {
+      version: baseVersion,
+      customData: [],
+      overrideData: [],
       officialDeckCompatible: true,
-      gameConfig: { ...DEFAULT_GAME_CONFIG },
-      versionBehavior: getVersionBehavior(baseVersion),
-      versionMap: {},
-      mods: [],
-      assets: {
-        version: baseVersion,
-        customData: [],
-        overrideData: [],
-        officialDeckCompatible: true,
-      },
     },
-    getData(baseVersion),
-  );
+  });
 }
 
-export async function compilePreset(
+export function officialProfile(baseVersion: Version): CompiledProfile {
+  return {
+    ...officialProfileMeta(baseVersion),
+    data: getData(baseVersion),
+  };
+}
+
+async function compilePreset(
   preset: Preset,
   source: URL,
 ): Promise<CompiledProfile> {
@@ -178,8 +183,8 @@ export async function compilePreset(
   for (const item of [...overrideData, ...explicitOverrides]) {
     merged.set(item.id, { ...merged.get(item.id), ...item });
   }
-  return finishProfile(
-    {
+  return {
+    ...buildProfileMeta({
       id: preset.id,
       name: preset.name ?? preset.id,
       baseVersion,
@@ -198,9 +203,9 @@ export async function compilePreset(
         overrideData: [...merged.values()],
         officialDeckCompatible,
       },
-    },
+    }),
     data,
-  );
+  };
 }
 
 const presetExtensions = [
@@ -219,17 +224,14 @@ const presetExtensions = [
 ];
 
 /** Load the first supported preset in a directory, or null if none exists. */
-export async function loadPreset(
+async function loadPreset(
   directory: string | URL,
 ): Promise<CompiledProfile | null> {
   const path = directory instanceof URL ? fileURLToPath(directory) : directory;
   for (const extension of presetExtensions) {
     const source = pathToFileURL(join(path, `preset.${extension}`));
-    try {
-      await stat(source);
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code === "ENOENT") continue;
-      throw cause;
+    if (!existsSync(source)) {
+      continue;
     }
     try {
       const { value } = await loadReference(source.href, source, presetSchema);
@@ -246,11 +248,10 @@ export async function loadPresets(
   { recursive = false } = {},
 ): Promise<CompiledProfile[]> {
   const entries = await readdir(directory, { withFileTypes: true, recursive });
-  const profiles: CompiledProfile[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const profile = await loadPreset(join(entry.parentPath, entry.name));
-    if (profile) profiles.push(profile);
-  }
-  return profiles;
+  const loaded = await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => loadPreset(join(entry.parentPath, entry.name))),
+  );
+  return loaded.filter((profile) => profile !== null);
 }

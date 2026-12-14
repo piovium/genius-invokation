@@ -20,38 +20,36 @@ import type {
   VersionBehavior,
 } from "@gi-tcg/core";
 import type { AssetsManagerOption } from "@gi-tcg/assets-manager";
-import type { z } from "zod";
-import type { modSchema, inlinePluginSchema, presetSchema } from "./schema";
+import type { modSchema, presetSchema } from "./schema.ts";
 
 export type ProfileGameConfig = Omit<GameConfig, "randomSeed" | "hostWho">;
-export interface ModSource extends z.infer<typeof modSchema> {}
-export interface PluginConfig extends z.output<typeof inlinePluginSchema> {}
-export interface Preset extends z.output<typeof presetSchema> {}
+export type ModSource = typeof modSchema.infer;
+export type Preset = typeof presetSchema.infer;
 export interface PluginContext {
   preset: Preset;
   baseVersion: Version;
   gameConfig: ProfileGameConfig;
 }
 
-export interface ProfileDeckConfig {
-  blacklist?: number[];
-  whitelist?: number[];
-}
+export type ProfileAssets = Pick<
+  AssetsManagerOption,
+  "version" | "customData" | "overrideData" | "officialDeckCompatible"
+>;
 
 export interface Profile {
   id: string;
   name: string;
   baseVersion: Version;
   officialDeckCompatible: boolean;
-  deck?: ProfileDeckConfig;
+  deck?: {
+    blacklist?: number[];
+    whitelist?: number[];
+  };
   gameConfig: ProfileGameConfig;
   versionBehavior: VersionBehavior;
   versionMap: Record<number, Version>;
   mods: ModSource[];
-  assets: Pick<
-    AssetsManagerOption,
-    "version" | "customData" | "overrideData" | "officialDeckCompatible"
-  >;
+  assets: ProfileAssets;
 }
 export interface ProfileSummary {
   id: string;
@@ -60,8 +58,14 @@ export interface ProfileSummary {
   profileHash: string;
   officialDeckCompatible: boolean;
 }
-export interface CompiledProfile {
-  profile: Profile;
-  summary: ProfileSummary;
+export interface ProfileDetail extends ProfileSummary {
+  assets: ProfileAssets;
+}
+export interface ProfileMeta {
+  readonly profile: Profile;
+  readonly summary: ProfileSummary;
+  readonly detail: ProfileDetail;
+}
+export interface CompiledProfile extends ProfileMeta {
   data: GameData;
 }

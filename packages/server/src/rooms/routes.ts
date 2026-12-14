@@ -1,0 +1,345 @@
+// Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
+import { type } from "arktype";
+import { findUserById, type Auth } from "../auth.ts";
+import type { Database } from "../db/client.ts";
+import { deckSchema, getUserDeck } from "../decks/routes.ts";
+import {
+  acceptsGzip,
+  createGuestId,
+  httpError,
+  isGuestId,
+  parseSchema,
+  unicodeLength,
+  validate,
+} from "../http.ts";
+import type { RoomManager } from "./manager.ts";
+import type { PlayerInfo, SSEPayload } from "./types.ts";
+
+// Keepalive ping interval (10 seconds to prevent proxy/gateway timeout)
+const PING_INTERVAL_MS = 10_000;
+const MAX_SSE_QUEUE = 64;
+
+const createRoomSchema = type({
+  "hostFirst?": "boolean",
+  "profileId?": "string",
+  "initTotalActionTime?": "0 <= number <= 300",
+  "rerollTime?": "25 <= number <= 300",
+  "roundTotalActionTime?": "0 <= number <= 300",
+  "actionTime?": "25 <= number <= 300",
+  "randomSeed?": "0 <= number <= 2147483546",
+  "watchable?": "boolean",
+  "private?": "boolean",
+  "allowGuest?": "boolean",
+});
+
+const userCreateRoomSchema = createRoomSchema.merge({
+  hostDeckId: "number.integer",
+});
+
+const guestJoinRoomSchema = type({
+  name: unicodeLength(1, 64),
+  deck: deckSchema,
+  "avatarUrl?": unicodeLength(1, 256).or("null"),
+});
+
+const guestCreateRoomSchema = createRoomSchema.merge(guestJoinRoomSchema);
+
+const userJoinRoomSchema = type({
+  deckId: "number.integer",
+});
+
+const playerActionResponseSchema = type({
+  id: "number.integer",
+  response: "string.base64",
+});
+
+const intParam = type("string.integer.parse");
+const playerIdParam = type("string").pipe((s) =>
+  isGuestId(s) ? s : intParam(s),
+);
+
+const roomParamSchema = type({ roomId: "string.integer.parse" });
+const playerParamSchema = roomParamSchema.merge({
+  targetPlayerId: playerIdParam,
+});
+
+export function createRoomsRoutes(deps: {
+  db: Database;
+  getUserApiUrl: string;
+  auth: Auth;
+  rooms: RoomManager;
+}) {
+  return new Hono()
+    .get("/", async (c) => {
+      const userId = await deps.auth.getUserId(c);
+      return c.json(deps.rooms.getAllRooms(userId === null));
+    })
+    .post("/", validate("json", type.unknown), async (c) => {
+      const payload = c.req.valid("json");
+      const userId = await deps.auth.getUserId(c);
+      if (userId !== null) {
+        const dto = parseSchema(userCreateRoomSchema, payload);
+        const player = await resolveUserPlayer(
+          deps.db,
+          deps.getUserApiUrl,
+          userId,
+          dto.hostDeckId,
+        );
+        return c.json({ room: await deps.rooms.createRoom(player, dto) }, 201);
+      }
+      const dto = parseSchema(guestCreateRoomSchema, payload);
+      const guest = createGuestPlayer(dto);
+      const room = await deps.rooms.createRoom(guest, dto);
+      return c.json(
+        {
+          accessToken: await deps.auth.signGuest(guest.id),
+          playerId: guest.id,
+          room,
+        },
+        201,
+      );
+    })
+    .get("/current", async (c) => {
+      const playerId = await deps.auth.getPlayerId(c);
+      return c.json(
+        playerId === null ? null : deps.rooms.currentRoom(playerId),
+      );
+    })
+    .get("/:roomId", validate("param", roomParamSchema), async (c) => {
+      const userId = await deps.auth.getUserId(c);
+      const room = deps.rooms.getRoom(c.req.valid("param").roomId);
+      if (userId === null && !room.config.allowGuest) {
+        throw httpError(401, "This room does not allow guests");
+      }
+      return c.json(room);
+    })
+    .get(
+      "/:roomId/gameLog",
+      deps.auth.requirePlayer,
+      validate("param", roomParamSchema),
+      async (c) => {
+        const gzippedRequest = acceptsGzip(c);
+        const { body, gzipped } = await deps.rooms.getRoomGameLog(
+          c.var.playerId,
+          c.req.valid("param").roomId,
+          gzippedRequest,
+        );
+        return c.body(
+          body,
+          200,
+          gzipped
+            ? {
+                "Content-Type": "application/json",
+                "Content-Encoding": "gzip",
+                Vary: "Accept-Encoding",
+              }
+            : { "Content-Type": "application/json" },
+        );
+      },
+    )
+    .delete(
+      "/:roomId",
+      deps.auth.requirePlayer,
+      validate("param", roomParamSchema),
+      (c) => {
+        deps.rooms.deleteRoom(c.var.playerId, c.req.valid("param").roomId);
+        return c.body(null, 200);
+      },
+    )
+    .post(
+      "/:roomId/players",
+      validate("param", roomParamSchema),
+      validate("json", type.unknown),
+      async (c) => {
+        const { roomId } = c.req.valid("param");
+        const payload = c.req.valid("json");
+        const userId = await deps.auth.getUserId(c);
+        if (userId !== null) {
+          const dto = parseSchema(userJoinRoomSchema, payload);
+          const player = await resolveUserPlayer(
+            deps.db,
+            deps.getUserApiUrl,
+            userId,
+            dto.deckId,
+          );
+          await deps.rooms.joinRoom(player, roomId);
+          return c.body(null, 201);
+        }
+        const dto = parseSchema(guestJoinRoomSchema, payload);
+        const guest = createGuestPlayer(dto);
+        await deps.rooms.joinRoom(guest, roomId);
+        return c.json(
+          {
+            accessToken: await deps.auth.signGuest(guest.id),
+            playerId: guest.id,
+          },
+          201,
+        );
+      },
+    )
+    .get(
+      "/:roomId/players/:targetPlayerId/notification",
+      validate("param", playerParamSchema),
+      async (c) => {
+        const { roomId, targetPlayerId } = c.req.valid("param");
+        const playerId = await deps.auth.getPlayerId(c);
+        const session = deps.rooms.watchPlayer(
+          roomId,
+          playerId,
+          targetPlayerId,
+        );
+        return streamNotification(c, session.subscribe, session.onDisconnect);
+      },
+    )
+    .post(
+      "/:roomId/players/:targetPlayerId/actionResponse",
+      deps.auth.requirePlayer,
+      validate("param", playerParamSchema),
+      validate("json", playerActionResponseSchema),
+      (c) => {
+        const { roomId, targetPlayerId } = c.req.valid("param");
+        if (c.var.playerId !== targetPlayerId) {
+          throw httpError(401, "You can only post your own action responses");
+        }
+        const { id, response } = c.req.valid("json");
+        deps.rooms.receivePlayerResponse(roomId, c.var.playerId, id, response);
+        return c.json({ message: "response received" }, 201);
+      },
+    )
+    .post(
+      "/:roomId/players/:targetPlayerId/giveUp",
+      deps.auth.requirePlayer,
+      validate("param", playerParamSchema),
+      (c) => {
+        const { roomId, targetPlayerId } = c.req.valid("param");
+        if (c.var.playerId !== targetPlayerId) {
+          throw httpError(401, "You can only give up your own game");
+        }
+        deps.rooms.receivePlayerGiveUp(roomId, c.var.playerId);
+        return c.json({ message: "given up" }, 201);
+      },
+    );
+}
+
+function createGuestPlayer(dto: typeof guestJoinRoomSchema.infer) {
+  return {
+    isGuest: true as const,
+    id: createGuestId(),
+    name: dto.name,
+    deck: dto.deck,
+    avatarUrl: dto.avatarUrl,
+  };
+}
+
+async function resolveUserPlayer(
+  db: Database,
+  getUserApiUrl: string,
+  userId: number,
+  deckId: number,
+): Promise<PlayerInfo> {
+  const [user, deck] = await Promise.all([
+    findUserById(db, getUserApiUrl, userId),
+    getUserDeck(db, userId, deckId),
+  ]);
+  if (user === null) {
+    throw httpError(404, `User ${userId} not found`);
+  }
+  if (deck === null) {
+    throw httpError(404, `Deck ${deckId} not found`);
+  }
+  return {
+    isGuest: false,
+    id: userId,
+    name: user.name ?? user.login,
+    deck,
+  };
+}
+
+function streamNotification(
+  c: Context,
+  subscribe: (
+    onEvent: (event: SSEPayload) => void,
+    onComplete: () => void,
+  ) => () => void,
+  onDisconnect: () => void,
+) {
+  c.header("X-Accel-Buffering", "no");
+  return streamSSE(c, async (stream) => {
+    const finished = Promise.withResolvers<void>();
+    let pending = Promise.resolve();
+    let queued = 0;
+    let stopped = false;
+    let id = 0;
+
+    const enqueue = (data: SSEPayload) => {
+      if (stopped) {
+        return;
+      }
+      // 防止僵尸慢连接在背压下无限堆积待发送事件
+      if (queued >= MAX_SSE_QUEUE) {
+        stopped = true;
+        finished.resolve();
+        return;
+      }
+      queued++;
+      pending = pending
+        .then(async () => {
+          if (!stopped) {
+            await stream.writeSSE({
+              data: JSON.stringify(data),
+              id: String(++id),
+            });
+          }
+        })
+        .catch((error) => {
+          stopped = true;
+          finished.reject(error);
+        })
+        .finally(() => {
+          queued--;
+        });
+    };
+
+    using cleanup = new DisposableStack();
+    cleanup.defer(() => {
+      stopped = true;
+      onDisconnect();
+    });
+    using _ping = setInterval(
+      () => enqueue({ type: "ping" }),
+      PING_INTERVAL_MS,
+    );
+
+    stream.onAbort(() => {
+      stopped = true;
+      finished.resolve();
+    });
+
+    if (stream.aborted) {
+      return;
+    }
+    cleanup.defer(
+      subscribe(enqueue, () => {
+        void pending.then(() => finished.resolve());
+      }),
+    );
+    await finished.promise;
+  });
+}

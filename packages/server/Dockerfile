@@ -8,10 +8,11 @@ RUN PUPPETEER_SKIP_DOWNLOAD=true pnpm install --frozen-lockfile && pnpm build:no
 RUN pnpm --filter @gi-tcg/server deploy --legacy --prod \
     --config.allowUnusedPatches=true --config.autoInstallPeers=false /deploy
 
-FROM node:26 AS deploy
+FROM node:26-slim AS deploy
 WORKDIR /app
 ENV NODE_ENV=production
+ENV MALLOC_ARENA_MAX=2
 COPY --from=build /deploy/ ./
 COPY --from=build /app/packages/web-client/dist/ ./public/
 
-CMD ["node", "--experimental-vm-modules", "--enable-source-maps", "--import", "./scripts/ts_preload.js", "src/main.ts"]
+CMD ["node", "--experimental-vm-modules", "--enable-source-maps", "src/main.ts"]
