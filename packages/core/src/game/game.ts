@@ -365,7 +365,7 @@ export class Game {
   private notifyOneImpl(who: 0 | 1, notification: StateNotification) {
     const playerIo = this.players[who].io;
     const stateMutations = notification.stateMutations
-      .map((m) => exposeMutation(who, m))
+      .map((m) => exposeMutation(notification.state.config, m, who))
       .filter((em): em is ExposedMutation => !!em);
     const state = exposeState(who, notification.state);
     state.player[0].status = this.players[0].status;
