@@ -907,16 +907,16 @@ define support {
   since "v7.3.0";
   cost DiceType.Hydro, 1;
   undiscoverable;
-  variable oppDrawnCount, 0;
+  variable oppPlayedCount, 0;
   on roll {
     :e.fixDice(DiceType.Hydro, 2);
     :e.fixDice(DiceType.Cryo, 2);
   };
-  // 实际统计此牌入场后敌方的抓牌数
-  on drawCard {
+  // 实际此牌入场后统计
+  on playCard {
     listenTo all;
     when :( :e.who !== :self.who );
-    :variables.oppDrawnCount++;
+    :variables.oppPlayedCount++;
   };
   on dealReaction {
     when :( :e.type === Reaction.Frozen );
@@ -928,10 +928,10 @@ define support {
   };
   on endPhase {
     :apply(DamageType.Cryo, $.opp.active);
-    if (:variables.oppDrawnCount < 2) {
+    if (:variables.oppPlayedCount < 2) {
       :heal(2, $.macros.myMostInjured);
     }
-    :variables.oppDrawnCount = 0;
+    :variables.oppPlayedCount = 0;
   };
 };
 
