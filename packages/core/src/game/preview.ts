@@ -31,6 +31,7 @@ import {
 import type { GameState } from "../base/state";
 import { SkillResolver } from "../engine/skill_resolver";
 import {
+  applyAutoSelectedDiceToAction,
   getActiveCharacterIndex,
   getEntityArea,
   type Writable,
@@ -46,21 +47,20 @@ import {
 } from "@gi-tcg/typings";
 import { exposeMutation } from "../io";
 import { DetailLogger } from "../log";
-import { getAsyncContextValue } from "../async_context";
+import { getAsyncContextValue, runWithAsyncContext } from "../async_context";
 import { type ImmediateOperations } from "../engine/primitive_operations";
 import { StateMutator } from "../engine/state_mutator";
+import type { PlayerConfig } from "./player";
 
 export type ModifiedActionInfo = ActionInfo & {
   /** Replayed when the player chooses this action. */
   eventArg: InstanceType<typeof GenericModifyActionEventArg>;
 };
 
-class PreviewSimulation implements Disposable {
-  private readonly logger = new DetailLogger();
-  private readonly previousPreviewLogger: DetailLogger | undefined;
-
+class PreviewSimulation {
+  readonly logger = new DetailLogger();
   private readonly mutator: StateMutator;
-  readonly imOps: ImmediateOperations;
+  private readonly imOps: ImmediateOperations;
   private readonly stateMutations: Mutation[] = [];
   private readonly exposedMutations: ExposedMutation[] = [];
   private aborted = false;
@@ -81,29 +81,132 @@ class PreviewSimulation implements Disposable {
         await this.previewEvent(...event);
       }
     }, "preview");
-    const asyncContext = getAsyncContextValue();
-    if (asyncContext) {
-      this.previousPreviewLogger = asyncContext.previewLogger;
-      asyncContext.previewLogger = this.logger;
-    }
   }
 
-  [Symbol.dispose]() {
-    const asyncContext = getAsyncContextValue();
-    if (asyncContext && asyncContext.previewLogger === this.logger) {
-      asyncContext.previewLogger = this.previousPreviewLogger;
+  /**
+   * - 对 actionInfo 应用 modifyAction
+   * - 判断角色技能的主要伤害目标
+   * - 判断使用手牌是否会被无效化
+   * - 附属预览结果
+   */
+  async previewAction(actionInfo: ActionInfo) {
+    // 预计算修改行动信息专用的 EventArg
+    const precalcArg = new GenericModifyActionEventArg(this.state, actionInfo);
+    const { who } = actionInfo;
+    await this.precalculateEvent("modifyAction0", precalcArg);
+    await this.precalculateEvent("modifyAction1", precalcArg);
+    await this.precalculateEvent("modifyAction2", precalcArg);
+    await this.precalculateEvent("modifyAction3", precalcArg);
+    await this.precalculateEvent("modifyAction4", precalcArg);
+    const modifiedAction: Writable<WithActionDetail<ActionInfoBase>> =
+      precalcArg.action;
+
+    const player = () => this.state.players[who];
+    const activeCh = () =>
+      player().characters[getActiveCharacterIndex(player())];
+    switch (modifiedAction.type) {
+      case "useSkill": {
+        const skillInfo = modifiedAction.skill;
+        const callerArea = getEntityArea(this.state, activeCh().id);
+        await this.previewEvent(
+          "onBeforeUseSkill",
+          new UseSkillEventArg(this.state, callerArea, modifiedAction.skill),
+        );
+        const skillArg: InitiativeSkillEventArg = {
+          targets: modifiedAction.targets,
+        };
+        await this.previewSkill(skillInfo, skillArg);
+        await this.previewEvent(
+          "onUseSkill",
+          new UseSkillEventArg(this.state, callerArea, modifiedAction.skill),
+        );
+        modifiedAction.mainDamageTargetId = this.getMainDamageTargetId();
+        break;
+      }
+      case "playCard": {
+        const card = modifiedAction.skill.caller;
+        if ((modifiedAction.cost.get(DiceType.Legend) ?? 0) > 0) {
+          this.mutate({
+            type: "setPlayerFlag",
+            who,
+            flagName: "legendUsed",
+            value: true,
+          });
+        }
+        await this.previewEvent(
+          "onBeforePlayCard",
+          new PlayCardEventArg(this.state, modifiedAction),
+        );
+        if (modifiedAction.willBeEffectless) {
+          this.mutate({
+            type: "removeEntity",
+            from: { who, type: "hands", cardId: card.id },
+            oldState: card,
+            reason: "eventCardPlayNoEffect",
+          });
+        } else {
+          const arg = { targets: modifiedAction.targets };
+          await this.previewSkill(modifiedAction.skill, arg);
+        }
+        await this.previewEvent(
+          "onPlayCard",
+          new PlayCardEventArg(this.state, modifiedAction),
+        );
+        break;
+      }
+      case "switchActive": {
+        await this.imOps.switchActive(who, modifiedAction.to);
+        break;
+      }
+      case "elementalTuning": {
+        const card = modifiedAction.card;
+        const tuneCardEventArg = new DisposeEventArg(
+          this.state,
+          card,
+          "elementalTuning",
+          { who, type: "hands", cardId: card.id },
+          null,
+        );
+        this.mutate({
+          type: "removeEntity",
+          from: { who, type: "hands", cardId: card.id },
+          oldState: card,
+          reason: "elementalTuning",
+        });
+        await this.previewEvent("onDispose", tuneCardEventArg);
+        break;
+      }
+      case "declareEnd": {
+        this.mutate({
+          type: "setPlayerFlag",
+          who,
+          flagName: "declaredEnd",
+          value: true,
+        });
+        await this.previewEvent(
+          "onDeclareEnd",
+          new PlayerEventArg(this.state, who),
+        );
+        break;
+      }
     }
+    await this.previewEvent(
+      "onAction",
+      new ActionEventArg(this.state, modifiedAction),
+    );
+    modifiedAction.preview = this.getPreviewData();
+    return modifiedAction;
   }
 
-  get state() {
+  private get state() {
     return this.mutator.state;
   }
 
-  mutate(mutation: Mutation) {
+  private mutate(mutation: Mutation) {
     this.mutator.mutate(mutation);
   }
 
-  async previewSkill(
+  private async previewSkill(
     skillInfo: InitiativeSkillInfo,
     arg: InitiativeSkillEventArg,
   ) {
@@ -125,7 +228,7 @@ class PreviewSimulation implements Disposable {
       }
     }
   }
-  async previewEvent(...event: EventOrRequest) {
+  private async previewEvent(...event: EventOrRequest) {
     if (this.aborted) {
       return;
     }
@@ -144,7 +247,7 @@ class PreviewSimulation implements Disposable {
       }
     }
   }
-  async precalculateEvent(...event: EventOrRequest) {
+  private async precalculateEvent(...event: EventOrRequest) {
     const mode = "precalculate";
     this.logger.environment = mode;
     const skillResolver = new SkillResolver(this.mutator, mode);
@@ -159,7 +262,7 @@ class PreviewSimulation implements Disposable {
     }
   }
 
-  getMainDamageTargetId(): number | undefined {
+  private getMainDamageTargetId(): number | undefined {
     for (const em of this.exposedMutations) {
       if (em.$case === "damage" && em.isSkillMainDamage) {
         return em.targetId;
@@ -167,7 +270,7 @@ class PreviewSimulation implements Disposable {
     }
   }
 
-  getPreviewData(): PreviewData[] {
+  private getPreviewData(): PreviewData[] {
     const result: ExposedMutation[] = [];
     const newActives = new Map<0 | 1, ExposedMutation>();
     for (const em of this.exposedMutations) {
@@ -248,141 +351,32 @@ class PreviewSimulation implements Disposable {
   }
 }
 
-/**
- * - 对 actionInfo 应用 modifyAction
- * - 判断角色技能的主要伤害目标
- * - 判断使用手牌是否会被无效化
- * - 附属预览结果
- */
-export class ActionPreviewer {
-  constructor(
-    private readonly originalState: GameState,
-    private readonly who: 0 | 1,
-    private readonly skipError: boolean,
-  ) {}
+interface PreviewOptions {
+  skipError: boolean;
+  playerConfig: Readonly<PlayerConfig>;
+}
 
-  async modifyAndPreview(actionInfo: ActionInfo): Promise<ModifiedActionInfo> {
-    // 预计算修改行动信息，对局实际执行时会重新结算这些修改事件。
-    const precalcArg = new GenericModifyActionEventArg(
-      this.originalState,
-      actionInfo,
-    );
-    const actualArg = new GenericModifyActionEventArg(
-      this.originalState,
-      actionInfo,
-    );
-    if (actionInfo.validity !== ActionValidity.VALID) {
-      return {
-        ...actionInfo,
-        eventArg: actualArg,
-      };
-    }
-    using sim = new PreviewSimulation(this.originalState, this.skipError);
-    await sim.precalculateEvent("modifyAction0", precalcArg);
-    await sim.precalculateEvent("modifyAction1", precalcArg);
-    await sim.precalculateEvent("modifyAction2", precalcArg);
-    await sim.precalculateEvent("modifyAction3", precalcArg);
-    await sim.precalculateEvent("modifyAction4", precalcArg);
-    const modifiedAction: Writable<WithActionDetail<ActionInfoBase>> =
-      precalcArg.action;
-
-    const player = () => sim.state.players[this.who];
-    const activeCh = () =>
-      player().characters[getActiveCharacterIndex(player())];
-    switch (modifiedAction.type) {
-      case "useSkill": {
-        const skillInfo = modifiedAction.skill;
-        const callerArea = getEntityArea(sim.state, activeCh().id);
-        await sim.previewEvent(
-          "onBeforeUseSkill",
-          new UseSkillEventArg(sim.state, callerArea, modifiedAction.skill),
-        );
-        const skillArg: InitiativeSkillEventArg = {
-          targets: modifiedAction.targets,
-        };
-        await sim.previewSkill(skillInfo, skillArg);
-        await sim.previewEvent(
-          "onUseSkill",
-          new UseSkillEventArg(sim.state, callerArea, modifiedAction.skill),
-        );
-        modifiedAction.mainDamageTargetId = sim.getMainDamageTargetId();
-        break;
-      }
-      case "playCard": {
-        const card = modifiedAction.skill.caller;
-        if ((modifiedAction.cost.get(DiceType.Legend) ?? 0) > 0) {
-          sim.mutate({
-            type: "setPlayerFlag",
-            who: this.who,
-            flagName: "legendUsed",
-            value: true,
-          });
-        }
-        await sim.previewEvent(
-          "onBeforePlayCard",
-          new PlayCardEventArg(sim.state, modifiedAction),
-        );
-        if (modifiedAction.willBeEffectless) {
-          sim.mutate({
-            type: "removeEntity",
-            from: { who: this.who, type: "hands", cardId: card.id },
-            oldState: card,
-            reason: "eventCardPlayNoEffect",
-          });
-        } else {
-          const arg = { targets: modifiedAction.targets };
-          await sim.previewSkill(modifiedAction.skill, arg);
-        }
-        await sim.previewEvent(
-          "onPlayCard",
-          new PlayCardEventArg(sim.state, modifiedAction),
-        );
-        break;
-      }
-      case "switchActive": {
-        await sim.imOps.switchActive(this.who, modifiedAction.to);
-        break;
-      }
-      case "elementalTuning": {
-        const card = modifiedAction.card;
-        const tuneCardEventArg = new DisposeEventArg(
-          sim.state,
-          card,
-          "elementalTuning",
-          { who: this.who, type: "hands", cardId: card.id },
-          null,
-        );
-        sim.mutate({
-          type: "removeEntity",
-          from: { who: this.who, type: "hands", cardId: card.id },
-          oldState: card,
-          reason: "elementalTuning",
-        });
-        await sim.previewEvent("onDispose", tuneCardEventArg);
-        break;
-      }
-      case "declareEnd": {
-        sim.mutate({
-          type: "setPlayerFlag",
-          who: this.who,
-          flagName: "declaredEnd",
-          value: true,
-        });
-        await sim.previewEvent(
-          "onDeclareEnd",
-          new PlayerEventArg(sim.state, this.who),
-        );
-        break;
-      }
-    }
-    await sim.previewEvent(
-      "onAction",
-      new ActionEventArg(sim.state, modifiedAction),
-    );
-    return {
-      ...modifiedAction,
-      eventArg: actualArg,
-      preview: sim.getPreviewData(),
-    };
+export async function modifyAndPreview(
+  state: GameState,
+  actionInfo: ActionInfo,
+  { skipError, playerConfig }: PreviewOptions,
+): Promise<ModifiedActionInfo> {
+  const { who } = actionInfo;
+  const initialPlayerState = state.players[who];
+  const eventArg = new GenericModifyActionEventArg(state, actionInfo);
+  if (actionInfo.validity !== ActionValidity.VALID) {
+    return { ...actionInfo, eventArg };
   }
+  const sim = new PreviewSimulation(state, skipError);
+  const context = getAsyncContextValue();
+  // 我们在 Promise.all 里，所以要新建 context 避免 logger 串了
+  const modifiedAction = await runWithAsyncContext(
+    { ...context, previewLogger: sim.logger },
+    () => sim.previewAction(actionInfo),
+  );
+  return applyAutoSelectedDiceToAction(
+    { ...modifiedAction, eventArg },
+    initialPlayerState,
+    playerConfig,
+  );
 }
