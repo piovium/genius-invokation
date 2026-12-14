@@ -1,5 +1,5 @@
 [commit]
-conventional_commits = true
+message_pattern = '^(feat|fix|build|chore|ci|docs|style|refactor|perf|test|revert)(\([^()\r\n]+\))?!?: \S.*$'
 require_signed_off_by = true
 ai_attribution = "disclose"
 
