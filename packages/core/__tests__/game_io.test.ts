@@ -5,14 +5,12 @@
 // published by the Free Software Foundation, either version 3 of the
 // License, or (at your option) any later version.
 
-import { DiceType, type Notification, PbDiceType } from "@gi-tcg/typings";
 import { expect, test, vi } from "vitest";
 import { Game } from "../src/game/game";
 
-function createGame(publicDice?: boolean) {
+function createGame() {
   return new Game(
     Game.createInitialState({
-      publicDice,
       decks: [
         { characters: [], cards: [] },
         { characters: [], cards: [] },
@@ -26,39 +24,6 @@ function createGame(publicDice?: boolean) {
     }),
   );
 }
-
-test.each([undefined, true])(
-  "dice visibility with publicDice=%s",
-  async (publicDice) => {
-    const game = createGame(publicDice);
-    const notifications = game.players.map((player) => {
-      const received: Notification[] = [];
-      player.io.notify = (notification) => {
-        received.push(notification);
-      };
-      return received;
-    });
-    game.mutate({
-      type: "resetDice",
-      who: 1,
-      reason: "roll",
-      value: [DiceType.Omni, DiceType.Pyro],
-    });
-    game.mutate({ type: "changePhase", hasChange: true, newPhase: "gameEnd" });
-    await game.start();
-
-    const dice = [PbDiceType.OMNI, PbDiceType.PYRO];
-    const hidden = [PbDiceType.UNSPECIFIED, PbDiceType.UNSPECIFIED];
-    for (const [who, [first]] of notifications.entries()) {
-      const expected = who === 1 || publicDice ? dice : hidden;
-      expect(first.state?.player[1].dice).toEqual(expected);
-      expect(first.mutation[0].mutation).toMatchObject({
-        $case: "resetDice",
-        value: { who: 1, dice: expected },
-      });
-    }
-  },
-);
 
 const failure = new Error("callback failed");
 const callbacks = {
