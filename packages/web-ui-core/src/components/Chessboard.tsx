@@ -1328,7 +1328,7 @@ export function Chessboard(props: ChessboardProps) {
     () => props.data.state.player[flip(props.who)].dice as DiceType[],
   );
   const showOppDice = createMemo(
-    () => !!props.opp || oppDice().some((die) => !die),
+    () => !!props.opp || oppDice().some(Boolean),
   );
   const findSkillStep = (
     steps: ActionStep[],
