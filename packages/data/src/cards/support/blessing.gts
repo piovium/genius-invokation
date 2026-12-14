@@ -912,7 +912,7 @@ define support {
     :e.fixDice(DiceType.Hydro, 2);
     :e.fixDice(DiceType.Cryo, 2);
   };
-  // 实际统计此牌入场后敌方的抓牌数，在结束阶段结算后清零。
+  // 实际统计此牌入场后敌方的抓牌数
   on drawCard {
     listenTo all;
     when :( :e.who !== :self.who );

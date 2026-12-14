@@ -139,7 +139,6 @@ define combatStatus {
 define combatStatus {
   id 112174 as GravityInterference;
   since "v7.3.0";
-  // 未触发时保留至下回合，重复获得不会叠加。
   once reaction {
     listenTo all;
     when :(
