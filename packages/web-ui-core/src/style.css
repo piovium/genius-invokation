@@ -775,15 +775,21 @@
     );
   }
 
-  /* Merge Chessboard */
-  &[data-has-opp-chessboard] {
+  &:has(.dice-bar-opp) {
     .dice-bar-my {
       margin-right: 3.5rem;
-      margin-top: 8.5rem;
     }
 
     .dice-panel {
       margin-right: 1.25rem;
+    }
+  }
+
+  /* Merge Chessboard */
+  &[data-has-opp-chessboard] {
+    .dice-bar-my,
+    .dice-bar-opp {
+      margin-top: 8.5rem;
     }
 
     .info-dice-count,

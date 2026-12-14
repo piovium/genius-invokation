@@ -61,6 +61,7 @@ export interface GameConfig {
   readonly adventureSpotCandidatesCount: number;
   readonly initialDiceCount: number;
   readonly maxDiceCount: number;
+  readonly publicDice: boolean;
   /**
    * modifyAction 级联结算过程中所选骰子已被意外消耗时的处理方式。
    *
@@ -84,6 +85,7 @@ export const getDefaultGameConfig = (): GameConfig => ({
   initialDiceCount: 8,
   initialHandsCount: 5,
   maxDiceCount: 16,
+  publicDice: false,
   maxHandsCount: 10,
   maxPileCount: 200,
   maxRoundsCount: 15,

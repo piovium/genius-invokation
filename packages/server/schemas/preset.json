@@ -203,6 +203,9 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
+        "publicDice": {
+          "type": "boolean"
+        },
         "randomElementIncludesOmni": {
           "type": "boolean"
         },

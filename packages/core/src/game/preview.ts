@@ -325,7 +325,7 @@ class PreviewSimulation {
         case "createEntity":
         case "moveEntity":
         case "removeEntity": {
-          const em = exposeMutation(0, m);
+          const em = exposeMutation(this.state.config, m);
           if (em) {
             result.push(em);
           }
@@ -342,7 +342,7 @@ class PreviewSimulation {
         ...newAlive.values(),
         ...newVisibleVar.values(),
       ]
-        .map((m) => exposeMutation(0, m))
+        .map((m) => exposeMutation(this.state.config, m))
         .filter((em) => em !== null),
     );
     return result.map((r) => ({

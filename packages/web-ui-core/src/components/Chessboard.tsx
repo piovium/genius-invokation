@@ -1327,6 +1327,9 @@ export function Chessboard(props: ChessboardProps) {
   const oppDice = createMemo(
     () => props.data.state.player[flip(props.who)].dice as DiceType[],
   );
+  const showOppDice = createMemo(
+    () => !!props.opp || oppDice().some(Boolean),
+  );
   const findSkillStep = (
     steps: ActionStep[],
     id: SkillInfo["id"],
@@ -1950,9 +1953,9 @@ export function Chessboard(props: ChessboardProps) {
               onClick={onSkillClick}
               shown={showSkillButtons()}
             />
-            <Show when={props.opp}>
+            <Show when={showOppDice()}>
               <DiceBar
-                class="self-start justify-self-end mt-34 mr-5 z-1"
+                class="self-start justify-self-end mt-13 mr-5 z-1 dice-bar-opp"
                 opp
                 dice={oppDice()}
                 selectedDice={[]}
@@ -1960,6 +1963,8 @@ export function Chessboard(props: ChessboardProps) {
                 state={dicePanelState()}
                 spectatorMode={props.spectatorMode}
               />
+            </Show>
+            <Show when={props.opp}>
               <SkillButtonGroup
                 class="self-start justify-self-end mt-12 mr-6 z-2"
                 skills={oppSkills()}
