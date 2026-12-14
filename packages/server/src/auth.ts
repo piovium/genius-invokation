@@ -20,16 +20,10 @@ import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { sign, verify } from "hono/jwt";
 import type { JWTPayload } from "hono/utils/jwt/types";
-import { z } from "zod";
+import { type } from "arktype";
 import type { Database } from "./db/client.ts";
 import { users } from "./db/schema.ts";
-import {
-  httpError,
-  intParam,
-  isGuestId,
-  unicodeLength,
-  validate,
-} from "./http.ts";
+import { httpError, isGuestId, unicodeLength, validate } from "./http.ts";
 
 const JWT_ALG = "HS256";
 const JWT_EXPIRATION_SECONDS = 42 * 24 * 60 * 60;
@@ -64,16 +58,13 @@ const gitHubUserCache = new Map<
   { expiresAt: number; data: GitHubUserResponse }
 >();
 
-const githubCallbackSchema = z.object({ code: z.string().min(1) });
-const userIdParamSchema = z.object({ id: intParam });
-const updateUserInfoSchema = z.object({
-  chessboardColor: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .nullable()
-    .optional(),
-  name: unicodeLength(1, 64).optional(),
-});
+const githubCallbackSchema = type({ code: "string > 0" });
+const userIdParamSchema = type({ id: "string.integer.parse" });
+const updateUserInfoSchema = type({
+  "+": "delete",
+  "chessboardColor?": "/^#[0-9a-fA-F]{6}$/ | null",
+  "name?": unicodeLength(1, 64),
+}).narrow((v, ctx) => !Array.isArray(v) || ctx.mustBe("an object"));
 
 const isUserJwtPayload = (
   payload: JWTPayload,

@@ -17,13 +17,12 @@
 import type { Deck } from "@gi-tcg/typings";
 import { and, count, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { z } from "zod";
+import { type } from "arktype";
 import type { Auth } from "../auth.ts";
 import type { Database } from "../db/client.ts";
 import { decks } from "../db/schema.ts";
 import {
   httpError,
-  intParam,
   paginationSchema,
   unicodeLength,
   validate,
@@ -36,26 +35,36 @@ import {
   filterDecksForProfile,
 } from "./verification.ts";
 
-export const deckSchema = z.object({
-  characters: z.array(z.int().positive()).length(3),
-  cards: z.array(z.int().positive()).length(30),
+export const deckSchema = type({
+  characters: "(number.integer > 0)[] == 3",
+  cards: "(number.integer > 0)[] == 30",
 });
 
-const createDeckSchema = deckSchema.extend({
+const createDeckSchema = deckSchema.merge({
   name: unicodeLength(1, 64),
 });
 
-const updateDeckSchema = createDeckSchema.partial();
-
-const queryDecksSchema = paginationSchema.extend({
-  profileId: z.string().optional(),
+const updateDeckSchema = createDeckSchema.partial().narrow((deck, ctx) => {
+  if (Array.isArray(deck)) {
+    return ctx.mustBe("an object");
+  }
+  return (
+    Boolean(deck.characters) === Boolean(deck.cards) ||
+    ctx.reject({
+      message: "characters and cards must be provided together",
+    })
+  );
 });
 
-const deckParamSchema = z.object({ deckId: intParam });
+const queryDecksSchema = paginationSchema.merge({
+  "profileId?": "string",
+});
 
-const filterDecksSchema = z.object({
-  profileId: z.string(),
-  decks: z.array(deckSchema),
+const deckParamSchema = type({ deckId: "string.integer.parse" });
+
+const filterDecksSchema = type({
+  profileId: "string",
+  decks: deckSchema.array(),
 });
 
 export async function getUserDeck(
@@ -162,12 +171,6 @@ export function createDecksRoutes(deps: {
       validate("json", updateDeckSchema),
       async (c) => {
         const deck = c.req.valid("json");
-        if (Boolean(deck.characters) !== Boolean(deck.cards)) {
-          throw httpError(
-            400,
-            "characters and cards must be provided together",
-          );
-        }
         const { code, requiredVersion } =
           deck.characters && deck.cards
             ? await encodeVerifiedDeck({

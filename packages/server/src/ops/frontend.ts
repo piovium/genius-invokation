@@ -46,7 +46,7 @@ async function createAssetHandler(
     c.header("Content-Type", type);
     if (compressed) {
       c.header("Vary", "Accept-Encoding");
-      if (acceptsGzip(c.req.header("Accept-Encoding"))) {
+      if (acceptsGzip(c)) {
         c.header("Content-Encoding", "gzip");
         c.header("ETag", weakTag);
         return c.body(compressed);

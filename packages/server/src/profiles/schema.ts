@@ -11,86 +11,123 @@
 // GNU Affero General Public License for more details.
 //
 // You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { z } from "zod";
-import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
+import {
+  CURRENT_VERSION,
+  VERSIONS,
+  type Version,
+  type VersionBehavior,
+} from "@gi-tcg/core";
+import { scope, type } from "arktype";
 import type { ProfileGameConfig } from "./types.ts";
-import type { VersionBehavior } from "@gi-tcg/core";
 
-const versionSchema = z
-  .union([z.enum(VERSIONS), z.literal("latest")])
-  .transform((version) => (version === "latest" ? CURRENT_VERSION : version));
-const nonnegativeInteger = z.int().nonnegative();
-const configSchema = z
-  .strictObject({
-    initialHandsCount: nonnegativeInteger,
-    maxHandsCount: nonnegativeInteger,
-    maxPileCount: nonnegativeInteger,
-    maxRoundsCount: nonnegativeInteger,
-    maxSupportsCount: nonnegativeInteger,
-    maxSummonsCount: nonnegativeInteger,
-    adventureSpotCandidatesCount: nonnegativeInteger,
-    initialDiceCount: nonnegativeInteger,
-    maxDiceCount: nonnegativeInteger,
-    randomElementIncludesOmni: z.boolean(),
-    unexpectedInsufficientDice: z.enum(["throw", "skipConsume", "skipAction"]),
-  } satisfies Record<keyof ProfileGameConfig, z.ZodTypeAny>)
-  .partial();
-const behaviorSchema = z
-  .strictObject({
-    defaultRecreateBehavior: z.enum(["overwrite", "takeMax"]),
-    foodOmitInjuredOnly: z.boolean(),
-    discardMaxCostHandsAbortPreview: z.boolean(),
-    diceCostApplyAttachments: z.boolean(),
-  } satisfies Record<keyof VersionBehavior, z.ZodTypeAny>)
-  .extend({
-    base: versionSchema,
-  })
-  .strict()
-  .partial();
+const profiles = scope(
+  {
+    version: type
+      .enumerated(...VERSIONS, "latest")
+      .pipe((v) => (v === "latest" ? CURRENT_VERSION : v)),
+    nonnegativeInt: "number.integer >= 0 & number.safe",
+    positiveInt: "number.integer > 0 & number.safe",
+    Json: "string | number | boolean | null | Json[] | Record<string, Json>",
+    config: {
+      "+": "reject",
+      "initialHandsCount?": "nonnegativeInt",
+      "maxHandsCount?": "nonnegativeInt",
+      "maxPileCount?": "nonnegativeInt",
+      "maxRoundsCount?": "nonnegativeInt",
+      "maxSupportsCount?": "nonnegativeInt",
+      "maxSummonsCount?": "nonnegativeInt",
+      "adventureSpotCandidatesCount?": "nonnegativeInt",
+      "initialDiceCount?": "nonnegativeInt",
+      "maxDiceCount?": "nonnegativeInt",
+      "randomElementIncludesOmni?": "boolean",
+      "unexpectedInsufficientDice?": "'throw' | 'skipConsume' | 'skipAction'",
+    },
+    behavior: {
+      "+": "reject",
+      "base?": "version",
+      "defaultRecreateBehavior?": "'overwrite' | 'takeMax'",
+      "foodOmitInjuredOnly?": "boolean",
+      "discardMaxCostHandsAbortPreview?": "boolean",
+      "diceCostApplyAttachments?": "boolean",
+    },
+    versionMap: [
+      {
+        "+": "reject",
+        "[/^[1-9]\\d*$/]": "version",
+      },
+      ":",
+      (v, ctx) =>
+        (!Array.isArray(v) &&
+          Object.keys(v).every((id) => Number.isSafeInteger(Number(id)))) ||
+        ctx.mustBe("a version map with safe integer IDs"),
+    ],
+    mod: {
+      "+": "reject",
+      "fileUri?": "string",
+      content: "string",
+    },
+    // Static keyword IDs may be negative; arbitrary fields must remain JSON data.
+    override: [
+      {
+        id: "number.integer & number.safe",
+        "[string]": "Json",
+      },
+      ":",
+      (v, ctx) => !Array.isArray(v) || ctx.mustBe("an object"),
+    ],
+    overrides: [
+      "override | override[]",
+      "=>",
+      (v) => (Array.isArray(v) ? v : [v]),
+    ],
+    inlinePlugin: {
+      "+": "reject",
+      "$schema_version?": "1",
+      "name?": "string",
+      "version_maps?": "(string | versionMap)[]",
+      "mods?": "(string | mod)[]",
+      "static_data_overrides?": "(string | override | override[])[]",
+    },
+    plugin: {
+      "...": "inlinePlugin",
+      "+": "reject",
+      $schema_version: "1",
+    },
+    preset: {
+      "+": "reject",
+      $schema_version: "1",
+      id: "/^[\\w.-]+\\/[\\w.-]+$/",
+      "name?": "string",
+      "version?": "version",
+      "deck?": {
+        "+": "reject",
+        "blacklist?": "positiveInt[]",
+        "whitelist?": "positiveInt[]",
+      },
+      "version_behavior?": "behavior",
+      "config?": "config",
+      "plugins?": "(string | inlinePlugin)[]",
+    },
+  },
+  { exactOptionalPropertyTypes: false },
+).export();
 
-export const versionMapSchema = z.record(
-  z
-    .string()
-    .regex(/^[1-9]\d*$/)
-    .refine((id) => Number.isSafeInteger(Number(id))),
-  versionSchema,
-);
-export const modSchema = z.strictObject({
-  fileUri: z.string().optional(),
-  content: z.string(),
-});
-// Static keyword IDs may be negative; arbitrary fields must remain JSON data.
-const overrideSchema = z.object({ id: z.int() }).catchall(z.json());
-export const overridesSchema = z.union([
-  z.array(overrideSchema),
-  overrideSchema.transform((override) => [override]),
-]);
-export const inlinePluginSchema = z.strictObject({
-  $schema_version: z.literal(1).optional(),
-  name: z.string().optional(),
-  version_maps: z.array(z.union([z.string(), versionMapSchema])).optional(),
-  mods: z.array(z.union([z.string(), modSchema])).optional(),
-  static_data_overrides: z
-    .array(z.union([z.string(), overrideSchema, z.array(overrideSchema)]))
-    .optional(),
-});
-export const pluginSchema = inlinePluginSchema.extend({
-  $schema_version: z.literal(1),
-});
-export const presetSchema = z.strictObject({
-  $schema_version: z.literal(1),
-  id: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-  name: z.string().optional(),
-  version: versionSchema.optional(),
-  deck: z
-    .strictObject({
-      blacklist: z.array(z.int().positive()).optional(),
-      whitelist: z.array(z.int().positive()).optional(),
-    })
-    .optional(),
-  version_behavior: behaviorSchema.optional(),
-  config: configSchema.optional(),
-  plugins: z.array(z.union([z.string(), inlinePluginSchema])).optional(),
-});
+// Ensure config and behavior stay in lockstep with @gi-tcg/core types.
+type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const _checkCoreSchemas: [
+  Exact<Required<typeof profiles.config.infer>, ProfileGameConfig>,
+  Exact<
+    Required<typeof profiles.behavior.infer>,
+    VersionBehavior & { base: Version }
+  >,
+] = [true, true];
+void _checkCoreSchemas;
+
+export const versionMapSchema = profiles.versionMap;
+export const modSchema = profiles.mod;
+export const overridesSchema = profiles.overrides;
+export const inlinePluginSchema = profiles.inlinePlugin;
+export const pluginSchema = profiles.plugin;
+export const presetSchema = profiles.preset;

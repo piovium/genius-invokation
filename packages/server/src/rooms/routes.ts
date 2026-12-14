@@ -16,7 +16,7 @@
 
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import { z } from "zod";
+import { type } from "arktype";
 import { findUserById, type Auth } from "../auth.ts";
 import type { Database } from "../db/client.ts";
 import { deckSchema, getUserDeck } from "../decks/routes.ts";
@@ -24,7 +24,6 @@ import {
   acceptsGzip,
   createGuestId,
   httpError,
-  intParam,
   isGuestId,
   parseSchema,
   unicodeLength,
@@ -37,46 +36,47 @@ import type { PlayerInfo, SSEPayload } from "./types.ts";
 const PING_INTERVAL_MS = 10_000;
 const MAX_SSE_QUEUE = 64;
 
-const createRoomSchema = z.object({
-  hostFirst: z.boolean().optional(),
-  profileId: z.string().optional(),
-  initTotalActionTime: z.number().min(0).max(300).optional(),
-  rerollTime: z.number().min(25).max(300).optional(),
-  roundTotalActionTime: z.number().min(0).max(300).optional(),
-  actionTime: z.number().min(25).max(300).optional(),
-  randomSeed: z.number().min(0).max(2147483546).optional(),
-  watchable: z.boolean().optional(),
-  private: z.boolean().optional(),
-  allowGuest: z.boolean().optional(),
+const createRoomSchema = type({
+  "hostFirst?": "boolean",
+  "profileId?": "string",
+  "initTotalActionTime?": "0 <= number <= 300",
+  "rerollTime?": "25 <= number <= 300",
+  "roundTotalActionTime?": "0 <= number <= 300",
+  "actionTime?": "25 <= number <= 300",
+  "randomSeed?": "0 <= number <= 2147483546",
+  "watchable?": "boolean",
+  "private?": "boolean",
+  "allowGuest?": "boolean",
 });
 
-const userCreateRoomSchema = createRoomSchema.extend({
-  hostDeckId: z.int(),
+const userCreateRoomSchema = createRoomSchema.merge({
+  hostDeckId: "number.integer",
 });
 
-const guestJoinRoomSchema = z.object({
+const guestJoinRoomSchema = type({
   name: unicodeLength(1, 64),
   deck: deckSchema,
-  avatarUrl: unicodeLength(1, 256).nullable().optional(),
+  "avatarUrl?": unicodeLength(1, 256).or("null"),
 });
 
-const guestCreateRoomSchema = createRoomSchema.extend(
-  guestJoinRoomSchema.shape,
+const guestCreateRoomSchema = createRoomSchema.merge(guestJoinRoomSchema);
+
+const userJoinRoomSchema = type({
+  deckId: "number.integer",
+});
+
+const playerActionResponseSchema = type({
+  id: "number.integer",
+  response: "string.base64",
+});
+
+const intParam = type("string.integer.parse");
+const playerIdParam = type("string").pipe((s) =>
+  isGuestId(s) ? s : intParam(s),
 );
 
-const userJoinRoomSchema = z.object({
-  deckId: z.int(),
-});
-
-const playerActionResponseSchema = z.object({
-  id: z.int(),
-  response: z.base64(),
-});
-
-const playerIdParam = z.union([intParam, z.string().refine(isGuestId)]);
-
-const roomParamSchema = z.object({ roomId: intParam });
-const playerParamSchema = roomParamSchema.extend({
+const roomParamSchema = type({ roomId: "string.integer.parse" });
+const playerParamSchema = roomParamSchema.merge({
   targetPlayerId: playerIdParam,
 });
 
@@ -91,7 +91,7 @@ export function createRoomsRoutes(deps: {
       const userId = await deps.auth.getUserId(c);
       return c.json(deps.rooms.getAllRooms(userId === null));
     })
-    .post("/", validate("json", z.unknown()), async (c) => {
+    .post("/", validate("json", type.unknown), async (c) => {
       const payload = c.req.valid("json");
       const userId = await deps.auth.getUserId(c);
       if (userId !== null) {
@@ -135,7 +135,7 @@ export function createRoomsRoutes(deps: {
       deps.auth.requirePlayer,
       validate("param", roomParamSchema),
       async (c) => {
-        const gzippedRequest = acceptsGzip(c.req.header("Accept-Encoding"));
+        const gzippedRequest = acceptsGzip(c);
         const { body, gzipped } = await deps.rooms.getRoomGameLog(
           c.var.playerId,
           c.req.valid("param").roomId,
@@ -166,7 +166,7 @@ export function createRoomsRoutes(deps: {
     .post(
       "/:roomId/players",
       validate("param", roomParamSchema),
-      validate("json", z.unknown()),
+      validate("json", type.unknown),
       async (c) => {
         const { roomId } = c.req.valid("param");
         const payload = c.req.valid("json");
@@ -238,7 +238,7 @@ export function createRoomsRoutes(deps: {
     );
 }
 
-function createGuestPlayer(dto: z.output<typeof guestJoinRoomSchema>) {
+function createGuestPlayer(dto: typeof guestJoinRoomSchema.infer) {
   return {
     isGuest: true as const,
     id: createGuestId(),

@@ -17,12 +17,13 @@
 import console from "node:console";
 import { randomBytes } from "node:crypto";
 import { STATUS_CODES } from "node:http";
+import { type } from "arktype";
 import { DrizzleQueryError } from "drizzle-orm";
-import type { ErrorHandler, ValidationTargets } from "hono";
+import type { Context, ErrorHandler, ValidationTargets } from "hono";
+import { accepts } from "hono/accepts";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { validator } from "hono/validator";
-import { z } from "zod";
 
 export function httpError(status: ContentfulStatusCode, message?: string) {
   return new HTTPException(status, { message });
@@ -47,56 +48,54 @@ export const handleError: ErrorHandler = (error, c) => {
   return c.json({ error: "Internal Server Error" }, 500);
 };
 
-export function parseSchema<Schema extends z.ZodType>(
+export function parseSchema<Schema extends type.Any>(
   schema: Schema,
   value: unknown,
-): z.output<Schema> {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    throw httpError(400, z.prettifyError(result.error));
+): Schema["infer"] {
+  const out: Schema["infer"] | type.errors = schema(value);
+  if (out instanceof type.errors) {
+    throw httpError(400, out.summary);
   }
-  return result.data;
+  return out;
 }
 
 export function validate<
   Target extends keyof ValidationTargets,
-  Schema extends z.ZodType,
+  Schema extends type.Any,
 >(target: Target, schema: Schema) {
-  return validator(target, (value) => parseSchema(schema, value));
+  return validator(target, (value): Schema["infer"] =>
+    parseSchema(schema, value),
+  );
 }
-
-export const intParam = z
-  .string()
-  .regex(/^-?\d+$/, "Expected an integer")
-  .transform(Number)
-  .pipe(z.int());
 
 // Match Unicode code-point length rather than UTF-16 code units.
 export function unicodeLength(min: number, max: number) {
-  return z.string().refine((value) => {
+  return type("string").narrow((value, ctx) => {
     const length = [...value].length;
-    return length >= min && length <= max;
-  }, `Expected a string of ${min}–${max} characters`);
+    return (
+      (length >= min && length <= max) ||
+      ctx.mustBe(`a string of ${min}–${max} characters`)
+    );
+  });
 }
 
-export const paginationSchema = z.object({
-  skip: intParam.pipe(z.int().gt(0)).optional(),
-  take: intParam.pipe(z.int().gt(0).lte(30)).optional(),
+export const paginationSchema = type({
+  "skip?": type("string.integer.parse").to("number > 0"),
+  "take?": type("string.integer.parse").to("0 < number <= 30"),
 });
-
-const GUEST_ID_REGEX = /^guest-[a-z0-9]{16,36}$/;
 
 export function createGuestId() {
   return `guest-${randomBytes(12).toString("hex")}`;
 }
 
-export function isGuestId(id: unknown): id is string {
-  return typeof id === "string" && GUEST_ID_REGEX.test(id);
-}
+export const isGuestId = type("/^guest-[a-z0-9]{16,36}$/").allows;
 
-export function acceptsGzip(acceptEncoding = "") {
+export function acceptsGzip(c: Context) {
   return (
-    /\bgzip\b/i.test(acceptEncoding) &&
-    !/\bgzip\s*;\s*q=0(?:\.0+)?\b/i.test(acceptEncoding)
+    accepts(c, {
+      header: "Accept-Encoding",
+      supports: ["gzip", "identity"],
+      default: "identity",
+    }) === "gzip"
   );
 }

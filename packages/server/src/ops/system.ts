@@ -102,7 +102,7 @@ export function createSystemRoutes(deps: {
     .get("/data_code_analyzer_result", async (c) => {
       const { analyzeResult } = await import("@gi-tcg/data-code-analyzer");
       const json = JSON.stringify(analyzeResult);
-      const gzipped = acceptsGzip(c.req.header("Accept-Encoding"));
+      const gzipped = acceptsGzip(c);
       return c.body(
         gzipped ? await gzipAsync(json) : json,
         200,

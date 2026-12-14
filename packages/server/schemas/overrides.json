@@ -2,70 +2,67 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "anyOf": [
     {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "additionalProperties": {
-          "$ref": "#/definitions/__schema0"
-        }
-      }
-    },
-    {
       "type": "object",
       "properties": {
         "id": {
           "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991
         }
       },
       "required": [
         "id"
       ],
       "additionalProperties": {
-        "$ref": "#/definitions/__schema0"
+        "$ref": "#/definitions/Json"
+      }
+    },
+    {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": {
+          "$ref": "#/definitions/Json"
+        }
       }
     }
   ],
   "definitions": {
-    "__schema0": {
+    "Json": {
       "anyOf": [
+        {
+          "type": "number"
+        },
         {
           "type": "string"
         },
         {
-          "type": "number"
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Json"
+          }
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Json"
+          }
         },
         {
           "type": "boolean"
         },
         {
           "type": "null"
-        },
-        {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/__schema0"
-          }
-        },
-        {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "$ref": "#/definitions/__schema0"
-          }
         }
       ]
     }

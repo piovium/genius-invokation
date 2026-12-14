@@ -20,7 +20,6 @@ import { createJiti } from "jiti";
 import { parse as parseYaml } from "yaml";
 import JSON5 from "json5";
 import { parse as parseToml } from "smol-toml";
-import type { z } from "zod";
 
 interface LoadedReference<T = unknown> {
   value: T;
@@ -137,19 +136,19 @@ async function loadExternalReference(
 export async function loadReference<T>(
   entry: unknown,
   parent: URL,
-  schema: z.ZodType<T>,
-  inlineSchema = schema,
+  schema: { assert: (data: unknown) => T },
+  inlineSchema: { assert: (data: unknown) => T } = schema,
   context?: unknown,
 ): Promise<LoadedReference<T>> {
   if (typeof entry !== "string") {
     return {
-      value: inlineSchema.parse(entry),
+      value: inlineSchema.assert(entry),
       source: parent,
     };
   }
   const { value, source } = await loadExternalReference(entry, parent, context);
   return {
-    value: schema.parse(value),
+    value: schema.assert(value),
     source,
   };
 }

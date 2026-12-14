@@ -657,12 +657,15 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@5.0.2)
+      arktype:
+        specifier: ^3.0.6
+        version: 3.0.6
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
       drizzle-orm:
         specifier: 1.0.0-rc.4
-        version: 1.0.0-rc.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.0)(@sinclair/typebox@0.34.49)(@types/pg@8.20.0)(arktype@2.2.0)(bun-types@1.3.14)(mysql2@3.15.3)(pg@8.16.3)(postgres@3.4.7)(valibot@1.2.0(typescript@6.0.3))(zod@4.6.7)
+        version: 1.0.0-rc.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.0)(@sinclair/typebox@0.34.49)(@types/pg@8.20.0)(arktype@3.0.6)(bun-types@1.3.14)(mysql2@3.15.3)(pg@8.16.3)(postgres@3.4.7)(valibot@1.2.0(typescript@6.0.3))(zod@4.6.7)
       hono:
         specifier: ^5.0.2
         version: 5.0.2
@@ -687,9 +690,6 @@ importers:
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
     devDependencies:
       '@electric-sql/pglite':
         specifier: ^0.3.14
@@ -4063,6 +4063,10 @@ packages:
 
   arktype@2.2.0:
     resolution: {integrity: sha512-t54MZ7ti5BhOEvzEkgKnWvqj+UbDfWig+DHr5I34xatymPusKLS0lQpNJd8M6DzmIto2QGszHfNKoFIT8tMCZQ==}
+
+  arktype@3.0.6:
+    resolution: {integrity: sha512-LQRqvx5U2fatyrH9EPCqtv38UFfWAn83jWb7zBjg7ijVJuOuYMdp/qf3yZjaltHI7mnqf84p1pYOM089yKQr2Q==}
+    hasBin: true
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -9807,6 +9811,8 @@ snapshots:
       '@ark/util': 0.56.0
       arkregex: 0.0.5
 
+  arktype@3.0.6: {}
+
   assertion-error@2.0.1: {}
 
   ast-kit@3.0.0-beta.1:
@@ -10163,13 +10169,13 @@ snapshots:
       get-tsconfig: 4.13.7
       jiti: 2.7.0
 
-  drizzle-orm@1.0.0-rc.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.0)(@sinclair/typebox@0.34.49)(@types/pg@8.20.0)(arktype@2.2.0)(bun-types@1.3.14)(mysql2@3.15.3)(pg@8.16.3)(postgres@3.4.7)(valibot@1.2.0(typescript@6.0.3))(zod@4.6.7):
+  drizzle-orm@1.0.0-rc.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.0)(@sinclair/typebox@0.34.49)(@types/pg@8.20.0)(arktype@3.0.6)(bun-types@1.3.14)(mysql2@3.15.3)(pg@8.16.3)(postgres@3.4.7)(valibot@1.2.0(typescript@6.0.3))(zod@4.6.7):
     optionalDependencies:
       '@electric-sql/pglite': 0.3.16
       '@opentelemetry/api': 1.9.0
       '@sinclair/typebox': 0.34.49
       '@types/pg': 8.20.0
-      arktype: 2.2.0
+      arktype: 3.0.6
       bun-types: 1.3.14
       mysql2: 3.15.3
       pg: 8.16.3
@@ -12519,4 +12525,5 @@ snapshots:
 
   zod@3.24.1: {}
 
-  zod@4.6.7: {}
+  zod@4.6.7:
+    optional: true

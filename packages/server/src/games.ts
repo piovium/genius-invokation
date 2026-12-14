@@ -16,12 +16,12 @@
 
 import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import { z } from "zod";
+import { type } from "arktype";
 import type { Auth } from "./auth.ts";
 import type { Database } from "./db/client.ts";
 import { games, playersOnGames } from "./db/schema.ts";
 import type { Profile } from "./profiles/types.ts";
-import { intParam, paginationSchema, validate } from "./http.ts";
+import { paginationSchema, validate } from "./http.ts";
 
 interface RecordGameOption {
   playerIds: number[];
@@ -38,7 +38,7 @@ const {
   ...summaryColumns
 } = getColumns(games);
 
-const gameIdParamSchema = z.object({ gameId: intParam });
+const gameIdParamSchema = type({ gameId: "string.integer.parse" });
 
 export async function recordGame(
   db: Database,
