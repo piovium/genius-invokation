@@ -3254,12 +3254,7 @@ define eventCard {
   const exp =
     :query($.my.support.def(HallOfAThousandPillars))?.variables.exp ?? 0;
   const cardsCount = Math.min(Math.floor(exp / 4), 3) + 2;
-  const excludeTags = ["food", "legend"] as const;
-  const candidates = :allCardDefinitions(
-    (card) =>
-      card.type === "eventCard" &&
-      !excludeTags.some((tag) => card.tags.includes(tag)),
-  );
+  const candidates = :allCardDefinitions(:eligibleEventCardFilter);
   const cards = :randomSubset(candidates, cardsCount);
   for (const card of cards) {
     :createPileCards(card.id as CardHandle, 1, "random");

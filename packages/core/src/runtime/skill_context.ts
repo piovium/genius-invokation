@@ -557,6 +557,11 @@ export class SkillContext<Meta extends SkillContextMeta> {
     return this.state.config.maxSupportsCount - player.supports.length;
   }
 
+  public readonly eligibleEventCardFilter: EntityDefinitionFilterFn = (card) =>
+    card.type === "eventCard" &&
+    !card.tags.includes("food") &&
+    !card.tags.includes("legend");
+
   /**
    * 返回所有行动牌（指定类别/标签或自定义 filter）；通常用于随机选取其中一张。
    */
