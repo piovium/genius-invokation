@@ -48,8 +48,8 @@ export abstract class GiTcgError extends Error {
     let errorMessage = message || "(no message)";
     const logs: DetailLogEntry[] = [];
     const ctx = options?.omitLogs ? void 0 : getAsyncContextValue();
-    if (ctx?.gameLogger) {
-      logs.push(...(ctx.gameLogger.getLogs?.() ?? []));
+    if (ctx?.logger) {
+      logs.push(...(ctx.logger.getLogs?.() ?? []));
     }
     if (ctx?.previewLogger) {
       logs.push(...(ctx.previewLogger.getLogs?.() ?? []));

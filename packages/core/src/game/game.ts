@@ -69,8 +69,6 @@ import {
   getPlayCardTargetCandidates,
   playSkillOfCard,
   type Writable,
-  applyAutoSelectedDiceToAction,
-  isChargedPlunging,
   applyAttachmentModifications,
 } from "../utils";
 import type { GameData } from "../data/registry";
@@ -107,7 +105,7 @@ import {
   type StateUpdate,
   StateMutator,
 } from "../engine/state_mutator";
-import { type ModifiedActionInfo, ActionPreviewer } from "./preview";
+import { type ModifiedActionInfo, modifyAndPreview } from "./preview";
 import { Player } from "./player";
 import type { CharacterDefinition } from "../base/character";
 import { $, runQuery, toExpression, type QueryFn } from "../query";
@@ -433,7 +431,7 @@ export class Game {
     };
     runWithAsyncContext(
       {
-        gameLogger: this.logger,
+        logger: this.logger,
       },
       async () => {
         try {
@@ -1186,14 +1184,13 @@ export class Game {
     const skipError = (
       ["toleratePreview", "skipPhase"] as ErrorLevel[]
     ).includes(this.option.errorLevel);
-    const actionPreviewer = new ActionPreviewer(this.state, who, skipError);
+    const previewOption = {
+      skipError,
+      playerConfig: this.players[who].config,
+    };
     return await Promise.all(
-      result.map((a) =>
-        actionPreviewer
-          .modifyAndPreview(a)
-          .then((a) =>
-            applyAutoSelectedDiceToAction(a, player, this.players[who].config),
-          ),
+      result.map((action) =>
+        modifyAndPreview(this.state, action, previewOption),
       ),
     );
   }
