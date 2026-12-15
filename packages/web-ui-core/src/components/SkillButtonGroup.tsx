@@ -30,8 +30,6 @@ import { useUiContext } from "../hooks/context";
 
 export interface SkillButtonProps extends SkillInfo {
   hideDiceCost?: boolean;
-  isTechnique?: boolean;
-  energy?: number;
   onClick?: (e: MouseEvent) => void;
 }
 
@@ -43,8 +41,13 @@ function SkillButton(props: SkillButtonProps) {
       props.cost.find((item) => item.type >= 1 && item.type <= 7)?.type ?? 8;
     return `var(--c-${DICE_COLOR[diceType]})`;
   });
-  const isBurst = createMemo(
-    () => props.cost.find((item) => item.type === 9) && !props.isTechnique,
+  const energyCost = createMemo(() =>
+    props.cost.find(
+      ({ type }) => type === DiceType.Energy || type === DiceType.SpecialEnergy,
+    ),
+  );
+  const energyProgress = createMemo(() =>
+    Math.min((props.energy ?? 0) / (energyCost()?.count ?? 1), 1),
   );
   return (
     <div
@@ -64,16 +67,16 @@ function SkillButton(props: SkillButtonProps) {
           noRender
           class="w-14.5 h-14.5 skill-button-bg z-1"
         />
-        <Show when={isBurst()}>
+        <Show when={energyCost() && !props.isTechnique}>
           <div
             class="hidden data-[shown]:block w-12 h-12 rounded-full skill-button-burst-animation z-0"
-            data-shown={props.energy === 1}
+            data-shown={energyProgress() === 1}
           />
           <SkillButtonBurstRing class="w-14.5 h-14.5 z-3" />
           <div
             class="w-13.5 h-13.5 rounded-full border-3.5 b-[var(--element-color)] z-4 skill-button-burst-progress"
             style={{
-              "--progress-value": (100 * (props.energy ?? 0)).toFixed(0) + "%",
+              "--progress-value": (100 * energyProgress()).toFixed(0) + "%",
             }}
           />
         </Show>
@@ -98,6 +101,7 @@ function SkillButton(props: SkillButtonProps) {
       <DiceCost
         class="flex flex-row gap-1 data-[hidden]:hidden data-[disabled]:brightness-80 data-[disabled]:saturate-80"
         cost={props.cost}
+        specialEnergyName={props.specialEnergyName}
         diceClass="w-7 h-7 text-3.5 m--1 max-w-7 max-h-7"
         realCost={props.realCost}
         data-hidden={props.hideDiceCost}

@@ -67,7 +67,7 @@ import {
 import type { ModifiedActionInfo } from "./game/preview";
 import type { PlayerConfig } from "./game/player";
 import type { PrimitiveOperations } from "./engine/primitive_operations";
-import type { MoveEntityM } from "./base/mutation";
+import type { ModifyEntityVarM, MoveEntityM } from "./base/mutation";
 import type { ExEntityType } from "./data/type";
 
 export type Computed<T, R = any> = {
@@ -717,9 +717,6 @@ export function applyAutoSelectedDiceToAction(
   player: PlayerState,
   config: PlayerConfig,
 ): ModifiedActionInfo {
-  if (actionInfo.validity !== ActionValidity.VALID) {
-    return actionInfo;
-  }
   const activeCharDice = new Set<DiceType>([
     elementOfCharacter(
       actionInfo.type === "switchActive"
@@ -747,14 +744,9 @@ export function applyAutoSelectedDiceToAction(
       validity: ActionValidity.NO_DICE,
     };
   }
-  const energy =
-    player.characters[getActiveCharacterIndex(player)].variables.energy;
-  const requiredEnergy = actionInfo.cost.get(DiceType.Energy) ?? 0;
-  if (energy < requiredEnergy) {
-    return {
-      ...actionInfo,
-      validity: ActionValidity.NO_ENERGY,
-    };
+  // 同时缺少元素骰和能量时，优先提示元素骰不足。
+  if (actionInfo.validity !== ActionValidity.VALID) {
+    return actionInfo;
   }
   const requiredLegend = actionInfo.cost.get(DiceType.Legend) ?? 0;
   if (player.legendUsed && requiredLegend > 0) {
@@ -767,6 +759,38 @@ export function applyAutoSelectedDiceToAction(
     ...actionInfo,
     autoSelectedDice,
   };
+}
+
+export function energyCostMutations(
+  character: CharacterState,
+  cost: ReadonlyDiceRequirement,
+): ModifyEntityVarM[] | null {
+  const mutations: ModifyEntityVarM[] = [];
+  for (const [type, count] of cost) {
+    if (type !== DiceType.Energy && type !== DiceType.SpecialEnergy) {
+      continue;
+    }
+    const varName =
+      type === DiceType.Energy
+        ? "energy"
+        : character.definition.specialEnergy?.variableName;
+    if (!varName) {
+      return null;
+    }
+    const available = character.variables[varName] ?? 0;
+    if (available < count) {
+      return null;
+    }
+    mutations.push({
+      type: "modifyEntityVar",
+      state: character,
+      varName,
+      oldValue: 0,
+      value: available - count,
+      direction: "decrease",
+    });
+  }
+  return mutations;
 }
 
 export function playSkillOfCard(
@@ -821,16 +845,21 @@ export function costOfCard(card: EntityDefinition): ReadonlyDiceRequirement {
 }
 
 export function costSize(req: ReadonlyDiceRequirement): number {
-  return req.entries().reduce((acc, [dice, count]) => acc + count, 0);
+  // 特殊能量不计入阿莫斯之弓等效果判断的费用。
+  return req
+    .entries()
+    .reduce(
+      (acc, [type, count]) =>
+        acc + (type === DiceType.SpecialEnergy ? 0 : count),
+      0,
+    );
 }
 
 export function diceCostSize(req: ReadonlyDiceRequirement): number {
   return req
     .entries()
     .reduce(
-      (acc, [dice, count]) =>
-        acc +
-        (dice !== DiceType.Energy && dice !== DiceType.Legend ? count : 0),
+      (acc, [type, count]) => acc + (type <= DiceType.Aligned ? count : 0),
       0,
     );
 }
@@ -984,16 +1013,10 @@ export function applyAttachmentModifications(
     }
   }
   if (changedCostType !== null) {
-    const diceSize = diceCostSize(costs);
-    const energyCost = costs.get(DiceType.Energy) ?? 0;
-    const legendCost = costs.get(DiceType.Legend) ?? 0;
-    costs = new Map([[changedCostType, diceSize]]);
-    if (energyCost > 0) {
-      costs.set(DiceType.Energy, energyCost);
-    }
-    if (legendCost > 0) {
-      costs.set(DiceType.Legend, legendCost);
-    }
+    costs = new Map([
+      [changedCostType, diceCostSize(costs)],
+      ...costs.entries().filter(([type]) => type > DiceType.Aligned),
+    ]);
   }
   return {
     requiredCost: normalizeCost(costs),

@@ -27,10 +27,17 @@ interface DiceCostProps extends ComponentProps<"div"> {
   diceClass: string;
   cost: readonly PbDiceRequirement[];
   realCost?: readonly PbDiceRequirement[];
+  specialEnergyName?: string;
 }
 
 export function DiceCost(props: DiceCostProps) {
-  const restProps = omit(props, "cost", "diceClass", "realCost");
+  const restProps = omit(
+    props,
+    "cost",
+    "diceClass",
+    "realCost",
+    "specialEnergyName",
+  );
   const diceMap = createMemo(
     () => {
       const costMap = new Map(
@@ -79,6 +86,7 @@ export function DiceCost(props: DiceCostProps) {
         {(item) => (
           <Cost
             type={item()[0]}
+            specialEnergyName={props.specialEnergyName}
             count={item()[1]}
             class={props.diceClass}
             color={item()[2]}
@@ -111,6 +119,8 @@ export const DiceCostAsync = (props: DiceCostAsyncProps) => {
     GCG_COST_DICE_DENDRO: DiceType.Dendro,
     GCG_COST_DICE_SAME: DiceType.Aligned,
     GCG_COST_ENERGY: DiceType.Energy,
+    GCG_COST_SPECIAL_ENERGY: DiceType.SpecialEnergy,
+    GCG_COST_SKIRK_SPECIAL_ENERGY: DiceType.SpecialEnergy,
     GCG_COST_LEGEND: DiceType.Legend,
   };
   const renderCost = (data: AnyData) => {
@@ -123,16 +133,23 @@ export const DiceCostAsync = (props: DiceCostAsyncProps) => {
         data.playCost.length === 1 &&
         data.playCost[0].type === "GCG_COST_LEGEND"
       ) {
-        return [{ type: 8, count: 0 }, ...staticCost];
+        staticCost.unshift({ type: DiceType.Aligned, count: 0 });
       }
-      return staticCost;
+      return {
+        cost: staticCost,
+        specialEnergyName: data.playCost.some(
+          (cost) => cost.type === "GCG_COST_SKIRK_SPECIAL_ENERGY",
+        )
+          ? "serpentsSubtlety"
+          : void 0,
+      };
     } else {
-      return [{ type: 8, count: 0 }];
+      return { cost: [{ type: DiceType.Aligned, count: 0 }] };
     }
   };
   return (
     <AssetFallback on={props.cardDefinitionId}>
-      <DiceCost cost={renderCost(data())} {...restProps} />
+      <DiceCost {...renderCost(data())} {...restProps} />
     </AssetFallback>
   );
 };

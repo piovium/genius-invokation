@@ -32,6 +32,7 @@ import type { GameState } from "../base/state";
 import { SkillResolver } from "../engine/skill_resolver";
 import {
   applyAutoSelectedDiceToAction,
+  energyCostMutations,
   getActiveCharacterIndex,
   getEntityArea,
   type Writable,
@@ -104,6 +105,14 @@ class PreviewSimulation {
     const player = () => this.state.players[who];
     const activeCh = () =>
       player().characters[getActiveCharacterIndex(player())];
+    const energyCosts = energyCostMutations(activeCh(), modifiedAction.cost);
+    if (!energyCosts) {
+      modifiedAction.validity = ActionValidity.NO_ENERGY;
+      return modifiedAction;
+    }
+    for (const mutation of energyCosts) {
+      this.mutate(mutation);
+    }
     switch (modifiedAction.type) {
       case "useSkill": {
         const skillInfo = modifiedAction.skill;

@@ -237,6 +237,7 @@ export interface SkillInfo {
   step: ClickSkillButtonActionStep | ClickSwitchActiveButtonActionStep | null;
   isTechnique?: boolean;
   energy?: number;
+  specialEnergyName?: string;
 }
 
 export interface ChessboardData extends ParsedMutation {
@@ -1349,27 +1350,26 @@ export function Chessboard(props: ChessboardProps) {
       (char) => char.id === player.activeCharacterId,
     );
   };
-  const energyPercentage = (who: 0 | 1): number => {
-    const { energy = 0, maxEnergy = 1 } = activeCharacter(who)?.data ?? {};
-    return Math.min(energy / maxEnergy, 1);
-  };
   const mySkills = createMemo<SkillInfo[]>(() => {
     const actionState = props.actionState;
     const steps = actionState?.availableSteps ?? [];
     const realCosts = actionState?.realCosts.skills;
+    const active = activeCharacter(props.who)?.data;
     return props.data.state.player[props.who].initiativeSkill.map((sk) => ({
       id: sk.definitionId,
       cost: sk.definitionCost,
       realCost: realCosts?.get(sk.definitionId),
       step: findSkillStep(steps, sk.definitionId),
       isTechnique: isTechnique(sk.definitionId),
-      energy: energyPercentage(props.who),
+      energy: active?.energy,
+      specialEnergyName: active?.specialEnergyName,
     }));
   });
   const oppSkills = createMemo<SkillInfo[]>(() => {
     const actionState = props.opp?.actionState;
     const steps = actionState?.availableSteps ?? [];
     const realCosts = actionState?.realCosts.skills;
+    const active = activeCharacter(flip(props.who))?.data;
     return (
       props.opp?.initiativeSkills.map((sk) => ({
         id: sk.definitionId,
@@ -1377,7 +1377,8 @@ export function Chessboard(props: ChessboardProps) {
         realCost: realCosts?.get(sk.definitionId),
         step: findSkillStep(steps, sk.definitionId),
         isTechnique: isTechnique(sk.definitionId),
-        energy: energyPercentage(flip(props.who)),
+        energy: active?.energy,
+        specialEnergyName: active?.specialEnergyName,
       })) ?? []
     );
   });

@@ -60,6 +60,7 @@ import {
 } from "../io";
 import {
   elementOfCharacter,
+  energyCostMutations,
   getActiveCharacterIndex,
   shuffle,
   sortDice,
@@ -806,23 +807,15 @@ export class Game {
             reason: "consume",
           });
           // 消耗能量
-          const requiredEnergy = actionInfo.cost.get(DiceType.Energy) ?? 0;
-          const currentEnergy = activeCh().variables.energy;
-          if (requiredEnergy > 0) {
-            if (currentEnergy < requiredEnergy) {
-              throw new GiTcgIoError(
-                who,
-                `Active character does not have enough energy`,
-              );
-            }
-            this.mutate({
-              type: "modifyEntityVar",
-              oldValue: 0,
-              state: activeCh(),
-              varName: "energy",
-              value: currentEnergy - requiredEnergy,
-              direction: "decrease",
-            });
+          const energyCosts = energyCostMutations(activeCh(), actionInfo.cost);
+          if (!energyCosts) {
+            throw new GiTcgIoError(
+              who,
+              "Active character does not have enough energy",
+            );
+          }
+          for (const mutation of energyCosts) {
+            this.mutate(mutation);
           }
           // 消耗秘传揭令
           const requiredLegend = actionInfo.cost.get(DiceType.Legend) ?? 0;

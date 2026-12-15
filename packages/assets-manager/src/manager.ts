@@ -237,6 +237,7 @@ export class AssetsManager {
       [DiceType.Dendro]: "GCG_COST_DICE_DENDRO",
       [DiceType.Aligned]: "GCG_COST_DICE_ALIGNED",
       [DiceType.Energy]: "GCG_COST_ENERGY",
+      [DiceType.SpecialEnergy]: "GCG_COST_SPECIAL_ENERGY",
       [DiceType.Legend]: "GCG_COST_LEGEND",
     };
     const genCost = (cost: CustomPlayCost[], isLegend: boolean): PlayCost[] => {

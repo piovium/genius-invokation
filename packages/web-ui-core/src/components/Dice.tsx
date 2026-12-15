@@ -95,10 +95,7 @@ export const COST_COMPONENT_MAP: Record<
   // [DiceType.Aligned]: ,
   [DiceType.Energy]: DiceEnergyNormal,
   [DiceType.Legend]: DiceLegend,
-
-  // https://github.com/piovium/genius-invokation/issues/715
-  // 12: DiceEnergyMavuika,
-  // 13: DiceEnergySkirk,
+  [DiceType.SpecialEnergy]: DiceEnergyMavuika,
 };
 
 export interface DiceProps extends ComponentProps<"div"> {
@@ -154,10 +151,16 @@ export interface CostProps {
   type: number;
   count: number;
   color: CostTextColor;
+  specialEnergyName?: string;
 }
 
 export function Cost(props: CostProps) {
-  const CostIcon = dynamic(() => COST_COMPONENT_MAP[props.type]);
+  const CostIcon = dynamic(() =>
+    props.type === DiceType.SpecialEnergy &&
+    props.specialEnergyName === "serpentsSubtlety"
+      ? DiceEnergySkirk
+      : COST_COMPONENT_MAP[props.type],
+  );
   return (
     <div class={["grid children:grid-area-[1/1]", props.class]}>
       <CostIcon class="w-full h-full" />

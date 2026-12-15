@@ -106,7 +106,7 @@ class IoController {
     return rpc;
   }
 
-  private listAvailableActions(): Action[] {
+  listAvailableActions(): Action[] {
     const rpc = this.awaitingRpc;
     if (!rpc || rpc.request.$case !== "action") {
       throw new Error("Not awaiting action");

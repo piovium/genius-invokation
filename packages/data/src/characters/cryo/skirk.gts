@@ -179,7 +179,7 @@ define skill {
 /**
  * @id 11163
  * @name 极恶技·灭
- * @cost 3*Cryo, 2*_special_energy
+ * @cost 3*Cryo, 2*SpecialEnergy
  * @description
  * 消耗所有蛇之狡谋，造成等同于消耗蛇之狡谋数量的冰元素伤害，对后台角色造成2点穿透伤害，如果消耗了7点蛇之狡谋，则改为对后台角色造成3点穿透伤害。
  */
@@ -187,8 +187,8 @@ define skill {
   id 11163 as HavocRuin;
   skillType burst;
   cost DiceType.Cryo, 3;
-  filter :( :self.variables.serpentsSubtlety! >= 2 );
-  const subtilty = :self.variables.serpentsSubtlety!;
+  cost DiceType.SpecialEnergy, 2;
+  const subtilty = :self.variables.serpentsSubtlety! + 2;
   :self.variables.serpentsSubtlety = 0;
   if (subtilty >= 7) {
     :damage(DamageType.Piercing, 3, $.opp.standby);
