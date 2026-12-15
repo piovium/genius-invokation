@@ -358,7 +358,7 @@ define summon {
   on gainEffect {
     when :( :e.entity.id === :self.id );
     if (:variables.effect >= 3) {
-      :damage(DamageType.Geo, 3);
+      :damage(DamageType.Geo, 3, $.macros.oppActivePrioritized);
       :variables.effect = 1;
     }
   };
