@@ -70,7 +70,7 @@ import {
   playSkillOfCard,
   type Writable,
   applyAttachmentModifications,
-  availableEnergyOfCharacter,
+  getEnergyStatus,
 } from "../utils";
 import type { GameData } from "../data/registry";
 import {
@@ -810,11 +810,7 @@ export class Game {
             reason: "consume",
           });
           // 消耗能量
-          const requiredEnergy =
-            actionInfo.cost.get(DiceType.SpecialEnergy) ??
-            actionInfo.cost.get(DiceType.Energy) ??
-            0;
-          const currentEnergy = availableEnergyOfCharacter(activeCh());
+          const { requiredEnergy, currentEnergy } = getEnergyStatus(actionInfo.cost, activeCh());
           if (requiredEnergy > 0) {
             if (currentEnergy < requiredEnergy) {
               throw new GiTcgIoError(

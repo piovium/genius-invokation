@@ -1371,16 +1371,15 @@ export function Chessboard(props: ChessboardProps) {
     return result;
   };
   const buildSkillInfo = (
+    actionState: ActionState | null | undefined,
     activeCh: PbCharacterState | undefined,
     skill: PbSkillInfo,
   ) => {
-    const steps = props.actionState?.availableSteps ?? [];
+    const steps = actionState?.availableSteps ?? [];
     const definitionCost = new Map(
       skill.definitionCost.map((c) => [c.type as DiceType, c.count]),
     );
-    const realCost = props.actionState?.realCosts.skills.get(
-      skill.definitionId,
-    );
+    const realCost = actionState?.realCosts.skills.get(skill.definitionId);
     return {
       id: skill.definitionId,
       cost: includesSpecialEnergyDice(
@@ -1398,14 +1397,14 @@ export function Chessboard(props: ChessboardProps) {
   const mySkills = createMemo<SkillInfo[]>(() => {
     const activeCh = activeCharacter(props.who)?.data;
     return props.data.state.player[props.who].initiativeSkill.map<SkillInfo>(
-      (sk) => buildSkillInfo(activeCh, sk),
+      (sk) => buildSkillInfo(props.actionState, activeCh, sk),
     );
   });
   const oppSkills = createMemo<SkillInfo[]>(() => {
     const activeCh = activeCharacter(flip(props.who))?.data;
     return (
       props.opp?.initiativeSkills.map<SkillInfo>((sk) =>
-        buildSkillInfo(activeCh, sk),
+        buildSkillInfo(props.opp?.actionState, activeCh, sk),
       ) ?? []
     );
   });

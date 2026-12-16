@@ -14,11 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import {
-  DiceType,
-  type PbDiceRequirement,
-  type ReadonlyDiceRequirement,
-} from "@gi-tcg/typings";
+import { DiceType, type ReadonlyDiceRequirement } from "@gi-tcg/typings";
 import { Image } from "./Image";
 import { DiceCost } from "./DiceCost";
 import { createMemo, Match, Show, Switch, For } from "solid-js";
@@ -76,7 +72,7 @@ function SkillButton(props: SkillButtonProps) {
           noRender
           class="w-14.5 h-14.5 skill-button-bg z-1"
         />
-        <Show when={energyCost()}>
+        <Show when={energyCost() && !props.isTechnique}>
           <div
             class="hidden data-[shown]:block w-12 h-12 rounded-full skill-button-burst-animation z-0"
             data-shown={energyProgress() === 1}

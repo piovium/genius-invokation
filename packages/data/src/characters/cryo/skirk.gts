@@ -188,7 +188,7 @@ define skill {
   skillType burst;
   cost DiceType.Cryo, 3;
   cost DiceType.SpecialEnergy, 2;
-  const subtilty = :self.variables.serpentsSubtlety! + 2;
+  const subtilty = :self.variables.serpentsSubtlety! + (:isPreview ? 0 : 2);
   :self.variables.serpentsSubtlety = 0;
   if (subtilty >= 7) {
     :damage(DamageType.Piercing, 3, $.opp.standby);
@@ -273,7 +273,7 @@ define character {
  * @hp 10
  * @energy 0
  * @description
- * 
+ *
  */
 define character {
   id 6605 as Skirk01;

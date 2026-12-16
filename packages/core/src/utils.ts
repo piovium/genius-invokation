@@ -717,6 +717,9 @@ export function applyAutoSelectedDiceToAction(
   player: PlayerState,
   config: PlayerConfig,
 ): ModifiedActionInfo {
+  if (actionInfo.validity !== ActionValidity.VALID) {
+    return actionInfo;
+  }
   const activeCh = player.characters[getActiveCharacterIndex(player)];
   const activeCharDice = new Set<DiceType>([
     elementOfCharacter(
@@ -746,12 +749,11 @@ export function applyAutoSelectedDiceToAction(
     };
   }
   // 能量
-  const requiredEnergy =
-    actionInfo.cost.get(DiceType.SpecialEnergy) ??
-    actionInfo.cost.get(DiceType.Energy) ??
-    0;
-  const energy = availableEnergyOfCharacter(activeCh);
-  if (energy < requiredEnergy) {
+  const { requiredEnergy, currentEnergy } = getEnergyStatus(
+    actionInfo.cost,
+    activeCh,
+  );
+  if (currentEnergy < requiredEnergy) {
     return {
       ...actionInfo,
       validity: ActionValidity.NO_ENERGY,
@@ -770,12 +772,20 @@ export function applyAutoSelectedDiceToAction(
     autoSelectedDice,
   };
 }
-/** 该角色的可用能量（或特殊能量） */
-export function availableEnergyOfCharacter(character: CharacterState): number {
+/** 根据 DiceRequirement cost 获取该角色的可用能量（或特殊能量） */
+export function getEnergyStatus(
+  cost: ReadonlyDiceRequirement,
+  character: CharacterState,
+) {
+  const [energyType, requiredEnergy] = cost.has(DiceType.SpecialEnergy)
+    ? [DiceType.SpecialEnergy, cost.get(DiceType.SpecialEnergy)!]
+    : [DiceType.Energy, cost.get(DiceType.Energy) ?? 0];
   const specialEnergyVarName = character.definition.specialEnergy?.variableName;
-  return specialEnergyVarName
-    ? (character.variables[specialEnergyVarName] ?? 0)
-    : (character.variables.energy ?? 0);
+  const currentEnergy =
+    energyType === DiceType.SpecialEnergy && specialEnergyVarName
+      ? (character.variables[specialEnergyVarName] ?? 0)
+      : (character.variables.energy ?? 0);
+  return { currentEnergy, requiredEnergy };
 }
 
 export function playSkillOfCard(

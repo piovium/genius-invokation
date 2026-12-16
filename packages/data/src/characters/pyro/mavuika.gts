@@ -280,7 +280,7 @@ define skill {
   cost DiceType.Pyro, 4;
   cost DiceType.SpecialEnergy, 3;
   :gainNightsoul(:self, 1);
-  const spirit = :self.variables.fightingSpirit! + 3;
+  const spirit = :self.variables.fightingSpirit! + (:isPreview ? 0 : 3);
   :damage(DamageType.Pyro, spirit);
   if (spirit >= 6) {
     :characterStatus(CrucibleOfDeathAndLife);
