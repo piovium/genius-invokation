@@ -668,6 +668,9 @@ export class Game {
   }
   private async actionPhase(): Promise<PhaseType> {
     if (this.state.prevPhase === "roll") {
+      if (this.state.roundNumber === 1) {
+        await this.imOps.settleEntry(true);
+      }
       await this.resolveEvent("onActionPhase", new EventArg(this.state));
     }
     const who = this.state.currentTurn;

@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { DiceType, DamageType, $ } from "@gi-tcg/core/data";
+import { DiceType, DamageType, $, type EntityState } from "@gi-tcg/core/data";
 
 /**
  * @id 116121
@@ -115,12 +115,11 @@ define skill {
   skillType passive {
     on handCardInserted {
       when :(
-        !:isInInitialPile(:e.card) &&
-          :e.card.area.type !== "removedEntities" &&
-          :e.card.diceCost() > 0
+        !:isInInitialPile(:e.entity) &&
+          :query($.var($.keys.diceCost, ">", 0).intersection(:e.entity))
       );
       usage perRound, 1 { name usagePerRound1; };
-      :attachCostReduction(:e.card);
+      :attachCostReduction(:e.entity);
     };
   };
 };

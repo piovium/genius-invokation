@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { $, DiceType, type StatusHandle } from "@gi-tcg/core/data";
+import { $, DiceType, type EntityState, type StatusHandle } from "@gi-tcg/core/data";
 import { BattlePlan, Satiated, SharpenTheBlade } from "../../commons.gts";
 
 /**
@@ -589,7 +589,7 @@ define status {
   id 303315 as PuffPopsInEffect;
   since "v5.3.0";
   on handCardInserted {
-    when :( !:isInInitialPile(:e.card) );
+    when :( !:isInInitialPile(:e.entity) );
     usage 3;
     :heal(1, :self.master);
   };
