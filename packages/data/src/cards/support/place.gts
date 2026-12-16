@@ -322,8 +322,7 @@ define support {
   tags place;
   on deductOmniDiceCard {
     when :(
-      :e.hasOneOfCardTag("weapon", "artifact") &&
-        :e.currentDiceCostSize() >= 3
+      :e.hasOneOfCardTag("weapon", "artifact") && :e.currentDiceCostSize() >= 3
     );
     usage perRound, 1;
     usage 2;
@@ -675,9 +674,7 @@ define support {
     listenTo all;
     const isMine = :e.who === :self.who;
     const player = isMine ? :player : :oppPlayer;
-    if (
-      !player.initialPile.some((card) => card.id === :e.card.definition.id)
-    ) {
+    if (!player.initialPile.some((card) => card.id === :e.card.definition.id)) {
       if (isMine) {
         :variables.attention += 1;
       } else if (:variables.attention > 0) {
@@ -848,7 +845,7 @@ define support {
   on entityEnter {
     when :(
       :e.entity.definition.type === "status" &&
-      :e.entity.area.type === "characters" &&
+        :e.entity.area.type === "characters" &&
         :e.entity.definition.tags.includes("preparingSkill")
     );
     const ch = :e.entity.cast<"status">().master;
@@ -1161,6 +1158,7 @@ define support {
   tags place;
   on selfHandCardInserted {
     enableHandTriggering;
+    when :( :query($.my.character.var("health", "<", "maxHealth")) );
     :heal(1, $.macros.myMostInjured);
   };
   on declareEnd {
