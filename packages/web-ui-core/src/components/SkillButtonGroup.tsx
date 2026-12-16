@@ -129,7 +129,7 @@ export interface SkillButtonGroupProps {
 }
 
 const DEFAULT_SWITCH_ACTIVE_COST: ReadonlyDiceRequirement = new Map([
-  [DiceType.Aligned, 1],
+  [DiceType.Void, 1],
 ]);
 
 export function SkillButtonGroup(props: SkillButtonGroupProps) {
