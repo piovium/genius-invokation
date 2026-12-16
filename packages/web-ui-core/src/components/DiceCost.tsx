@@ -100,7 +100,7 @@ export const DiceCostAsync = (props: DiceCostAsyncProps) => {
   const cardData = createMemo(() =>
     assetsManager().getData(props.cardDefinitionId),
   );
-  const COST_MAP: Record<string, number> = {
+  const COST_MAP: Record<string, DiceType | string> = {
     GCG_COST_DICE_VOID: DiceType.Void,
     GCG_COST_DICE_CRYO: DiceType.Cryo,
     GCG_COST_DICE_HYDRO: DiceType.Hydro,
@@ -112,6 +112,8 @@ export const DiceCostAsync = (props: DiceCostAsyncProps) => {
     GCG_COST_DICE_SAME: DiceType.Aligned,
     GCG_COST_ENERGY: DiceType.Energy,
     GCG_COST_LEGEND: DiceType.Legend,
+    GCG_COST_SPECIAL_ENERGY: "fightingSpirit",
+    GCG_COST_SKIRK_SPECIAL_ENERGY: "serpentsSubtlety",
   };
   const cost = createMemo(() => {
     const data = cardData();
