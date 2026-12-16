@@ -79,10 +79,7 @@ export const DICE_COMPONENT_MAP: Record<
   // [DiceType.Legend]: ,
 };
 
-export const COST_COMPONENT_MAP: Record<
-  number,
-  Component<Pick<ComponentProps<"div">, "class" | "style">>
-> = {
+const COST_COMPONENT_MAP = {
   [DiceType.Void]: DiceVoid,
   [DiceType.Cryo]: DiceCryo,
   [DiceType.Hydro]: DiceHydro,
@@ -95,7 +92,15 @@ export const COST_COMPONENT_MAP: Record<
   // [DiceType.Aligned]: ,
   [DiceType.Energy]: DiceEnergyNormal,
   [DiceType.Legend]: DiceLegend,
-  [DiceType.SpecialEnergy]: DiceEnergyMavuika,
+  fightingSpirit: DiceEnergyMavuika,
+  serpentsSubtlety: DiceEnergySkirk,
+} as const;
+type RecognizedCostType = keyof typeof COST_COMPONENT_MAP;
+
+const isRecognizedCostType = (
+  type: number | string,
+): type is RecognizedCostType => {
+  return type in COST_COMPONENT_MAP;
 };
 
 export interface DiceProps extends ComponentProps<"div"> {
@@ -148,18 +153,14 @@ export function DiceContent(props: DiceContentProps) {
 
 export interface CostProps {
   class: string;
-  type: number;
+  type: number | string;
   count: number;
   color: CostTextColor;
-  specialEnergyName?: string;
 }
 
 export function Cost(props: CostProps) {
-  const CostIcon = dynamic(() =>
-    props.type === DiceType.SpecialEnergy &&
-    props.specialEnergyName === "serpentsSubtlety"
-      ? DiceEnergySkirk
-      : COST_COMPONENT_MAP[props.type],
+  const CostIcon = dynamic(
+    () => isRecognizedCostType(props.type) && COST_COMPONENT_MAP[props.type],
   );
   return (
     <div class={["grid children:grid-area-[1/1]", props.class]}>

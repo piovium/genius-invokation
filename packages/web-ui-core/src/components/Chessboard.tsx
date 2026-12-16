@@ -116,7 +116,11 @@ import { TuningArea } from "./TuningArea";
 import { RerollDiceView } from "./RerollDiceView";
 import { SelectCardView } from "./SelectCardView";
 import { SelectOptionView } from "./SelectOptionView";
-import type { SelectOptionRequest } from "@gi-tcg/typings";
+import type {
+  PbSkillInfo,
+  ReadonlyDiceRequirement,
+  SelectOptionRequest,
+} from "@gi-tcg/typings";
 import { SwitchHandsView } from "./SwitchHandsView";
 import { HistoryPanel } from "./HistoryViewer";
 import { CurrentTurnHint } from "./CurrentTurnHint";
@@ -230,14 +234,18 @@ export interface NotificationBoxInfo {
   skillType: PbSkillType | "overloaded" | null;
 }
 
+export type DiceOrSpecialEnergyRequirement = ReadonlyMap<
+  DiceType | string,
+  number
+>;
+
 export interface SkillInfo {
   id: number | "switchActive";
-  cost: PbDiceRequirement[];
-  realCost?: PbDiceRequirement[];
+  cost: DiceOrSpecialEnergyRequirement;
+  realCost?: DiceOrSpecialEnergyRequirement;
   step: ClickSkillButtonActionStep | ClickSwitchActiveButtonActionStep | null;
   isTechnique?: boolean;
-  energy?: number;
-  specialEnergyName?: string;
+  currentEnergy?: number;
 }
 
 export interface ChessboardData extends ParsedMutation {
@@ -1328,9 +1336,7 @@ export function Chessboard(props: ChessboardProps) {
   const oppDice = createMemo(
     () => props.data.state.player[flip(props.who)].dice as DiceType[],
   );
-  const showOppDice = createMemo(
-    () => !!props.opp || oppDice().some(Boolean),
-  );
+  const showOppDice = createMemo(() => !!props.opp || oppDice().some(Boolean));
   const findSkillStep = (
     steps: ActionStep[],
     id: SkillInfo["id"],
@@ -1350,36 +1356,57 @@ export function Chessboard(props: ChessboardProps) {
       (char) => char.id === player.activeCharacterId,
     );
   };
+
+  const includesSpecialEnergyDice = (
+    specialEnergyName: string | undefined,
+    cost: ReadonlyDiceRequirement,
+  ): DiceOrSpecialEnergyRequirement => {
+    const result = new Map<DiceType | string, number>(cost);
+    const specialEnergyValue = result.get(DiceType.SpecialEnergy);
+    if (!specialEnergyName || typeof specialEnergyValue === "undefined") {
+      return result;
+    }
+    result.delete(DiceType.SpecialEnergy);
+    result.set(specialEnergyName, specialEnergyValue);
+    return result;
+  };
+  const buildSkillInfo = (
+    activeCh: PbCharacterState | undefined,
+    skill: PbSkillInfo,
+  ) => {
+    const steps = props.actionState?.availableSteps ?? [];
+    const definitionCost = new Map(
+      skill.definitionCost.map((c) => [c.type as DiceType, c.count]),
+    );
+    const realCost = props.actionState?.realCosts.skills.get(
+      skill.definitionId,
+    );
+    return {
+      id: skill.definitionId,
+      cost: includesSpecialEnergyDice(
+        activeCh?.specialEnergyName,
+        definitionCost,
+      ),
+      realCost: realCost
+        ? includesSpecialEnergyDice(activeCh?.specialEnergyName, realCost)
+        : void 0,
+      step: findSkillStep(steps, skill.definitionId),
+      isTechnique: isTechnique(skill.definitionId),
+      currentEnergy: activeCh?.energy,
+    };
+  };
   const mySkills = createMemo<SkillInfo[]>(() => {
-    const actionState = props.actionState;
-    const steps = actionState?.availableSteps ?? [];
-    const realCosts = actionState?.realCosts.skills;
-    const active = activeCharacter(props.who)?.data;
-    return props.data.state.player[props.who].initiativeSkill.map((sk) => ({
-      id: sk.definitionId,
-      cost: sk.definitionCost,
-      realCost: realCosts?.get(sk.definitionId),
-      step: findSkillStep(steps, sk.definitionId),
-      isTechnique: isTechnique(sk.definitionId),
-      energy: active?.energy,
-      specialEnergyName: active?.specialEnergyName,
-    }));
+    const activeCh = activeCharacter(props.who)?.data;
+    return props.data.state.player[props.who].initiativeSkill.map<SkillInfo>(
+      (sk) => buildSkillInfo(activeCh, sk),
+    );
   });
   const oppSkills = createMemo<SkillInfo[]>(() => {
-    const actionState = props.opp?.actionState;
-    const steps = actionState?.availableSteps ?? [];
-    const realCosts = actionState?.realCosts.skills;
-    const active = activeCharacter(flip(props.who))?.data;
+    const activeCh = activeCharacter(flip(props.who))?.data;
     return (
-      props.opp?.initiativeSkills.map((sk) => ({
-        id: sk.definitionId,
-        cost: sk.definitionCost,
-        realCost: realCosts?.get(sk.definitionId),
-        step: findSkillStep(steps, sk.definitionId),
-        isTechnique: isTechnique(sk.definitionId),
-        energy: active?.energy,
-        specialEnergyName: active?.specialEnergyName,
-      })) ?? []
+      props.opp?.initiativeSkills.map<SkillInfo>((sk) =>
+        buildSkillInfo(activeCh, sk),
+      ) ?? []
     );
   });
   const switchActiveStep = createMemo(() =>

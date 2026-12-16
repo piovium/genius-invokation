@@ -30,9 +30,9 @@ import {
   Reaction,
   UseSkillAction,
   type Action,
-  type PbDiceRequirement,
   type PbDiceType,
   type PreviewData,
+  type ReadonlyDiceRequirement,
   type SwitchActiveAction,
 } from "@gi-tcg/typings";
 import type { DicePanelState } from "./components/DicePanel";
@@ -192,9 +192,9 @@ type StepActionFunction = (
 ) => StepActionResult;
 
 export interface RealCosts {
-  cards: Map<number, PbDiceRequirement[]>;
-  skills: Map<number, PbDiceRequirement[]>;
-  switchActive: Map<number, PbDiceRequirement[]>;
+  cards: Map<number, ReadonlyDiceRequirement>;
+  skills: Map<number, ReadonlyDiceRequirement>;
+  switchActive: Map<number, ReadonlyDiceRequirement>;
 }
 
 export interface PreviewingCharacterInfo {
@@ -560,24 +560,27 @@ interface CreatePlayCardActionStateContext extends ActionContextBase {
 }
 
 function diceReqText(
-  diceReq: Map<DiceType, number>,
+  diceReq: ReadonlyDiceRequirement,
   ctx: { assetsManager: AssetsManager; t: Translator },
 ) {
-  if ([...diceReq].reduce((acc, [k, v]) => acc + v, 0) === 0) {
+  if ([...diceReq].reduce((acc, [, v]) => acc + v, 0) === 0) {
     return ctx.t("action.payCostNoDice");
   }
-  const diceText = Array.from(diceReq.entries()).map(([type, count]) => {
-    const typeText =
-      type === DiceType.Aligned && count === 1
-        ? ctx.t("action.Elemental")
-        : getDiceText(type, ctx.t);
-    const color =
-      type >= 1 && type <= 7 ? `color="var(--c-${DICE_COLOR[type]})"` : "";
-    return ctx.t("action.payCostSingle", {
-      count,
-      diceType: `<font ${color}>${typeText}</font>`,
-    });
-  });
+  const diceText = diceReq
+    .entries()
+    .map(([type, count]) => {
+      const typeText =
+        type === DiceType.Aligned && count === 1
+          ? ctx.t("action.Elemental")
+          : getDiceText(type, ctx.t);
+      const color =
+        type >= 1 && type <= 7 ? `color="var(--c-${DICE_COLOR[type]})"` : "";
+      return ctx.t("action.payCostSingle", {
+        count,
+        diceType: `<font ${color}>${typeText}</font>`,
+      });
+    })
+    .toArray();
   return ctx.t("action.payCost", {
     cost: diceText.join(ctx.t("action.payCostAndSeparator")),
   });
@@ -668,11 +671,7 @@ function createPlayCardActionState(
       if (step === CANCEL_ACTION_STEP) {
         return { type: "newState", newState: root };
       } else if (step === CONFIRM_BUTTON_STEP) {
-        const diceReq = new Map(
-          root.realCosts.cards
-            .get(id)!
-            .map(({ type, count }) => [type as DiceType, count]),
-        );
+        const diceReq = new Map(root.realCosts.cards.get(id)!);
         if (checkDice(diceReq, dice)) {
           return {
             type: "actionCommitted",
@@ -973,11 +972,7 @@ function createUseSkillActionState(
       if (step === CANCEL_ACTION_STEP) {
         return { type: "newState", newState: root };
       } else if (step === CONFIRM_TARGET_STEP || step === CONFIRM_BUTTON_STEP) {
-        const diceReq = new Map(
-          root.realCosts.skills
-            .get(id)!
-            .map(({ type, count }) => [type as DiceType, count]),
-        );
+        const diceReq = new Map(root.realCosts.skills.get(id)!);
         if (ok && checkDice(diceReq, dice)) {
           return {
             type: "actionCommitted",
@@ -1132,12 +1127,9 @@ function createSwitchActiveActionState(
         step === INNER_SWITCH_ACTIVE_BUTTON ||
         step === CONFIRM_CLICK_ACTION
       ) {
-        const realCost = root.realCosts.switchActive.get(
+        const diceReq = root.realCosts.switchActive.get(
           ctx.action.value.characterId,
         )!;
-        const diceReq = new Map(
-          realCost.map(({ type, count }) => [type as DiceType, count]),
-        );
         if (ok && checkDice(diceReq, dice)) {
           return {
             type: "actionCommitted",
@@ -1257,10 +1249,13 @@ export function createActionState(
   const switchActiveOuterStates = new Map<ClickEntityActionStep, ActionState>();
   for (let i = 0; i < actions.length; i++) {
     const { action, requiredCost, validity, preview } = actions[i];
+    const costMap = new Map<DiceType, number>(
+      requiredCost.map(({ type, count }) => [type as DiceType, count]),
+    );
     const equipMap = extractEquipInfoFromPreview(preview);
     switch (action?.$case) {
       case "useSkill": {
-        realCosts.skills.set(action.value.skillDefinitionId, requiredCost);
+        realCosts.skills.set(action.value.skillDefinitionId, costMap);
         createUseSkillActionState(root, {
           assetsManager,
           equipMap,
@@ -1273,7 +1268,7 @@ export function createActionState(
         break;
       }
       case "playCard": {
-        realCosts.cards.set(action.value.cardId, requiredCost);
+        realCosts.cards.set(action.value.cardId, costMap);
         createPlayCardActionState(root, {
           assetsManager,
           equipMap,
@@ -1286,7 +1281,7 @@ export function createActionState(
         break;
       }
       case "switchActive": {
-        realCosts.switchActive.set(action.value.characterId, requiredCost);
+        realCosts.switchActive.set(action.value.characterId, costMap);
         createSwitchActiveActionState(root, {
           assetsManager,
           equipMap,

@@ -15,39 +15,28 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { AssetFallback } from "./AssetFallback";
-import { DiceType, type PbDiceRequirement } from "@gi-tcg/typings";
+import { DiceType, type ReadonlyDiceRequirement } from "@gi-tcg/typings";
 import { createMemo, omit, For } from "solid-js";
 import type { ComponentProps } from "@solidjs/web";
 import { useUiContext } from "../hooks/context";
 import { Cost, type CostTextColor } from "./Dice";
 import { isDeepEqual } from "remeda";
-import type { AnyData } from "@gi-tcg/assets-manager";
+import type { DiceOrSpecialEnergyRequirement } from "./Chessboard";
 
 interface DiceCostProps extends ComponentProps<"div"> {
   diceClass: string;
-  cost: readonly PbDiceRequirement[];
-  realCost?: readonly PbDiceRequirement[];
-  specialEnergyName?: string;
+  cost: DiceOrSpecialEnergyRequirement;
+  realCost?: DiceOrSpecialEnergyRequirement;
 }
 
 export function DiceCost(props: DiceCostProps) {
-  const restProps = omit(
-    props,
-    "cost",
-    "diceClass",
-    "realCost",
-    "specialEnergyName",
-  );
+  const restProps = omit(props, "cost", "diceClass", "realCost");
   const diceMap = createMemo(
     () => {
-      const costMap = new Map(
-        props.cost.map(({ type, count }) => [type as DiceType, count]),
-      );
-      const realCostMap = new Map(
-        props.realCost?.map(({ type, count }) => [type as DiceType, count]),
-      );
+      const costMap = new Map(props.cost);
+      const realCostMap = new Map(props.realCost ?? []);
       type DiceTuple = readonly [
-        type: DiceType,
+        type: DiceType | string,
         count: number,
         color: CostTextColor,
       ];
@@ -86,7 +75,6 @@ export function DiceCost(props: DiceCostProps) {
         {(item) => (
           <Cost
             type={item()[0]}
-            specialEnergyName={props.specialEnergyName}
             count={item()[1]}
             class={props.diceClass}
             color={item()[2]}
@@ -102,10 +90,14 @@ export interface DiceCostAsyncProps extends ComponentProps<"div"> {
   diceClass: string;
 }
 
+const DEFAULT_CARD_COST: ReadonlyDiceRequirement = new Map([
+  [DiceType.Aligned, 0],
+]);
+
 export const DiceCostAsync = (props: DiceCostAsyncProps) => {
   const restProps = omit(props, "cardDefinitionId");
   const { assetsManager } = useUiContext();
-  const data = createMemo(() =>
+  const cardData = createMemo(() =>
     assetsManager().getData(props.cardDefinitionId),
   );
   const COST_MAP: Record<string, number> = {
@@ -123,17 +115,20 @@ export const DiceCostAsync = (props: DiceCostAsyncProps) => {
     GCG_COST_SKIRK_SPECIAL_ENERGY: DiceType.SpecialEnergy,
     GCG_COST_LEGEND: DiceType.Legend,
   };
-  const renderCost = (data: AnyData) => {
+  const renderCost = createMemo(() => {
+    const data = cardData();
     if ("playCost" in data && data.playCost.length > 0) {
-      const staticCost = data.playCost.map((cost) => ({
-        type: COST_MAP[cost.type],
-        count: cost.count,
-      }));
+      const staticCost = new Map(
+        data.playCost.map((cost) => [
+          COST_MAP[cost.type] as DiceType,
+          cost.count,
+        ]),
+      );
       if (
         data.playCost.length === 1 &&
         data.playCost[0].type === "GCG_COST_LEGEND"
       ) {
-        staticCost.unshift({ type: DiceType.Aligned, count: 0 });
+        staticCost.set(DiceType.Aligned, 0);
       }
       return {
         cost: staticCost,
@@ -144,12 +139,12 @@ export const DiceCostAsync = (props: DiceCostAsyncProps) => {
           : void 0,
       };
     } else {
-      return { cost: [{ type: DiceType.Aligned, count: 0 }] };
+      return { cost: DEFAULT_CARD_COST };
     }
-  };
+  });
   return (
     <AssetFallback on={props.cardDefinitionId}>
-      <DiceCost {...renderCost(data())} {...restProps} />
+      <DiceCost {...renderCost()} {...restProps} />
     </AssetFallback>
   );
 };
