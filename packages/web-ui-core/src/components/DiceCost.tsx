@@ -111,40 +111,31 @@ export const DiceCostAsync = (props: DiceCostAsyncProps) => {
     GCG_COST_DICE_DENDRO: DiceType.Dendro,
     GCG_COST_DICE_SAME: DiceType.Aligned,
     GCG_COST_ENERGY: DiceType.Energy,
-    GCG_COST_SPECIAL_ENERGY: DiceType.SpecialEnergy,
-    GCG_COST_SKIRK_SPECIAL_ENERGY: DiceType.SpecialEnergy,
     GCG_COST_LEGEND: DiceType.Legend,
   };
-  const renderCost = createMemo(() => {
+  const cost = createMemo(() => {
     const data = cardData();
     if ("playCost" in data && data.playCost.length > 0) {
-      const staticCost = new Map(
-        data.playCost.map((cost) => [
-          COST_MAP[cost.type] as DiceType,
-          cost.count,
-        ]),
+      const result = new Map(
+        data.playCost.flatMap(({ type, count }) => {
+          return type in COST_MAP ? [[COST_MAP[type], count]] : [];
+        }),
       );
       if (
-        data.playCost.length === 1 &&
-        data.playCost[0].type === "GCG_COST_LEGEND"
+        data.playCost.length === 0 ||
+        (data.playCost.length === 1 &&
+          data.playCost[0].type === "GCG_COST_LEGEND")
       ) {
-        staticCost.set(DiceType.Aligned, 0);
+        result.set(DiceType.Aligned, 0);
       }
-      return {
-        cost: staticCost,
-        specialEnergyName: data.playCost.some(
-          (cost) => cost.type === "GCG_COST_SKIRK_SPECIAL_ENERGY",
-        )
-          ? "serpentsSubtlety"
-          : void 0,
-      };
+      return result;
     } else {
-      return { cost: DEFAULT_CARD_COST };
+      return DEFAULT_CARD_COST;
     }
   });
   return (
     <AssetFallback on={props.cardDefinitionId}>
-      <DiceCost {...renderCost()} {...restProps} />
+      <DiceCost cost={cost()} {...restProps} />
     </AssetFallback>
   );
 };
