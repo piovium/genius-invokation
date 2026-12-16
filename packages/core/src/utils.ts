@@ -67,7 +67,7 @@ import {
 import type { ModifiedActionInfo } from "./game/preview";
 import type { PlayerConfig } from "./game/player";
 import type { PrimitiveOperations } from "./engine/primitive_operations";
-import type { ModifyEntityVarM, MoveEntityM } from "./base/mutation";
+import type { MoveEntityM } from "./base/mutation";
 import type { ExEntityType } from "./data/type";
 
 export type Computed<T, R = any> = {
@@ -717,11 +717,12 @@ export function applyAutoSelectedDiceToAction(
   player: PlayerState,
   config: PlayerConfig,
 ): ModifiedActionInfo {
+  const activeCh = player.characters[getActiveCharacterIndex(player)];
   const activeCharDice = new Set<DiceType>([
     elementOfCharacter(
       actionInfo.type === "switchActive"
         ? actionInfo.to.definition
-        : player.characters[getActiveCharacterIndex(player)].definition,
+        : activeCh.definition,
     ),
   ]);
   const usefulDice = playerUsefulDice(player);
@@ -744,10 +745,19 @@ export function applyAutoSelectedDiceToAction(
       validity: ActionValidity.NO_DICE,
     };
   }
-  // 同时缺少元素骰和能量时，优先提示元素骰不足。
-  if (actionInfo.validity !== ActionValidity.VALID) {
-    return actionInfo;
+  // 能量
+  const requiredEnergy =
+    actionInfo.cost.get(DiceType.SpecialEnergy) ??
+    actionInfo.cost.get(DiceType.Energy) ??
+    0;
+  const energy = availableEnergyOfCharacter(activeCh);
+  if (energy < requiredEnergy) {
+    return {
+      ...actionInfo,
+      validity: ActionValidity.NO_ENERGY,
+    };
   }
+  // 秘传揭令
   const requiredLegend = actionInfo.cost.get(DiceType.Legend) ?? 0;
   if (player.legendUsed && requiredLegend > 0) {
     return {
@@ -760,37 +770,12 @@ export function applyAutoSelectedDiceToAction(
     autoSelectedDice,
   };
 }
-
-export function energyCostMutations(
-  character: CharacterState,
-  cost: ReadonlyDiceRequirement,
-): ModifyEntityVarM[] | null {
-  const mutations: ModifyEntityVarM[] = [];
-  for (const [type, count] of cost) {
-    if (type !== DiceType.Energy && type !== DiceType.SpecialEnergy) {
-      continue;
-    }
-    const varName =
-      type === DiceType.Energy
-        ? "energy"
-        : character.definition.specialEnergy?.variableName;
-    if (!varName) {
-      return null;
-    }
-    const available = character.variables[varName] ?? 0;
-    if (available < count) {
-      return null;
-    }
-    mutations.push({
-      type: "modifyEntityVar",
-      state: character,
-      varName,
-      oldValue: 0,
-      value: available - count,
-      direction: "decrease",
-    });
-  }
-  return mutations;
+/** 该角色的可用能量（或特殊能量） */
+export function availableEnergyOfCharacter(character: CharacterState): number {
+  const specialEnergyVarName = character.definition.specialEnergy?.variableName;
+  return specialEnergyVarName
+    ? (character.variables[specialEnergyVarName] ?? 0)
+    : (character.variables.energy ?? 0);
 }
 
 export function playSkillOfCard(
@@ -840,28 +825,25 @@ export const EMPTY_MAP: ReadonlyDiceRequirement = new Map([
   [DiceType.Aligned, 0],
 ]);
 
+export const isDiceCost = (ty: DiceType) => ty <= DiceType.Aligned;
+const isDiceOrNormalEnergyCost = (ty: DiceType) => ty <= DiceType.Energy;
+
 export function costOfCard(card: EntityDefinition): ReadonlyDiceRequirement {
   return playSkillOfCard(card)?.initiativeSkillConfig.requiredCost ?? EMPTY_MAP;
 }
 
 export function costSize(req: ReadonlyDiceRequirement): number {
-  // 特殊能量不计入阿莫斯之弓等效果判断的费用。
   return req
     .entries()
-    .reduce(
-      (acc, [type, count]) =>
-        acc + (type === DiceType.SpecialEnergy ? 0 : count),
-      0,
-    );
+    .filter(([type]) => isDiceOrNormalEnergyCost(type))
+    .reduce((acc, [, count]) => acc + count, 0);
 }
 
 export function diceCostSize(req: ReadonlyDiceRequirement): number {
   return req
     .entries()
-    .reduce(
-      (acc, [type, count]) => acc + (type <= DiceType.Aligned ? count : 0),
-      0,
-    );
+    .filter(([type]) => isDiceCost(type))
+    .reduce((acc, [, count]) => acc + count, 0);
 }
 
 export function originalDiceCostSizeOfCard(
@@ -1015,7 +997,8 @@ export function applyAttachmentModifications(
   if (changedCostType !== null) {
     costs = new Map([
       [changedCostType, diceCostSize(costs)],
-      ...costs.entries().filter(([type]) => type > DiceType.Aligned),
+      // 非骰子类型的消耗的直接透传
+      ...costs.entries().filter(([type]) => !isDiceCost(type)),
     ]);
   }
   return {

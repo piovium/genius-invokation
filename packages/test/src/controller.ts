@@ -130,17 +130,12 @@ class IoController {
     });
   }
 
-  listAvailableActions(): Action[] {
-    const request = this.awaitingRpc?.request;
-    if (request?.$case !== "action") {
-      throw new Error("Not awaiting action");
-    }
-    return request.value.action;
-  }
-
   private action(choose: (actions: Action[]) => number) {
-    return this.respond(() => {
-      const actions = this.listAvailableActions();
+    return this.respond((request) => {
+      if (request.$case !== "action") {
+        throw new Error("Not awaiting action");
+      }
+      const actions = request.value.action;
       const chosenActionIndex = choose(actions);
       return createRpcResponse("action", {
         chosenActionIndex,

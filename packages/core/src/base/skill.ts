@@ -63,6 +63,7 @@ import {
   mixins,
   normalizeCost,
   type Writable,
+  isDiceCost,
 } from "../utils";
 import type {
   CustomEvent,
@@ -606,7 +607,7 @@ export class ModifyAction3EventArg<
   deductAllCost() {
     this._log += `${stringifyState(this.caller)} deduct all cost.\n`;
     this._cost = new Map(
-      this._cost.entries().filter(([type]) => type > DiceType.Aligned),
+      this._cost.entries().filter(([type]) => !isDiceCost(type)),
     );
   }
 }
