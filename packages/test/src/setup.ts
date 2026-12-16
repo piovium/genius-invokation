@@ -260,10 +260,9 @@ export function setup(state: JSX.Element): TestController {
   }
   const stateProp = state.prop as State.Prop;
   const data = stateProp.data ?? getData(stateProp.dataVersion);
-  const entryStatus =
-    stateProp.phase === "initHands" || stateProp.phase === "initActives"
-      ? EntryStatus.Pending
-      : EntryStatus.Settled;
+  const isOpening =
+    stateProp.phase === "initHands" || stateProp.phase === "initActives";
+  const entryStatus = isOpening ? EntryStatus.Pending : EntryStatus.Settled;
   const players: Draft<[PlayerState, PlayerState]> = [
     emptyPlayerState(0),
     emptyPlayerState(1),
@@ -527,7 +526,7 @@ export function setup(state: JSX.Element): TestController {
       };
       player.characters.push(state as Draft<CharacterState>);
     }
-    if (player.activeCharacterId === 0) {
+    if (!isOpening && player.activeCharacterId === 0) {
       player.activeCharacterId = player.characters[0].id;
     }
   }
@@ -559,11 +558,9 @@ export function setup(state: JSX.Element): TestController {
     prevPhase: stateProp.prevPhase ?? null,
     currentTurn: stateProp.currentTurn === "opp" ? 1 : 0,
     extensions,
-    roundNumber: stateProp.roundNumber ?? 1,
+    roundNumber: stateProp.roundNumber ?? (isOpening ? 0 : 1),
     winner: null,
     players,
   };
-  const c = new TestController(gameState);
-  c._start();
-  return c;
+  return new TestController(gameState);
 }

@@ -93,7 +93,7 @@ import { exposeHealKind } from "../io";
 import type { AttachmentDefinition } from "../base/attachment";
 import { EventBatch } from "./event_batch";
 import type { StateMutator } from "./state_mutator";
-import type { InlineCustomEvent } from "../data";
+import { flip, type InlineCustomEvent } from "../data";
 
 /** Variables that trigger modifyChangeVariable and onChangeVariable. */
 const VARIABLES_WITH_CHANGE_EVENTS = ["usage", "nightsoul", "effect"];
@@ -886,6 +886,38 @@ export class PrimitiveOperations {
       });
     }
     return { oldState, newState };
+  }
+
+  settleEntry(isBattleBegin: boolean) {
+    if (
+      this.state.phase === "initHands" ||
+      this.state.phase === "initActives" ||
+      this.state.phase === "roll"
+    ) {
+      return;
+    }
+    const { hostWho } = this.state.config;
+    const playerOrder = [hostWho, flip(hostWho)];
+    for (const who of playerOrder) {
+      // 爆牌的在 removedEntities 区域保持 EntryStatus.Pending[FromDrawn]，收入以触发抓牌后
+      for (const area of ["characters", "hands", "removedEntities"] as const) {
+        for (const st of this.state.players[who][area]) {
+          if ("entryStatus" in st && st.entryStatus !== EntryStatus.Settled) {
+            this.#events.enqueue(
+              "onEntrySettled",
+              this.state,
+              st,
+              isBattleBegin,
+            );
+            this.mutator.mutate({
+              type: "markEntryStatus",
+              value: st,
+              status: EntryStatus.Settled,
+            });
+          }
+        }
+      }
+    }
   }
 
   createAttachment(

@@ -1158,7 +1158,6 @@ define support {
   tags place;
   on selfHandCardInserted {
     enableHandTriggering;
-    when :( :query($.my.character.var("health", "<", "maxHealth")) );
     :heal(1, $.macros.myMostInjured);
   };
   on declareEnd {
