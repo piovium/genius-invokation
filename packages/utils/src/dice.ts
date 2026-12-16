@@ -20,8 +20,6 @@ const VOID = 0;
 const ANEMO: typeof DiceType.Anemo = 5;
 const OMNI: typeof DiceType.Omni = 8;
 const ALIGNED: typeof DiceType.Aligned = 8;
-const ENERGY = 9;
-const LEGEND = 10;
 
 /**
  * @brief 骰子类型编号排序依据。
@@ -176,13 +174,13 @@ export function checkDice(
   }
   const requiredArray = required
     .entries()
+    .filter(([type]) => type <= ALIGNED)
     .flatMap(([k, v]) => Array.from({ length: v }, () => k))
     .toArray();
   // 否则逐个检查杂色/无色
   const chosen2 = [...chosen];
   let voidCount = 0;
   for (const r of requiredArray) {
-    if (r === ENERGY || r === LEGEND) continue;
     // 记录无色的个数，最后检查剩余个数是否一致
     if (r === VOID) {
       voidCount++;

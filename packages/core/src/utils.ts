@@ -720,11 +720,12 @@ export function applyAutoSelectedDiceToAction(
   if (actionInfo.validity !== ActionValidity.VALID) {
     return actionInfo;
   }
+  const activeCh = player.characters[getActiveCharacterIndex(player)];
   const activeCharDice = new Set<DiceType>([
     elementOfCharacter(
       actionInfo.type === "switchActive"
         ? actionInfo.to.definition
-        : player.characters[getActiveCharacterIndex(player)].definition,
+        : activeCh.definition,
     ),
   ]);
   const usefulDice = playerUsefulDice(player);
@@ -747,15 +748,18 @@ export function applyAutoSelectedDiceToAction(
       validity: ActionValidity.NO_DICE,
     };
   }
-  const energy =
-    player.characters[getActiveCharacterIndex(player)].variables.energy;
-  const requiredEnergy = actionInfo.cost.get(DiceType.Energy) ?? 0;
-  if (energy < requiredEnergy) {
+  // 能量
+  const { requiredEnergy, currentEnergy } = getEnergyStatus(
+    actionInfo.cost,
+    activeCh,
+  );
+  if (currentEnergy < requiredEnergy) {
     return {
       ...actionInfo,
       validity: ActionValidity.NO_ENERGY,
     };
   }
+  // 秘传揭令
   const requiredLegend = actionInfo.cost.get(DiceType.Legend) ?? 0;
   if (player.legendUsed && requiredLegend > 0) {
     return {
@@ -766,6 +770,25 @@ export function applyAutoSelectedDiceToAction(
   return {
     ...actionInfo,
     autoSelectedDice,
+  };
+}
+/** 根据 DiceRequirement cost 获取该角色的可用能量（或特殊能量） */
+export function getEnergyStatus(
+  cost: ReadonlyDiceRequirement,
+  character: CharacterState,
+) {
+  const [energyType, requiredEnergy] = cost.has(DiceType.SpecialEnergy)
+    ? [DiceType.SpecialEnergy, cost.get(DiceType.SpecialEnergy)!]
+    : [DiceType.Energy, cost.get(DiceType.Energy) ?? 0];
+  const specialEnergyName = character.definition.specialEnergy?.variableName;
+  const currentEnergy =
+    energyType === DiceType.SpecialEnergy && specialEnergyName
+      ? (character.variables[specialEnergyName] ?? 0)
+      : (character.variables.energy ?? 0);
+  return {
+    currentEnergy,
+    requiredEnergy,
+    energyName: specialEnergyName ?? "energy",
   };
 }
 
@@ -816,23 +839,25 @@ export const EMPTY_MAP: ReadonlyDiceRequirement = new Map([
   [DiceType.Aligned, 0],
 ]);
 
+export const isDiceCost = (ty: DiceType) => ty <= DiceType.Aligned;
+const isDiceOrNormalEnergyCost = (ty: DiceType) => ty <= DiceType.Energy;
+
 export function costOfCard(card: EntityDefinition): ReadonlyDiceRequirement {
   return playSkillOfCard(card)?.initiativeSkillConfig.requiredCost ?? EMPTY_MAP;
 }
 
 export function costSize(req: ReadonlyDiceRequirement): number {
-  return req.entries().reduce((acc, [dice, count]) => acc + count, 0);
+  return req
+    .entries()
+    .filter(([type]) => isDiceOrNormalEnergyCost(type))
+    .reduce((acc, [, count]) => acc + count, 0);
 }
 
 export function diceCostSize(req: ReadonlyDiceRequirement): number {
   return req
     .entries()
-    .reduce(
-      (acc, [dice, count]) =>
-        acc +
-        (dice !== DiceType.Energy && dice !== DiceType.Legend ? count : 0),
-      0,
-    );
+    .filter(([type]) => isDiceCost(type))
+    .reduce((acc, [, count]) => acc + count, 0);
 }
 
 export function originalDiceCostSizeOfCard(
@@ -984,16 +1009,11 @@ export function applyAttachmentModifications(
     }
   }
   if (changedCostType !== null) {
-    const diceSize = diceCostSize(costs);
-    const energyCost = costs.get(DiceType.Energy) ?? 0;
-    const legendCost = costs.get(DiceType.Legend) ?? 0;
-    costs = new Map([[changedCostType, diceSize]]);
-    if (energyCost > 0) {
-      costs.set(DiceType.Energy, energyCost);
-    }
-    if (legendCost > 0) {
-      costs.set(DiceType.Legend, legendCost);
-    }
+    costs = new Map([
+      [changedCostType, diceCostSize(costs)],
+      // 非骰子类型的消耗的直接透传
+      ...costs.entries().filter(([type]) => !isDiceCost(type)),
+    ]);
   }
   return {
     requiredCost: normalizeCost(costs),

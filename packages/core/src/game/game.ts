@@ -70,6 +70,7 @@ import {
   playSkillOfCard,
   type Writable,
   applyAttachmentModifications,
+  getEnergyStatus,
 } from "../utils";
 import type { GameData } from "../data/registry";
 import {
@@ -809,8 +810,10 @@ export class Game {
             reason: "consume",
           });
           // 消耗能量
-          const requiredEnergy = actionInfo.cost.get(DiceType.Energy) ?? 0;
-          const currentEnergy = activeCh().variables.energy;
+          const { requiredEnergy, currentEnergy, energyName } = getEnergyStatus(
+            actionInfo.cost,
+            activeCh(),
+          );
           if (requiredEnergy > 0) {
             if (currentEnergy < requiredEnergy) {
               throw new GiTcgIoError(
@@ -818,11 +821,12 @@ export class Game {
                 `Active character does not have enough energy`,
               );
             }
+            const ch = activeCh();
             this.mutate({
               type: "modifyEntityVar",
               oldValue: 0,
-              state: activeCh(),
-              varName: "energy",
+              state: ch,
+              varName: energyName,
               value: currentEnergy - requiredEnergy,
               direction: "decrease",
             });

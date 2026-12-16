@@ -25,8 +25,10 @@ import {
 import { type CardInfo } from "./Chessboard";
 import {
   type PbDiceRequirement,
+  type ReadonlyDiceRequirement,
   CARD_TAG_ABYSS,
   CARD_TAG_CONDUCTIVE,
+  DiceType,
 } from "@gi-tcg/typings";
 import SelectingIcon from "../svg/SelectingIcon.svg?fb";
 import CardFrameNormal from "../svg/CardFrameNormal.svg?fb";
@@ -38,7 +40,7 @@ import ConductiveEffect from "../svg/ConductiveEffect.svg?fb";
 export interface CardProps extends CardInfo {
   selected: boolean;
   toBeSwitched: boolean;
-  realCost?: PbDiceRequirement[];
+  realCost?: ReadonlyDiceRequirement;
   hidden?: boolean;
   onClick?: (e: MouseEvent, currentTarget: HTMLElement) => void;
   onPointerEnter?: (e: PointerEvent, currentTarget: HTMLElement) => void;
@@ -130,6 +132,15 @@ const EFFECTLESS_DEFINITION_ID = 208;
 export function Card(props: CardProps) {
   let el!: HTMLDivElement;
   const data = createMemo(() => props.data);
+  const definitionCost = createMemo(
+    () =>
+      new Map(
+        data().definitionCost.map(({ type, count }) => [
+          type as DiceType,
+          count,
+        ]),
+      ),
+  );
   const realCost = createMemo(() => props.realCost);
 
   const style = createMemo(() => {
@@ -257,7 +268,7 @@ export function Card(props: CardProps) {
       />
       <DiceCost
         class="absolute left-2 top--0.5 translate-x--50% flex flex-col gap-1 z-2"
-        cost={data().definitionCost}
+        cost={definitionCost()}
         diceClass="w-9 h-9 text-4.5 m--1 max-w-9 max-h-9"
         realCost={realCost()}
       />

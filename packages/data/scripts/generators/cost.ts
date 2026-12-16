@@ -16,7 +16,12 @@
 import type { PlayCost } from "@gi-tcg/assets-manager";
 
 function costMap(s: string) {
-  if (s === "GCG_COST_ENERGY") return "Energy";
+  if (s === "GCG_COST_ENERGY") {
+    return "Energy";
+  }
+  if (s.endsWith("_SPECIAL_ENERGY")) {
+    return "SpecialEnergy";
+  }
   if (s === "GCG_COST_LEGEND") return "Legend";
   if (s === "GCG_COST_DICE_SAME") return "Aligned";
   return s[14] + s.substring(15).toLowerCase();

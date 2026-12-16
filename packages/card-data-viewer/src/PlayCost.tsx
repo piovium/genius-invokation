@@ -21,7 +21,7 @@ export interface PlayCostProps {
   playCost: PlayCost[];
 }
 
-export const COST_ICON_MAP: Record<string, string> = {
+const COST_ICON_MAP: Record<string, string> = {
   GCG_COST_DICE_VOID: "DiceVoid",
   GCG_COST_DICE_CRYO: "DiceCryo",
   GCG_COST_DICE_HYDRO: "DiceHydro",
@@ -42,7 +42,7 @@ export function PlayCostList(props: PlayCostProps) {
     `${UI_ASSET_URL_BASE}${COST_ICON_MAP[type]}.svg.webp`;
 
   const renderCost = () => {
-    const result = [...props.playCost];
+    const result = props.playCost.filter(({ type }) => type in COST_ICON_MAP);
     if (result.length === 0 || result[0].type === "GCG_COST_LEGEND") {
       result.unshift({ type: "GCG_COST_DICE_SAME", count: 0 });
     }

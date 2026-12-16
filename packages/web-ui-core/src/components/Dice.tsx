@@ -79,10 +79,7 @@ export const DICE_COMPONENT_MAP: Record<
   // [DiceType.Legend]: ,
 };
 
-export const COST_COMPONENT_MAP: Record<
-  number,
-  Component<Pick<ComponentProps<"div">, "class" | "style">>
-> = {
+const COST_COMPONENT_MAP = {
   [DiceType.Void]: DiceVoid,
   [DiceType.Cryo]: DiceCryo,
   [DiceType.Hydro]: DiceHydro,
@@ -95,10 +92,15 @@ export const COST_COMPONENT_MAP: Record<
   // [DiceType.Aligned]: ,
   [DiceType.Energy]: DiceEnergyNormal,
   [DiceType.Legend]: DiceLegend,
+  fightingSpirit: DiceEnergyMavuika,
+  serpentsSubtlety: DiceEnergySkirk,
+} as const;
+type RecognizedCostType = keyof typeof COST_COMPONENT_MAP;
 
-  // https://github.com/piovium/genius-invokation/issues/715
-  // 12: DiceEnergyMavuika,
-  // 13: DiceEnergySkirk,
+const isRecognizedCostType = (
+  type: number | string,
+): type is RecognizedCostType => {
+  return type in COST_COMPONENT_MAP;
 };
 
 export interface DiceProps extends ComponentProps<"div"> {
@@ -151,13 +153,15 @@ export function DiceContent(props: DiceContentProps) {
 
 export interface CostProps {
   class: string;
-  type: number;
+  type: number | string;
   count: number;
   color: CostTextColor;
 }
 
 export function Cost(props: CostProps) {
-  const CostIcon = dynamic(() => COST_COMPONENT_MAP[props.type]);
+  const CostIcon = dynamic(
+    () => isRecognizedCostType(props.type) && COST_COMPONENT_MAP[props.type],
+  );
   return (
     <div class={["grid children:grid-area-[1/1]", props.class]}>
       <CostIcon class="w-full h-full" />

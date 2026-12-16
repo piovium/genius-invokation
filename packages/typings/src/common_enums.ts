@@ -35,6 +35,7 @@ export const DiceType = {
   Aligned: PbDiceRequirementType.ALIGNED,
   Energy: PbDiceRequirementType.ENERGY,
   Legend: PbDiceRequirementType.LEGEND,
+  SpecialEnergy: PbDiceRequirementType.SPECIAL_ENERGY,
 } as const;
 export type DiceType = (typeof DiceType)[keyof typeof DiceType];
 

@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { DiceType, type PbDiceRequirement } from "@gi-tcg/typings";
+import { DiceType, type ReadonlyDiceRequirement } from "@gi-tcg/typings";
 import { Image } from "./Image";
 import { DiceCost } from "./DiceCost";
 import { createMemo, Match, Show, Switch, For } from "solid-js";
@@ -30,8 +30,6 @@ import { useUiContext } from "../hooks/context";
 
 export interface SkillButtonProps extends SkillInfo {
   hideDiceCost?: boolean;
-  isTechnique?: boolean;
-  energy?: number;
   onClick?: (e: MouseEvent) => void;
 }
 
@@ -40,11 +38,21 @@ function SkillButton(props: SkillButtonProps) {
   const skillId = createMemo(() => props.id);
   const color = createMemo(() => {
     const diceType =
-      props.cost.find((item) => item.type >= 1 && item.type <= 7)?.type ?? 8;
+      props.cost
+        .keys()
+        .find(
+          (k): k is DiceType => typeof k === "number" && k >= 1 && k <= 7,
+        ) ?? DiceType.Aligned;
     return `var(--c-${DICE_COLOR[diceType]})`;
   });
-  const isBurst = createMemo(
-    () => props.cost.find((item) => item.type === 9) && !props.isTechnique,
+  const energyCost = createMemo(() =>
+    props.cost
+      .entries()
+      .filter(([type]) => type === DiceType.Energy || typeof type === "string")
+      .reduce((sum, [, count]) => sum + count, 0),
+  );
+  const energyProgress = createMemo(() =>
+    Math.min((props.currentEnergy ?? 0) / Math.max(energyCost(), 1), 1),
   );
   return (
     <div
@@ -64,16 +72,16 @@ function SkillButton(props: SkillButtonProps) {
           noRender
           class="w-14.5 h-14.5 skill-button-bg z-1"
         />
-        <Show when={isBurst()}>
+        <Show when={energyCost() && !props.isTechnique}>
           <div
             class="hidden data-[shown]:block w-12 h-12 rounded-full skill-button-burst-animation z-0"
-            data-shown={props.energy === 1}
+            data-shown={energyProgress() === 1}
           />
           <SkillButtonBurstRing class="w-14.5 h-14.5 z-3" />
           <div
             class="w-13.5 h-13.5 rounded-full border-3.5 b-[var(--element-color)] z-4 skill-button-burst-progress"
             style={{
-              "--progress-value": (100 * (props.energy ?? 0)).toFixed(0) + "%",
+              "--progress-value": (100 * energyProgress()).toFixed(0) + "%",
             }}
           />
         </Show>
@@ -97,8 +105,8 @@ function SkillButton(props: SkillButtonProps) {
       </div>
       <DiceCost
         class="flex flex-row gap-1 data-[hidden]:hidden data-[disabled]:brightness-80 data-[disabled]:saturate-80"
-        cost={props.cost}
         diceClass="w-7 h-7 text-3.5 m--1 max-w-7 max-h-7"
+        cost={props.cost}
         realCost={props.realCost}
         data-hidden={props.hideDiceCost}
         data-disabled={!props.step || props.step.isDisabled}
@@ -112,13 +120,13 @@ export interface SkillButtonGroupProps {
   skills: SkillInfo[];
   shown: boolean;
   switchActiveButton: ClickSwitchActiveButtonActionStep | null;
-  switchActiveCost: Map<number, PbDiceRequirement[]> | null;
+  switchActiveCost: Map<number, ReadonlyDiceRequirement> | null;
   onClick?: (skill: SkillInfo) => void;
 }
 
-const DEFAULT_SWITCH_ACTIVE_COST: PbDiceRequirement[] = [
-  { type: DiceType.Void, count: 1 },
-];
+const DEFAULT_SWITCH_ACTIVE_COST: ReadonlyDiceRequirement = new Map([
+  [DiceType.Void, 1],
+]);
 
 export function SkillButtonGroup(props: SkillButtonGroupProps) {
   const skills = createMemo<SkillInfo[]>(() => {
@@ -129,7 +137,7 @@ export function SkillButtonGroup(props: SkillButtonGroupProps) {
         id: "switchActive" as const,
         step: step,
         cost: DEFAULT_SWITCH_ACTIVE_COST,
-        realCost: realCost ?? [],
+        realCost,
         hideDiceCost: !realCost,
       };
       return [skillInfo];

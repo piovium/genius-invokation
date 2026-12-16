@@ -269,7 +269,7 @@ define skill {
 /**
  * @id 13153
  * @name 燔天之时
- * @cost 4*Pyro, 3*Al_energy
+ * @cost 4*Pyro, 3*SpecialEnergy
  * @description
  * 本角色进入夜魂加持，获得1点「夜魂值」，消耗自身全部战意，对敌方前台造成等同于消耗战意数量的火元素伤害。
  * 若消耗了6点战意，则自身附属死生之炉。
@@ -278,9 +278,9 @@ define skill {
   id 13153 as HourOfBurningSkies;
   skillType burst;
   cost DiceType.Pyro, 4;
-  filter :( :self.variables.fightingSpirit! >= 3 );
+  cost DiceType.SpecialEnergy, 3;
   :gainNightsoul(:self, 1);
-  const spirit = :self.variables.fightingSpirit!;
+  const spirit = :self.variables.fightingSpirit! + (:isPreview ? 0 : 3);
   :damage(DamageType.Pyro, spirit);
   if (spirit >= 6) {
     :characterStatus(CrucibleOfDeathAndLife);
