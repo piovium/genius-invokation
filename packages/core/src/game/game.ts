@@ -810,7 +810,10 @@ export class Game {
             reason: "consume",
           });
           // 消耗能量
-          const { requiredEnergy, currentEnergy } = getEnergyStatus(actionInfo.cost, activeCh());
+          const { requiredEnergy, currentEnergy, energyName } = getEnergyStatus(
+            actionInfo.cost,
+            activeCh(),
+          );
           if (requiredEnergy > 0) {
             if (currentEnergy < requiredEnergy) {
               throw new GiTcgIoError(
@@ -819,8 +822,6 @@ export class Game {
               );
             }
             const ch = activeCh();
-            const energyName =
-              ch.definition.specialEnergy?.variableName ?? "energy";
             this.mutate({
               type: "modifyEntityVar",
               oldValue: 0,
