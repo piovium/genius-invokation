@@ -1252,21 +1252,26 @@ export class ZeroHealthEventArg extends CharacterEventArg {
   }
 }
 
-export class HandCardInsertedEventArg extends PlayerEventArg {
+export class EntrySettledEventArg<T extends CharacterState | EntityState> extends EntityEventArg<T> {
   readonly fromDrawn: boolean;
+  readonly overflowed: boolean;
 
   constructor(
     state: GameState,
-    who: 0 | 1,
-    public readonly card: EntityState,
-    public readonly overflowed: boolean,
+    public readonly entity: T,
+    readonly isBattleBegin: boolean,
   ) {
-    super(state, who);
-    this.fromDrawn = card.entryStatus === EntryStatus.PendingFromDrawn;
+    super(state, entity);
+    this.fromDrawn = entity.entryStatus === EntryStatus.PendingFromDrawn;
+    this.overflowed = this.area.type === "removedEntities";
+  }
+
+  isHci(): this is EntrySettledEventArg<EntityState> {
+    return this.entity.definition.type !== "character" && !this.isBattleBegin;
   }
 
   override toString(): string {
-    return `player ${this.who} draw card ${stringifyState(this.card)}`;
+    return `settling entry state of player ${this.who}‘s entity ${stringifyState(this.entity)} ${this.isBattleBegin ? "(battle begin)" : ""} ${this.fromDrawn ? "(from drawn)" : ""} ${this.overflowed ? "(overflowed)" : ""}`;
   }
 }
 
@@ -1426,8 +1431,7 @@ export const EVENT_MAP = {
 
   modifyZeroHealth: ZeroHealthEventArg,
 
-  onCharacterActivated: CharacterEventArg,
-  onHandCardInserted: HandCardInsertedEventArg,
+  onEntrySettled: EntrySettledEventArg,
 
   onCustomEvent: CustomEventEventArg<unknown, StandaloneCustomEvent>,
   onCustomEventInline: CustomEventEventArg<unknown, InlineCustomEvent>,

@@ -20,7 +20,7 @@ define combatStatus {
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 阶段             | `onRoundBegin`、`onRoundEnd`、`onActionPhase`、`onEndPhase`                                                                                                                        |
 | 行动             | `replaceAction`、`onBeforeAction`、`onAction`、`onBeforeUseSkill`、`onUseSkill`、`onBeforePlayCard`、`onPlayCard`、`onSwitchActive`                                              |
-| 角色、牌与实体   | `onCharacterActivated`、`onHandCardInserted`、`onEnter`、`onDispose`、`onSelectCard`、`onAdventure`、`onGenerateDice`                                                              |
+| 角色、牌与实体   | `onEntrySettled`、`onEnter`、`onDispose`、`onSelectCard`、`onAdventure`、`onGenerateDice`                                                                                     |
 | 伤害、治疗与反应 | `onDamageOrHeal`、`onReaction`                                                                                                                                                  |
 | 可修改的效果     | `modifyRoll`、`modifyAction0` 至 `modifyAction4`、`modifyDamage0` 至 `modifyDamage3`、`modifyHeal0`、`modifyHeal1`、`modifyReaction`、`modifyChangeVariable`、`modifyZeroHealth` |
 | 自定义           | `onCustomEvent`                                                                                                                                                                  |
@@ -49,8 +49,8 @@ define combatStatus {
 | `beforeAction`、`action`、`declareEnd`、`replaceActionBySkill`                                                   | 行动事件                       | 玩家行动与准备技能         |
 | `beforeSkill`、`beforeTechnique`、`useSkill`、`useTechnique`、`useSkillOrTechnique`                              | 使用技能前后                   | 角色技能或特技             |
 | `playCard`、`switchActive`                                                                                       | 打牌、切人后                   | 行动后的响应               |
-| `selfActivated`                                                                                                   | `onCharacterActivated`        | 角色自身激活               |
-| `drawCard`、`handCardInserted`、`selfHandCardInserted`                                                           | `onHandCardInserted`           | 抓牌、入手牌或自身入手牌   |
+| `selfActivated`                                                                                                   | `onEntrySettled`               | 角色自身激活               |
+| `drawCard`、`handCardInserted`、`selfHandCardInserted`                                                           | `onEntrySettled`               | 抓牌、入手牌或自身入手牌   |
 | `discard`、`discardOrTuneCard`、`selfDiscard`、`selfDispose`、`entityDispose`                                    | `onDispose`                    | 弃牌、调和、实体离场       |
 | `dealDamage`、`skillDamage`、`damaged`、`healed`、`damagedOrHealed`、`defeated`                                  | `onDamageOrHeal`               | 伤害、治疗和倒下           |
 | `reaction`、`dealReaction`、`modifyReaction`                                                                     | `onReaction`、`modifyReaction` | 元素反应                   |
@@ -59,7 +59,6 @@ define combatStatus {
 | `generateDice`、`selectCard`                                                                                      | 对应同名核心事件               | 生成骰子、选牌             |
 | `cancelConsumeNightsoul`、`consumeNightsoul`、`gainNightsoul`、`gainUsage`                                       | 变量修改事件                   | 夜魂值或可用次数           |
 
-`selfActivated` 仅匹配本次激活的角色。`onCharacterActivated` 使用 `CharacterEventArg`，其 `character` 属性指向本次激活的角色。参见[被动技能](./character.md#被动技能)。
 
 ## 内联事件
 

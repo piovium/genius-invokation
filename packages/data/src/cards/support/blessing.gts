@@ -741,8 +741,7 @@ define support {
     :damage(DamageType.Piercing, :variables.damageValue);
     :variables.damageValue += 1;
   };
-  // 官方 bug：宿灵球出伤比重置还早
-  on actionPhase {
+  on roundEnd {
     :variables.damageValue = 1;
   };
 };

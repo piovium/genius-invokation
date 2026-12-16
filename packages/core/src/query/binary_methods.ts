@@ -27,6 +27,7 @@ import {
   type MetaBase,
 } from "./utils";
 import type { AnyTypingInfo } from "../utils";
+import type { InferQueryResult } from "../data";
 
 type BinaryOperatorResult<T extends AnyTypingInfo, U extends AnyTypingInfo> = {
   orElse: UnionTy<[T, U]>;
@@ -36,9 +37,9 @@ type BinaryOperatorResult<T extends AnyTypingInfo, U extends AnyTypingInfo> = {
 };
 
 export type BinaryMethods<T extends AnyTypingInfo> = {
-  [K in BinaryOperator]: <U extends AnyTypingInfo>(
-    rhs: IUnorderedQuery<U>,
-  ) => CompositeQuery<BinaryOperatorResult<T, U>[K]>;
+  [K in BinaryOperator]: <Rhs extends IUnorderedQuery>(
+    rhs: Rhs,
+  ) => CompositeQuery<BinaryOperatorResult<T, InferQueryResult<Rhs>>[K]>;
 };
 
 class BinaryMethodsImpl {

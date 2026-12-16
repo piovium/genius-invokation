@@ -21,14 +21,6 @@ import {
   type DetailedEventArgOf,
 } from "@gi-tcg/core/data";
 
-define extension {
-  idHint 0 as BattleStartExtension;
-  schema ({});
-  initialState ({});
-  description "在首个行动阶段开始时结算初始角色激活和手牌入场";
-  mutateWhen onActionPhase, (() => {});
-};
-
 /**
  * @id 100
  * @name 抵抗之躯
@@ -358,7 +350,7 @@ define summon {
   on gainEffect {
     when :( :e.entity.id === :self.id );
     if (:variables.effect >= 3) {
-      :damage(DamageType.Geo, 3);
+      :damage(DamageType.Geo, 3, $.macros.oppActivePrioritized);
       :variables.effect = 1;
     }
   };

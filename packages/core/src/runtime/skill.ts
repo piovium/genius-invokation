@@ -35,6 +35,7 @@ import {
   HealEventArg,
   ModifyAction4EventArg,
   type SkillContextOptions,
+  EntrySettledEventArg,
 } from "../base/skill";
 import {
   type AnyState,
@@ -573,34 +574,34 @@ export const detailedEventDictionary = {
   adventure: defineDescriptor("onAdventure", (e, r) => {
     return checkRelative(e.onTimeState, { who: e.who }, r);
   }),
-  selfActivated: defineDescriptor("onCharacterActivated", (e, r) => {
-    return e.character.id === r.callerId;
+  selfActivated: defineDescriptor("onEntrySettled", (e, r) => {
+    return e.entity.id === r.callerId;
   }),
-  // 抽牌后：行动牌因抽牌移入手牌，超过上限或者此时仍在手牌区
-  drawCard: defineDescriptor("onHandCardInserted", (e, r, curState) => {
-    const area = getEntityArea(curState, e.card.id);
+  selfHandCardInserted: defineDescriptor("onEntrySettled", (e, r) => {
     return (
-      checkRelative(e.onTimeState, { who: e.who }, r) &&
-      e.fromDrawn &&
-      (area.type === "hands" || e.overflowed)
+      e.isHci() && e.entity.id === r.callerId && r.callerArea.type !== "pile"
     );
   }),
   // 加入手牌后：行动牌移入手牌，未爆牌且此时仍在同方
-  handCardInserted: defineDescriptor("onHandCardInserted", (e, r, curState) => {
-    const area = getEntityArea(curState, e.card.id);
+  handCardInserted: defineDescriptor("onEntrySettled", (e, r, curState) => {
+    const area = getEntityArea(curState, e.entity.id);
     return (
+      e.isHci() &&
       checkRelative(e.onTimeState, { who: e.who }, r) &&
       area.who === e.who &&
       !e.overflowed
     );
   }),
-  // 自身加入手牌后
-  selfHandCardInserted: defineDescriptor(
-    "onHandCardInserted",
-    (e, r, curState) => {
-      return r.callerId === e.card.id && r.callerArea.type !== "pile";
-    },
-  ),
+  // 抽牌后：行动牌因抽牌移入手牌，超过上限或者此时仍在手牌区
+  drawCard: defineDescriptor("onEntrySettled", (e, r, curState) => {
+    const area = getEntityArea(curState, e.entity.id);
+    return (
+      e.isHci() &&
+      checkRelative(e.onTimeState, { who: e.who }, r) &&
+      e.fromDrawn &&
+      (area.type === "hands" || e.overflowed)
+    );
+  }),
 } satisfies Record<string, Descriptor<any>>;
 
 type OverrideEventArgType = {
@@ -619,6 +620,9 @@ type OverrideEventArgType = {
   beforeFastSwitch: ModifyAction4EventArg<SwitchActiveInfo>;
   cancelHealed: Omit<ModifyHeal0EventArg, "value">;
   decreaseHealed: Omit<ModifyHeal1EventArg, "value">;
+  selfHandCardInserted: EntrySettledEventArg<EntityState>;
+  handCardInserted: EntrySettledEventArg<EntityState>;
+  drawCard: EntrySettledEventArg<EntityState>;
 };
 
 export function customEventDescriptor(event: CustomEvent) {
