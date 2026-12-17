@@ -48,6 +48,16 @@ export default {
   myDecksMore: "My Deck(s)...",
   add: "Add",
   manage: "Manage",
+  previousPage: "Previous page",
+  nextPage: "Next page",
+  selectDecks: "Select",
+  selectPage: "Select page",
+  clearPage: "Deselect page",
+  deleteSelected: "Delete ({{count}})",
+  deleteDecksConfirm:
+    "Delete selected decks ({{count}})? This cannot be undone.",
+  guestDeckLimit:
+    "Guests can save up to {{limit}} decks. Delete decks to make room.",
   noDecksAddHint: "No decks yet. Click + to add one.",
   newDeck: "New Deck",
   deckNotFound: "Deck not found",

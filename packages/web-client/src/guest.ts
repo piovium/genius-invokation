@@ -19,6 +19,7 @@ import type { DeckInfo } from "./pages/Decks";
 import type { Deck } from "@gi-tcg/typings";
 import axios from "axios";
 import pLimit from "p-limit";
+import { useI18n } from "./i18n";
 
 export interface GuestInfo {
   type: "guest";
@@ -40,7 +41,7 @@ export type GuestDeck = readonly [
       id: number,
       deck: Partial<DeckWithName>,
     ) => Promise<DeckInfo>;
-    removeGuestDeck: (id: number) => Promise<void>;
+    removeGuestDecks: (ids: ReadonlySet<number>) => Promise<void>;
     pinGuestDeck: (id: number) => Promise<void>;
   },
 ];
@@ -56,10 +57,24 @@ const [guestDeck, setGuestDeck] = makePersisted(createStore<DeckInfo[]>([]), {
   storage: localStorage,
 });
 
+export function useGuestDeckLimit() {
+  const { t } = useI18n();
+  const limit = 100;
+  return () =>
+    guestInfo() && guestDeck.length >= limit
+      ? t("guestDeckLimit", { limit })
+      : null;
+}
+
 type VersionResponse = Omit<DeckInfo, "id">;
 
 export const useGuestDecks = (): GuestDeck => {
+  const limitMessage = useGuestDeckLimit();
   const addGuestDeck = async (deck: DeckWithName) => {
+    const message = limitMessage();
+    if (message) {
+      throw new Error(message);
+    }
     const id = Date.now();
     const { data } = await axios.post<VersionResponse>("decks/version", deck);
     const deckInfo: DeckInfo = { ...data, id };
@@ -88,14 +103,8 @@ export const useGuestDecks = (): GuestDeck => {
     return result;
   };
 
-  const removeGuestDeck = async (id: number) => {
-    const idx = guestDeck.findIndex((deck) => deck.id === id);
-    if (idx === -1) {
-      throw new Error("Deck not found");
-    }
-    setGuestDeck((decks) => {
-      decks.splice(idx, 1);
-    });
+  const removeGuestDecks = (ids: ReadonlySet<number>) => {
+    setGuestDeck((decks) => decks.filter((deck) => !ids.has(deck.id)));
   };
 
   const limit = pLimit(1);
@@ -106,7 +115,7 @@ export const useGuestDecks = (): GuestDeck => {
     {
       addGuestDeck: (deck) => limit(addGuestDeck, deck),
       updateGuestDeck: (id, newDeck) => limit(updateGuestDeck, id, newDeck),
-      removeGuestDeck: (id) => limit(removeGuestDeck, id),
+      removeGuestDecks: (ids) => limit(removeGuestDecks, ids),
       pinGuestDeck: async (id) => {
         await limit(updateGuestDeck, id, {});
       },

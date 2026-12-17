@@ -39,6 +39,7 @@ import { RoomInfo } from "../components/RoomInfo";
 import { useDecks } from "./Decks";
 import { Login } from "../components/Login";
 import { useAuth } from "../auth";
+import { useGuestDeckLimit } from "../guest";
 import { useI18n } from "../i18n";
 import { Portal } from "@solidjs/web";
 
@@ -47,6 +48,7 @@ export default function Home() {
   const { status, loading: userLoading, error: userError, logout } = useAuth();
   const navigate = useNavigate();
   const decks = useDecks();
+  const limitMessage = useGuestDeckLimit();
 
   const [roomCodeValid, setRoomCodeValid] = createSignal(false);
   let createRoomDialogEl!: HTMLDialogElement;
@@ -171,12 +173,14 @@ export default function Home() {
                       {t("myDecks")}
                     </a>
                     <div class="flex flex-row gap-2">
-                      <a
-                        href={paths.decks("new")}
-                        class="btn btn-outline-green h-6 py-0"
-                      >
-                        {t("add")}
-                      </a>
+                      <Show when={!limitMessage()}>
+                        <a
+                          href={paths.decks("new")}
+                          class="btn btn-outline-green h-6 py-0"
+                        >
+                          {t("add")}
+                        </a>
+                      </Show>
                       <a
                         href={paths.decks()}
                         class="btn btn-outline-blue h-6 py-0"
