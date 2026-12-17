@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { createSignal, For } from "solid-js";
+import { createEffect, createMemo, createSignal, For } from "solid-js";
 import { PoolCard } from "./Card";
 import type { AllCardsProps } from "./AllCards";
 import {
@@ -24,6 +24,7 @@ import {
 import { FilterBar } from "./FilterBar";
 import type { DeckDataCharacterInfo } from "@gi-tcg/assets-manager";
 import { useDeckBuilderContext } from "./DeckBuilder";
+import { removeCharacter } from "./deck";
 
 export function AllCharacterCards(props: AllCardsProps) {
   const { t } = useDeckBuilderContext();
@@ -75,28 +76,41 @@ export function AllCharacterCards(props: AllCardsProps) {
   const selected = (id: number) => {
     return props.deck.characters.includes(id);
   };
-  const fullCharacters = () => {
-    return props.deck.characters.length >= 3;
-  };
+  const emptySlot = () =>
+    ([...props.deck.characters] as (number | undefined)[]).indexOf(void 0);
+  const fullCharacters = createMemo(() => {
+    return [...props.deck.characters].filter(Boolean).length === 3;
+  });
 
   const toggleCharacter = (id: number) => {
-    if (selected(id)) {
-      props.onChangeDeck?.({
-        ...props.deck,
-        characters: props.deck.characters.filter((ch) => ch !== id),
-      });
-    } else if (!fullCharacters()) {
-      const newChs = [...props.deck.characters, id];
-      props.onChangeDeck?.({
-        ...props.deck,
-        characters: newChs,
-      });
-      // Automatically switch to action card tab
-      if (newChs.length === 3) {
-        setTimeout(() => props.onSwitchTab?.(1), 100);
-      }
+    const characters = props.deck.characters.map((id) => id);
+    const index = characters.indexOf(id);
+    if (index !== -1) {
+      removeCharacter(props, index);
+      return;
     }
+    const slot = emptySlot();
+    if (slot === -1) {
+      return;
+    }
+    characters[slot] = id;
+    props.onChangeDeck?.({ ...props.deck, characters });
   };
+
+  // Automatically switch to action card tab
+  createEffect(
+    fullCharacters,
+    (isFull) => {
+      let timeout: number | undefined;
+      if (isFull) {
+        timeout = setTimeout(() => props.onSwitchTab?.(1), 100);
+      }
+      return () => clearTimeout(timeout);
+    },
+    {
+      defer: true,
+    },
+  );
   return (
     <div class="h-full flex flex-col">
       <FilterBar
@@ -130,7 +144,7 @@ export function AllCharacterCards(props: AllCardsProps) {
             <li
               class="hidden data-[shown]-block relative cursor-pointer data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 data-[disabled]:filter-none hover:brightness-110 transition-all"
               data-shown={shown(ch())}
-              data-disabled={fullCharacters() && !selected(ch().id)}
+              data-disabled={emptySlot() === -1 && !selected(ch().id)}
               onClick={() => toggleCharacter(ch().id)}
             >
               <PoolCard

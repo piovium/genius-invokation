@@ -24,5 +24,5 @@ export function getImageUrl(
 }
 
 export function decodeDeckShareCode(code: string) {
-  return DEFAULT_ASSETS_MANAGER.decode(code.trim());
+  return DEFAULT_ASSETS_MANAGER.decode(code.trim(), { requireComplete: true });
 }

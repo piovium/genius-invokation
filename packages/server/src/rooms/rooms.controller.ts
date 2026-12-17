@@ -17,12 +17,11 @@ import { Hono, type Context } from "hono";
 import { UnauthorizedException } from "../errors";
 import { streamSSE } from "hono/streaming";
 import { type } from "arktype";
-import { sValidator } from "@hono/standard-validator";
 import { type Observable, Subscription } from "rxjs";
 import { roomsService, authService } from "../services";
 import type { SSEPayload } from "./rooms.service";
 import { DeckDto } from "../decks/decks.controller";
-import { IntParam, stringLength, validate } from "../utils";
+import { IntParam, stringLength, sValidator, validate } from "../utils";
 import { ParsePlayerIdPipe } from "./rooms.pipe";
 import { getUserId, getUserOrGuestId } from "../auth/user.decorator";
 

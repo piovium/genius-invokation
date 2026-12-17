@@ -16,10 +16,9 @@
 import { Hono } from "hono";
 import { NotFoundException } from "../errors";
 import { type } from "arktype";
-import { sValidator } from "@hono/standard-validator";
 import { usersService } from "../services";
 import { AuthGuard } from "../auth/auth.guard";
-import { IntParam, stringLength } from "../utils";
+import { IntParam, stringLength, sValidator } from "../utils";
 import { getUserId } from "../auth/user.decorator";
 
 export const UpdateUserInfoDto = type({

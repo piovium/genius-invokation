@@ -58,11 +58,6 @@ const DeckBuilderContext = createContext<DeckBuilderContextValue>();
 
 export const useDeckBuilderContext = () => useContext(DeckBuilderContext)!;
 
-const EMPTY_DECK: Deck = {
-  characters: [],
-  cards: [],
-};
-
 export function DeckBuilder(props: DeckBuilderProps) {
   const rest = omit(props, "assetsManager", "locale", "class");
   let container!: HTMLDivElement;
@@ -73,6 +68,11 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const t = createTranslator(() => translations[locale()], resolveTemplate);
 
   const deckData = createMemo(() => assetsManager().getDeckData());
+  const deck = createMemo(() => ({
+    characters: new Array(3),
+    cards: [],
+    ...props.deck,
+  }));
 
   const { CardDataViewer, showCard, showCharacter, hide } =
     createCardDataViewer({
@@ -157,7 +157,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
               <AllCards
                 version={version()}
                 versionSpecified={versionSpecified()}
-                deck={props.deck ?? EMPTY_DECK}
+                deck={deck()}
                 onChangeDeck={props.onChangeDeck}
                 onSetVersion={setVersion}
                 {...deckData()}
@@ -175,7 +175,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
               <CurrentDeck
                 version={version()}
-                deck={props.deck ?? EMPTY_DECK}
+                deck={deck()}
                 onChangeDeck={props.onChangeDeck}
                 {...deckData()}
               />

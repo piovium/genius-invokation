@@ -297,6 +297,9 @@ function shareIdToId(shareId: number): number {
  * @returns 分享码 id
  */
 function idToShareId(id: number): number {
+  if (!id) {
+    return 0;
+  }
   const map = shareIdMap as Record<string, number>;
   const shareId = Object.entries(map).find(([, v]) => v === id);
   if (!shareId) {
@@ -311,8 +314,18 @@ function idToShareId(id: number): number {
  * @returns 分享码
  */
 export function staticEncode(deck: Deck) {
-  const raw = [...deck.characters, ...deck.cards].map(idToShareId);
+  const { characters, cards } = deck;
+  if (characters.length > 3 || cards.length > 30) {
+    throw new Error("Expected at most 3 characters and 30 action cards");
+  }
+  const raw = Array.from({ length: 33 }, (_, idx) => {
+    return idToShareId((idx < 3 ? characters[idx] : cards[idx - 3]) ?? 0);
+  });
   return encodeRaw(raw);
+}
+
+export interface DecodeOptions {
+  requireComplete?: boolean;
 }
 
 /**
@@ -320,10 +333,24 @@ export function staticEncode(deck: Deck) {
  * @param src 分享码
  * @returns 解析得到的牌组（卡牌定义 id）
  */
-export function staticDecode(src: string) {
-  const raw = decodeRaw(src).map(shareIdToId);
+export function staticDecode(src: string, options?: DecodeOptions) {
+  const raw = decodeRaw(src);
+  if (options?.requireComplete && raw.includes(0)) {
+    throw new Error(
+      "Incomplete deck: expected 3 characters and 30 action cards",
+    );
+  }
+  const characters = new Array(3); // 保留空位
+  for (let i = 0; i < 3; i++) {
+    if (raw[i]) {
+      characters[i] = shareIdToId(raw[i]!);
+    }
+  }
   return {
-    characters: raw.slice(0, 3),
-    cards: raw.slice(3),
+    characters,
+    cards: raw
+      .slice(3)
+      .filter((id) => id !== 0)
+      .map(shareIdToId),
   };
 }
