@@ -919,6 +919,7 @@ export function updateHistory(
           });
           break;
         }
+        case "previewHint":
         case "switchTurn":
         case "setWinner": {
           break;

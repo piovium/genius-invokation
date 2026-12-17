@@ -52,6 +52,7 @@ message ExposedMutation {
     CreateAttachmentEM create_attachment = 29;
     ResetVariablesEM reset_variables = 30;
     SelectOptionDoneEM select_option_done = 31;
+    PreviewHintEM preview_hint = 32;
   }
   reserved 17;
 }
@@ -105,6 +106,19 @@ message CreateEntityEM {
   EntityArea where = 4;
   EntityState entity = 5;
   optional sint32 master_character_id = 6;
+}
+
+enum PreviewHintType {
+  PREVIEW_HINT_TYPE_UNSPECIFIED = 0;
+  PREVIEW_HINT_TYPE_SUMMON_ZONE_FULL = 1;
+  PREVIEW_HINT_TYPE_REFRESH_SUMMON = 2;
+  PREVIEW_HINT_TYPE_REFRESH_EQUIPMENT = 3;
+  PREVIEW_HINT_TYPE_REPLACE_EQUIPMENT = 4;
+}
+
+message PreviewHintEM {
+  int32 who = 1;
+  PreviewHintType type = 2;
 }
 
 message CreateAttachmentEM {
