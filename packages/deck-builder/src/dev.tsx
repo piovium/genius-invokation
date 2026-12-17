@@ -20,7 +20,7 @@ import { createEffect, createSignal } from "solid-js";
 import { AssetsManager } from "@gi-tcg/assets-manager";
 
 const EMPTY_DECK: Deck = {
-  characters: [],
+  characters: new Array(3),
   cards: [],
 };
 

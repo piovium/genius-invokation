@@ -16,39 +16,26 @@
 import { For, Show, createEffect, createStore } from "solid-js";
 import type { AllCardsProps } from "./AllCards";
 import { DeckCard, TinyActionCard, TinyCharacterCard } from "./Card";
-import type {
-  DeckDataActionCardInfo,
-  DeckDataCharacterInfo,
-} from "@gi-tcg/assets-manager";
+import type { DeckDataActionCardInfo } from "@gi-tcg/assets-manager";
+import { removeCharacter } from "./deck";
 
 export function CurrentDeck(props: AllCardsProps) {
   const [current, setCurrent] = createStore({
-    characters: Array.from(
-      { length: 3 },
-      () => null
-    ) as (DeckDataCharacterInfo | null)[],
     cards: Array.from(
       { length: 30 },
-      () => null
+      () => null,
     ) as (DeckDataActionCardInfo | null)[],
   });
 
   createEffect(
     () => {
-      const selectedChs = props.deck.characters
-        .map((id) => props.characters.get(id))
-        .filter((ch): ch is DeckDataCharacterInfo => typeof ch !== "undefined");
-      const selectedAcs = props.deck.cards
+      return props.deck.cards
         .map((id) => props.actionCards.get(id))
         .filter((ac): ac is DeckDataActionCardInfo => typeof ac !== "undefined")
         .toSorted((a, b) => a.id - b.id);
-      return { selectedChs, selectedAcs };
     },
-    ({ selectedChs, selectedAcs }) => {
+    (selectedAcs) => {
       setCurrent((prev) => {
-        for (let i = 0; i < 3; i++) {
-          prev.characters[i] = selectedChs[i] ?? null;
-        }
         for (let i = 0; i < 30; i++) {
           prev.cards[i] = selectedAcs[i] ?? null;
         }
@@ -56,19 +43,6 @@ export function CurrentDeck(props: AllCardsProps) {
     },
   );
 
-  const removeCharacter = (idx: number) => {
-    setCurrent((prev) => {
-      prev.characters[idx] = null;
-    });
-    props.onChangeDeck?.({
-      ...props.deck,
-      characters: current.characters
-        .filter(
-          (ch, i): ch is DeckDataCharacterInfo => i !== idx && ch !== null,
-        )
-        .map((ch) => ch.id),
-    });
-  };
   const removeActionCard = (idx: number) => {
     setCurrent((prev) => {
       prev.cards[idx] = null;
@@ -99,7 +73,7 @@ export function CurrentDeck(props: AllCardsProps) {
         @3xl:h-full DP:h-[calc(100%-33px)]
         @3xl:max-w-100 DP:max-w-[min(100%,25rem)]`}
     >
-      <div 
+      <div
         class={`relative
           @3xl:aspect-[4/7] DP:aspect-[4/7]
           w-full h-auto max-h-full
@@ -109,8 +83,8 @@ export function CurrentDeck(props: AllCardsProps) {
         <ul
           class={`flex justify-between gap-3 @3xl:w-[75%] DP:w-[75%] mb-2 @3xl:mb-2% DP:mb-2%`}
         >
-          <For each={current.characters}>
-            {(ch, idx) => (
+          <For each={[...props.deck.characters]}>
+            {(chId, idx) => (
               <li
                 class={`relative z-20 @3xl:z-0
                   aspect-square w-10 h-10 flex-shrink-0
@@ -119,10 +93,10 @@ export function CurrentDeck(props: AllCardsProps) {
                   @3xl:h-auto DP:h-auto
                   @3xl:aspect-[7/12] DP:aspect-[7/12]
                   @3xl:flex-1 DP:flex-1`}
-                onClick={() => ch && removeCharacter(idx())}
+                onClick={() => chId && removeCharacter(props, idx())}
               >
                 <Show
-                  when={ch}
+                  when={props.characters.get(chId)}
                   fallback={
                     <div class="w-full b-gray-3 border-2 overflow-clip rounded-full @3xl:rounded-xl DP:rounded-xl">
                       <div class="w-full aspect-square @3xl:aspect-[7/12] DP:aspect-[7/12] bg-gray-200" />

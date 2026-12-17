@@ -24,6 +24,7 @@ import {
 } from "./TagIcon";
 import { FilterBar } from "./FilterBar";
 import { useDeckBuilderContext } from "./DeckBuilder";
+import { actionCardFilter } from "./deck";
 
 const SINGLETON_REQUIRED_TAGS = ["GCG_TAG_LEGEND", "GCG_TAG_CARD_BLESSING"];
 
@@ -33,12 +34,16 @@ export function AllActionCards(props: AllCardsProps) {
   const [acTag, setAcTag] = createSignal<string | null>(null);
   const [acCost, setAcCost] = createSignal<string | null>(null);
 
+  const cards = createMemo(() => props.deck.cards);
   const count = (id: number) => {
-    return props.deck.cards.filter((c) => c === id).length;
+    return cards().filter((c) => c === id).length;
   };
-  const fullCards = () => {
-    return props.deck.cards.length >= 30;
-  };
+  const fullCards = createMemo(() => cards().length >= 30);
+
+  const filter = createMemo(() =>
+    actionCardFilter(props.characters, props.deck.characters),
+  );
+  const valid = (card: DeckDataActionCardInfo) => filter()(card);
 
   // Remove invalid action cards
   createEffect(
@@ -83,23 +88,6 @@ export function AllActionCards(props: AllCardsProps) {
         cards: props.deck.cards.filter((c) => c !== id),
       });
     }
-  };
-
-  const valid = (actionCard: DeckDataActionCardInfo) => {
-    const currentCharacters = props.deck.characters;
-    const currentChTags = currentCharacters.flatMap(
-      (c) => props.characters.get(c)?.tags ?? [],
-    );
-    if (actionCard.relatedCharacterId !== null) {
-      return currentCharacters.includes(actionCard.relatedCharacterId);
-    }
-    if (actionCard.relatedCharacterTag !== null) {
-      return (
-        currentChTags.filter((t) => t === actionCard.relatedCharacterTag)
-          .length >= 2
-      );
-    }
-    return true;
   };
 
   const toggleType = (tag: string | null) => {

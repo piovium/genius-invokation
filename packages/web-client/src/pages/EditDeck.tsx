@@ -126,7 +126,7 @@ function DeckEditor(props: DeckRouteProps) {
   const initialDeck = createMemo<DeckWithName>(() => {
     if (isNew) {
       return {
-        characters: [],
+        characters: new Array(3),
         cards: [],
         name: searchParams.name ?? t("newDeck"),
       };
@@ -154,15 +154,6 @@ function DeckEditor(props: DeckRouteProps) {
   });
   const [dirty, setDirty] = createSignal(false);
 
-  // useBeforeLeave(async (e) => {
-  //   if (dirty()) {
-  //     e.preventDefault();
-  //     if (window.confirm("您有未保存的更改，是否保存？")) {
-  //       await saveDeck();
-  //     }
-  //     e.retry(true);
-  //   }
-  // });
   const navigateBack = async () => {
     if (
       dirty() &&
@@ -172,11 +163,6 @@ function DeckEditor(props: DeckRouteProps) {
       return;
     }
     history.back();
-  };
-
-  const valid = () => {
-    const deck = deckValue();
-    return deck.characters.length === 3 && deck.cards.length === 30;
   };
 
   const importCode = () => {
@@ -277,7 +263,7 @@ function DeckEditor(props: DeckRouteProps) {
             class="flex-shrink-0 btn btn-solid-green min-w-15 md:min-w-22 max-w-20% py-0 px-1"
             aria-label={t("saveDeck")}
             aria-busy={uploading() ? "true" : "false"}
-            disabled={!valid() || uploading()}
+            disabled={uploading()}
             onClick={async () => {
               if ((await saveDeck()) && isNew) {
                 history.back();

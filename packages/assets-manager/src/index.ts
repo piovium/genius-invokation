@@ -40,6 +40,7 @@ export type {
 } from "./custom_data";
 export {
   getDeckData,
+  isDeckValidByCount,
   type DeckData,
   type DeckDataActionCardInfo,
   type DeckDataCharacterInfo,
@@ -54,4 +55,4 @@ export {
   type EntityRawData,
   type KeywordRawData,
 } from "./data_types";
-export { staticEncode, staticDecode } from "./sharing";
+export { type DecodeOptions, staticEncode, staticDecode } from "./sharing";

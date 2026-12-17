@@ -24,7 +24,7 @@ import {
 import { CustomDataLoader } from "..";
 import { render, dynamic } from "@solidjs/web";
 
-import { AssetsManager } from "@gi-tcg/assets-manager";
+import { AssetsManager, isDeckValidByCount } from "@gi-tcg/assets-manager";
 import { DeckBuilder } from "@gi-tcg/deck-builder";
 import { Game } from "@gi-tcg/core";
 import { type Deck } from "@gi-tcg/typings";
@@ -146,8 +146,14 @@ define eventCard {
 }`);
 
   // 步骤2：卡组构建器
-  const [deck0, setDeck0] = createSignal<Deck>({ cards: [], characters: [] });
-  const [deck1, setDeck1] = createSignal<Deck>({ cards: [], characters: [] });
+  const [deck0, setDeck0] = createSignal<Deck>({
+    cards: [],
+    characters: new Array(3),
+  });
+  const [deck1, setDeck1] = createSignal<Deck>({
+    cards: [],
+    characters: new Array(3),
+  });
   const [showDeckBuilder0, setShowDeckBuilder0] = createSignal(false);
   const [showDeckBuilder1, setShowDeckBuilder1] = createSignal(false);
   const [chessboard0, setChessboard0] = createSignal<Component>();
@@ -180,13 +186,8 @@ define eventCard {
     }
   };
 
-  // 检查卡组是否有效
-  const isDeckValid = (deck: Deck) => {
-    return deck.characters.length === 3 && deck.cards.length === 30;
-  };
-
   const canStep2Continue = createMemo(
-    () => isDeckValid(deck0()) && isDeckValid(deck1()),
+    () => isDeckValidByCount(deck0()) && isDeckValidByCount(deck1()),
   );
 
   const loadFromCode = () => {
@@ -302,7 +303,7 @@ define eventCard {
                 .join()}
             </p>
             <p>卡牌: {deck0().cards.length}/30</p>
-            <p>状态: {isDeckValid(deck0()) ? "有效" : "无效"}</p>
+            <p>状态: {isDeckValidByCount(deck0()) ? "有效" : "无效"}</p>
           </div>
           <div class="deck-preview">
             <h3>
@@ -316,7 +317,7 @@ define eventCard {
                 .join()}
             </p>
             <p>卡牌: {deck1().cards.length}/30</p>
-            <p>状态: {isDeckValid(deck1()) ? "有效" : "无效"}</p>
+            <p>状态: {isDeckValidByCount(deck1()) ? "有效" : "无效"}</p>
           </div>
           <div class="button-container">
             <button

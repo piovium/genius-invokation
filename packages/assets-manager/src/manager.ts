@@ -43,7 +43,7 @@ import {
 } from "./constants";
 import { limitFunction } from "p-limit";
 import { type Category } from "./data_types";
-import { staticDecode, staticEncode } from "./sharing";
+import { type DecodeOptions, staticDecode, staticEncode } from "./sharing";
 
 export type AnyData =
   CharacterRawData | EntityRawData | KeywordRawData | SkillRawData;
@@ -648,8 +648,8 @@ export class AssetsManager {
     }
     throw new Error(`Unsupported`);
   }
-  decode(code: string) {
-    return staticDecode(code);
+  decode(code: string, options?: DecodeOptions) {
+    return staticDecode(code, options);
   }
 }
 

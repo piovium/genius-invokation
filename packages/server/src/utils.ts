@@ -16,11 +16,15 @@
 import type { Deck } from "@gi-tcg/typings";
 import {
   DEFAULT_ASSETS_MANAGER,
+  isDeckValidByCount,
   type AnyData,
   type CharacterRawData,
   type EntityRawData,
 } from "@gi-tcg/assets-manager";
 import { type } from "arktype";
+import { sValidator as standardValidator } from "@hono/standard-validator";
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { ValidationTargets } from "hono";
 import { CURRENT_VERSION, VERSIONS, type Version } from "@gi-tcg/core";
 import { compare as semverCompare } from "semver";
 import { createId as createCuid, isCuid } from "@paralleldrive/cuid2";
@@ -64,19 +68,19 @@ const SINGLETON_REQUIRED_TAGS = ["GCG_TAG_LEGEND", "GCG_TAG_CARD_BLESSING"];
  */
 export async function verifyDeck(deck: Deck): Promise<Version> {
   const DEC = DeckVerificationErrorCode;
-  const { characters = [], cards = [] } = deck ?? {};
-  const versions = new Set<string | null>();
-  const characterSet = new Set(characters);
-  if (characters.length !== 3 || characterSet.size !== 3) {
+  const { characters = [], cards = [] } = deck;
+  if (!isDeckValidByCount(deck)) {
     throw new DeckVerificationError(
       DEC.SizeError,
-      "deck must contain 3 characters",
+      "deck must contain 3 characters and 30 cards",
     );
   }
-  if (cards.length !== 30) {
+  const versions = new Set<string | null>();
+  const characterSet = new Set(characters);
+  if (characterSet.size !== 3) {
     throw new DeckVerificationError(
       DEC.SizeError,
-      "deck must contain 30 cards",
+      "deck must contain 3 unique characters",
     );
   }
   const characterTags = [];
@@ -182,10 +186,7 @@ export async function verifyDeckForProfile(
 }
 
 export function buildDeckMatchesProfileDbFilter(profile: CompiledProfile) {
-  const {
-    baseVersion,
-    deck: { whitelist, blacklist } = {},
-  } = profile.profile;
+  const { baseVersion, deck: { whitelist, blacklist } = {} } = profile.profile;
   return and(
     lte(decks.requiredVersion, VERSIONS.indexOf(baseVersion)),
     whitelist
@@ -282,6 +283,19 @@ export type PaginationDto = typeof PaginationDto.infer;
 export interface PaginationResult<T> {
   count: number;
   data: T[];
+}
+
+export function sValidator<
+  Target extends keyof ValidationTargets,
+  Schema extends StandardSchemaV1,
+>(target: Target, schema: Schema) {
+  return standardValidator(target, schema, (result) => {
+    if (!result.success) {
+      throw new BadRequestException(
+        result.error.map((issue) => issue.message).join("\n"),
+      );
+    }
+  });
 }
 
 export function validate<const T, R = type.infer.Out<T>>(
