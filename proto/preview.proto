@@ -28,5 +28,6 @@ message PreviewData {
     DamageEM damage = 15;
     ApplyAuraEM apply_aura = 16;
     MoveEntityEM move_entity = 28;
+    PreviewHintEM preview_hint = 32;
   }
 }

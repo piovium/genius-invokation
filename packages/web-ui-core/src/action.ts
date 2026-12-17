@@ -25,6 +25,7 @@ import {
   PbHealKind,
   PbModifyDirection,
   PbMoveEntityReason,
+  PbPreviewHintType,
   PbReactionType,
   PlayCardAction,
   Reaction,
@@ -458,9 +459,23 @@ const bottomHintOfAction = (
   const result = {
     ...EMPTY_BOTTOM_HINT,
   };
+  const hasPreviewHint = (type: PbPreviewHintType) =>
+    action.preview.some(
+      ({ mutation }) =>
+        mutation?.$case === "previewHint" && mutation.value.type === type,
+    );
   if ("willBeEffectless" in action.value && action.value.willBeEffectless) {
     result.bottomHintType = "danger";
     result.bottomHintText = t("bottom.invalidatedCardEffectHint");
+  } else if (hasPreviewHint(PbPreviewHintType.SUMMON_ZONE_FULL)) {
+    result.bottomHintType = "danger";
+    result.bottomHintText = t("bottom.failToCreateSummon");
+  } else if (hasPreviewHint(PbPreviewHintType.REPLACE_EQUIPMENT)) {
+    result.bottomHintType = "normal";
+    result.bottomHintText = t("bottom.replaceEquipment");
+  } else if (hasPreviewHint(PbPreviewHintType.REFRESH_SUMMON)) {
+    result.bottomHintType = "normal";
+    result.bottomHintText = t("bottom.refreshSummon");
   } else if (action.action?.$case !== "playCard" && action.isFast) {
     // 打出手牌不显示“快速行动”
     result.bottomHintType = "normal";
@@ -630,10 +645,11 @@ function createPlayCardActionState(
     return;
   }
   const previewData = parsePreviewData(ctx.action.preview);
+  const bottomHint = bottomHintOfAction(ctx.action, ctx.t);
   if (
     ctx.action.autoSelectedDice.length === 0 &&
     previewData.characters.size === 0 &&
-    !ctx.action.value.willBeEffectless
+    bottomHint.bottomHintType === "none"
   ) {
     // 无费无预览时，直接提交
     ctx.cardSingleSteps.set(ENTER_STEP, () => ({
@@ -661,7 +677,7 @@ function createPlayCardActionState(
         ctx.assetsManager.getNameSync(ctx.action.value.cardDefinitionId) ??
         "???",
     }),
-    ...bottomHintOfAction(ctx.action, ctx.t),
+    ...bottomHint,
     dicePanel: ctx.action.autoSelectedDice.length > 0 ? "visible" : "hidden",
     autoSelectedDice: ctx.action.autoSelectedDice as DiceType[],
     maxSelectedDiceCount: ctx.action.autoSelectedDice.length,

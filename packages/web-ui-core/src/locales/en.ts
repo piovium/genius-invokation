@@ -47,9 +47,6 @@ export default {
     tuneToDice: "Tune to {{diceType}} Die",
     chooseSupportToDispose:
       "Your Support Zone is full, you must choose a Support Card to discard",
-    // chooseEquipmentToReplace: "You already have equipment of the same type. Playing this card will override pre-existing equipment",
-    // failToCreateSummon: "Summons Zone is full, unable to create more Summons",
-    // refreshSummon: "You already have Summon(s) on the field. Creating more will refresh their Usage(s)",
     applyToTarget: "apply to target",
     conditionNotMet: "Prerequisite(s) not met",
     noTarget: "No Valid Targets",
@@ -83,6 +80,12 @@ export default {
   },
   bottom: {
     invalidatedCardEffectHint: "This card will be rendered ineffective",
+    failToCreateSummon:
+      "The Summons Zone is full. No more Summons can be created.",
+    replaceEquipment:
+      "Playing this card will replace existing equipment of the same type.",
+    refreshSummon:
+      "This Summon already exists. Recreating it refreshes its Usage(s).",
     fastAction: "Fast Action",
   },
   capsule: {

@@ -17,6 +17,7 @@ import {
   DamageType,
   DiceType,
   PbHealKind,
+  PbPreviewHintType,
   PbReactionType,
   PbSwitchActiveFromAction,
   Reaction,
@@ -797,6 +798,24 @@ export class PrimitiveOperations {
     const moveFrom =
       "id" in stateOrDef ? getEntityArea(this.state, stateOrDef.id) : null;
 
+    if (area.type === "summons") {
+      const zoneFull =
+        !oldState && entitiesAtArea.length >= this.state.config.maxSummonsCount;
+      if (this.mode === "preview" && !moveFrom && (oldState || zoneFull)) {
+        this.expose({
+          $case: "previewHint",
+          who: area.who,
+          entityDefinitionId: definition.id,
+          type: zoneFull
+            ? PbPreviewHintType.SUMMON_ZONE_FULL
+            : PbPreviewHintType.REFRESH_SUMMON,
+        });
+      }
+      if (zoneFull) {
+        return { oldState: null, newState: null };
+      }
+    }
+
     if (oldState) {
       if (moveFrom) {
         if (opt.moveReason !== "equip") {
@@ -830,12 +849,6 @@ export class PrimitiveOperations {
       }
       newStateId = oldState.id;
     } else {
-      if (
-        area.type === "summons" &&
-        entitiesAtArea.length >= this.state.config.maxSummonsCount
-      ) {
-        return { oldState: null, newState: null };
-      }
       if (
         area.type === "supports" &&
         entitiesAtArea.length >= this.state.config.maxSupportsCount

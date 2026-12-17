@@ -40,6 +40,7 @@ import { GiTcgIoNotProvideError, GiTcgPreviewAbortedError } from "../error";
 import {
   ActionValidity,
   DiceType,
+  PbPreviewHintType,
   type ExposedMutation,
   type FlattenOneof,
   type PreviewData,
@@ -274,7 +275,11 @@ class PreviewSimulation {
     const result: ExposedMutation[] = [];
     const newActives = new Map<0 | 1, ExposedMutation>();
     for (const em of this.exposedMutations) {
-      if (em.$case === "damage" || em.$case === "applyAura") {
+      if (
+        em.$case === "damage" ||
+        em.$case === "applyAura" ||
+        em.$case === "previewHint"
+      ) {
         result.push(em);
       } else if (em.$case === "switchActive") {
         newActives.set(em.who as 0 | 1, em);
@@ -325,6 +330,17 @@ class PreviewSimulation {
         case "createEntity":
         case "moveEntity":
         case "removeEntity": {
+          if (
+            m.type === "removeEntity" &&
+            (m.reason === "equipmentReplaced" || m.reason === "equipOverridden")
+          ) {
+            result.push({
+              $case: "previewHint",
+              who: m.from.who,
+              entityDefinitionId: m.oldState.definition.id,
+              type: PbPreviewHintType.REPLACE_EQUIPMENT,
+            });
+          }
           const em = exposeMutation(this.state.config, m);
           if (em) {
             result.push(em);
