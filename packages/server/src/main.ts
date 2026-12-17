@@ -82,6 +82,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       ? {
           serviceName: env.RAILWAY_SERVICE_NAME,
           publicDomain: env.RAILWAY_PUBLIC_DOMAIN,
+          deploymentId: env.RAILWAY_DEPLOYMENT_ID,
+          replicaId: env.RAILWAY_REPLICA_ID,
           gitCommitMessage: env.RAILWAY_GIT_COMMIT_MESSAGE,
           gitCommitSha: env.RAILWAY_GIT_COMMIT_SHA,
           gitAuthor: env.RAILWAY_GIT_AUTHOR,

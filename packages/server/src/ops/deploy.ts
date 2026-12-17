@@ -14,17 +14,22 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
+import crypto from "node:crypto";
 import Redis from "ioredis";
 
 const ACTIVE_ROOMS_KEY = "meta:active_rooms";
 const DEPLOYING_KEY = "meta:deploying";
 const METADATA_TTL_SECONDS = 60 * 60;
+const NOOP_INSTANCE_ID = crypto.randomUUID();
 
 export interface HealthzStatus {
+  readonly instanceId: string;
   readonly redis: boolean;
   readonly healthzHost?: string;
   readonly matched: boolean;
-  readonly activeRoomIds: string[];
+  readonly ownActiveRoomIds: string[];
+  readonly otherActiveRoomIds: string[];
+  readonly deployAction: "none" | "set" | "cleared";
 }
 
 export interface DeployCoordinator extends AsyncDisposable {
@@ -43,9 +48,12 @@ const NOOP_COORDINATOR: DeployCoordinator = {
   markRoomActive: async () => {},
   markRoomInactive: async () => {},
   checkHealthz: async () => ({
+    instanceId: NOOP_INSTANCE_ID,
     redis: false,
     matched: false,
-    activeRoomIds: [],
+    ownActiveRoomIds: [],
+    otherActiveRoomIds: [],
+    deployAction: "none",
   }),
   [Symbol.asyncDispose]: async () => {},
 };
@@ -57,24 +65,23 @@ export function createDeployCoordinator(
   if (!redisUrl) {
     return NOOP_COORDINATOR;
   }
+  const instanceId = crypto.randomUUID();
+  const roomField = (roomId: number) => `${instanceId}:${roomId}`;
   const redis = new Redis(redisUrl);
   return {
     async isDeploying() {
       return (await redis.get(DEPLOYING_KEY)) !== null;
     },
     async markRoomActive(roomId, config) {
+      const field = roomField(roomId);
       try {
-        await redis.hset(
-          ACTIVE_ROOMS_KEY,
-          String(roomId),
-          JSON.stringify(config),
-        );
+        await redis.hset(ACTIVE_ROOMS_KEY, field, JSON.stringify(config));
         await redis.hexpire(
           ACTIVE_ROOMS_KEY,
           METADATA_TTL_SECONDS,
           "FIELDS",
           1,
-          String(roomId),
+          field,
         );
       } catch (error) {
         console.warn(
@@ -83,33 +90,62 @@ export function createDeployCoordinator(
       }
     },
     async markRoomInactive(roomId) {
-      await redis.hdel(ACTIVE_ROOMS_KEY, String(roomId));
+      await redis.hdel(ACTIVE_ROOMS_KEY, roomField(roomId));
     },
     async checkHealthz(host) {
       if (host !== healthzHost) {
         return {
+          instanceId,
           redis: true,
           healthzHost,
           matched: false,
-          activeRoomIds: [],
+          ownActiveRoomIds: [],
+          otherActiveRoomIds: [],
+          deployAction: "none",
         };
       }
-      const activeRoomIds = await redis.hkeys(ACTIVE_ROOMS_KEY);
-      if (activeRoomIds.length > 0) {
+      const activeRoomKeys = await redis.hkeys(ACTIVE_ROOMS_KEY);
+      const ownPrefix = `${instanceId}:`;
+      const ownActiveRoomIds = activeRoomKeys.filter((key) =>
+        key.startsWith(ownPrefix),
+      );
+      // 忽略本进程自己的活跃房间：平台上线后的持续存活探测命中本容器时返回 200，
+      // 且在排水期间不会误删新容器写入的部署锁。
+      const otherActiveRoomIds = activeRoomKeys.filter(
+        (key) => !key.startsWith(ownPrefix),
+      );
+      if (otherActiveRoomIds.length > 0) {
         await redis.set(DEPLOYING_KEY, Date.now(), "EX", METADATA_TTL_SECONDS);
         return {
+          instanceId,
           redis: true,
           healthzHost,
           matched: true,
-          activeRoomIds,
+          ownActiveRoomIds,
+          otherActiveRoomIds,
+          deployAction: "set",
         };
       }
-      await redis.del(DEPLOYING_KEY);
+      if (activeRoomKeys.length === 0) {
+        await redis.del(DEPLOYING_KEY);
+        return {
+          instanceId,
+          redis: true,
+          healthzHost,
+          matched: true,
+          ownActiveRoomIds,
+          otherActiveRoomIds,
+          deployAction: "cleared",
+        };
+      }
       return {
+        instanceId,
         redis: true,
         healthzHost,
         matched: true,
-        activeRoomIds: [],
+        ownActiveRoomIds,
+        otherActiveRoomIds,
+        deployAction: "none",
       };
     },
     async [Symbol.asyncDispose]() {

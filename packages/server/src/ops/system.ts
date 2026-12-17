@@ -29,6 +29,8 @@ const gzipAsync = promisify(gzip);
 interface RailwayInfo {
   serviceName: string;
   publicDomain?: string;
+  deploymentId?: string;
+  replicaId?: string;
   gitCommitMessage?: string;
   gitCommitSha?: string;
   gitAuthor?: string;
@@ -127,22 +129,25 @@ export function createSystemRoutes(deps: {
     .get("/healthz", async (c) => {
       const host = c.req.header("host");
       const result = await deps.deploy.checkHealthz(host);
-      const activeRoomsCount = result.activeRoomIds.length;
+      const blockingRoomsCount = result.otherActiveRoomIds.length;
       console.log(
         `[healthz] ${JSON.stringify({
+          at: new Date().toISOString(),
+          deploymentId: deps.railway?.deploymentId,
+          replicaId: deps.railway?.replicaId,
           url: c.req.url,
           host,
           forwardedHost: c.req.header("x-forwarded-host"),
           forwardedFor: c.req.header("x-forwarded-for"),
           userAgent: c.req.header("user-agent"),
           ...result,
-          status: activeRoomsCount > 0 ? 503 : 200,
+          status: blockingRoomsCount > 0 ? 503 : 200,
         })}`,
       );
-      if (activeRoomsCount > 0) {
+      if (blockingRoomsCount > 0) {
         throw httpError(
           503,
-          `There are still ${activeRoomsCount} active rooms.`,
+          `There are still ${blockingRoomsCount} active rooms.`,
         );
       }
       return c.body(null, 200);
