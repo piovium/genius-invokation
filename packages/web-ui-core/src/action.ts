@@ -468,7 +468,7 @@ const bottomHintOfAction = (
     result.bottomHintType = "danger";
     result.bottomHintText = t("bottom.invalidatedCardEffectHint");
   } else if (hasPreviewHint(PbPreviewHintType.SUMMON_ZONE_FULL)) {
-    result.bottomHintType = "danger";
+    result.bottomHintType = "normal";
     result.bottomHintText = t("bottom.failToCreateSummon");
   } else if (hasPreviewHint(PbPreviewHintType.REPLACE_EQUIPMENT)) {
     result.bottomHintType = "normal";

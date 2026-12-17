@@ -798,25 +798,22 @@ export class PrimitiveOperations {
     const moveFrom =
       "id" in stateOrDef ? getEntityArea(this.state, stateOrDef.id) : null;
 
-    if (area.type === "summons") {
-      const zoneFull =
-        !oldState && entitiesAtArea.length >= this.state.config.maxSummonsCount;
-      if (this.mode === "preview" && !moveFrom && (oldState || zoneFull)) {
-        this.expose({
-          $case: "previewHint",
-          who: area.who,
-          entityDefinitionId: definition.id,
-          type: zoneFull
-            ? PbPreviewHintType.SUMMON_ZONE_FULL
-            : PbPreviewHintType.REFRESH_SUMMON,
-        });
-      }
-      if (zoneFull) {
-        return { oldState: null, newState: null };
-      }
-    }
-
     if (oldState) {
+      if (this.mode === "preview") {
+        const REFRESH_PREVIEW_HINT_MAP: Partial<
+          Record<EntityType, PbPreviewHintType>
+        > = {
+          summon: PbPreviewHintType.REFRESH_SUMMON,
+          equipment: PbPreviewHintType.REFRESH_EQUIPMENT,
+        };
+        if (definition.type in REFRESH_PREVIEW_HINT_MAP) {
+          this.expose({
+            $case: "previewHint",
+            who: area.who,
+            type: REFRESH_PREVIEW_HINT_MAP[definition.type]!,
+          });
+        }
+      }
       if (moveFrom) {
         if (opt.moveReason !== "equip") {
           throw new GiTcgCoreInternalError(
@@ -849,6 +846,19 @@ export class PrimitiveOperations {
       }
       newStateId = oldState.id;
     } else {
+      if (
+        area.type === "summons" &&
+        entitiesAtArea.length >= this.state.config.maxSummonsCount
+      ) {
+        if (this.mode === "preview") {
+          this.expose({
+            $case: "previewHint",
+            who: area.who,
+            type: PbPreviewHintType.SUMMON_ZONE_FULL,
+          });
+        }
+        return { oldState: null, newState: null };
+      }
       if (
         area.type === "supports" &&
         entitiesAtArea.length >= this.state.config.maxSupportsCount
@@ -899,6 +909,43 @@ export class PrimitiveOperations {
       });
     }
     return { oldState, newState };
+  }
+
+  equip(
+    stateOrDef: EntityState | { definition: EntityDefinition },
+    target: CharacterState,
+    via: SkillInfo,
+    opt: CreateEntityOptions,
+  ) {
+    const area = getEntityArea(this.state, target.id);
+    // Remove existing artifact/weapon/technique first
+    for (const tag of ["artifact", "weapon", "technique"] as const) {
+      if (stateOrDef.definition.tags.includes(tag)) {
+        const exist = target.entities.find(
+          (v) =>
+            v.definition.type === "equipment" &&
+            v.definition.tags.includes(tag),
+        );
+        if (exist) {
+          if (this.mode === "preview") {
+            this.expose({
+              $case: "previewHint",
+              who: area.who,
+              type: PbPreviewHintType.REPLACE_EQUIPMENT,
+            });
+          }
+          this.dispose(exist, {
+            reason: "equipmentReplaced",
+            direct: true,
+            via,
+          });
+        }
+      }
+    }
+    return this.insertEntityOnStage(stateOrDef, area, via, {
+      ...opt,
+      moveReason: "equip",
+    });
   }
 
   settleEntry(isBattleBegin: boolean) {

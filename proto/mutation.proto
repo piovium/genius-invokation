@@ -112,14 +112,13 @@ enum PreviewHintType {
   PREVIEW_HINT_TYPE_UNSPECIFIED = 0;
   PREVIEW_HINT_TYPE_SUMMON_ZONE_FULL = 1;
   PREVIEW_HINT_TYPE_REFRESH_SUMMON = 2;
-  PREVIEW_HINT_TYPE_REPLACE_EQUIPMENT = 3;
+  PREVIEW_HINT_TYPE_REFRESH_EQUIPMENT = 3;
+  PREVIEW_HINT_TYPE_REPLACE_EQUIPMENT = 4;
 }
 
 message PreviewHintEM {
   int32 who = 1;
-  // 将要创建的召唤物或被覆盖的装备
-  int32 entity_definition_id = 2;
-  PreviewHintType type = 3;
+  PreviewHintType type = 2;
 }
 
 message CreateAttachmentEM {

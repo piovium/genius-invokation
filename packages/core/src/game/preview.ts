@@ -330,17 +330,6 @@ class PreviewSimulation {
         case "createEntity":
         case "moveEntity":
         case "removeEntity": {
-          if (
-            m.type === "removeEntity" &&
-            (m.reason === "equipmentReplaced" || m.reason === "equipOverridden")
-          ) {
-            result.push({
-              $case: "previewHint",
-              who: m.from.who,
-              entityDefinitionId: m.oldState.definition.id,
-              type: PbPreviewHintType.REPLACE_EQUIPMENT,
-            });
-          }
           const em = exposeMutation(this.state.config, m);
           if (em) {
             result.push(em);
