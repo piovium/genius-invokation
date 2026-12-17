@@ -20,22 +20,33 @@ const ACTIVE_ROOMS_KEY = "meta:active_rooms";
 const DEPLOYING_KEY = "meta:deploying";
 const METADATA_TTL_SECONDS = 60 * 60;
 
+export interface HealthzStatus {
+  readonly redis: boolean;
+  readonly healthzHost?: string;
+  readonly matched: boolean;
+  readonly activeRoomIds: string[];
+}
+
 export interface DeployCoordinator extends AsyncDisposable {
   isDeploying(): Promise<boolean>;
   markRoomActive(roomId: number, config: unknown): Promise<void>;
   markRoomInactive(roomId: number): Promise<void>;
   /**
    * 仅当部署探测请求命中 HEALTHZ_HOST 时检查活跃房间数；
-   * 返回仍在进行中的房间数（0 表示可安全部署）。
+   * 返回诊断信息及仍在进行中的房间列表（空数组表示可安全部署）。
    */
-  checkHealthz(host: string | undefined): Promise<number>;
+  checkHealthz(host: string | undefined): Promise<HealthzStatus>;
 }
 
 const NOOP_COORDINATOR: DeployCoordinator = {
   isDeploying: async () => false,
   markRoomActive: async () => {},
   markRoomInactive: async () => {},
-  checkHealthz: async () => 0,
+  checkHealthz: async () => ({
+    redis: false,
+    matched: false,
+    activeRoomIds: [],
+  }),
   [Symbol.asyncDispose]: async () => {},
 };
 
@@ -76,15 +87,30 @@ export function createDeployCoordinator(
     },
     async checkHealthz(host) {
       if (host !== healthzHost) {
-        return 0;
+        return {
+          redis: true,
+          healthzHost,
+          matched: false,
+          activeRoomIds: [],
+        };
       }
-      const activeRoomsCount = await redis.hlen(ACTIVE_ROOMS_KEY);
-      if (activeRoomsCount > 0) {
+      const activeRoomIds = await redis.hkeys(ACTIVE_ROOMS_KEY);
+      if (activeRoomIds.length > 0) {
         await redis.set(DEPLOYING_KEY, Date.now(), "EX", METADATA_TTL_SECONDS);
-        return activeRoomsCount;
+        return {
+          redis: true,
+          healthzHost,
+          matched: true,
+          activeRoomIds,
+        };
       }
       await redis.del(DEPLOYING_KEY);
-      return 0;
+      return {
+        redis: true,
+        healthzHost,
+        matched: true,
+        activeRoomIds: [],
+      };
     },
     async [Symbol.asyncDispose]() {
       await redis.quit();

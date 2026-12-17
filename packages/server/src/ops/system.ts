@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { execFile } from "node:child_process";
+import console from "node:console";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { CORE_VERSION, CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
@@ -124,8 +125,19 @@ export function createSystemRoutes(deps: {
     })
     .get("/hello", (c) => c.text("Hello World!"))
     .get("/healthz", async (c) => {
-      const activeRoomsCount = await deps.deploy.checkHealthz(
-        c.req.header("host"),
+      const host = c.req.header("host");
+      const result = await deps.deploy.checkHealthz(host);
+      const activeRoomsCount = result.activeRoomIds.length;
+      console.log(
+        `[healthz] ${JSON.stringify({
+          url: c.req.url,
+          host,
+          forwardedHost: c.req.header("x-forwarded-host"),
+          forwardedFor: c.req.header("x-forwarded-for"),
+          userAgent: c.req.header("user-agent"),
+          ...result,
+          status: activeRoomsCount > 0 ? 503 : 200,
+        })}`,
       );
       if (activeRoomsCount > 0) {
         throw httpError(
