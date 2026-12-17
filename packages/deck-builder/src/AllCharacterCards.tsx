@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { createEffect, createSignal, For } from "solid-js";
+import { createEffect, createMemo, createSignal, For } from "solid-js";
 import { PoolCard } from "./Card";
 import type { AllCardsProps } from "./AllCards";
 import {
@@ -78,9 +78,9 @@ export function AllCharacterCards(props: AllCardsProps) {
   };
   const emptySlot = () =>
     ([...props.deck.characters] as (number | undefined)[]).indexOf(void 0);
-  const fullCharacters = () => {
+  const fullCharacters = createMemo(() => {
     return [...props.deck.characters].filter(Boolean).length === 3;
-  };
+  });
 
   const toggleCharacter = (id: number) => {
     const characters = props.deck.characters.map((id) => id);
@@ -98,13 +98,19 @@ export function AllCharacterCards(props: AllCardsProps) {
   };
 
   // Automatically switch to action card tab
-  createEffect(fullCharacters, (isFull) => {
-    let timeout: number | undefined;
-    if (isFull) {
-      timeout = setTimeout(() => props.onSwitchTab?.(1), 100);
-    }
-    return () => clearTimeout(timeout);
-  });
+  createEffect(
+    fullCharacters,
+    (isFull) => {
+      let timeout: number | undefined;
+      if (isFull) {
+        timeout = setTimeout(() => props.onSwitchTab?.(1), 100);
+      }
+      return () => clearTimeout(timeout);
+    },
+    {
+      defer: true,
+    },
+  );
   return (
     <div class="h-full flex flex-col">
       <FilterBar
