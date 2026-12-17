@@ -83,7 +83,7 @@ import type {
 } from "./rooms.controller";
 import { inspect } from "node:util";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
-import { redisService as redis } from "../services";
+import { redisService as redis, serverInstanceId } from "../services";
 
 const s3 = process.env.S3_ENDPOINT
   ? new S3Client({
@@ -854,7 +854,7 @@ export class RoomsService {
         await new Promise((r) => setTimeout(r, keepRoomDuration));
       }
       this.logger.log(`Room ${room.id} removed`);
-      await redis?.hdel("meta:active_rooms", String(room.id));
+      await redis?.hdel("meta:active_rooms", `${serverInstanceId}:${room.id}`);
 
       this.rooms.delete(room.id);
       this.roomIdPool.push(room.id);
@@ -999,9 +999,10 @@ export class RoomsService {
     });
     room.start();
     try {
+      const activeRoomKey = `${serverInstanceId}:${roomId}`;
       await redis?.hset(
         "meta:active_rooms",
-        String(roomId),
+        activeRoomKey,
         JSON.stringify(room.config),
       );
       await redis?.hexpire(
@@ -1009,7 +1010,7 @@ export class RoomsService {
         1 * 60 * 60,
         "FIELDS",
         1,
-        String(roomId),
+        activeRoomKey,
       );
     } catch (e) {
       this.logger.warn(
