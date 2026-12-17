@@ -2,7 +2,10 @@
 
 ## What changed and why
 
-<!-- Describe the problem, your solution, and any related issues. -->
+<!--
+We strongly recommend that you write this section yourself, without using generative AI to draft it.
+Describe the problem, what you changed, and why. Link any related issues.
+-->
 
 ## How I verified the changes
 

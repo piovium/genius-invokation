@@ -14,6 +14,8 @@ Do not list AI tools or models in `Co-Authored-By` commit trailers.
 
 ## Take responsibility for the entire contribution
 
+We **strongly recommend** that you write the “What changed and why” section of your PR description yourself, without using generative AI to draft it. Explain the problem and why you chose your solution so reviewers can follow your reasoning.
+
 You are fully responsible for every change you submit, including generated material. Review the entire diff, verify that the changes work, and make sure you have the right to contribute them. Be prepared to explain your choices and address review feedback. The [DCO sign-off requirement](../CONTRIBUTING.md#sign-off-on-every-commit) applies to every commit.
 
 ## Review standards
