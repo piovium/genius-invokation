@@ -16,12 +16,12 @@
 import { Hono } from "hono";
 import { NotFoundException } from "../errors";
 import { type } from "arktype";
-import { sValidator } from "@hono/standard-validator";
 import { getUserId } from "../auth/user.decorator";
 import { decksService, profilesService } from "../services";
 import {
   PaginationDto,
   IntParam,
+  sValidator,
   stringLength,
   deckMatchesProfile,
 } from "../utils";

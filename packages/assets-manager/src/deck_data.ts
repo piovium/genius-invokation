@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import type { Deck } from "@gi-tcg/typings";
 import type { EntityRawData, CharacterRawData } from "./data_types";
 
 export interface DeckDataCharacterInfo {
@@ -94,4 +95,9 @@ export function getDeckData(
       ]),
     ),
   };
+}
+
+export function isDeckValidByCount(deck: Deck): boolean {
+  const chs = [...deck.characters].filter(Boolean);
+  return chs.length === 3 && deck.cards.length === 30;
 }

@@ -94,7 +94,7 @@ export function App() {
   let deckBuilderDialog!: HTMLDialogElement;
   const [loadDeckBuilder, setLoadDeckBuilder] = createSignal(false);
   const [deckBuilderValue, setDeckBuilderValue] = createSignal<Deck>({
-    characters: [],
+    characters: new Array(3),
     cards: [],
   });
   const openDeckBuilder = () => {
@@ -137,8 +137,12 @@ export function App() {
     const d0 = deck0();
     const d1 = deck1();
     try {
-      const deck0 = DEFAULT_ASSETS_MANAGER.decode(d0);
-      const deck1 = DEFAULT_ASSETS_MANAGER.decode(d1);
+      const deck0 = DEFAULT_ASSETS_MANAGER.decode(d0, {
+        requireComplete: true,
+      });
+      const deck1 = DEFAULT_ASSETS_MANAGER.decode(d1, {
+        requireComplete: true,
+      });
       return Game.createInitialState({
         decks: [deck0, deck1],
         data: getData(version()),

@@ -189,8 +189,12 @@ export function StandaloneParent(props: StandaloneParentProps) {
 
   const createGame = async (state?: GameState) => {
     if (!state) {
-      const deck0 = DEFAULT_ASSETS_MANAGER.decode(props.deck0);
-      const deck1 = DEFAULT_ASSETS_MANAGER.decode(props.deck1);
+      const deck0 = DEFAULT_ASSETS_MANAGER.decode(props.deck0, {
+        requireComplete: true,
+      });
+      const deck1 = DEFAULT_ASSETS_MANAGER.decode(props.deck1, {
+        requireComplete: true,
+      });
       state = Game.createInitialState({
         decks: [deck0, deck1],
         data: getData(props.version),

@@ -15,10 +15,9 @@
 
 import { Hono } from "hono";
 import { type } from "arktype";
-import { sValidator } from "@hono/standard-validator";
 import { gamesService } from "../services";
 import { AuthGuard } from "../auth/auth.guard";
-import { PaginationDto, IntParam } from "../utils";
+import { PaginationDto, IntParam, sValidator } from "../utils";
 import { getUserId } from "../auth/user.decorator";
 
 export const GamesController = new Hono()
