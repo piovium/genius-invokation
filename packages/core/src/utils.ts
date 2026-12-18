@@ -780,11 +780,13 @@ export function getEnergyStatus(
   const [energyType, requiredEnergy] = cost.has(DiceType.SpecialEnergy)
     ? [DiceType.SpecialEnergy, cost.get(DiceType.SpecialEnergy)!]
     : [DiceType.Energy, cost.get(DiceType.Energy) ?? 0];
-  const specialEnergyName = character.definition.specialEnergy?.variableName;
-  const currentEnergy =
-    energyType === DiceType.SpecialEnergy && specialEnergyName
-      ? (character.variables[specialEnergyName] ?? 0)
-      : (character.variables.energy ?? 0);
+  const isSpecialEnergy = energyType === DiceType.SpecialEnergy;
+  const specialEnergyName = isSpecialEnergy
+    ? character.definition.specialEnergy?.variableName
+    : void 0;
+  const currentEnergy = specialEnergyName
+    ? (character.variables[specialEnergyName] ?? 0)
+    : (character.variables.energy ?? 0);
   return {
     currentEnergy,
     requiredEnergy,

@@ -21,9 +21,9 @@ import {
   type SummonHandle,
 } from "#custom-data-loader";
 
-const [LiutianArchery, TrailOfTheQilin, FrostflakeArrow] = [
-  11011, 11012, 11013,
-] as SkillHandle[];
+const LiutianArchery = 11011 as SkillHandle;
+const TrailOfTheQilin = 11012 as SkillHandle;
+const FrostflakeArrow = 11013 as SkillHandle;
 const SacredCryoPearl = 111011 as SummonHandle;
 
 define skill {

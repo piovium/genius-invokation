@@ -17,7 +17,7 @@
 $schema_version: 1
 id: piovium/lianyu-live
 name: 恋雨杯 Live
-version: v7.2.0
+version: v7.3.0
 version_behavior:
   discardMaxCostHandsAbortPreview: false
 plugins:

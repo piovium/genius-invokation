@@ -55,12 +55,16 @@ interface DamageRecordDraft extends Writable<RecordedDamageSet> {
   readonly damages: RecordedDamage[];
 }
 
+interface PendingDamageTargetInfo {
+  isZeroHealth: boolean;
+}
+
 /**
  * 收集伤害和事件，并按 boundary 处理、重排为完整事件列表
  */
 export class EventBatch {
   readonly #pendingEvents: EventOrRequest[] = [];
-  readonly #pendingDamageTargets = new Set<number>();
+  readonly #pendingDamageTargets = new Map<number, PendingDamageTargetInfo>();
   // 跨 boundary 共享同一目标的伤害记录
   readonly #damageByTarget = new Map<number, DamageRecordDraft>();
   readonly #eventsToResolve: EventOrRequest[] = [];
@@ -98,14 +102,14 @@ export class EventBatch {
       record = {
         damages: [],
         totalValue: 0,
-        causeDefeated: false,
       };
       this.#damageByTarget.set(target.id, record);
     }
     record.damages.push(recordedDamage);
     record.totalValue += damage.value;
-    record.causeDefeated ||= oldHealth > 0 && newHealth === 0;
-    this.#pendingDamageTargets.add(target.id);
+    this.#pendingDamageTargets.getOrInsert(target.id, {
+      isZeroHealth: false,
+    }).isZeroHealth ||= oldHealth > 0 && newHealth === 0;
     return recordedDamage;
   }
 
@@ -166,13 +170,14 @@ export class EventBatch {
     const failedPlayers = new Set<0 | 1>();
     const safeDamageEvents: EventOrRequest[] = [];
     const criticalDamageEvents: EventOrRequest[] = [];
-    for (const targetId of this.#pendingDamageTargets) {
+    for (const [targetId, { isZeroHealth }] of this.#pendingDamageTargets) {
       const dmgRecord = this.#damageByTarget.get(targetId)!;
       const target = getEntityById(
         this.#mutator.state,
         targetId,
       ) as CharacterState;
-      if (dmgRecord.causeDefeated) {
+      let causeDefeated = false;
+      if (isZeroHealth) {
         const zeroHealthEvent = new ZeroHealthEventArg(
           this.#mutator.state,
           target,
@@ -180,18 +185,16 @@ export class EventBatch {
         this.dispatchInlineEvent("modifyZeroHealth", zeroHealthEvent);
         if (!zeroHealthEvent._immuneInfo) {
           this.defeatCharacter(target.id, failedPlayers);
+          causeDefeated = true;
           this.#causeDefeated = true;
-        } else {
-          dmgRecord.causeDefeated = false;
         }
       }
-      const group = dmgRecord.causeDefeated
-        ? criticalDamageEvents
-        : safeDamageEvents;
+      const group = causeDefeated ? criticalDamageEvents : safeDamageEvents;
       const damageEvent = new DamageEventArg(
         this.#mutator.state,
         target,
         dmgRecord,
+        causeDefeated,
       );
       group.push(["onDamageOrHeal", damageEvent]);
       this.#mutator.mutate({
