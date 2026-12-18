@@ -22,7 +22,7 @@ import type {
 } from "./decks.controller";
 import { type Deck } from "@gi-tcg/typings";
 import { decks, type Deck as DeckModel } from "../db/schema";
-import { and, eq, desc, count } from "drizzle-orm";
+import { and, eq, desc, count, inArray } from "drizzle-orm";
 import {
   ASSETS_MANAGER,
   buildDeckMatchesProfileDbFilter,
@@ -93,7 +93,7 @@ export class DecksService {
           .where(where)
           .offset(skip)
           .limit(take)
-          .orderBy(desc(decks.updatedAt)),
+          .orderBy(desc(decks.updatedAt), desc(decks.id)),
         tx.select({ count: count() }).from(decks).where(where),
       ]),
     );
@@ -155,12 +155,12 @@ export class DecksService {
     };
   }
 
-  async deleteDeck(userId: number, deckId: number) {
-    const [model] = await dbService.db
+  async deleteDecks(userId: number, ids: number[]) {
+    const deleted = await dbService.db
       .delete(decks)
-      .where(and(eq(decks.id, deckId), eq(decks.ownerUserId, userId)))
+      .where(and(inArray(decks.id, ids), eq(decks.ownerUserId, userId)))
       .returning({ id: decks.id });
-    if (!model) {
+    if (deleted.length === 0) {
       throw new NotFoundException("Deck not found");
     }
   }

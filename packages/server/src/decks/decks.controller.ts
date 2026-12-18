@@ -45,7 +45,11 @@ export const QueryDeckDto = PaginationDto.merge({
 export type QueryDeckDto = typeof QueryDeckDto.infer;
 
 const DeckParam = type({ deckId: IntParam });
-const FilterDecksDto = type({ profileId: "string", decks: DeckDto.array() });
+const BatchDeleteDecksDto = type({ ids: "(number.integer > 0)[] >= 1" });
+const FilterDecksDto = type({
+  profileId: "string",
+  decks: DeckDto.array().atMostLength(100),
+});
 
 export const DecksController = new Hono()
   .post("/version", sValidator("json", CreateDeckDto), async (c) =>
@@ -93,9 +97,14 @@ export const DecksController = new Hono()
       );
     },
   )
+  .post("/batch-delete", sValidator("json", BatchDeleteDecksDto), async (c) => {
+    const userId = await getUserId(c);
+    await decksService.deleteDecks(userId!, c.req.valid("json").ids);
+    return c.body(null, 204);
+  })
   .delete("/:deckId", sValidator("param", DeckParam), async (c) => {
     const userId = await getUserId(c);
     const { deckId } = c.req.valid("param");
-    await decksService.deleteDeck(userId!, deckId);
+    await decksService.deleteDecks(userId!, [deckId]);
     return c.json({ message: `deck ${deckId} deleted` });
   });

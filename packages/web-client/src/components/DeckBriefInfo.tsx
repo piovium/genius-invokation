@@ -24,6 +24,8 @@ export interface DeckInfoProps extends DeckInfo {
   editable?: boolean;
   onDelete?: () => void;
   onPin?: () => void;
+  onSelect?: () => void;
+  selected?: boolean;
 }
 
 function CharacterAvatar(props: { id: number }) {
@@ -52,8 +54,12 @@ export function DeckBriefInfo(props: DeckInfoProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
 
-  const viewDeck = (e: MouseEvent) => {
+  const handleClick = (e: MouseEvent) => {
     e.stopPropagation();
+    if (props.onSelect) {
+      props.onSelect();
+      return;
+    }
     navigate(paths.decks(props.id, { name: props.name }));
   };
 
@@ -71,41 +77,56 @@ export function DeckBriefInfo(props: DeckInfoProps) {
 
   return (
     <div
-      class="w-full deck-info-card transition-all flex flex-col p-1 md:p-2 rounded-xl select-none cursor-default"
-      onClick={viewDeck}
+      class="w-full deck-info-card transition-all flex flex-col p-1 md:p-2 rounded-xl select-none cursor-pointer data-[selected]:ring-2 data-[selected]:ring-inset data-[selected]:ring-blue-500"
+      data-selected={props.selected || void 0}
+      onClick={handleClick}
     >
       <div class="px-2 py-1 flex flex-row justify-between items-center">
         <h5 class="font-bold text-blue-900 overflow-hidden whitespace-nowrap text-ellipsis">
           {props.name}
         </h5>
-        <div class="flex-shrink-0 flex flex-row gap-2">
-          <button
-            class="btn color-blue-900 h-6 w-6 p-0 hover:color-blue-500"
-            title={t("copyShareCode")}
-            onClick={copyCode}
-          >
-            <i class="i-mdi-file-export-outline h-5.5 w-5.5" />
-          </button>
-          <Show when={props.editable}>
-            <button
-              class="btn color-blue-900 h-6 w-6 p-0 hover:color-blue-500"
-              title={t("pinDeck")}
-              onClick={(e: MouseEvent) => {
-                e.stopPropagation();
-                props.onPin?.();
-              }}
-            >
-              <i class="i-mdi-sort-descending h-6 w-6" />
-            </button>
-            <button
-              class="btn color-red-800 h-6 w-6 p-0 hover:color-red-500"
-              title={t("deleteDeck")}
-              onClick={deleteDeck}
-            >
-              <i class="i-mdi-delete-outline h-6 w-6" />
-            </button>
-          </Show>
-        </div>
+        <Show
+          when={props.onSelect}
+          fallback={
+            <div class="flex-shrink-0 flex flex-row gap-2">
+              <button
+                class="btn color-blue-900 h-6 w-6 p-0 hover:color-blue-500"
+                title={t("copyShareCode")}
+                onClick={copyCode}
+              >
+                <i class="i-mdi-file-export-outline h-5.5 w-5.5" />
+              </button>
+              <Show when={props.editable}>
+                <button
+                  class="btn color-blue-900 h-6 w-6 p-0 hover:color-blue-500"
+                  title={t("pinDeck")}
+                  onClick={(e: MouseEvent) => {
+                    e.stopPropagation();
+                    props.onPin?.();
+                  }}
+                >
+                  <i class="i-mdi-sort-descending h-6 w-6" />
+                </button>
+                <button
+                  class="btn color-red-800 h-6 w-6 p-0 hover:color-red-500"
+                  title={t("deleteDeck")}
+                  onClick={deleteDeck}
+                >
+                  <i class="i-mdi-delete-outline h-6 w-6" />
+                </button>
+              </Show>
+            </div>
+          }
+        >
+          <input
+            type="checkbox"
+            class="shrink-0 w-5 h-5 my-0.5 cursor-pointer accent-blue-600"
+            aria-label={props.name}
+            checked={props.selected}
+            onClick={(e) => e.stopPropagation()}
+            onChange={() => props.onSelect?.()}
+          />
+        </Show>
       </div>
       <div class="p-1 md:p-2 flex flex-row items-center justify-around">
         <For each={props.characters}>{(id) => <CharacterAvatar id={id} />}</For>
