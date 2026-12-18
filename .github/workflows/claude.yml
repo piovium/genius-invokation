@@ -1,0 +1,63 @@
+name: claude
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  claude:
+    if: |
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@v1
+        env:
+          ANTHROPIC_BASE_URL: https://api.deepseek.com/anthropic
+          # Pass the key via env rather than with.anthropic_api_key so the action
+          # never sends it to api.anthropic.com for inline-comment classification.
+          ANTHROPIC_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          ANTHROPIC_DEFAULT_OPUS_MODEL: deepseek-flash
+          ANTHROPIC_DEFAULT_SONNET_MODEL: deepseek-flash
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: deepseek-flash
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          bot_name: github-actions[bot]
+          classify_inline_comments: false
+          include_fix_links: false
+          settings: |
+            {
+              "env": {
+                "ANTHROPIC_MODEL": "deepseek-flash",
+                "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-flash",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "API_TIMEOUT_MS": "600000"
+              }
+            }
+          claude_args: |
+            --model deepseek-flash
+            --permission-mode acceptEdits
+            --allowedTools "Bash(pnpm install:*),Bash(pnpm build:*),Bash(pnpm test:*),Bash(pnpm check:*),Bash(pnpm -r check:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"
+            --append-system-prompt "Follow the repository conventions in AGENTS.md. When creating commits, use conventional commit messages and include a Signed-off-by trailer (git commit -s)."

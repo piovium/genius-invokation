@@ -1,0 +1,67 @@
+name: claude-review
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+    branches: [main]
+
+jobs:
+  claude-review:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Review pull request
+        uses: anthropics/claude-code-action@v1
+        env:
+          ANTHROPIC_BASE_URL: https://api.deepseek.com/anthropic
+          # Pass the key via env rather than with.anthropic_api_key so the action
+          # never sends it to api.anthropic.com for inline-comment classification.
+          ANTHROPIC_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          ANTHROPIC_DEFAULT_OPUS_MODEL: deepseek-flash
+          ANTHROPIC_DEFAULT_SONNET_MODEL: deepseek-flash
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: deepseek-flash
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          bot_name: github-actions[bot]
+          track_progress: true
+          use_sticky_comment: true
+          classify_inline_comments: false
+          include_fix_links: false
+          settings: |
+            {
+              "env": {
+                "ANTHROPIC_MODEL": "deepseek-flash",
+                "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-flash",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "API_TIMEOUT_MS": "600000"
+              }
+            }
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request against the repository conventions in `AGENTS.md`.
+            Focus on real bugs, logic errors, edge cases, type/reactivity issues, and missing tests.
+            Skip nitpicks and style issues already handled by tooling.
+
+            Post inline comments via `mcp__github_inline_comment__create_inline_comment` for specific defects,
+            and keep the top-level summary concise (if no actionable issues are found, say so briefly).
+          claude_args: |
+            --model deepseek-flash
+            --permission-mode default
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*)"
+            --disallowedTools "Edit,Write,MultiEdit,Bash(git commit:*),Bash(git push:*),Bash(git add:*),Bash(git rm:*)"
