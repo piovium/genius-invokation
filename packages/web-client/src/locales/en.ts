@@ -56,8 +56,7 @@ export default {
   deleteSelected: "Delete ({{count}})",
   deleteDecksConfirm:
     "Delete selected decks ({{count}})? This cannot be undone.",
-  guestDeckLimit:
-    "Guests can save up to {{limit}} decks. Delete decks to make room.",
+  guestDeckLimitReached: "Log in to save more decks",
   noDecksAddHint: "No decks yet. Click + to add one.",
   newDeck: "New Deck",
   deckNotFound: "Deck not found",

@@ -53,7 +53,7 @@ export default {
   clearPage: "取消全选本页",
   deleteSelected: "删除（{{count}}）",
   deleteDecksConfirm: "确定删除选中的 {{count}} 个牌组吗？此操作无法撤销。",
-  guestDeckLimit: "游客最多可保存 {{limit}} 个牌组，请先删除部分牌组再添加。",
+  guestDeckLimitReached: "登录以保存更多牌组",
   noDecksAddHint: "暂无牌组，可点击 + 添加",
   newDeck: "新建牌组",
   deckNotFound: "未找到该牌组",

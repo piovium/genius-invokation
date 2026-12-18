@@ -32,7 +32,7 @@ import { DEFAULT_ASSETS_MANAGER } from "@gi-tcg/assets-manager";
 import { useParams, useSearchParams } from "@solidjs/router";
 import { DeckBuilder } from "@gi-tcg/deck-builder";
 import "@gi-tcg/deck-builder/style.css";
-import { type DeckWithName, useGuestDeckLimit, useGuestDecks } from "../guest";
+import { type DeckWithName, useGuestDecks } from "../guest";
 import type { DeckInfo } from "./Decks";
 import { useAuth } from "../auth";
 import { copyShareCode, getErrorMessage } from "../utils";
@@ -44,7 +44,6 @@ export default function EditDeck() {
   const params = useParams<{ id: string }>();
   const { t } = useI18n();
   const { status, loading, error } = useAuth();
-  const limitMessage = useGuestDeckLimit();
   const owner = () => {
     const current = status();
     return current.type === "user"
@@ -80,12 +79,7 @@ export default function EditDeck() {
                 )}
               >
                 <Loading fallback={<DeckLoadStatus message={t("loading")} />}>
-                  <Show
-                    when={id === "new" && limitMessage()}
-                    fallback={<DeckEditor id={id} guest={owner === "guest"} />}
-                  >
-                    {(message) => <DeckLoadStatus message={message()} />}
-                  </Show>
+                  <DeckEditor id={id} guest={owner === "guest"} />
                 </Loading>
               </Errored>
             )}

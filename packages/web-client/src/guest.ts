@@ -19,7 +19,6 @@ import type { DeckInfo } from "./pages/Decks";
 import type { Deck } from "@gi-tcg/typings";
 import axios from "axios";
 import pLimit from "p-limit";
-import { useI18n } from "./i18n";
 
 export interface GuestInfo {
   type: "guest";
@@ -43,6 +42,7 @@ export type GuestDeck = readonly [
     ) => Promise<DeckInfo>;
     removeGuestDecks: (ids: ReadonlySet<number>) => Promise<void>;
     pinGuestDeck: (id: number) => Promise<void>;
+    limited: () => boolean;
   },
 ];
 
@@ -57,23 +57,13 @@ const [guestDeck, setGuestDeck] = makePersisted(createStore<DeckInfo[]>([]), {
   storage: localStorage,
 });
 
-export function useGuestDeckLimit() {
-  const { t } = useI18n();
-  const limit = 100;
-  return () =>
-    guestInfo() && guestDeck.length >= limit
-      ? t("guestDeckLimit", { limit })
-      : null;
-}
-
 type VersionResponse = Omit<DeckInfo, "id">;
 
 export const useGuestDecks = (): GuestDeck => {
-  const limitMessage = useGuestDeckLimit();
+  const limited = () => !!guestInfo() && guestDeck.length >= 100;
   const addGuestDeck = async (deck: DeckWithName) => {
-    const message = limitMessage();
-    if (message) {
-      throw new Error(message);
+    if (limited()) {
+      throw new Error(`Guest deck limit reached`);
     }
     const id = Date.now();
     const { data } = await axios.post<VersionResponse>("decks/version", deck);
@@ -119,6 +109,7 @@ export const useGuestDecks = (): GuestDeck => {
       pinGuestDeck: async (id) => {
         await limit(updateGuestDeck, id, {});
       },
+      limited,
     },
   ];
 };

@@ -31,7 +31,7 @@ import { Layout } from "../layouts/Layout";
 import axios, { AxiosError } from "axios";
 import { DeckBriefInfo } from "../components/DeckBriefInfo";
 import type { Deck } from "@gi-tcg/typings";
-import { useGuestDeckLimit, useGuestDecks } from "../guest";
+import { useGuestDecks } from "../guest";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { getErrorMessage } from "../utils";
@@ -48,25 +48,26 @@ interface DecksResponse {
   data: DeckInfo[];
 }
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 
 export function useDecks(page?: Accessor<number>) {
   const { status } = useAuth();
   const [guestDecks] = useGuestDecks();
   return createMemo<DecksResponse>(() => {
+    const pageNum = page?.() ?? 1;
     const { type } = status();
-    const skip = page ? (page() - 1) * PAGE_SIZE : 0;
+    const skip = (pageNum - 1) * PAGE_SIZE;
     if (type === "user") {
       return axios
         .get<DecksResponse>("decks", {
-          params: page ? { skip: skip || void 0, take: PAGE_SIZE } : void 0,
+          params: { skip: skip || void 0, take: PAGE_SIZE },
         })
         .then(({ data }) => data);
     }
     const data = type === "guest" ? guestDecks() : [];
     return {
       count: data.length,
-      data: page ? data.slice(skip, skip + PAGE_SIZE) : data,
+      data: data.slice(skip, skip + PAGE_SIZE),
     };
   });
 }
@@ -74,11 +75,13 @@ export function useDecks(page?: Accessor<number>) {
 export default function Decks() {
   const { t } = useI18n();
   const { status } = useAuth();
-  const limitMessage = useGuestDeckLimit();
+
   const [page, setPage] = createSignal(1);
-  const decks = useDecks(page);
   const pageCount = () => Math.ceil(decks().count / PAGE_SIZE);
-  const [, { pinGuestDeck, removeGuestDecks }] = useGuestDecks();
+
+  const decks = useDecks(page);
+  const [, { pinGuestDeck, removeGuestDecks, limited }] = useGuestDecks();
+
   const [selected, setSelected] = createSignal<Set<number> | null>(null);
   const pageIds = createMemo(
     () => new Set(decks().data.map((deck) => deck.id)),
@@ -123,7 +126,7 @@ export default function Decks() {
         yield removeGuestDecks(ids);
       } else if (type === "user") {
         affects(decks);
-        yield axios.post("decks/delete", { ids: [...ids] });
+        yield axios.post("decks/batch-delete", { ids: [...ids] });
         if (page() <= lastPage) {
           yield refresh(decks);
         }
@@ -196,10 +199,10 @@ export default function Decks() {
                         </button>
                       </Show>
                       <Show
-                        when={!limitMessage()}
+                        when={!limited()}
                         fallback={
                           <span class="text-sm text-gray-600 self-center">
-                            {limitMessage()}
+                            {t("guestDeckLimitReached")}
                           </span>
                         }
                       >
