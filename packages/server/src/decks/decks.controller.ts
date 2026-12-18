@@ -46,7 +46,10 @@ export type QueryDeckDto = typeof QueryDeckDto.infer;
 
 const DeckParam = type({ deckId: IntParam });
 const BatchDeleteDecksDto = type({ ids: "(number.integer > 0)[] >= 1" });
-const FilterDecksDto = type({ profileId: "string", decks: DeckDto.array() });
+const FilterDecksDto = type({
+  profileId: "string",
+  decks: DeckDto.array().atMostLength(100),
+});
 
 export const DecksController = new Hono()
   .post("/version", sValidator("json", CreateDeckDto), async (c) =>
