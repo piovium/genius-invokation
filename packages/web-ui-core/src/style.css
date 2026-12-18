@@ -454,7 +454,7 @@
   }
 
   /* DicePanel */
-  .dice-shadow:not([data-wrapped]) {
+  .dice-shadow:not([data-wrapped]):where([data-has-opp-chessboard] *, .dice-bar-my) {
     background-color: #443322aa;
     border-radius: 9999px;
     box-shadow: 0 0 4px 4px #443322aa;
@@ -775,21 +775,23 @@
     );
   }
 
-  &:has(.dice-bar-opp) {
-    .dice-bar-my {
-      margin-right: 3.5rem;
-    }
-
-    .dice-panel {
-      margin-right: 1.25rem;
-    }
-  }
-
   /* Merge Chessboard */
   &[data-has-opp-chessboard] {
     .dice-bar-my,
     .dice-bar-opp {
       margin-top: 8.5rem;
+    }
+
+    .dice-bar-my {
+      margin-right: 1.25rem;
+    }
+
+    .dice-bar-opp {
+      margin-right: 3.5rem;
+    }
+
+    .dice-panel {
+      margin-right: 1.25rem;
     }
 
     .info-dice-count,
