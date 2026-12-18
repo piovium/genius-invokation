@@ -21,7 +21,7 @@ export default function versions(baseVersion: Version) {
     "331012": "v7.1.0",
     "1113": baseVersion,
     "11132": "v5.2.0",
-    "111132": "v5.2.0",
+    "11133": "v5.2.0",
     "1217": "v7.2.0",
     "1517": "v7.2.0",
     "322035": "v7.2.0",
