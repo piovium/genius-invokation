@@ -98,6 +98,28 @@ test("jahoda: treasure flask resolves revival between damage instances", async (
   c.expect(earrings).toHaveVariable({ usage: 3 });
 });
 
+test("treasure flask triggers Gambler's Earrings once when the second hit defeats the target", async () => {
+  const target = ref();
+  const next = ref();
+  const earrings = ref();
+  const c = setup(
+    <State>
+      <Character opp active health={3} ref={target} />
+      <Character opp ref={next} />
+      <Character my active def={Jahoda}>
+        <Equipment def={GamblersEarrings} ref={earrings} />
+      </Character>
+      <Card my def={PurrloinedTreasureFlask} />
+    </State>,
+  );
+
+  await c.me.card(PurrloinedTreasureFlask);
+  await c.opp.chooseActive(next);
+
+  c.expect(target).toHaveVariable({ alive: 0 });
+  c.expect(earrings).toHaveVariable({ usage: 2 });
+});
+
 test("treasure flask counts its combined damage twice for Flames of War", async () => {
   const target = ref();
   const flames = ref();
