@@ -1982,7 +1982,7 @@ export function Chessboard(props: ChessboardProps) {
             />
             <Show when={showOppDice()}>
               <DiceBar
-                class="self-start justify-self-end mt-13 mr-5 z-1 dice-bar-opp"
+                class="self-start justify-self-end mt-13 mr-11.5 z-1 dice-bar-opp"
                 opp
                 dice={oppDice()}
                 selectedDice={[]}
