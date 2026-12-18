@@ -13,26 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-export default function plugin() {
+import type { PluginContext } from "../../../src/profiles/types";
+import versions from "./versions";
+
+export default function plugin({ baseVersion }: PluginContext) {
   return {
     $schema_version: 1 as const,
-    version_maps: [
-      {
-        25044: "v7.1.0",
-        331012: "v7.1.0",
-      },
-    ],
+    version_maps: [versions(baseVersion)],
+    mods: ["./mod.gts"],
   };
 }
-
-// 更新后预计引入的：
-// mods: 321020 赤王陵
-// versions:
-// - "1113": "latest",
-// - "11132": "v5.2.0",
-// - "111132": "v5.2.0",
-// - "1217": "v7.2.0",
-// - "1517": "v7.2.0",
-// - "322035": "v7.2.0",
-// - "330015": "v7.2.0",
-// - "332044": "v7.2.0"

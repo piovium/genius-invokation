@@ -984,35 +984,15 @@ export class SkillContext<Meta extends SkillContextMeta> {
     const targets = this.queryCoerceToCharacters(
       target ?? (this.self.latest() as PlainCharacterState),
     );
-    const def =
+    const defOrState =
       typeof idOrState === "number"
-        ? this.state.data.entities.get(idOrState)
-        : idOrState.definition;
-    if (typeof def === "undefined") {
+        ? { definition: this.state.data.entities.get(idOrState)! }
+        : this.get(idOrState).latest();
+    if (typeof defOrState.definition === "undefined") {
       throw new GiTcgDataError(`Unknown equipment definition id ${idOrState}`);
     }
     for (const t of targets) {
-      // Remove existing artifact/weapon/technique first
-      for (const tag of ["artifact", "weapon", "technique"] as const) {
-        if (def.tags.includes(tag)) {
-          const exist = t.entities.find(
-            (v) =>
-              v.definition.type === "equipment" &&
-              v.definition.tags.includes(tag),
-          );
-          if (exist) {
-            this.dispose(exist, {
-              reason: "equipmentReplaced",
-              direct: true,
-            });
-          }
-        }
-      }
-      if (typeof idOrState !== "number") {
-        this.moveEntity(idOrState, t.area, "equip");
-      } else {
-        this.createEntity("equipment", idOrState, t.area, opt);
-      }
+      this.ops.equip(defOrState, t.latest(), this.skillInfo, opt);
     }
   }
   unequip(equipment: PlainEntityState) {

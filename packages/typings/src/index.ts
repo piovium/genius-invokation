@@ -50,6 +50,8 @@ export {
   ChangePhaseEM,
   CreateCharacterEM,
   CreateEntityEM,
+  PreviewHintType as PbPreviewHintType,
+  PreviewHintEM,
   CreateAttachmentEM,
   MoveEntityEM,
   HealKind as PbHealKind,

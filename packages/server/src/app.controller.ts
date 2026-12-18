@@ -17,7 +17,7 @@ import { Hono } from "hono";
 import { ImATeapotException, ServiceUnavailableException } from "./errors";
 import { CORE_VERSION, CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import simpleGit, { type LogResult } from "simple-git";
-import { redisService as redis } from "./services";
+import { redisService as redis, serverInstanceId } from "./services";
 
 const git = simpleGit();
 
@@ -65,19 +65,22 @@ export const AppController = new Hono()
   })
   .get("/hello", (c) => c.text("Hello World!"))
   .get("/healthz", async (c) => {
-    if (
-      process.env.REDIS_URL &&
-      c.req.header("host") === process.env.HEALTHZ_HOST
-    ) {
-      const activeRoomsCount = await redis?.hlen("meta:active_rooms");
-      if (activeRoomsCount) {
-        await redis?.set("meta:deploying", Date.now());
-        await redis?.expire("meta:deploying", 1 * 60 * 60);
+    if (redis && c.req.header("host") === process.env.HEALTHZ_HOST) {
+      const activeRoomKeys = await redis.hkeys("meta:active_rooms");
+      // Ignore rooms owned by this process so post-deploy continuous liveness
+      // probes do not mark a live replica unhealthy or clear an active drain lock.
+      const otherActiveRoomsCount = activeRoomKeys.filter(
+        (key) => !key.startsWith(`${serverInstanceId}:`),
+      ).length;
+      if (otherActiveRoomsCount > 0) {
+        await redis.set("meta:deploying", Date.now(), "EX", 1 * 60 * 60);
         throw new ServiceUnavailableException(
-          `There are still ${activeRoomsCount} active rooms.`,
+          `There are still ${otherActiveRoomsCount} active rooms.`,
         );
       }
-      await redis?.del("meta:deploying");
+      if (activeRoomKeys.length === 0) {
+        await redis.del("meta:deploying");
+      }
     }
     return c.body(null, 200);
   });

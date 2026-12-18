@@ -22,6 +22,7 @@ import { RoomsService } from "./rooms/rooms.service";
 import { MetricsService } from "./metrics/metrics.service";
 import { ProfilesService } from "./profiles/profiles.service";
 import Redis from "ioredis";
+import crypto from "node:crypto";
 
 // Temporary singleton service registry.
 // The initialization/finalization is manually maintained and written.
@@ -33,6 +34,7 @@ export const decksService = new DecksService();
 export const gamesService = new GamesService();
 export const roomsService = new RoomsService();
 export const metricsService = new MetricsService();
+export const serverInstanceId = crypto.randomUUID();
 export const redisService = process.env.REDIS_URL
   ? new Redis(process.env.REDIS_URL)
   : null;

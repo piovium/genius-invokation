@@ -40,6 +40,7 @@ import { GiTcgIoNotProvideError, GiTcgPreviewAbortedError } from "../error";
 import {
   ActionValidity,
   DiceType,
+  PbPreviewHintType,
   type ExposedMutation,
   type FlattenOneof,
   type PreviewData,
@@ -274,7 +275,11 @@ class PreviewSimulation {
     const result: ExposedMutation[] = [];
     const newActives = new Map<0 | 1, ExposedMutation>();
     for (const em of this.exposedMutations) {
-      if (em.$case === "damage" || em.$case === "applyAura") {
+      if (
+        em.$case === "damage" ||
+        em.$case === "applyAura" ||
+        em.$case === "previewHint"
+      ) {
         result.push(em);
       } else if (em.$case === "switchActive") {
         newActives.set(em.who as 0 | 1, em);
