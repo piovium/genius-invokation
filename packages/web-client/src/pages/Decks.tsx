@@ -159,30 +159,30 @@ export default function Decks() {
               <h2 class="text-xl md:text-2xl font-bold">
                 {t("myDecks")} ({decks().count})
               </h2>
-              <Show when={pageCount() > 1}>
-                <div class="flex items-center gap-2">
-                  <button
-                    class="btn btn-outline"
-                    aria-label={t("previousPage")}
-                    disabled={page() === 1}
-                    onClick={() => setPage(page() - 1)}
-                  >
-                    <i class="i-mdi-chevron-left" />
-                  </button>
-                  <span aria-live="polite">
-                    {page()} / {pageCount()}
-                  </span>
-                  <button
-                    class="btn btn-outline"
-                    aria-label={t("nextPage")}
-                    disabled={page() >= pageCount()}
-                    onClick={() => setPage(page() + 1)}
-                  >
-                    <i class="i-mdi-chevron-right" />
-                  </button>
-                </div>
-              </Show>
               <div class="flex flex-wrap gap-2">
+                <Show when={pageCount() > 1}>
+                  <div class="flex items-center gap-2">
+                    <button
+                      class="btn btn-outline"
+                      aria-label={t("previousPage")}
+                      disabled={page() === 1}
+                      onClick={() => setPage(page() - 1)}
+                    >
+                      <i class="i-mdi-chevron-left" />
+                    </button>
+                    <span aria-live="polite">
+                      {page()} / {pageCount()}
+                    </span>
+                    <button
+                      class="btn btn-outline"
+                      aria-label={t("nextPage")}
+                      disabled={page() >= pageCount()}
+                      onClick={() => setPage(page() + 1)}
+                    >
+                      <i class="i-mdi-chevron-right" />
+                    </button>
+                  </div>
+                </Show>
                 <Show
                   when={selected()}
                   fallback={
