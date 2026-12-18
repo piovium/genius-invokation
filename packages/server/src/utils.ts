@@ -276,7 +276,7 @@ export function isGuestId(id: unknown): id is string {
 
 export const PaginationDto = type({
   "skip?": QueryInteger.to("number > 0"),
-  "take?": QueryInteger.to("0 < number <= 30"),
+  "take?": QueryInteger.to("0 < number <= 100"),
 });
 export type PaginationDto = typeof PaginationDto.infer;
 
