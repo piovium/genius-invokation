@@ -24,9 +24,10 @@ import {
   type ExtensionHandle,
 } from "#custom-data-loader";
 
-const [LiutianArchery, TrailOfTheQilin, FrostflakeArrow, CelestialShower] = [
-  11011, 11012, 11013, 11014,
-] as SkillHandle[];
+const LiutianArchery = 11011 as SkillHandle;
+const TrailOfTheQilin = 11012 as SkillHandle;
+const FrostflakeArrow = 11013 as SkillHandle;
+const CelestialShower = 11014 as SkillHandle;
 
 /**
  * @id 1101
@@ -42,9 +43,9 @@ define character {
   skills LiutianArchery, TrailOfTheQilin, FrostflakeArrow, CelestialShower;
 };
 
-const [FireworkFlareup, NiwabiFiredance, RyuukinSaxifrage] = [
-  13051, 13052, 13053,
-] as SkillHandle[];
+const FireworkFlareup = 13051 as SkillHandle;
+const NiwabiFiredance = 13052 as SkillHandle;
+const RyuukinSaxifrage = 13053 as SkillHandle;
 
 /**
  * @id 1305
