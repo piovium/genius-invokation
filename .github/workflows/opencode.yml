@@ -29,4 +29,5 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENCODE_PERMISSION: "{\"external_directory\":{\"**\":\"allow\"}}"
         with:
+          version: v1.19.6
           model: deepseek/deepseek-flash
