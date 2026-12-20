@@ -37,7 +37,17 @@ shellEmulator: true
 permissions:
   "@bufbuild/buf":
     build: true
-  "@ffmpeg-installer/*":
+  "@ffmpeg-installer/darwin-arm64":
+    build: true
+  "@ffmpeg-installer/darwin-x64":
+    build: true
+  "@ffmpeg-installer/linux-arm":
+    build: true
+  "@ffmpeg-installer/linux-arm64":
+    build: true
+  "@ffmpeg-installer/linux-ia32":
+    build: true
+  "@ffmpeg-installer/linux-x64":
     build: true
   "@swc/core":
     build: true
@@ -47,7 +57,7 @@ permissions:
     build: true
   puppeteer:
     build: true
-  '@solidjs/web':
+  "@solidjs/web":
     skills: true
   dotenv:
     skills: true
