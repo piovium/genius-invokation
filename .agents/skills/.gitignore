@@ -1,1 +1,19 @@
-pnpm-*
+# Below block is generated and managed by pnpm. Don't edit.
+# pnpm
+/chrome-extensions
+/dotenv
+/dotenvx
+/drizzle
+/drizzle-generate
+/drizzle-hints
+/drizzle-migrations
+/drizzle-output-modes
+/drizzle-pull
+/drizzle-push
+/drizzle-responses-and-errors
+/modern-web-guidance
+/reactivity-diagnostics
+/server-components
+/solid-2.0
+/solid-2.0-cheatsheet
+# pnpm end
