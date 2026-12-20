@@ -58,11 +58,15 @@ export function PlayerInfoSection() {
               label="下落攻击状态"
               value={player().plungingStatus}
               options={[
-                { value: PlungingStatus.NONE, label: "NONE" },
-                { value: PlungingStatus.ELIGIBLE, label: "ELIGIBLE" },
+                { value: PlungingStatus.None, label: "None" },
+                { value: PlungingStatus.Eligible, label: "Eligible" },
                 {
-                  value: PlungingStatus.CONSUMED,
-                  label: "CONSUMED",
+                  value: PlungingStatus.Consuming,
+                  label: "Consuming",
+                },
+                {
+                  value: PlungingStatus.Consumed,
+                  label: "Consumed",
                 },
               ]}
               onChange={(value) =>

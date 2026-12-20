@@ -162,9 +162,10 @@ export interface GameState {
 }
 
 export enum PlungingStatus {
-  NONE,
-  ELIGIBLE,
-  CONSUMED,
+  None,
+  Eligible,
+  Consuming,
+  Consumed,
 }
 
 export interface PlayerState {

@@ -1128,7 +1128,7 @@ export class PrimitiveOperations {
     this.mutator.mutate({
       type: "setPlungingStatus",
       who: switchInfo.who,
-      value: PlungingStatus.ELIGIBLE,
+      value: PlungingStatus.Eligible,
     });
   }
 

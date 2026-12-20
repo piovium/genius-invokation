@@ -692,7 +692,7 @@ export function getInsertedStateVariables<T extends AnyState>({
 export function isChargedPlunging(
   skill: SkillDefinition,
   player: PlayerState,
-  plungingStatus = PlungingStatus.ELIGIBLE,
+  timing: "doing" | "done",
 ) {
   if (!skill.initiativeSkillConfig) {
     return { charged: false, plunging: false };
@@ -707,8 +707,13 @@ export function isChargedPlunging(
   const asPlunging = activeCh.entities.some((et) =>
     et.definition.tags.includes("normalAsPlunging"),
   );
+  const validPlungingStatus =
+    timing === "doing"
+      ? [PlungingStatus.Eligible, PlungingStatus.Consuming]
+      : [PlungingStatus.Consumed];
   charged ||= player.canCharged;
-  plunging ||= player.plungingStatus === plungingStatus || asPlunging;
+  plunging ||=
+    validPlungingStatus.includes(player.plungingStatus) || asPlunging;
   return { charged, plunging };
 }
 

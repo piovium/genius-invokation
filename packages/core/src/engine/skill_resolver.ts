@@ -99,7 +99,19 @@ export class SkillResolver {
     );
     const skillDef = skillInfo.definition;
     const callerArea = getEntityArea(this.state, skillInfo.caller.id);
+    const who = callerArea.who;
+    const isPlungingStatus = (st: PlungingStatus) =>
+      this.state.players[who].plungingStatus === st;
 
+    if (isCharacterInitiativeSkill(skillInfo)) {
+      this.mutator.mutate({
+        type: "setPlungingStatus",
+        who,
+        value: isPlungingStatus(PlungingStatus.Eligible)
+          ? PlungingStatus.Consuming
+          : PlungingStatus.None,
+      });
+    }
     const { ops, commit } = this.mutator.createBatchOperation(this.mode);
     let result;
     try {
@@ -112,15 +124,17 @@ export class SkillResolver {
         (skillDef.initiativeSkillConfig || ops.state !== this.state);
       commit(showSkillUsed ? [skillUsedMutation(skillInfo, callerArea)] : []);
     }
-    if (isCharacterInitiativeSkill(skillInfo)) {
-      const who = callerArea.who;
+    if (
+      isCharacterInitiativeSkill(skillInfo) &&
+      // 技能执行中新产出的切人，此时进入的 Eligible 态需保持不被 Consumed
+      !isPlungingStatus(PlungingStatus.Eligible)
+    ) {
       this.mutate({
         type: "setPlungingStatus",
         who,
-        value:
-          this.state.players[who].plungingStatus === PlungingStatus.ELIGIBLE
-            ? PlungingStatus.CONSUMED
-            : PlungingStatus.NONE,
+        value: isPlungingStatus(PlungingStatus.Consuming)
+          ? PlungingStatus.Consumed
+          : PlungingStatus.None,
       });
     }
 
@@ -583,12 +597,12 @@ export class SkillResolver {
         }
         if (
           name === "onUseSkill" &&
-          this.state.players[arg.who].plungingStatus === PlungingStatus.CONSUMED
+          this.state.players[arg.who].plungingStatus === PlungingStatus.Consumed
         ) {
           this.mutate({
             type: "setPlungingStatus",
             who: arg.who,
-            value: PlungingStatus.NONE,
+            value: PlungingStatus.None,
           });
         }
       }
