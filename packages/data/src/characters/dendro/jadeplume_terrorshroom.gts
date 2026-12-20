@@ -37,7 +37,7 @@ define status {
       :variables.vitality += 1;
     }
   };
-  on dealDamage {
+  on skillDamage {
     when :( :e.hasElementalType() );
     :callSnippet.addVitality(:self.master);
   };

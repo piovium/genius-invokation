@@ -1393,7 +1393,7 @@ define equipment {
 define status {
   id 301208 as RoyalMasqueInEffect;
   oneDuration;
-  on increaseDamage {
+  on increaseSkillDamage {
     :e.increaseDamage(1);
   };
 };
