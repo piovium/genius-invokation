@@ -32,25 +32,26 @@ minimumReleaseAgeExclude:
   - "@solidjs/web@2.0.1"
   - solid-js@2.0.1
 
-allowBuilds:
-  "@bufbuild/buf": true
-  "@ffmpeg-installer/darwin-arm64": true
-  "@ffmpeg-installer/darwin-x64": true
-  "@ffmpeg-installer/linux-arm": true
-  "@ffmpeg-installer/linux-arm64": true
-  "@ffmpeg-installer/linux-ia32": true
-  "@ffmpeg-installer/linux-x64": true
-  "@prisma/engines": true
-  "@swc/core": true
-  "@vscode/vsce-sign": true
-  core-js: true
-  esbuild: true
-  keytar: true
-  prisma: true
-  puppeteer: true
-
 shellEmulator: true
 
-# 傻逼 pnpm 还管这个
-skills:
-  dirs: []
+permissions:
+  "@bufbuild/buf":
+    build: true
+  "@ffmpeg-installer/*":
+    build: true
+  "@swc/core":
+    build: true
+  core-js:
+    build: true
+  esbuild:
+    build: true
+  puppeteer:
+    build: true
+  '@solidjs/web':
+    skills: true
+  dotenv:
+    skills: true
+  drizzle-kit:
+    skills: true
+  solid-js:
+    skills: true
