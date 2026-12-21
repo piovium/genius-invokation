@@ -102,16 +102,6 @@ export class SkillResolver {
     const who = callerArea.who;
     const isPlungingStatus = (st: PlungingStatus) =>
       this.state.players[who].plungingStatus === st;
-
-    if (isCharacterInitiativeSkill(skillInfo)) {
-      this.mutator.mutate({
-        type: "setPlungingStatus",
-        who,
-        value: isPlungingStatus(PlungingStatus.Eligible)
-          ? PlungingStatus.Consuming
-          : PlungingStatus.None,
-      });
-    }
     const { ops, commit } = this.mutator.createBatchOperation(this.mode);
     let result;
     try {
@@ -126,13 +116,15 @@ export class SkillResolver {
     }
     if (
       isCharacterInitiativeSkill(skillInfo) &&
-      // 技能执行中新产出的切人，此时进入的 Eligible 态需保持不被 Consumed
-      !isPlungingStatus(PlungingStatus.Eligible)
+      skillInfo.caller.id ===
+        this.state.players[who].characters[
+          getActiveCharacterIndex(this.state.players[who])
+        ].id
     ) {
       this.mutate({
         type: "setPlungingStatus",
         who,
-        value: isPlungingStatus(PlungingStatus.Consuming)
+        value: isPlungingStatus(PlungingStatus.Eligible)
           ? PlungingStatus.Consumed
           : PlungingStatus.None,
       });

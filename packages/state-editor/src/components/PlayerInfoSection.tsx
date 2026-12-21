@@ -61,10 +61,6 @@ export function PlayerInfoSection() {
                 { value: PlungingStatus.None, label: "None" },
                 { value: PlungingStatus.Eligible, label: "Eligible" },
                 {
-                  value: PlungingStatus.Consuming,
-                  label: "Consuming",
-                },
-                {
                   value: PlungingStatus.Consumed,
                   label: "Consumed",
                 },

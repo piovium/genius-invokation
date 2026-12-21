@@ -708,12 +708,9 @@ export function isChargedPlunging(
     et.definition.tags.includes("normalAsPlunging"),
   );
   const validPlungingStatus =
-    timing === "doing"
-      ? [PlungingStatus.Eligible, PlungingStatus.Consuming]
-      : [PlungingStatus.Consumed];
+    timing === "doing" ? PlungingStatus.Eligible : PlungingStatus.Consumed;
   charged ||= player.canCharged;
-  plunging ||=
-    validPlungingStatus.includes(player.plungingStatus) || asPlunging;
+  plunging ||= validPlungingStatus === player.plungingStatus || asPlunging;
   return { charged, plunging };
 }
 
