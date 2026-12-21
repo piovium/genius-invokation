@@ -209,7 +209,7 @@ function initPlayerState(
     supports: [],
     declaredEnd: false,
     canCharged: false,
-    plungingStatus: PlungingStatus.NONE,
+    plungingStatus: PlungingStatus.None,
     hasDefeated: false,
     legendUsed: false,
     skipNextTurn: false,
@@ -977,7 +977,7 @@ export class Game {
       this.mutate({
         type: "setPlungingStatus",
         who,
-        value: PlungingStatus.NONE,
+        value: PlungingStatus.None,
       });
       this.mutate({
         type: "setPlayerFlag",

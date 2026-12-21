@@ -237,7 +237,7 @@ function emptyPlayerState(who: 0 | 1): Draft<PlayerState> {
     removedEntities: [],
     declaredEnd: false,
     canCharged: false,
-    plungingStatus: PlungingStatus.NONE,
+    plungingStatus: PlungingStatus.None,
     hasDefeated: false,
     legendUsed: false,
     skipNextTurn: false,

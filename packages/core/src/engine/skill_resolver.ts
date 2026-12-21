@@ -99,7 +99,7 @@ export class SkillResolver {
     );
     const skillDef = skillInfo.definition;
     const callerArea = getEntityArea(this.state, skillInfo.caller.id);
-
+    const who = callerArea.who;
     const { ops, commit } = this.mutator.createBatchOperation(this.mode);
     let result;
     try {
@@ -113,14 +113,13 @@ export class SkillResolver {
       commit(showSkillUsed ? [skillUsedMutation(skillInfo, callerArea)] : []);
     }
     if (isCharacterInitiativeSkill(skillInfo)) {
-      const who = callerArea.who;
       this.mutate({
         type: "setPlungingStatus",
         who,
         value:
-          this.state.players[who].plungingStatus === PlungingStatus.ELIGIBLE
-            ? PlungingStatus.CONSUMED
-            : PlungingStatus.NONE,
+          this.state.players[who].plungingStatus === PlungingStatus.Eligible
+            ? PlungingStatus.Consumed
+            : PlungingStatus.None,
       });
     }
 
@@ -581,14 +580,11 @@ export class SkillResolver {
           }
           await this.resolveSkill(skillInfo, arg);
         }
-        if (
-          name === "onUseSkill" &&
-          this.state.players[arg.who].plungingStatus === PlungingStatus.CONSUMED
-        ) {
-          this.mutate({
+        if (name === "onSwitchActive") {
+          this.mutator.mutate({
             type: "setPlungingStatus",
-            who: arg.who,
-            value: PlungingStatus.NONE,
+            who: arg.switchInfo.who,
+            value: PlungingStatus.Eligible,
           });
         }
       }

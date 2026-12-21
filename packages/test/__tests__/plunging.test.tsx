@@ -41,6 +41,10 @@ import {
   YunlaiSwordsmanship,
 } from "@gi-tcg/data/internal/characters/electro/keqing.gts";
 import {
+  AncientRiteTheThunderingSands,
+  Sethos,
+} from "@gi-tcg/data/internal/characters/electro/sethos.gts";
+import {
   AbiogenesisSolarIsotoma,
   Albedo,
   DescentOfDivinity,
@@ -54,9 +58,9 @@ import {
   Mualani,
 } from "@gi-tcg/data/internal/characters/hydro/mualani.gts";
 import { ExperimentalFieldGenerator, LowGravityBackground } from "@gi-tcg/data/internal/characters/geo/experimental_field_generator.gts";
-import { expect, test } from "vitest";
+import { test } from "vitest";
 
-test("plunging : negative test", async () => {
+test("plunging: negative test", async () => {
   const target = ref();
   const albedo = ref();
   const c = setup(
@@ -73,10 +77,10 @@ test("plunging : negative test", async () => {
   await c.me.skill(AbiogenesisSolarIsotoma);
   await c.me.skill(FavoniusBladeworkWeiss);
   // 由于不是切人后的第一个快速行动，所以不触发下落攻击
-  await c.expect(target).toHaveVariable({ health: 8 });
+  c.expect(target).toHaveVariable({ health: 8 });
 });
 
-test("plunging triggered by a in-skill-switch to Albedo", async () => {
+test("plunging triggered by a in-technique-switch to Albedo", async () => {
   const target = ref();
   const albedo = ref();
   const c = setup(
@@ -99,6 +103,28 @@ test("plunging triggered by a in-skill-switch to Albedo", async () => {
   await c.me.skill(FavoniusBladeworkWeiss);
   // 阿贝多天赋：阳华在场时下落攻击伤害+1
   c.expect(target).toHaveVariable({ health: 7 });
+});
+
+test("plunging triggered by a in-skill-switch to Albedo", async () => {
+  const target = ref();
+  const c = setup(
+    <State>
+      <DeclaredEnd opp />
+      <Character opp ref={target} />
+      <Character my active def={Sethos} />
+      <Character my def={Albedo}>
+        <Equipment def={DescentOfDivinity} />
+      </Character>
+      <Summon my def={SolarIsotoma} />
+    </State>,
+  );
+  await c.me.skill(AncientRiteTheThunderingSands);
+  c.expect($.my.active).toBeDefinition(Albedo);
+  await c.me.skill(FavoniusBladeworkWeiss);
+  // 普攻 2 点，阳华在场时阿贝多天赋使下落攻击额外造成 1 点伤害。
+  c.expect(target).toHaveVariable({ health: 7 });
+  await c.me.skill(FavoniusBladeworkWeiss);
+  c.expect(target).toHaveVariable({ health: 5 });
 });
 
 test("plunging triggered by post-defeated switching", async () => {
