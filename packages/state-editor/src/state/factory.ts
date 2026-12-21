@@ -113,7 +113,7 @@ function buildDefaultPlayerState(who: 0 | 1, data: GameData): PlayerState {
     declaredEnd: false,
     hasDefeated: false,
     canCharged: false,
-    plungingStatus: PlungingStatus.NONE,
+    plungingStatus: PlungingStatus.None,
     legendUsed: false,
     skipNextTurn: false,
     defeatedSwitching: false,
