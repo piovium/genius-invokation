@@ -75,7 +75,7 @@ const makePlayerState = (
   supports: [],
   combatStatuses: [],
   canCharged: false,
-  plungingStatus: PlungingStatus.NONE,
+  plungingStatus: PlungingStatus.None,
   declaredEnd: false,
   skipNextTurn: false,
   hasDefeated: false,

@@ -494,27 +494,25 @@ export class SkillContext<Meta extends SkillContextMeta> {
     return reactions.some((r) => r instanceof ReactionEventArg && filter(r));
   }
 
+  private areWeChargedPlunging(
+    skillInfo: PlainSkillInfo,
+    timing: "doing" | "done",
+  ) {
+    const player = this.rawState.players[this.get(skillInfo.caller).who];
+    return isChargedPlunging(skillInfo.definition, player, timing);
+  }
+
   isUsingChargedSkill(skillInfo: PlainSkillInfo) {
-    const { who } = this.get(skillInfo.caller);
-    const player = this.rawState.players[who];
-    return isChargedPlunging(skillInfo.definition, player).charged;
+    return this.areWeChargedPlunging(skillInfo, "doing").charged;
   }
   isUsedChargedSkill(skillInfo: PlainSkillInfo) {
-    return this.isUsingChargedSkill(skillInfo);
+    return this.areWeChargedPlunging(skillInfo, "done").charged;
   }
   isUsingPlungingSkill(skillInfo: PlainSkillInfo) {
-    const { who } = this.get(skillInfo.caller);
-    const player = this.rawState.players[who];
-    return isChargedPlunging(skillInfo.definition, player).plunging;
+    return this.areWeChargedPlunging(skillInfo, "doing").plunging;
   }
   isUsedPlungingSkill(skillInfo: PlainSkillInfo) {
-    const { who } = this.get(skillInfo.caller);
-    const player = this.rawState.players[who];
-    return isChargedPlunging(
-      skillInfo.definition,
-      player,
-      PlungingStatus.CONSUMED,
-    ).plunging;
+    return this.areWeChargedPlunging(skillInfo, "done").plunging;
   }
 
   /**

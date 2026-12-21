@@ -1125,11 +1125,6 @@ export class PrimitiveOperations {
             ? PbSwitchActiveFromAction.FAST
             : PbSwitchActiveFromAction.SLOW,
     });
-    this.mutator.mutate({
-      type: "setPlungingStatus",
-      who: switchInfo.who,
-      value: PlungingStatus.ELIGIBLE,
-    });
   }
 
   // --- ASYNC OPERATIONS ---
