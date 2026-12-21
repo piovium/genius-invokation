@@ -42,7 +42,7 @@ function SelectableDeckInfo(
   const { assetsManager } = useI18n();
   const inputProps = omit(props, "characters", "name", "id");
   return (
-    <label class="relative group cursor-pointer min-w-15 w-full">
+    <label class="relative block group cursor-pointer min-w-15 w-full">
       <input
         type="radio"
         hidden
