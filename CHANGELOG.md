@@ -2,6 +2,25 @@
 
 **仅记录破坏性改动。** 自 v0.21.0 起，改动内容将由 AI 生成。
 
+## 0.23.0
+
+### Core 配置、状态与存档
+
+- `PlungingStatus.NONE`、`ELIGIBLE`、`CONSUMED` 分别改名为 `None`、`Eligible`、`Consumed`，数值不变
+- `GameConfig` 新增必填字段 `publicDice`，可默认使用 `false`
+- `@gi-tcg/data` 移除了 `BattleStartExtension`（ID `50000000`）
+- `setAsyncContext()` 中，`gameLogger` 改为可选的 `logger`
+
+### GTS、查询与技能结算
+
+- 底层事件 `onCharacterActivated` 和 `onHandCardInserted` 合并为 `onEntrySettled`。GTS 中，`selfActivated` 的 `:e.character` 以及 `drawCard`、`handCardInserted`、`selfHandCardInserted` 的 `:e.card` 均改为 `:e.entity`。
+- 伤害事件移除 `e.damageSet.causeDefeated`；改用 `e.causeDefeated` 判断本次结算是否导致角色倒下
+
+### 其他
+
+- `@gi-tcg/deck-builder` 的 `DeckBuilder` 按固定位置编辑角色。传入空牌组时，`characters` 需用 `new Array(3)` 预留空位
+
+
 ## 0.22.0
 
 ### Core 配置、状态与语言绑定
