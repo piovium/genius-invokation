@@ -55,9 +55,8 @@ import {
   type GameState,
   type PhaseType,
   type PlayerState,
+  createInitialCardState,
   stringifyState,
-  EntryStatus,
-  PlungingStatus,
 } from "../base/state";
 import {
   getEntityArea,
@@ -1521,20 +1520,13 @@ export class SkillContext<Meta extends SkillContextMeta> {
     if (typeof cardDef === "undefined") {
       throw new GiTcgDataError(`Unknown card definition id ${cardId}`);
     }
-    const cardTemplate = {
-      id: 0,
-      definition: cardDef,
-      entryStatus: EntryStatus.Pending,
-      variables: {},
-      attachments: [],
-    };
     const payloads = Array.from(
       { length: count },
       () =>
         ({
           type: "createEntity",
           target: { who, type: "pile", cardId: 0 },
-          value: { ...cardTemplate },
+          value: createInitialCardState(cardDef, 0),
         }) as const,
     );
     this.ops.insertPileCards(payloads, strategy, who);

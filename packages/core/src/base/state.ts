@@ -238,6 +238,25 @@ export interface EntityState<Ty extends EntityType = EntityType> {
   readonly attachments: AttachmentState[];
 }
 
+export function createInitialCardState(
+  definition: EntityDefinition,
+  id: number,
+  entryStatus = EntryStatus.Pending,
+): EntityState {
+  return {
+    [StateSymbol]: "entity",
+    id,
+    definition,
+    entryStatus,
+    variables: Object.fromEntries(
+      Object.entries(definition.varConfigs).map(
+        ([name, { initialValue }]) => [name, initialValue] as const,
+      ),
+    ),
+    attachments: [],
+  };
+}
+
 export interface AttachmentState {
   readonly [StateSymbol]: "attachment";
   readonly id: number;

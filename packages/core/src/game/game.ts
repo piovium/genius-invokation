@@ -31,13 +31,13 @@ import {
   type SelectOption,
 } from "@gi-tcg/typings";
 import {
+  createInitialCardState,
   getDefaultGameConfig,
   getVersionBehavior,
   StateSymbol,
   EntryStatus,
   stringifyState,
   PlungingStatus,
-  type EntityState,
   type AnyState,
   type CharacterState,
   type EntityDefinition,
@@ -166,7 +166,6 @@ function initPlayerState(
     }
   }
   const characters: CharacterState[] = [];
-  const pile: EntityState[] = [];
   for (const definition of characterDefs) {
     characters.push({
       [StateSymbol]: "character",
@@ -181,27 +180,13 @@ function initPlayerState(
       entities: [],
     });
   }
-  for (const definition of initialPile) {
-    pile.push({
-      [StateSymbol]: "entity",
-      id: idIter.id,
-      definition,
-      entryStatus: EntryStatus.Pending,
-      variables: Object.fromEntries(
-        Object.entries(definition.varConfigs).map(
-          ([name, { initialValue }]) => [name, initialValue],
-        ),
-      ),
-      attachments: [],
-    });
-  }
   return {
     [StateSymbol]: "player",
     who,
     activeCharacterId: 0,
     characters,
     initialPile,
-    pile,
+    pile: initialPile.map((def) => createInitialCardState(def, idIter.id)),
     hands: [],
     dice: [],
     combatStatuses: [],
