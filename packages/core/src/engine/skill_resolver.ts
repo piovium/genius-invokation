@@ -100,8 +100,6 @@ export class SkillResolver {
     const skillDef = skillInfo.definition;
     const callerArea = getEntityArea(this.state, skillInfo.caller.id);
     const who = callerArea.who;
-    const isPlungingStatus = (st: PlungingStatus) =>
-      this.state.players[who].plungingStatus === st;
     const { ops, commit } = this.mutator.createBatchOperation(this.mode);
     let result;
     try {
@@ -116,17 +114,15 @@ export class SkillResolver {
     }
     if (
       isCharacterInitiativeSkill(skillInfo) &&
-      skillInfo.caller.id ===
-        this.state.players[who].characters[
-          getActiveCharacterIndex(this.state.players[who])
-        ].id
+      skillInfo.caller.id === this.state.players[who].activeCharacterId
     ) {
       this.mutate({
         type: "setPlungingStatus",
         who,
-        value: isPlungingStatus(PlungingStatus.Eligible)
-          ? PlungingStatus.Consumed
-          : PlungingStatus.None,
+        value:
+          this.state.players[who].plungingStatus === PlungingStatus.Eligible
+            ? PlungingStatus.Consumed
+            : PlungingStatus.None,
       });
     }
 
