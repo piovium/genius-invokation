@@ -66,7 +66,7 @@ define skill {
     .slice(0, 3);
   :discard(...blocks);
   const target = :query($.macros.myMostInjured);
-  if (target) {
+  if (target && blocks.length > 0) {
     :heal(blocks.length, target);
     :increaseMaxHealth(blocks.length, target);
   }
