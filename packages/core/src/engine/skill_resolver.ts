@@ -112,10 +112,7 @@ export class SkillResolver {
         (skillDef.initiativeSkillConfig || ops.state !== this.state);
       commit(showSkillUsed ? [skillUsedMutation(skillInfo, callerArea)] : []);
     }
-    if (
-      isCharacterInitiativeSkill(skillInfo) &&
-      skillInfo.caller.id === this.state.players[who].activeCharacterId
-    ) {
+    if (isCharacterInitiativeSkill(skillInfo)) {
       this.mutate({
         type: "setPlungingStatus",
         who,
@@ -583,14 +580,11 @@ export class SkillResolver {
           }
           await this.resolveSkill(skillInfo, arg);
         }
-        if (
-          name === "onUseSkill" &&
-          this.state.players[arg.who].plungingStatus === PlungingStatus.Consumed
-        ) {
-          this.mutate({
+        if (name === "onSwitchActive") {
+          this.mutator.mutate({
             type: "setPlungingStatus",
-            who: arg.who,
-            value: PlungingStatus.None,
+            who: arg.switchInfo.who,
+            value: PlungingStatus.Eligible,
           });
         }
       }
