@@ -1642,10 +1642,12 @@ define equipment {
     :variables.longing += 1;
   };
   on actionPhase {
-    const longing = :variables.longing;
-    :heal(Math.floor(longing / 2), :self.master);
+    const healValue = Math.floor(:variables.longing / 2);
+    if (healValue > 0) {
+      :heal(healValue, :self.master);
+    }
   };
-}
+};
 
 /**
  * @id 312047
@@ -1672,8 +1674,11 @@ define equipment {
     :variables.longing += 1;
   };
   on actionPhase {
-    const longing = :variables.longing;
-    :heal(Math.floor(longing / 2) + (longing >= 4 ? 1 : 0), :self.master);
+    const healValue =
+      Math.floor(:variables.longing / 2) + (:variables.longing >= 4 ? 1 : 0);
+    if (healValue > 0) {
+      :heal(healValue, :self.master);
+    }
   };
   on increaseSkillDamage {
     when :( :variables.longing >= 4 );
