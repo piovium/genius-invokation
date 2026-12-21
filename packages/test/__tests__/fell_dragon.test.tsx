@@ -26,11 +26,14 @@ import {
   Support,
 } from "#test";
 import {
+  BrokenSea,
+  CollectibleFloatingDendroFungus,
   FellDragon,
   FellDragonsAwakening,
   GuardiansOath,
   InTheNameOfTheExtreme,
   NarrationFootnotes,
+  Strategize,
   SunyataFlower,
 } from "@gi-tcg/data/internal/cards/event/other.gts";
 import {
@@ -135,4 +138,29 @@ test("Artful Grapple keeps capped support count only on the stolen Fell Dragon",
     usage: 5,
     effect: 1,
   });
+});
+
+// https://github.com/piovium/genius-invokation/issues/1245
+test("Fell Dragon drawn from generated cards counts previously disposed supports", async () => {
+  const paimon = ref();
+  const c = setup(
+    // v7.2.0 下此种子使浮游草蕈兽生成「邪龙」的苏醒
+    <State dataVersion="v7.2.0" random={68}>
+      <Support my def={Paimon} ref={paimon} />
+      <Card my def={BrokenSea} />
+      <Card my def={Strategize} />
+      <Card my pile def={FellDragonsAwakening} />
+      <Card my def={CollectibleFloatingDendroFungus} />
+    </State>,
+  );
+  await c.me.card(BrokenSea, paimon);
+  await c.me.card(Strategize);
+  const dragonQuery = $.my.hand.def(FellDragonsAwakening);
+  c.expect(dragonQuery).toHaveVariable({ supports: 1, summons: 0 });
+  await c.me.tune(FellDragonsAwakening);
+
+  await c.me.card(CollectibleFloatingDendroFungus);
+  c.expect(dragonQuery).toHaveVariable({ supports: 1, summons: 0 });
+  await c.me.card(FellDragonsAwakening);
+  c.expect($.my.summon.def(FellDragon)).toHaveVariable({ usage: 2, effect: 1 });
 });

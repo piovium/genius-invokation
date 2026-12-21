@@ -37,9 +37,9 @@ import {
   type CharacterState,
   type EntityType,
   type EntityState,
+  createInitialCardState,
   StateSymbol,
   EntryStatus,
-  PlungingStatus,
   stringifyState,
 } from "../base/state";
 import {
@@ -606,20 +606,11 @@ export class PrimitiveOperations {
       DetailLogType.Primitive,
       `Create hand card [card:${definition.id}]`,
     );
-    const cardState: EntityState = {
-      [StateSymbol]: "entity",
-      id: 0,
+    const cardState = createInitialCardState(
       definition,
-      entryStatus: opt.forImmediatePlay
-        ? EntryStatus.Settled
-        : EntryStatus.Pending,
-      variables: Object.fromEntries(
-        Object.entries(definition.varConfigs).map(
-          ([name, { initialValue }]) => [name, initialValue] as const,
-        ),
-      ),
-      attachments: [],
-    };
+      0,
+      opt.forImmediatePlay ? EntryStatus.Settled : EntryStatus.Pending,
+    );
     this.insertHandCard(
       {
         type: "createEntity",
