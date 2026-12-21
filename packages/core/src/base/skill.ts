@@ -754,7 +754,7 @@ export class DamageEventArg extends DamageOrHealEventArg {
   constructor(
     state: GameState,
     target: CharacterState,
-    public readonly damageSet: RecordedDamageSet,
+    private readonly damageSet: RecordedDamageSet,
     public readonly causeDefeated: boolean,
   ) {
     super(state, target, damageSet, causeDefeated);
