@@ -73,7 +73,7 @@ define combatStatus {
       if (:e.entity.definition.id !== NightsoulsBlessing) {
         return false;
       }
-      return :e.entity.variables.nightsoul === 2;
+      return :e.info.newValue === 2;
     };
     :damage(DamageType.Cryo, 1, $.macros.oppActivePrioritized);
   };
