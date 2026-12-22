@@ -1144,6 +1144,7 @@ define eventCard {
   cost DiceType.Aligned, 3;
   tags action;
   addTarget $.my.standby.exclude($.has($.typeStatus.tag("disableSkill")));
+  :abortPreview();
   :switchActive(:e.targets[0]);
   :useSkill("normal");
 };
