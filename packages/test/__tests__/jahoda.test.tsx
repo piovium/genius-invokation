@@ -40,6 +40,7 @@ import {
   AbyssLectorVioletLightning,
   ElectricRebirth,
 } from "@gi-tcg/data/internal/characters/electro/abyss_lector_violet_lightning.gts";
+import { PuffPopsInEffect } from "@gi-tcg/data/internal/cards/event/food.gts";
 import { FlamesOfWar } from "@gi-tcg/data/internal/cards/event/legend.gts";
 import { BondOfLife } from "@gi-tcg/data/internal/commons.gts";
 import { Arlecchino, BlooddebtDirective } from "@gi-tcg/data/internal/characters/pyro/arlecchino.gts";
@@ -246,3 +247,25 @@ test.each([
     c.expect(flower).toHaveVariable({ crystal: 2 });
   },
 );
+
+test("transforming Jahoda's treasure flask does not trigger Puff Pops", async () => {
+  const jahoda = ref();
+  const puffPops = ref();
+  const flask = ref();
+  const c = setup(
+    <State>
+      <Character my active />
+      <Character my def={Jahoda} health={8} ref={jahoda}>
+        <Status def={PuffPopsInEffect} ref={puffPops} />
+      </Character>
+      <Card my def={PurrloinedTreasureFlask} ref={flask} />
+      <Character opp active aura={Aura.Pyro} />
+    </State>,
+  );
+
+  await c.me.switch(jahoda);
+
+  c.expect(flask).toBeDefinition(PurrloinedTreasureFlaskPyro);
+  c.expect(jahoda).toHaveVariable({ health: 8 });
+  c.expect(puffPops).toHaveVariable({ usage: 3 });
+});
