@@ -151,9 +151,7 @@ export class SkillResolver {
       ) as CharacterState;
       this.mutate({
         type: "pushRoundSkillLog",
-        // intentional bug here: 使用技能发起时的定义 id 而非当前的定义 id
-        // e.g. 艾琳不会对导致变身的若陀龙王的技能计数
-        caller: /* ch */ skillInfo.caller as CharacterState,
+        caller: ch,
         skillId: skillInfo.definition.id,
       });
       // 增加充能
