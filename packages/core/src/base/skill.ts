@@ -1283,7 +1283,7 @@ export class EntrySettledEventArg<
   }
 
   override toString(): string {
-    return `settling entry state of player ${this.who}‘s entity ${stringifyState(this.entity)} ${this.isBattleBegin ? "(battle begin)" : ""} ${this.fromDrawn ? "(from drawn)" : ""} ${this.overflowed ? "(overflowed)" : ""}`;
+    return `settling entry state of player ${this.who}‘s entity ${stringifyState(this.entity)} ${this.isBattleBegin ? "(battle begin)" : ""} (${EntryStatus[this.entryStatus]}) ${this.overflowed ? "(overflowed)" : ""}`;
   }
 }
 
