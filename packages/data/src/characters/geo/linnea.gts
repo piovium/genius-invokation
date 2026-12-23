@@ -200,6 +200,7 @@ define eventCard {
   cost DiceType.Aligned, 1;
   undiscoverable;
   addTarget $.my.summon;
+  :abortPreview();
   :e.targets[0].addVariable("usage", 1);
   :triggerEndPhaseSkill(:e.targets[0]);
 };

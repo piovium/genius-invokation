@@ -509,7 +509,7 @@ function doMutation(state: GameState, m: Mutation): GameState {
         entity.definition = m.newDefinition as Draft<
           CharacterDefinition | EntityDefinition
         >;
-        entity.entryStatus = EntryStatus.Pending;
+        entity.entryStatus = EntryStatus.PendingFromTransform;
         // 如果是转换角色形态，则移动 skillLog 到新的定义 id 下
         if (m.state.definition.type === "character") {
           const { who } = getEntityArea(draft, m.state.id);
