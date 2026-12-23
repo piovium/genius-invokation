@@ -223,10 +223,12 @@ export interface CharacterState {
 
 export enum EntryStatus {
   Settled,
-  /** 等待触发角色激活或进入手牌后 */
+  /** 常规入场 */
   Pending,
-  /** 等待触发抓牌后 */
+  /** 抓牌入场 */
   PendingFromDrawn,
+  /** 转换定义后入场 */
+  PendingFromTransform,
 }
 
 export interface EntityState<Ty extends EntityType = EntityType> {

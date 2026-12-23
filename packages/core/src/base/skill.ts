@@ -731,8 +731,7 @@ export class DamageOrHealEventArg extends CharacterEventArg {
   constructor(
     state: GameState,
     ...[info, payload, causeDefeated]:
-      | [CharacterState, RecordedDamageSet, boolean]
-      | [HealInfo, "HEAL"]
+      [CharacterState, RecordedDamageSet, boolean] | [HealInfo, "HEAL"]
   ) {
     // The event map constructs the base directly. Subclasses only initialize the target.
     if (new.target === DamageOrHealEventArg) {
@@ -1252,8 +1251,10 @@ export class ZeroHealthEventArg extends CharacterEventArg {
   }
 }
 
-export class EntrySettledEventArg<T extends CharacterState | EntityState> extends EntityEventArg<T> {
-  readonly fromDrawn: boolean;
+export class EntrySettledEventArg<
+  T extends CharacterState | EntityState,
+> extends EntityEventArg<T> {
+  private entryStatus: EntryStatus;
   readonly overflowed: boolean;
 
   constructor(
@@ -1262,16 +1263,27 @@ export class EntrySettledEventArg<T extends CharacterState | EntityState> extend
     readonly isBattleBegin: boolean,
   ) {
     super(state, entity);
-    this.fromDrawn = entity.entryStatus === EntryStatus.PendingFromDrawn;
+    this.entryStatus = entity.entryStatus;
     this.overflowed = this.area.type === "removedEntities";
   }
 
+  get fromDrawn() {
+    return this.entryStatus === EntryStatus.PendingFromDrawn;
+  }
+  get fromTransform() {
+    return this.entryStatus === EntryStatus.PendingFromTransform;
+  }
+
   isHci(): this is EntrySettledEventArg<EntityState> {
-    return this.entity.definition.type !== "character" && !this.isBattleBegin;
+    return (
+      this.entity.definition.type !== "character" &&
+      !this.isBattleBegin &&
+      !this.fromTransform
+    );
   }
 
   override toString(): string {
-    return `settling entry state of player ${this.who}‘s entity ${stringifyState(this.entity)} ${this.isBattleBegin ? "(battle begin)" : ""} ${this.fromDrawn ? "(from drawn)" : ""} ${this.overflowed ? "(overflowed)" : ""}`;
+    return `settling entry state of player ${this.who}‘s entity ${stringifyState(this.entity)} ${this.isBattleBegin ? "(battle begin)" : ""} (${EntryStatus[this.entryStatus]}) ${this.overflowed ? "(overflowed)" : ""}`;
   }
 }
 
