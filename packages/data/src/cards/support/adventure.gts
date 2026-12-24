@@ -202,6 +202,7 @@ define support {
       name "stage3";
       visible false;
     };
+    :abortPreview();
     const summons = :queryAll($.opp.summon);
     if (summons.length > 0) {
       const summon = :random(summons);
