@@ -1015,7 +1015,7 @@ define support {
   tags place;
   on playCard {
     listenTo all;
-    when :( :e.who !== :self.who && :oppPlayer.hands.length > 0 );
+    when :( :e.who !== :self.who );
     usage 2;
     const target = :query($.opp.hand.orderBy($.keys.diceCost));
     if (target) {
