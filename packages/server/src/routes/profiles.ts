@@ -14,16 +14,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { Hono } from "hono";
-import type { Services } from "../services/index";
 
-export function createProfilesRoutes({ profiles }: Pick<Services, "profiles">) {
-  return new Hono()
-    .get("/", (c) => c.json(profiles.list()))
-    .get("/:id", (c) => {
-      const {
-        profile: { assets },
-        summary,
-      } = profiles.get(c.req.param("id"));
-      return c.json({ ...summary, assets });
-    });
-}
+export const profilesRoutes = new Hono()
+  .get("/", (c) => c.json(c.var.profiles.list()))
+  .get("/:id", (c) => {
+    const {
+      profile: { assets },
+      summary,
+    } = c.var.profiles.get(c.req.param("id"));
+    return c.json({ ...summary, assets });
+  });

@@ -14,14 +14,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { Hono } from "hono";
-import type { Services } from "../services/index";
 
-export function createMetricsRoutes({
-  metrics,
-  rooms,
-}: Pick<Services, "metrics" | "rooms">) {
-  return new Hono().get("/metrics", async (c) => {
-    c.header("Content-Type", metrics.contentType);
-    return c.body(await metrics.getMetrics(rooms.getRoomMetricsSnapshot()));
-  });
-}
+export const metricsRoutes = new Hono().get("/metrics", async (c) => {
+  const { metrics, rooms } = c.var;
+  c.header("Content-Type", metrics.contentType);
+  return c.body(await metrics.getMetrics(rooms.getRoomMetricsSnapshot()));
+});

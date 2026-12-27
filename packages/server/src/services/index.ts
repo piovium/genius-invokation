@@ -65,7 +65,18 @@ export async function createServices(stack: AsyncDisposableStack) {
     deployment,
     s3,
   });
-  return { profiles, deployment, metrics, users, auth, decks, games, rooms };
+  return {
+    profiles,
+    db,
+    deployment,
+    metrics,
+    users,
+    auth,
+    decks,
+    games,
+    s3,
+    rooms,
+  };
 
   async function register<
     Args extends unknown[],

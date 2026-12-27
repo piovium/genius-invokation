@@ -17,7 +17,6 @@ import { Hono } from "hono";
 import { ImATeapotException } from "../errors";
 import { CORE_VERSION, CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import simpleGit, { type LogResult } from "simple-git";
-import type { Services } from "../services/index";
 
 const fallbackGitLog = (): LogResult => {
   const latestLog: LogResult["latest"] = {
@@ -43,31 +42,30 @@ const fallbackGitLog = (): LogResult => {
   };
 };
 
-export function createAppRoutes({ deployment }: Pick<Services, "deployment">) {
-  const git = simpleGit();
-  return new Hono()
-    .get("/version", async (c) => {
-      const { latest } = await git.log({ maxCount: 1 }).catch(fallbackGitLog);
-      return c.json({
-        revision: latest,
-        supportedGameVersions: VERSIONS,
-        currentGameVersion: CURRENT_VERSION,
-        coreVersion: CORE_VERSION,
-      });
-    })
-    .get("/data_code_analyzer_result", async (c) => {
-      const { analyzeResult } = await import("@gi-tcg/data-code-analyzer");
-      c.header("Access-Control-Allow-Origin", "*");
-      return c.json(analyzeResult);
-    })
-    .get("/teapot", () => {
-      throw new ImATeapotException("I'm a teapot~");
-    })
-    .get("/hello", (c) => c.text("Hello World!"))
-    .get("/healthz", async (c) => {
-      if (c.req.header("host") === process.env.HEALTHZ_HOST) {
-        await deployment.checkHealth();
-      }
-      return c.body(null, 200);
+const git = simpleGit();
+
+export const appRoutes = new Hono()
+  .get("/version", async (c) => {
+    const { latest } = await git.log({ maxCount: 1 }).catch(fallbackGitLog);
+    return c.json({
+      revision: latest,
+      supportedGameVersions: VERSIONS,
+      currentGameVersion: CURRENT_VERSION,
+      coreVersion: CORE_VERSION,
     });
-}
+  })
+  .get("/data_code_analyzer_result", async (c) => {
+    const { analyzeResult } = await import("@gi-tcg/data-code-analyzer");
+    c.header("Access-Control-Allow-Origin", "*");
+    return c.json(analyzeResult);
+  })
+  .get("/teapot", () => {
+    throw new ImATeapotException("I'm a teapot~");
+  })
+  .get("/hello", (c) => c.text("Hello World!"))
+  .get("/healthz", async (c) => {
+    if (c.req.header("host") === process.env.HEALTHZ_HOST) {
+      await c.var.deployment.checkHealth();
+    }
+    return c.body(null, 200);
+  });

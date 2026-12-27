@@ -16,39 +16,33 @@
 import { Hono } from "hono";
 import { NotFoundException } from "../errors";
 import { type } from "arktype";
-import type { Services } from "../services/index";
 import { UpdateUserInfoDto } from "../dto";
 import { IntParam, sValidator } from "./validation";
-import type { Session } from "./session";
+import { AuthService } from "../services/auth";
 
-export function createUsersRoutes(
-  { users }: Pick<Services, "users">,
-  session: Session,
-) {
-  return new Hono()
-    .get("/me", async (c) => {
-      const userId = await session.getUserId(c);
-      if (userId === null) {
-        return c.json(null);
-      }
-      const user = await users.findById(userId);
-      if (!user) {
-        throw new NotFoundException();
-      }
-      return c.json(user);
-    })
-    .use(session.requireUser)
-    .patch("/me", sValidator("json", UpdateUserInfoDto), async (c) => {
-      const userId = await session.getUserId(c);
-      await users.updateUserInfo(userId!, c.req.valid("json"));
-      return c.body(null, 200);
-    })
-    .get("/:id", sValidator("param", type({ id: IntParam })), async (c) => {
-      const { id } = c.req.valid("param");
-      const user = await users.findById(id);
-      if (!user) {
-        throw new NotFoundException();
-      }
-      return c.json(user);
-    });
-}
+export const usersRoutes = new Hono()
+  .get("/me", async (c) => {
+    const userId = await c.var.auth.getUserId(c);
+    if (userId === null) {
+      return c.json(null);
+    }
+    const user = await c.var.users.findById(userId);
+    if (!user) {
+      throw new NotFoundException();
+    }
+    return c.json(user);
+  })
+  .use(AuthService.requireUser)
+  .patch("/me", sValidator("json", UpdateUserInfoDto), async (c) => {
+    const { users, userId } = c.var;
+    await users.updateUserInfo(userId, c.req.valid("json"));
+    return c.body(null, 200);
+  })
+  .get("/:id", sValidator("param", type({ id: IntParam })), async (c) => {
+    const { id } = c.req.valid("param");
+    const user = await c.var.users.findById(id);
+    if (!user) {
+      throw new NotFoundException();
+    }
+    return c.json(user);
+  });

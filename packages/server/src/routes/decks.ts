@@ -16,8 +16,7 @@
 import { Hono } from "hono";
 import { NotFoundException } from "../errors";
 import { type } from "arktype";
-import type { Session } from "./session";
-import type { Services } from "../services/index";
+import { AuthService } from "../services/auth";
 import { IntParam, sValidator } from "./validation";
 import { CreateDeckDto, QueryDeckDto, UpdateDeckDto, DeckDto } from "../dto";
 
@@ -28,64 +27,55 @@ const FilterDecksDto = type({
   decks: DeckDto.array().atMostLength(100),
 });
 
-export function createDecksRoutes(
-  { decks }: Pick<Services, "decks">,
-  session: Session,
-) {
-  return new Hono()
-    .post("/version", sValidator("json", CreateDeckDto), async (c) =>
-      c.json(await decks.deckToCode(c.req.valid("json")), 201),
-    )
-    .post("/filter", sValidator("json", FilterDecksDto), async (c) => {
-      const { profileId, decks: candidates } = c.req.valid("json");
-      return c.json({
-        matches: await decks.filterByProfile(profileId, candidates),
-      });
-    })
-    .use(session.requireUser)
-    .post("/", sValidator("json", CreateDeckDto), async (c) => {
-      const userId = await session.getUserId(c);
-      const result = await decks.createDeck(userId!, c.req.valid("json"));
-      return c.json({ id: result.id, code: result.code }, 201);
-    })
-    .get("/", sValidator("query", QueryDeckDto), async (c) => {
-      const userId = await session.getUserId(c);
-      return c.json(await decks.getAllDecks(userId!, c.req.valid("query")));
-    })
-    .get("/:deckId", sValidator("param", DeckParam), async (c) => {
-      const userId = await session.getUserId(c);
-      const { deckId } = c.req.valid("param");
-      const deck = await decks.getDeck(userId!, deckId);
-      if (deck === null) {
-        throw new NotFoundException();
-      }
-      return c.json(deck);
-    })
-    .patch(
-      "/:deckId",
-      sValidator("param", DeckParam),
-      sValidator("json", UpdateDeckDto),
-      async (c) => {
-        const userId = await session.getUserId(c);
-        const { deckId } = c.req.valid("param");
-        return c.json(
-          await decks.updateDeck(userId!, deckId, c.req.valid("json")),
-        );
-      },
-    )
-    .post(
-      "/batch-delete",
-      sValidator("json", BatchDeleteDecksDto),
-      async (c) => {
-        const userId = await session.getUserId(c);
-        await decks.deleteDecks(userId!, c.req.valid("json").ids);
-        return c.body(null, 204);
-      },
-    )
-    .delete("/:deckId", sValidator("param", DeckParam), async (c) => {
-      const userId = await session.getUserId(c);
-      const { deckId } = c.req.valid("param");
-      await decks.deleteDecks(userId!, [deckId]);
-      return c.json({ message: `deck ${deckId} deleted` });
+export const decksRoutes = new Hono()
+  .post("/version", sValidator("json", CreateDeckDto), async (c) =>
+    c.json(await c.var.decks.deckToCode(c.req.valid("json")), 201),
+  )
+  .post("/filter", sValidator("json", FilterDecksDto), async (c) => {
+    const { profileId, decks: candidates } = c.req.valid("json");
+    return c.json({
+      matches: await c.var.decks.filterByProfile(profileId, candidates),
     });
-}
+  })
+  .use(AuthService.requireUser)
+  .post("/", sValidator("json", CreateDeckDto), async (c) => {
+    const { decks, userId } = c.var;
+    const result = await decks.createDeck(userId, c.req.valid("json"));
+    return c.json({ id: result.id, code: result.code }, 201);
+  })
+  .get("/", sValidator("query", QueryDeckDto), async (c) => {
+    const { decks, userId } = c.var;
+    return c.json(await decks.getAllDecks(userId, c.req.valid("query")));
+  })
+  .get("/:deckId", sValidator("param", DeckParam), async (c) => {
+    const { decks, userId } = c.var;
+    const { deckId } = c.req.valid("param");
+    const deck = await decks.getDeck(userId, deckId);
+    if (deck === null) {
+      throw new NotFoundException();
+    }
+    return c.json(deck);
+  })
+  .patch(
+    "/:deckId",
+    sValidator("param", DeckParam),
+    sValidator("json", UpdateDeckDto),
+    async (c) => {
+      const { decks, userId } = c.var;
+      const { deckId } = c.req.valid("param");
+      return c.json(
+        await decks.updateDeck(userId, deckId, c.req.valid("json")),
+      );
+    },
+  )
+  .post("/batch-delete", sValidator("json", BatchDeleteDecksDto), async (c) => {
+    const { decks, userId } = c.var;
+    await decks.deleteDecks(userId, c.req.valid("json").ids);
+    return c.body(null, 204);
+  })
+  .delete("/:deckId", sValidator("param", DeckParam), async (c) => {
+    const { decks, userId } = c.var;
+    const { deckId } = c.req.valid("param");
+    await decks.deleteDecks(userId, [deckId]);
+    return c.json({ message: `deck ${deckId} deleted` });
+  });

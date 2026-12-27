@@ -18,7 +18,6 @@ import { UnauthorizedException } from "../errors";
 import { streamSSE } from "hono/streaming";
 import { type } from "arktype";
 import { type Observable, Subscription } from "rxjs";
-import type { Services } from "../services/index";
 import type { SSEPayload } from "../services/rooms";
 import {
   UserCreateRoomDto,
@@ -29,7 +28,6 @@ import {
 } from "../dto";
 import { isGuestId } from "../guest";
 import { IntParam, sValidator, validate } from "./validation";
-import type { Session } from "./session";
 
 const PlayerIdParam = type("string").pipe((value, ctx) => {
   if (value.trim() === "") {
@@ -104,129 +102,128 @@ function streamNotification(
   });
 }
 
-export function createRoomsRoutes(
-  { rooms, auth }: Pick<Services, "rooms" | "auth">,
-  session: Session,
-) {
-  return new Hono()
-    .get("/", async (c) => {
-      const userId = await session.getUserId(c);
-      return c.json(rooms.getAllRooms(userId === null));
-    })
-    .post("/", sValidator("json", type.unknown), async (c) => {
+export const roomsRoutes = new Hono()
+  .get("/", async (c) => {
+    const { auth, rooms } = c.var;
+    const userId = await auth.getUserId(c);
+    return c.json(rooms.getAllRooms(userId === null));
+  })
+  .post("/", sValidator("json", type.unknown), async (c) => {
+    const { auth, rooms } = c.var;
+    const payload = c.req.valid("json");
+    const userId = await auth.getUserId(c);
+    if (userId !== null) {
+      const dto = validate(UserCreateRoomDto, payload);
+      return c.json(await rooms.createRoomFromUser(userId, dto), 201);
+    } else {
+      const dto = validate(GuestCreateRoomDto, payload);
+      const { playerId, room } = await rooms.createRoomFromGuest(dto);
+      return c.json(
+        {
+          accessToken: await auth.signGuest(playerId),
+          playerId,
+          room,
+        },
+        201,
+      );
+    }
+  })
+  .get("/current", async (c) => {
+    const { auth, rooms } = c.var;
+    const playerId = await auth.getUserOrGuestId(c);
+    return c.json(playerId === null ? null : rooms.currentRoom(playerId));
+  })
+  .get("/:roomId", sValidator("param", RoomParam), async (c) => {
+    const { auth, rooms } = c.var;
+    const userId = await auth.getUserId(c);
+    const room = rooms.getRoom(c.req.valid("param").roomId);
+    if (userId === null && !room.config.allowGuest) {
+      throw new UnauthorizedException("This room does not allow guests");
+    }
+    return c.json(room);
+  })
+  .get("/:roomId/gameLog", sValidator("param", RoomParam), async (c) => {
+    const { auth, rooms } = c.var;
+    const playerId = await auth.getUserOrGuestId(c);
+    if (playerId === null) {
+      throw new UnauthorizedException();
+    }
+    return c.json(rooms.getRoomGameLog(playerId, c.req.valid("param").roomId));
+  })
+  .delete("/:roomId", sValidator("param", RoomParam), async (c) => {
+    const { auth, rooms } = c.var;
+    const playerId = await auth.getUserOrGuestId(c);
+    if (playerId === null) {
+      throw new UnauthorizedException();
+    }
+    rooms.deleteRoom(playerId, c.req.valid("param").roomId);
+    return c.body(null, 200);
+  })
+  .post(
+    "/:roomId/players",
+    sValidator("param", RoomParam),
+    sValidator("json", type.unknown),
+    async (c) => {
+      const { auth, rooms } = c.var;
+      const { roomId } = c.req.valid("param");
       const payload = c.req.valid("json");
-      const userId = await session.getUserId(c);
+      const userId = await auth.getUserId(c);
       if (userId !== null) {
-        const dto = validate(UserCreateRoomDto, payload);
-        return c.json(await rooms.createRoomFromUser(userId, dto), 201);
+        const dto = validate(UserJoinRoomDto, payload);
+        await rooms.joinRoomFromUser(userId, roomId, dto.deckId);
+        return c.body(null, 201);
       } else {
-        const dto = validate(GuestCreateRoomDto, payload);
-        const { playerId, room } = await rooms.createRoomFromGuest(dto);
+        const dto = validate(GuestJoinRoomDto, payload);
+        const { playerId } = await rooms.joinRoomFromGuest(roomId, dto);
         return c.json(
           {
             accessToken: await auth.signGuest(playerId),
             playerId,
-            room,
           },
           201,
         );
       }
-    })
-    .get("/current", async (c) => {
-      const playerId = await session.getUserOrGuestId(c);
-      return c.json(playerId === null ? null : rooms.currentRoom(playerId));
-    })
-    .get("/:roomId", sValidator("param", RoomParam), async (c) => {
-      const userId = await session.getUserId(c);
-      const room = rooms.getRoom(c.req.valid("param").roomId);
-      if (userId === null && !room.config.allowGuest) {
-        throw new UnauthorizedException("This room does not allow guests");
-      }
-      return c.json(room);
-    })
-    .get("/:roomId/gameLog", sValidator("param", RoomParam), async (c) => {
-      const playerId = await session.getUserOrGuestId(c);
-      if (playerId === null) {
-        throw new UnauthorizedException();
-      }
-      return c.json(
-        rooms.getRoomGameLog(playerId, c.req.valid("param").roomId),
-      );
-    })
-    .delete("/:roomId", sValidator("param", RoomParam), async (c) => {
-      const playerId = await session.getUserOrGuestId(c);
-      if (playerId === null) {
-        throw new UnauthorizedException();
-      }
-      rooms.deleteRoom(playerId, c.req.valid("param").roomId);
-      return c.body(null, 200);
-    })
-    .post(
-      "/:roomId/players",
-      sValidator("param", RoomParam),
-      sValidator("json", type.unknown),
-      async (c) => {
-        const { roomId } = c.req.valid("param");
-        const payload = c.req.valid("json");
-        const userId = await session.getUserId(c);
-        if (userId !== null) {
-          const dto = validate(UserJoinRoomDto, payload);
-          await rooms.joinRoomFromUser(userId, roomId, dto.deckId);
-          return c.body(null, 201);
-        } else {
-          const dto = validate(GuestJoinRoomDto, payload);
-          const { playerId } = await rooms.joinRoomFromGuest(roomId, dto);
-          return c.json(
-            {
-              accessToken: await auth.signGuest(playerId),
-              playerId,
-            },
-            201,
-          );
-        }
-      },
-    )
-    .get(
-      "/:roomId/players/:targetPlayerId/notification",
-      sValidator("param", PlayerParam),
-      async (c) => {
-        const { roomId, targetPlayerId } = c.req.valid("param");
-        const playerId = await session.getUserOrGuestId(c);
-        const source = rooms.playerNotification(
-          roomId,
-          playerId,
-          targetPlayerId,
+    },
+  )
+  .get(
+    "/:roomId/players/:targetPlayerId/notification",
+    sValidator("param", PlayerParam),
+    async (c) => {
+      const { auth, rooms } = c.var;
+      const { roomId, targetPlayerId } = c.req.valid("param");
+      const playerId = await auth.getUserOrGuestId(c);
+      const source = rooms.playerNotification(roomId, playerId, targetPlayerId);
+      return streamNotification(c, source);
+    },
+  )
+  .post(
+    "/:roomId/players/:targetPlayerId/actionResponse",
+    sValidator("param", PlayerParam),
+    sValidator("json", PlayerActionResponseDto),
+    async (c) => {
+      const { auth, rooms } = c.var;
+      const playerId = await auth.getUserOrGuestId(c);
+      const { roomId, targetPlayerId } = c.req.valid("param");
+      if (playerId !== targetPlayerId) {
+        throw new UnauthorizedException(
+          "You can only post your own action responses",
         );
-        return streamNotification(c, source);
-      },
-    )
-    .post(
-      "/:roomId/players/:targetPlayerId/actionResponse",
-      sValidator("param", PlayerParam),
-      sValidator("json", PlayerActionResponseDto),
-      async (c) => {
-        const playerId = await session.getUserOrGuestId(c);
-        const { roomId, targetPlayerId } = c.req.valid("param");
-        if (playerId !== targetPlayerId) {
-          throw new UnauthorizedException(
-            "You can only post your own action responses",
-          );
-        }
-        rooms.receivePlayerResponse(roomId, playerId, c.req.valid("json"));
-        return c.json({ message: "response received" }, 201);
-      },
-    )
-    .post(
-      "/:roomId/players/:targetPlayerId/giveUp",
-      sValidator("param", PlayerParam),
-      async (c) => {
-        const playerId = await session.getUserOrGuestId(c);
-        const { roomId, targetPlayerId } = c.req.valid("param");
-        if (playerId !== targetPlayerId) {
-          throw new UnauthorizedException("You can only give up your own game");
-        }
-        rooms.receivePlayerGiveUp(roomId, playerId);
-        return c.json({ message: "given up" }, 201);
-      },
-    );
-}
+      }
+      rooms.receivePlayerResponse(roomId, playerId, c.req.valid("json"));
+      return c.json({ message: "response received" }, 201);
+    },
+  )
+  .post(
+    "/:roomId/players/:targetPlayerId/giveUp",
+    sValidator("param", PlayerParam),
+    async (c) => {
+      const { auth, rooms } = c.var;
+      const playerId = await auth.getUserOrGuestId(c);
+      const { roomId, targetPlayerId } = c.req.valid("param");
+      if (playerId !== targetPlayerId) {
+        throw new UnauthorizedException("You can only give up your own game");
+      }
+      rooms.receivePlayerGiveUp(roomId, playerId);
+      return c.json({ message: "given up" }, 201);
+    },
+  );

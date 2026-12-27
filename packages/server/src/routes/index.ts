@@ -16,35 +16,34 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
 import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
-import { createAppRoutes } from "./app";
-import { createAuthRoutes } from "./auth";
-import { createUsersRoutes } from "./users";
-import { createGamesRoutes } from "./games";
-import { createDecksRoutes } from "./decks";
-import { createProfilesRoutes } from "./profiles";
-import { createRoomsRoutes } from "./rooms";
-import { createMetricsRoutes } from "./metrics";
-import { createSession } from "./session";
+import { appRoutes } from "./app";
+import { authRoutes } from "./auth";
+import { usersRoutes } from "./users";
+import { gamesRoutes } from "./games";
+import { decksRoutes } from "./decks";
+import { profilesRoutes } from "./profiles";
+import { roomsRoutes } from "./rooms";
+import { metricsRoutes } from "./metrics";
 import type { Services } from "../services/index";
 import { handleError, NotFoundException } from "../errors";
 import { frontendApp } from "./frontend";
-import { except } from "hono/combine";
+
+const api = new Hono()
+  .route("/", appRoutes)
+  .route("/auth", authRoutes)
+  .route("/users", usersRoutes)
+  .route("/profiles", profilesRoutes)
+  .route("/games", gamesRoutes)
+  .route("/decks", decksRoutes)
+  .route("/rooms", roomsRoutes)
+  .all("*", () => {
+    throw new NotFoundException();
+  });
 
 export function createApp(services: Services) {
-  const session = createSession(services.auth.jwtSecret);
-  const api = new Hono()
-    .route("/", createAppRoutes(services))
-    .route("/auth", createAuthRoutes(services))
-    .route("/users", createUsersRoutes(services, session))
-    .route("/profiles", createProfilesRoutes(services))
-    .route("/games", createGamesRoutes(services, session))
-    .route("/decks", createDecksRoutes(services, session))
-    .route("/rooms", createRoomsRoutes(services, session))
-    .all("*", () => {
-      throw new NotFoundException();
-    });
-
+  const keys = Object.keys(services) as (keyof Services)[];
   return new Hono()
     .onError(handleError)
     .use(bodyLimit({ maxSize: 1024 * 1024 }))
@@ -57,7 +56,13 @@ export function createApp(services: Services) {
         }),
       ),
     )
+    .use(async (c, next) => {
+      for (const key of keys) {
+        c.set(key, services[key]);
+      }
+      await next();
+    })
     .route(`${WEB_CLIENT_BASE_PATH}api`, api)
-    .route("/", createMetricsRoutes(services))
+    .route("/", metricsRoutes)
     .route("/", frontendApp);
 }

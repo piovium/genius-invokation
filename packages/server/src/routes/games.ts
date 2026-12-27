@@ -15,29 +15,23 @@
 
 import { Hono } from "hono";
 import { type } from "arktype";
-import type { Services } from "../services/index";
 import { PaginationDto } from "../dto";
 import { IntParam, sValidator } from "./validation";
-import type { Session } from "./session";
+import { AuthService } from "../services/auth";
 
-export function createGamesRoutes(
-  { games }: Pick<Services, "games">,
-  session: Session,
-) {
-  return new Hono()
-    .use(session.requireUser)
-    .get("/", sValidator("query", PaginationDto), async (c) => {
-      return c.json(await games.getAllGames(c.req.valid("query")));
-    })
-    .get("/mine", sValidator("query", PaginationDto), async (c) => {
-      const userId = await session.getUserId(c);
-      return c.json(await games.gamesHasUser(userId!, c.req.valid("query")));
-    })
-    .get(
-      "/:gameId",
-      sValidator("param", type({ gameId: IntParam })),
-      async (c) => {
-        return c.json(await games.getGame(c.req.valid("param").gameId));
-      },
-    );
-}
+export const gamesRoutes = new Hono()
+  .use(AuthService.requireUser)
+  .get("/", sValidator("query", PaginationDto), async (c) => {
+    return c.json(await c.var.games.getAllGames(c.req.valid("query")));
+  })
+  .get("/mine", sValidator("query", PaginationDto), async (c) => {
+    const { games, userId } = c.var;
+    return c.json(await games.gamesHasUser(userId, c.req.valid("query")));
+  })
+  .get(
+    "/:gameId",
+    sValidator("param", type({ gameId: IntParam })),
+    async (c) => {
+      return c.json(await c.var.games.getGame(c.req.valid("param").gameId));
+    },
+  );

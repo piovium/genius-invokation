@@ -15,9 +15,15 @@
 
 import console from "node:console";
 import type { UsersService } from "./users";
-import { UnauthorizedException } from "../errors";
-import { sign } from "hono/jwt";
+import { ForbiddenException, UnauthorizedException } from "../errors";
+import { isGuestId } from "../guest";
+import type { Context } from "hono";
+import { createMiddleware } from "hono/factory";
+import { jwt, sign, verify } from "hono/jwt";
 import axios from "axios";
+
+const JWT_ALG = "HS256";
+const JWT_VERIFICATION = { iat: false };
 
 const CODE_EXCHANGE_URL =
   process.env.GH_CODE_EXCHANGE_URL ||
@@ -30,7 +36,15 @@ interface AuthDeps {
 }
 
 export class AuthService implements AsyncDisposable {
-  private constructor(private readonly deps: AuthDeps) {}
+  private readonly jwtMiddleware;
+
+  private constructor(private readonly deps: AuthDeps) {
+    this.jwtMiddleware = jwt({
+      secret: deps.jwtSecret,
+      alg: JWT_ALG,
+      verification: JWT_VERIFICATION,
+    });
+  }
 
   static async create(deps: AuthDeps) {
     return new AuthService(deps);
@@ -40,16 +54,50 @@ export class AuthService implements AsyncDisposable {
 
   private logger = console;
 
-  get jwtSecret() {
-    return this.deps.jwtSecret;
+  static readonly requireUser = createMiddleware<{
+    Variables: { userId: number };
+  }>((c, next) => {
+    const { auth } = c.var;
+    return auth.jwtMiddleware(c, async () => {
+      const userId = await auth.getUserId(c);
+      if (userId === null) {
+        throw new ForbiddenException();
+      }
+      c.set("userId", userId);
+      await next();
+    });
+  });
+
+  async getUserId(c: Context) {
+    const id = await this.getUserOrGuestId(c);
+    return typeof id === "number" ? id : null;
+  }
+
+  async getUserOrGuestId(c: Context) {
+    const payload = c.get("jwtPayload") ?? (await this.verifyBearer(c));
+    if (payload?.user === 1 && typeof payload.sub === "number") {
+      return payload.sub;
+    }
+    return isGuestId(payload?.sub) ? payload.sub : null;
+  }
+
+  private async verifyBearer(c: Context) {
+    const header = c.req.header("Authorization");
+    if (!header?.startsWith("Bearer ")) {
+      return null;
+    }
+    return verify(header.slice(7), this.deps.jwtSecret, {
+      alg: JWT_ALG,
+      ...JWT_VERIFICATION,
+    }).catch(() => null);
   }
 
   private sign(payload: { user: number; sub: number | string }) {
     const iat = Math.floor(Date.now() / 1000);
     return sign(
       { ...payload, iat, exp: iat + 42 * 24 * 60 * 60 },
-      this.jwtSecret,
-      "HS256",
+      this.deps.jwtSecret,
+      JWT_ALG,
     );
   }
 

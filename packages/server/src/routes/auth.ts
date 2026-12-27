@@ -16,23 +16,19 @@
 import { Hono } from "hono";
 import { type } from "arktype";
 import { sValidator } from "./validation";
-import type { Services } from "../services/index";
 
 const GitHubCallbackDto = type({ code: "string > 0" });
 
-export function createAuthRoutes({ auth }: Pick<Services, "auth">) {
-  return new Hono().get(
-    "/github/callback",
-    sValidator("query", GitHubCallbackDto),
-    async (c) => {
-      const { code } = c.req.valid("query");
-      const { accessToken } = await auth.login(code);
-      const originStr =
-        process.env.NODE_ENV === "production"
-          ? "window.location.origin"
-          : '"*"';
-      return c.html(
-        `<!DOCTYPE html>
+export const authRoutes = new Hono().get(
+  "/github/callback",
+  sValidator("query", GitHubCallbackDto),
+  async (c) => {
+    const { code } = c.req.valid("query");
+    const { accessToken } = await c.var.auth.login(code);
+    const originStr =
+      process.env.NODE_ENV === "production" ? "window.location.origin" : '"*"';
+    return c.html(
+      `<!DOCTYPE html>
 <title>Login Success</title>
 <p>Redirecting back...</p>
 <script>
@@ -45,7 +41,6 @@ export function createAuthRoutes({ auth }: Pick<Services, "auth">) {
   );
   window.close();
 </script>`,
-      );
-    },
-  );
-}
+    );
+  },
+);
