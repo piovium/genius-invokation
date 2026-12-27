@@ -187,26 +187,26 @@ catalogs:
       specifier: ^0.56.0
       version: 0.56.0
     '@gi-tcg/gts-content-mapper':
-      specifier: ^0.9.1
-      version: 0.9.1
+      specifier: ^0.9.3
+      version: 0.9.3
     '@gi-tcg/gts-language-client-code':
-      specifier: ^0.9.1
-      version: 0.9.1
+      specifier: ^0.9.3
+      version: 0.9.3
     '@gi-tcg/gts-language-server':
-      specifier: ^0.9.1
-      version: 0.9.1
+      specifier: ^0.9.3
+      version: 0.9.3
     '@gi-tcg/gts-runtime':
-      specifier: ^0.9.1
-      version: 0.9.1
+      specifier: ^0.9.3
+      version: 0.9.3
     '@gi-tcg/gts-transpiler':
-      specifier: ^0.9.1
-      version: 0.9.1
+      specifier: ^0.9.3
+      version: 0.9.3
     '@gi-tcg/prettier-plugin-gts':
-      specifier: ^0.9.1
-      version: 0.9.1
+      specifier: ^0.9.3
+      version: 0.9.3
     '@gi-tcg/unplugin-gts':
-      specifier: ^0.9.1
-      version: 0.9.1
+      specifier: ^0.9.3
+      version: 0.9.3
     '@solidjs/vite-plugin':
       specifier: ^3.0.1
       version: 3.0.1
@@ -273,10 +273,10 @@ importers:
         version: link:packages/config
       '@gi-tcg/prettier-plugin-gts':
         specifier: 'catalog:'
-        version: 0.9.1(prettier@3.9.5)
+        version: 0.9.3(prettier@3.9.5)
       '@gi-tcg/unplugin-gts':
         specifier: 'catalog:'
-        version: 0.9.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))
+        version: 0.9.3(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))
       '@types/node':
         specifier: latest
         version: 26.6.12
@@ -437,7 +437,7 @@ importers:
         version: 0.56.0
       '@gi-tcg/gts-runtime':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3
       '@gi-tcg/typings':
         specifier: workspace:*
         version: link:../typings
@@ -471,7 +471,7 @@ importers:
         version: link:../data
       '@gi-tcg/gts-transpiler':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3
       esbuild-wasm:
         specifier: ^0.27.3
         version: 0.27.7
@@ -505,22 +505,19 @@ importers:
         version: link:../deck-builder
       '@gi-tcg/gts-content-mapper':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3(tsgo-browser-languageserver@0.1.3)
       '@gi-tcg/gts-language-client-code':
         specifier: 'catalog:'
-        version: 0.9.1(@codingame/monaco-vscode-extension-api@25.1.2)
+        version: 0.9.3(@codingame/monaco-vscode-extension-api@25.1.2)
       '@gi-tcg/gts-language-server':
         specifier: 'catalog:'
-        version: 0.9.1(@gytx-ai-slops/ts-browser-content-mapper@0.1.2)(typescript@7.1.2)
+        version: 0.9.3(tsgo-browser-languageserver@0.1.3)(typescript@7.1.2)
       '@gi-tcg/typings':
         specifier: workspace:*
         version: link:../typings
       '@gi-tcg/web-ui-core':
         specifier: workspace:*
         version: link:../web-ui-core
-      '@gytx-ai-slops/ts-browser-content-mapper':
-        specifier: ~0.1.2
-        version: 0.1.2
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
         version: 3.0.1(@babel/core@7.24.7(supports-color@7.2.0))(@solidjs/web@2.0.1(solid-js@2.0.1))(solid-js@2.0.1)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))
@@ -536,6 +533,9 @@ importers:
       solid-js:
         specifier: 'catalog:'
         version: 2.0.1
+      tsgo-browser-languageserver:
+        specifier: ~0.1.3
+        version: 0.1.3
       vite:
         specifier: 'catalog:'
         version: 8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)
@@ -560,10 +560,10 @@ importers:
         version: link:../config
       '@gi-tcg/gts-content-mapper':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3(tsgo-browser-languageserver@0.1.3)
       '@gi-tcg/gts-transpiler':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3
       '@microsoft/tsdoc':
         specifier: ^0.14.2
         version: 0.14.2
@@ -585,7 +585,7 @@ importers:
         version: link:../data
       '@gi-tcg/gts-transpiler':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3
       zimmerframe:
         specifier: ^1.1.5
         version: 1.1.5
@@ -777,7 +777,7 @@ importers:
         version: 0.3.16
       '@gi-tcg/gts-content-mapper':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3(tsgo-browser-languageserver@0.1.3)
       '@gi-tcg/web-client':
         specifier: workspace:*
         version: link:../web-client
@@ -802,7 +802,7 @@ importers:
         version: link:../custom-data-loader
       '@gi-tcg/gts-content-mapper':
         specifier: 'catalog:'
-        version: 0.9.1
+        version: 0.9.3(tsgo-browser-languageserver@0.1.3)
 
   packages/standalone:
     dependencies:
@@ -871,8 +871,8 @@ importers:
         specifier: 'catalog:'
         version: 8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)
       vite-plugin-static-copy:
-        specifier: ^3.1.1
-        version: 3.1.1(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))
+        specifier: ^4.1.1
+        version: 4.1.1(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))
 
   packages/state-editor:
     dependencies:
@@ -2824,39 +2824,44 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@gi-tcg/gts-content-mapper@0.9.1':
-    resolution: {integrity: sha512-NDILe3ToO+mmpkjC61Nnt0oCnW6p3mTwxQn8x2H6MFGWJcbNfo3c7trGtsUAOOVTzUc6193MNoVEOLPyYDQGGQ==}
+  '@gi-tcg/gts-content-mapper@0.9.3':
+    resolution: {integrity: sha512-qbnRNs2jf88gEeCOG6cA+EYq/0M51vMOFxk5BHUmFkx8bRgstn3MEf0YgE5M8D0b38ovacVB7pHH83SOr6knfA==}
+    peerDependencies:
+      tsgo-browser-languageserver: ~0.1.3
+    peerDependenciesMeta:
+      tsgo-browser-languageserver:
+        optional: true
 
-  '@gi-tcg/gts-language-client-code@0.9.1':
-    resolution: {integrity: sha512-A9R+Jx6KKjqkJHlRdA9Otz/w5O0qykuNT0TYuFDnTDwSrj1SOuwlA2t1pmGITrMt7q2OQnrZJwALRs3qFW+rmA==}
+  '@gi-tcg/gts-language-client-code@0.9.3':
+    resolution: {integrity: sha512-N5iKaK9sdOIV24OOvaOcKpxHcNnT6AZ6oC63+NE6t9Vl8TYVbvdz3kuXtzhKwTy3pRyd9m6eCpprBj5xhLLlMw==}
     peerDependencies:
       vscode: '*'
 
-  '@gi-tcg/gts-language-server@0.9.1':
-    resolution: {integrity: sha512-aAsGSql7NfKIHZjIwbDGSgxwA0FMtliWs3/OQw4gy9VqjLnaGTRG45e4qiBGvEOI6wcAQR/6E4pdcU1QXTM+eQ==}
+  '@gi-tcg/gts-language-server@0.9.3':
+    resolution: {integrity: sha512-KcEiglH6GxOroYb39Z1glhJZLDg27rr1dLpzYXHENFLweH09cpHLuoMdgKg2tB1WKIoeucooZ5Y0IquY62PiZg==}
     hasBin: true
     peerDependencies:
-      '@gytx-ai-slops/ts-browser-content-mapper': ~0.1.2
+      tsgo-browser-languageserver: ~0.1.3
       typescript: ~7.1.2
     peerDependenciesMeta:
-      '@gytx-ai-slops/ts-browser-content-mapper':
+      tsgo-browser-languageserver:
         optional: true
       typescript:
         optional: true
 
-  '@gi-tcg/gts-runtime@0.9.1':
-    resolution: {integrity: sha512-5AbIHEjPjCwooGvjRXp4FVjC2sHao+Jy+fbyHJj3QwBatU7QpVIHYlv4xM99kH3kxdhZ++HQK0i9beIh5mBCog==}
+  '@gi-tcg/gts-runtime@0.9.3':
+    resolution: {integrity: sha512-WVIU6GVithAK2yx0HLL/zFOlUk9u58V6DgMXOd59Zmw8rEAI+wglI37yHU92gWIsxHwrm5S814J2Xu3Azz31RA==}
 
-  '@gi-tcg/gts-transpiler@0.9.1':
-    resolution: {integrity: sha512-FodR5ApxhcsgfNa46QUkvoni3uW4NJvckXR4oWVk4SsyGwL7Av3JS5sRuNTStNA8u1B3tETIUIibQECccqXAbQ==}
+  '@gi-tcg/gts-transpiler@0.9.3':
+    resolution: {integrity: sha512-K02kNtzmdWFWHLufnHNuT2oBzNM+qDQ6J+X9G9MWteU1o893CbqQ9/YRc+S8HUjB8zi1FBWHUvxAx2Xz0ufPag==}
 
-  '@gi-tcg/prettier-plugin-gts@0.9.1':
-    resolution: {integrity: sha512-+G4mWH4ZUdyfwkdyTREWiUK6T546n965zqfw0ZeAhqBrE+TNzrluMKt0JvZMwiMxx57XxtMHF0zBNCm12HkRGw==}
+  '@gi-tcg/prettier-plugin-gts@0.9.3':
+    resolution: {integrity: sha512-BEVgwsz6ukA2gPWOCz/G91M9NUqDhuw7Wjucixq1EEtjkUTlOQQwaN35gY/omF+bw8Vmn2Hex2cz81FKGKXeDQ==}
     peerDependencies:
       prettier: ^3.0.0
 
-  '@gi-tcg/unplugin-gts@0.9.1':
-    resolution: {integrity: sha512-WYZJzK2QJLipYSVkjSBjIlT2K4MYe8o6S7qvSAxJl6D5+GxUhnrSy+kFAeS/pK1do7eBNgEs/lZ6GixLRoQOwQ==}
+  '@gi-tcg/unplugin-gts@0.9.3':
+    resolution: {integrity: sha512-CprY1aks70pCjLCbqpHG+kjfApJLT61T2emL6KPeHxzullp/AISPUjsimCCc6ip2bWt4Roc3XpGzeh8HDcRcnQ==}
     peerDependencies:
       '@rspack/core': ^1
       esbuild: '*'
@@ -2878,10 +2883,6 @@ packages:
         optional: true
       webpack:
         optional: true
-
-  '@gytx-ai-slops/ts-browser-content-mapper@0.1.2':
-    resolution: {integrity: sha512-oiGsG+lWbtj0R/0Pp01j8dTI0TWpe6vNrZyShc1hdXZ8wJ6wlhs3JHGbagekA2R/LY+G5fxkDBA9PSe2GInlWg==}
-    engines: {node: '>=26'}
 
   '@gytx/unplugin@3.7.0-patch.1':
     resolution: {integrity: sha512-pYdTZeQF8We7wrUfHvjXcruU/225v+73u/Sw3pIE+cp/1V79Arm+e8TZLo6EXwb/hp+EJnHtcE4vGCopMo62SA==}
@@ -5172,10 +5173,6 @@ packages:
   fs-constants@1.0.0:
     resolution: {integrity: sha512-y6OAwoSIf7FyjMIv94u+b5rdheZEjzR63GTyZJm5qh4Bi+2YgwLCcI/fPFZkL5PSixOt6ZNKm+w+Hfp/Bciwow==}
 
-  fs-extra@11.3.0:
-    resolution: {integrity: sha512-Z4XaCL6dUDHfP/jT25jJKMmtxvuwbkrD1vNSMFlo9lNLY2c5FHYSQgHPRZUjAB26TpDEoW9HCOgplrdbaPV/ew==}
-    engines: {node: '>=14.14'}
-
   fs.realpath@1.0.0:
     resolution: {integrity: sha512-OO0pH2lK6a0hZnAdau5ItzHPI6pUlvI7jMVnxUQRtw4owF2wk8lOSabtGDCTP4Ggrg2MbGnWO9X8K1t4+fGMDw==}
 
@@ -5257,9 +5254,6 @@ packages:
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
-
-  graceful-fs@4.2.11:
-    resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
   gzip-size@6.0.0:
     resolution: {integrity: sha512-ax7ZYomf6jqPTQ4+XCpUGyXKHk5WweS+e05MBO4/y3WJ5RkmPXNKvX+bx1behVILVwr6JSQvZAku021CHPXG3Q==}
@@ -5483,9 +5477,6 @@ packages:
     resolution: {integrity: sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==}
     engines: {node: '>=6'}
     hasBin: true
-
-  jsonfile@6.1.0:
-    resolution: {integrity: sha512-5dgndWOriYSm5cnYaJNhalLNDKOqFwyDB/rr1E9ZsGciGvKPs8R2xYGCacuf3z6K1YKDz182fd+fY3cn3pMqXQ==}
 
   kebab-case@1.0.2:
     resolution: {integrity: sha512-7n6wXq4gNgBELfDCpzKc+mRrZFs7D+wgfF5WRFLNAr4DA/qtr9Js8uOAVAfHhuLMfAcQ0pRKqbpjx+TcJVdE1Q==}
@@ -5809,8 +5800,8 @@ packages:
     resolution: {integrity: sha512-LaNjtRWUBY++zB5nE/NwcaoMylSPk+S+ZHNB1TzdbMJMny6dynpAGt7X/tl/QYq3TIeE6nxHppbo2LGymrG5Pw==}
     engines: {node: '>=10'}
 
-  p-map@7.0.3:
-    resolution: {integrity: sha512-VkndIv2fIB99swvQoA65bm+fsmt6UNdGeIB0oxBs+WhAhdh08QA04JXpI7rbB9r08/nkbysKoya9rtDERYOYMA==}
+  p-map@7.1.2:
+    resolution: {integrity: sha512-pwkZBFsy3HUZPeQjWLqYeSxW7tZS+3sCitdRIaEgnib19IJOsZIlNfsKr7yHr9pYpJQTbTkzboRLvngjgjv7ag==}
     engines: {node: '>=18'}
 
   package-json-from-dist@1.0.0:
@@ -6458,6 +6449,10 @@ packages:
       unrun:
         optional: true
 
+  tsgo-browser-languageserver@0.1.3:
+    resolution: {integrity: sha512-OKfYFsZrMG/kjflqt5tZd0wSOQMYahRANlstDv4mB8PDb7AZ7MhcribzgXk7xucDW00AVltY7V9TfCAnNEsneA==}
+    engines: {node: '>=26'}
+
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
 
@@ -6556,10 +6551,6 @@ packages:
     resolution: {integrity: sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==}
     engines: {node: '>=18'}
 
-  universalify@2.0.1:
-    resolution: {integrity: sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==}
-    engines: {node: '>= 10.0.0'}
-
   unloader@0.9.0:
     resolution: {integrity: sha512-CnJpJhhH6ZxsYIpbdcp1FPzDjv135jHuHGM26p+RWooi6NiAhJ0IbOGUVJm8TZlyN/H66DMmncoD4g21vphiTw==}
     engines: {node: '>=22.18.0'}
@@ -6619,11 +6610,11 @@ packages:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
 
-  vite-plugin-static-copy@3.1.1:
-    resolution: {integrity: sha512-oR53SkL5cX4KT1t18E/xU50vJDo0N8oaHza4EMk0Fm+2/u6nQivxavOfrDk3udWj+dizRizB/QnBvJOOQrTTAQ==}
-    engines: {node: ^18.0.0 || >=20.0.0}
+  vite-plugin-static-copy@4.1.1:
+    resolution: {integrity: sha512-GrlA8YklrAfSyxJ4M3fdQLOo9oNkp56IM9FYgX/WtEgeIFkPwhu4wzpufBCIuNKCa6Fn77FkRdYxkHqV0FwjAw==}
+    engines: {node: ^22.0.0 || >=24.0.0}
     peerDependencies:
-      vite: ^5.0.0 || ^6.0.0 || ^7.0.0
+      vite: ^6.0.0 || ^7.0.0 || ^8.0.0
 
   vite@8.0.8:
     resolution: {integrity: sha512-dbU7/iLVa8KZALJyLOBOQ88nOXtNG8vxKuOT4I2mD+Ya70KPceF4IAmDsmU0h1Qsn5bPrvsY9HJstCRh3hG6Uw==}
@@ -8835,36 +8826,37 @@ snapshots:
   '@ffmpeg-installer/win32-x64@4.1.0':
     optional: true
 
-  '@gi-tcg/gts-content-mapper@0.9.1':
+  '@gi-tcg/gts-content-mapper@0.9.3(tsgo-browser-languageserver@0.1.3)':
     dependencies:
-      '@gi-tcg/gts-transpiler': 0.9.1
-      '@gytx-ai-slops/ts-browser-content-mapper': 0.1.2
+      '@gi-tcg/gts-transpiler': 0.9.3
       vscode-jsonrpc: 8.2.0
+    optionalDependencies:
+      tsgo-browser-languageserver: 0.1.3
     transitivePeerDependencies:
       - babel-plugin-macros
 
-  '@gi-tcg/gts-language-client-code@0.9.1(@codingame/monaco-vscode-extension-api@25.1.2)':
+  '@gi-tcg/gts-language-client-code@0.9.3(@codingame/monaco-vscode-extension-api@25.1.2)':
     dependencies:
       remeda: 2.39.0
       vscode: '@codingame/monaco-vscode-extension-api@25.1.2'
 
-  '@gi-tcg/gts-language-server@0.9.1(@gytx-ai-slops/ts-browser-content-mapper@0.1.2)(typescript@7.1.2)':
+  '@gi-tcg/gts-language-server@0.9.3(tsgo-browser-languageserver@0.1.3)(typescript@7.1.2)':
     dependencies:
-      '@gi-tcg/gts-transpiler': 0.9.1
+      '@gi-tcg/gts-transpiler': 0.9.3
       '@volar/language-server': 3.0.0-alpha.1
       vscode-languageserver-textdocument: 1.0.12
       vscode-uri: 3.1.0
     optionalDependencies:
-      '@gytx-ai-slops/ts-browser-content-mapper': 0.1.2
+      tsgo-browser-languageserver: 0.1.3
       typescript: 7.1.2
     transitivePeerDependencies:
       - babel-plugin-macros
 
-  '@gi-tcg/gts-runtime@0.9.1':
+  '@gi-tcg/gts-runtime@0.9.3':
     dependencies:
       ajv: 8.20.0
 
-  '@gi-tcg/gts-transpiler@0.9.1':
+  '@gi-tcg/gts-transpiler@0.9.3':
     dependencies:
       '@sveltejs/acorn-typescript': 1.0.10(acorn@8.16.0)
       '@types/estree': 1.0.9
@@ -8877,16 +8869,16 @@ snapshots:
     transitivePeerDependencies:
       - babel-plugin-macros
 
-  '@gi-tcg/prettier-plugin-gts@0.9.1(prettier@3.9.5)':
+  '@gi-tcg/prettier-plugin-gts@0.9.3(prettier@3.9.5)':
     dependencies:
-      '@gi-tcg/gts-transpiler': 0.9.1
+      '@gi-tcg/gts-transpiler': 0.9.3
       prettier: 3.9.5
     transitivePeerDependencies:
       - babel-plugin-macros
 
-  '@gi-tcg/unplugin-gts@0.9.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))':
+  '@gi-tcg/unplugin-gts@0.9.3(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))':
     dependencies:
-      '@gi-tcg/gts-transpiler': 0.9.1
+      '@gi-tcg/gts-transpiler': 0.9.3
       '@types/bun': 1.3.14
       rollup: 4.46.2
       unplugin: '@gytx/unplugin@3.7.0-patch.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))'
@@ -8900,10 +8892,6 @@ snapshots:
       - '@rsbuild/core'
       - babel-plugin-macros
       - bun-types-no-globals
-
-  '@gytx-ai-slops/ts-browser-content-mapper@0.1.2':
-    dependencies:
-      typescript: 7.1.2
 
   '@gytx/unplugin@3.7.0-patch.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))':
     dependencies:
@@ -11140,12 +11128,6 @@ snapshots:
 
   fs-constants@1.0.0: {}
 
-  fs-extra@11.3.0:
-    dependencies:
-      graceful-fs: 4.2.11
-      jsonfile: 6.1.0
-      universalify: 2.0.1
-
   fs.realpath@1.0.0: {}
 
   fsevents@2.3.3:
@@ -11234,8 +11216,6 @@ snapshots:
   globals@15.14.0: {}
 
   gopd@1.2.0: {}
-
-  graceful-fs@4.2.11: {}
 
   gzip-size@6.0.0:
     dependencies:
@@ -11416,12 +11396,6 @@ snapshots:
   json-stable-stringify-without-jsonify@1.0.1: {}
 
   json5@2.2.3: {}
-
-  jsonfile@6.1.0:
-    dependencies:
-      universalify: 2.0.1
-    optionalDependencies:
-      graceful-fs: 4.2.11
 
   kebab-case@1.0.2: {}
 
@@ -11724,7 +11698,7 @@ snapshots:
     dependencies:
       p-limit: 3.1.0
 
-  p-map@7.0.3: {}
+  p-map@7.1.2: {}
 
   package-json-from-dist@1.0.0: {}
 
@@ -12394,6 +12368,10 @@ snapshots:
       - tsrs
       - vue-tsc
 
+  tsgo-browser-languageserver@0.1.3:
+    dependencies:
+      typescript: 7.1.2
+
   tslib@2.8.1: {}
 
   tsup@8.3.0(@swc/core@1.15.33)(jiti@2.7.0)(postcss@8.5.9)(supports-color@7.2.0)(tsx@4.21.0)(typescript@7.1.2)(yaml@2.9.1):
@@ -12526,8 +12504,6 @@ snapshots:
 
   unicorn-magic@0.3.0: {}
 
-  universalify@2.0.1: {}
-
   unloader@0.9.0:
     dependencies:
       '@jridgewell/remapping': 2.3.5
@@ -12615,13 +12591,12 @@ snapshots:
 
   verkit@0.5.0: {}
 
-  vite-plugin-static-copy@3.1.1(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)):
+  vite-plugin-static-copy@4.1.1(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)):
     dependencies:
       chokidar: 3.6.0
-      fs-extra: 11.3.0
-      p-map: 7.0.3
+      p-map: 7.1.2
       picocolors: 1.1.1
-      tinyglobby: 0.2.15
+      tinyglobby: 0.2.17
       vite: 8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)
 
   vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1):

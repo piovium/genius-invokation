@@ -1,5 +1,5 @@
-import { createLanguageServer } from "@gytx-ai-slops/ts-browser-content-mapper";
-import wasm from "@gytx-ai-slops/ts-browser-content-mapper/tsc.wasm?url";
+import { createLanguageServer } from "tsgo-browser-languageserver";
+import wasm from "tsgo-browser-languageserver/tsc.wasm?url";
 import { createMapper } from "@gi-tcg/gts-content-mapper";
 import { workspaceFiles } from "./workspace";
 

@@ -30,7 +30,6 @@ export default defineConfig({
       babelHelpers: "bundled",
     }),
     viteStaticCopy({
-      watch: null,
       silent: true,
       targets: [
         {

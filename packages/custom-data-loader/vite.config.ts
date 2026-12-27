@@ -20,7 +20,7 @@ import solid from "@solidjs/vite-plugin";
 export default defineConfig({
   root: "src/dev",
   optimizeDeps: {
-    include: ["@gytx-ai-slops/ts-browser-content-mapper"],
+    include: ["tsgo-browser-languageserver"],
   },
   worker: {
     format: "es",
