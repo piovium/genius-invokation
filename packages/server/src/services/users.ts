@@ -31,13 +31,14 @@ export interface UserInfo {
 
 interface UsersDeps {
   db: DbService;
-  githubUserUrl: string;
 }
 
 export class UsersService implements AsyncDisposable {
+  public readonly githubUserUrl: string;
   readonly #db: Database;
   private constructor(private readonly deps: UsersDeps) {
     this.#db = deps.db.db;
+    this.githubUserUrl = process.env.GH_GET_USER_API_URL || "https://api.github.com/user";
   }
 
   static async create(deps: UsersDeps) {
@@ -57,7 +58,7 @@ export class UsersService implements AsyncDisposable {
     if (!user) {
       return null;
     }
-    const userResponse = await axios.get(this.deps.githubUserUrl, {
+    const userResponse = await axios.get(this.githubUserUrl, {
       headers: {
         Authorization: `Bearer ${user.ghToken}`,
         Accept: `application/vnd.github+json`,

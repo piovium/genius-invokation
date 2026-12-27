@@ -31,16 +31,20 @@ const CODE_EXCHANGE_URL =
 
 interface AuthDeps {
   users: UsersService;
-  jwtSecret: string;
-  githubUserUrl: string;
 }
 
 export class AuthService implements AsyncDisposable {
   private readonly jwtMiddleware;
+  #jwtSecret: string;
 
   private constructor(private readonly deps: AuthDeps) {
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) {
+      throw new Error("JWT_SECRET environment variable is not set.");
+    }
+    this.#jwtSecret = jwtSecret;
     this.jwtMiddleware = jwt({
-      secret: deps.jwtSecret,
+      secret: jwtSecret,
       alg: JWT_ALG,
       verification: JWT_VERIFICATION,
     });
@@ -86,7 +90,7 @@ export class AuthService implements AsyncDisposable {
     if (!header?.startsWith("Bearer ")) {
       return null;
     }
-    return verify(header.slice(7), this.deps.jwtSecret, {
+    return verify(header.slice(7), this.#jwtSecret, {
       alg: JWT_ALG,
       ...JWT_VERIFICATION,
     }).catch(() => null);
@@ -96,7 +100,7 @@ export class AuthService implements AsyncDisposable {
     const iat = Math.floor(Date.now() / 1000);
     return sign(
       { ...payload, iat, exp: iat + 42 * 24 * 60 * 60 },
-      this.deps.jwtSecret,
+      this.#jwtSecret,
       JWT_ALG,
     );
   }
@@ -125,7 +129,7 @@ export class AuthService implements AsyncDisposable {
       );
     }
     const accessToken = response.data.access_token;
-    const userResponse = await axios.get(this.deps.githubUserUrl, {
+    const userResponse = await axios.get(this.deps.users.githubUserUrl, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: `application/vnd.github+json`,

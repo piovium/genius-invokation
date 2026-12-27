@@ -17,6 +17,7 @@ import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import { officialProfile } from "../profiles/compiler";
 import type { CompiledProfile } from "../profiles/types";
 import { NotFoundException } from "../errors";
+import { IS_BETA } from "@gi-tcg/config";
 
 export class ProfilesService implements AsyncDisposable {
   readonly defaultProfileId = `official/${CURRENT_VERSION}`;
@@ -25,8 +26,11 @@ export class ProfilesService implements AsyncDisposable {
     private readonly profiles: Map<string, CompiledProfile>,
   ) {}
 
-  static async create({ presets }: { presets: readonly CompiledProfile[] }) {
-    const profiles = [...VERSIONS.map(officialProfile), ...presets];
+  static async create() {
+    const profiles = VERSIONS.map(officialProfile);
+    if (!IS_BETA) {
+      profiles.push(...(await import("../profiles/builtin")).presets);
+    }
     return new ProfilesService(
       new Map(profiles.map((profile) => [profile.summary.id, profile])),
     );

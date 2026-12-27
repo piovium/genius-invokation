@@ -5,20 +5,18 @@ import pg from "pg";
 
 export type Database = PgAsyncDatabase<PgQueryResultHKT>;
 
-interface DbDeps {
-  url?: string;
-  connectionLimit: number;
-  dataDir?: string;
-}
-
 export class DbService implements AsyncDisposable {
   private constructor(
     readonly db: Database,
     private readonly resources: AsyncDisposableStack,
   ) {}
 
-  static async create({ url, connectionLimit, dataDir }: DbDeps) {
+  static async create() {
     await using resources = new AsyncDisposableStack();
+    const url = process.env.DATABASE_URL;
+    const connectionLimit = Number(process.env.DATABASE_CONNECTION_LIMIT);
+    const dataDir = process.env.PGLITE_DATA_DIR;
+    
     let db: Database;
     if (url) {
       const pool = new pg.Pool({

@@ -80,8 +80,8 @@ export class MetricsService implements AsyncDisposable {
     });
   }
 
-  static async create({ prefix }: { prefix: string }) {
-    return new MetricsService(prefix);
+  static async create() {
+    return new MetricsService("gi_node_");
   }
 
   async [Symbol.asyncDispose]() {

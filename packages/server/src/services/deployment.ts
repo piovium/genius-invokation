@@ -22,7 +22,8 @@ export class DeploymentService implements AsyncDisposable {
 
   private constructor(private readonly redis: Redis | null) {}
 
-  static async create({ redisUrl }: { redisUrl?: string }) {
+  static async create() {
+    const redisUrl = process.env.REDIS_URL;
     return new DeploymentService(redisUrl ? new Redis(redisUrl) : null);
   }
 

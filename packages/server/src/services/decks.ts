@@ -30,7 +30,7 @@ import { CURRENT_VERSION, VERSIONS, type Version } from "@gi-tcg/core";
 import { compare as semverCompare } from "semver";
 import {
   isDeckValidByCount,
-  type AssetsManager,
+  AssetsManager,
   type AnyData,
   type CharacterRawData,
   type EntityRawData,
@@ -66,18 +66,19 @@ export interface DeckWithDeckModel extends DeckWithVersion, DeckModel {}
 interface DecksDeps {
   db: DbService;
   profiles: ProfilesService;
-  assets: AssetsManager;
 }
 
 export class DecksService implements AsyncDisposable {
   readonly #db: Database;
+  readonly assets = new AssetsManager({ officialDeckCompatible: true });
   private constructor(private readonly deps: DecksDeps) {
     this.#db = deps.db.db;
   }
 
   static async create(deps: DecksDeps) {
-    await deps.assets.prepareForSync();
-    return new DecksService(deps);
+    const service = new DecksService(deps);
+    await service.assets.prepareForSync();
+    return service;
   }
 
   async [Symbol.asyncDispose]() {}
@@ -108,7 +109,7 @@ export class DecksService implements AsyncDisposable {
       const requiredVersion = VERSIONS.indexOf(sinceVersion);
       return {
         ...deck,
-        code: this.deps.assets.encode(deck),
+        code: this.assets.encode(deck),
         requiredVersion,
       };
     } catch (e) {
@@ -162,7 +163,7 @@ export class DecksService implements AsyncDisposable {
     );
     const data = models.map((model) => ({
       ...model,
-      code: this.deps.assets.encode(model),
+      code: this.assets.encode(model),
     }));
     return { data, count: total[0]!.count };
   }
@@ -181,7 +182,7 @@ export class DecksService implements AsyncDisposable {
     }
     return {
       ...model,
-      code: this.deps.assets.encode(model),
+      code: this.assets.encode(model),
     };
   }
 
@@ -214,7 +215,7 @@ export class DecksService implements AsyncDisposable {
     }
     return {
       ...model,
-      code: code ?? this.deps.assets.encode(model),
+      code: code ?? this.assets.encode(model),
     };
   }
 
@@ -244,7 +245,7 @@ export class DecksService implements AsyncDisposable {
   }
 
   private getData<T extends AnyData>(id: number) {
-    return this.deps.assets.getData(id) as Promise<T | undefined>;
+    return this.assets.getData(id) as Promise<T | undefined>;
   }
 
   /**

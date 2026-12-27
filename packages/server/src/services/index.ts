@@ -29,31 +29,13 @@ import { UsersService } from "./users";
 export type Services = Awaited<ReturnType<typeof createServices>>;
 
 export async function createServices(stack: AsyncDisposableStack) {
-  const jwtSecret = process.env.JWT_SECRET;
-  if (!jwtSecret) {
-    throw new Error("JWT_SECRET environment variable is not set.");
-  }
-  const githubUserUrl =
-    process.env.GH_GET_USER_API_URL || "https://api.github.com/user";
-  const profiles = await register(ProfilesService, {
-    presets: IS_BETA ? [] : (await import("../profiles/builtin")).presets,
-  });
-  const db = await register(DbService, {
-    url: process.env.DATABASE_URL,
-    connectionLimit: Number(process.env.DATABASE_CONNECTION_LIMIT),
-    dataDir: process.env.PGLITE_DATA_DIR,
-  });
-  const deployment = await register(DeploymentService, {
-    redisUrl: process.env.REDIS_URL,
-  });
-  const metrics = await register(MetricsService, { prefix: "gi_node_" });
-  const users = await register(UsersService, { db, githubUserUrl });
-  const auth = await register(AuthService, { users, jwtSecret, githubUserUrl });
-  const decks = await register(DecksService, {
-    db,
-    profiles,
-    assets: new AssetsManager({ officialDeckCompatible: true }),
-  });
+  const profiles = await register(ProfilesService);
+  const db = await register(DbService);
+  const deployment = await register(DeploymentService);
+  const metrics = await register(MetricsService);
+  const users = await register(UsersService, { db });
+  const auth = await register(AuthService, { users });
+  const decks = await register(DecksService, { db, profiles });
   const games = await register(GamesService, { db, metrics });
   const s3 = await register(S3Service);
   const rooms = await register(RoomsService, {
