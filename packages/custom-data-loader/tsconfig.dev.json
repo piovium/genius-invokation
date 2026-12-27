@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "composite": true,
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.dev.tsbuildinfo",
     "target": "ES2023",
     "module": "Preserve",
     "moduleResolution": "Bundler",
@@ -18,5 +19,5 @@
 
     "strict": true,
   },
-  "files": ["src/dev.tsx", "src/dev-editor.ts", "src/vite-env.d.ts"]
+  "include": ["src/dev/**/*.ts", "src/dev/**/*.tsx"]
 }

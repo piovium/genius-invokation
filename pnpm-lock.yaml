@@ -479,10 +479,19 @@ importers:
       '@codingame/monaco-vscode-api':
         specifier: ~25.1.2
         version: 25.1.2
+      '@codingame/monaco-vscode-bulk-edit-service-override':
+        specifier: ~25.1.2
+        version: 25.1.2
       '@codingame/monaco-vscode-editor-api':
         specifier: ~25.1.2
         version: 25.1.2
+      '@codingame/monaco-vscode-files-service-override':
+        specifier: ~25.1.2
+        version: 25.1.2
       '@codingame/monaco-vscode-keybindings-service-override':
+        specifier: ~25.1.2
+        version: 25.1.2
+      '@codingame/monaco-vscode-textmate-service-override':
         specifier: ~25.1.2
         version: 25.1.2
       '@codingame/monaco-vscode-theme-defaults-default-extension':
@@ -494,6 +503,9 @@ importers:
       '@gi-tcg/deck-builder':
         specifier: workspace:*
         version: link:../deck-builder
+      '@gi-tcg/gts-content-mapper':
+        specifier: 'catalog:'
+        version: 0.9.1
       '@gi-tcg/gts-language-client-code':
         specifier: 'catalog:'
         version: 0.9.1(@codingame/monaco-vscode-extension-api@25.1.2)
@@ -506,6 +518,9 @@ importers:
       '@gi-tcg/web-ui-core':
         specifier: workspace:*
         version: link:../web-ui-core
+      '@gytx-ai-slops/ts-browser-content-mapper':
+        specifier: ~0.1.2
+        version: 0.1.2
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
         version: 3.0.1(@babel/core@7.24.7(supports-color@7.2.0))(@solidjs/web@2.0.1(solid-js@2.0.1))(solid-js@2.0.1)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))

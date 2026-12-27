@@ -1,6 +1,6 @@
 {
   "include": ["src/**/*.ts", "scripts/**/*.ts", "tsdown.config.ts"],
-  "exclude": ["src/dev*"],
+  "exclude": ["src/dev"],
   "compilerOptions": {
     "target": "ES2022",
     "module": "ES2022",
@@ -21,5 +21,5 @@
 
     "types": ["node"]
   },
-  "references": [{ "path": "./tsconfig.web.json" }]
+  "references": [{ "path": "./tsconfig.dev.json" }]
 }
