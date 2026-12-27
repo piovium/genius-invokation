@@ -276,7 +276,7 @@ importers:
         version: 0.9.1(prettier@3.9.5)
       '@gi-tcg/unplugin-gts':
         specifier: 'catalog:'
-        version: 0.9.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))
+        version: 0.9.1(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))
       '@types/node':
         specifier: latest
         version: 26.6.12
@@ -286,9 +286,6 @@ importers:
       '@typescript-eslint/parser':
         specifier: ^8.57.2
         version: 8.57.2(eslint@10.1.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2)
-      dependency-graph:
-        specifier: ^1.0.0
-        version: 1.0.0
       eslint:
         specifier: ^10.1.0
         version: 10.1.0(jiti@2.7.0)(supports-color@7.2.0)
@@ -310,12 +307,6 @@ importers:
       prettier:
         specifier: ^3.9.5
         version: 3.9.5
-      rolldown:
-        specifier: ^1.6.0
-        version: 1.6.0
-      rolldown-plugin-dts:
-        specifier: ^0.31.3
-        version: 0.31.3(rolldown@1.6.0)(typescript@7.1.2)
       tsdown:
         specifier: ^0.21.7
         version: 0.21.7(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(typescript@7.1.2)
@@ -423,12 +414,21 @@ importers:
 
   packages/config:
     dependencies:
+      rolldown:
+        specifier: ^1.6.0
+        version: 1.6.0
+      rolldown-plugin-dts:
+        specifier: ^0.31.3
+        version: 0.31.3(rolldown@1.6.0)(typescript@7.1.2)
       tsx:
         specifier: ^4.21.0
         version: 4.21.0
       unloader:
         specifier: ^0.9.0
         version: 0.9.0
+      vite:
+        specifier: 'catalog:'
+        version: 8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)
 
   packages/core:
     dependencies:
@@ -4952,10 +4952,6 @@ packages:
     resolution: {integrity: sha512-HVQE3AAb/pxF8fQAoiqpvg9i3evqug3hoiwakOyZAwJm+6vZehbkYXZ0l4JxS+I3QxM97v5aaRNhj8v5oBhekw==}
     engines: {node: '>=0.10'}
 
-  dependency-graph@1.0.0:
-    resolution: {integrity: sha512-cW3gggJ28HZ/LExwxP2B++aiKxhJXMSIt9K48FOXQkm+vuG5gyatXnLsONRJdzO/7VfjDIiaOOa/bs4l464Lwg==}
-    engines: {node: '>=4'}
-
   destr@2.0.3:
     resolution: {integrity: sha512-2N3BOUU4gYMpTP24s5rF5iP7BDr7uNTCs4ozw3kf/eKfvWSIu93GEBi5m427YoyJoeOzQ5smuu4nNAPGb8idSQ==}
 
@@ -9148,15 +9144,15 @@ snapshots:
     transitivePeerDependencies:
       - babel-plugin-macros
 
-  '@gi-tcg/unplugin-gts@0.9.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))':
+  '@gi-tcg/unplugin-gts@0.9.1(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))':
     dependencies:
       '@gi-tcg/gts-transpiler': 0.9.1
       '@types/bun': 1.3.14
       rollup: 4.46.2
-      unplugin: '@gytx/unplugin@3.7.0-patch.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))'
+      unplugin: '@gytx/unplugin@3.7.0-patch.1(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))'
     optionalDependencies:
       esbuild: 0.23.1
-      rolldown: 1.6.0
+      rolldown: 1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       unloader: 0.9.0
       vite: 8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)
     transitivePeerDependencies:
@@ -9169,7 +9165,7 @@ snapshots:
     dependencies:
       typescript: 7.1.2
 
-  '@gytx/unplugin@3.7.0-patch.1(esbuild@0.23.1)(rolldown@1.6.0)(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))':
+  '@gytx/unplugin@3.7.0-patch.1(esbuild@0.23.1)(rolldown@1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3))(rollup@4.46.2)(unloader@0.9.0)(vite@8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@rolldown/pluginutils': 1.1.2
@@ -9177,7 +9173,7 @@ snapshots:
       webpack-virtual-modules: 0.6.2
     optionalDependencies:
       esbuild: 0.23.1
-      rolldown: 1.6.0
+      rolldown: 1.0.0-rc.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       rollup: 4.46.2
       unloader: 0.9.0
       vite: 8.0.8(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.1)
@@ -11059,8 +11055,6 @@ snapshots:
   delayed-stream@1.0.0: {}
 
   denque@2.1.0: {}
-
-  dependency-graph@1.0.0: {}
 
   destr@2.0.3: {}
 

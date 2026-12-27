@@ -19,7 +19,7 @@ import unoCss from "unocss/vite";
 import gts from "@gi-tcg/unplugin-gts/rolldown";
 import solid from "@solidjs/vite-plugin";
 import nodeExternals from "rollup-plugin-node-externals";
-import { declarations } from "../../scripts/dts.mjs";
+import libDts from "@gi-tcg/config/vite-lib-dts-plugin";
 import svgWithFallback from "./scripts/plugins/svg-with-fallback";
 
 export default defineConfig({
@@ -39,7 +39,7 @@ export default defineConfig({
       performanceTracks: false,
     }),
     svgWithFallback(),
-    !process.env.NO_TYPING && declarations(),
+    libDts(),
   ],
   build: {
     sourcemap: true,

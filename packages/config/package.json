@@ -15,6 +15,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./vite-lib-dts-plugin": {
+      "development": "./src/vite-lib-dts-plugin.ts",
+      "types": "./dist/vite-lib-dts-plugin.d.ts",
+      "import": "./dist/vite-lib-dts-plugin.js"
+    },
     "./preload": {
       "node": "./src/preload/node.js",
       "default": "./src/preload/default.js"
@@ -25,6 +30,11 @@
   },
   "dependencies": {
     "tsx": "^4.21.0",
-    "unloader": "^0.9.0"
+    "unloader": "^0.9.0",
+    "rolldown": "^1.6.0",
+    "rolldown-plugin-dts": "^0.31.3"
+  },
+  "peerDependencies": {
+    "vite": "catalog:"
   }
 }

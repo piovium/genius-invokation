@@ -15,7 +15,7 @@
 
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
-import { declarations } from "../../scripts/dts.mjs";
+import libDts from "@gi-tcg/config/vite-lib-dts-plugin";
 import solid from "@solidjs/vite-plugin";
 
 export default defineConfig(({ mode }) => ({
@@ -26,7 +26,9 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     solid(),
-    !process.env.NO_TYPING && declarations(["@gi-tcg/web-ui-core"]),
+    libDts({
+      bundledPackages: ["@gi-tcg/web-ui-core"],
+    }),
   ],
   build: {
     sourcemap: true,

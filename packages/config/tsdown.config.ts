@@ -30,7 +30,7 @@ for (const key of requiredEnvVars) {
   env[key] ??= "";
 }
 
-export default defineConfig({
+export default defineConfig([{
   platform: "neutral",
   entry: ["./src/index.ts"],
   sourcemap: true,
@@ -38,4 +38,10 @@ export default defineConfig({
   minify: true,
   env,
   target: false,
-});
+},{
+  platform: "node",
+  fixedExtension: false,
+  entry: ["./src/vite-lib-dts-plugin.ts"],
+  dts: !process.env.NO_TYPING,
+  target: false,
+}]);
