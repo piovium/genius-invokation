@@ -19,7 +19,7 @@ import {
   DamageType,
   DiceType,
   Reaction,
-  type SupportHandle,
+  flip,
 } from "@gi-tcg/core/data";
 import {
   BurningFlame,
@@ -768,7 +768,7 @@ define support {
     ]);
     :dispose();
   };
-}
+};
 
 /**
  * @id 303131
@@ -889,6 +889,15 @@ define support {
   };
 };
 
+define extension {
+  idHint 303141 as FrozenBlessingColdWaterPlayCardCountExtension;
+  schema ({ count: "pair<number>" });
+  initialState ({ count: [0, 0] });
+  description "双方本回合内打出的行动牌数量";
+  mutateWhen onRoundEnd, ((c) => (c.count = [0, 0]));
+  mutateWhen onPlayCard, ((c, e) => c.count[e.who]++);
+};
+
 /**
  * @id 303141
  * @name 冻结祝佑·寒水
@@ -902,16 +911,10 @@ define support {
   since "v7.3.0";
   cost DiceType.Hydro, 1;
   undiscoverable;
-  variable oppPlayedCount, 0;
+  associateExtension FrozenBlessingColdWaterPlayCardCountExtension;
   on roll {
     :e.fixDice(DiceType.Hydro, 2);
     :e.fixDice(DiceType.Cryo, 2);
-  };
-  // 实际此牌入场后统计
-  on playCard {
-    listenTo all;
-    when :( :e.who !== :self.who );
-    :variables.oppPlayedCount++;
   };
   on dealReaction {
     when :( :e.type === Reaction.Frozen );
@@ -923,10 +926,9 @@ define support {
   };
   on endPhase {
     :apply(DamageType.Cryo, $.opp.active);
-    if (:variables.oppPlayedCount < 2) {
+    if (:getExtensionState().count[flip(:self.who)] < 2) {
       :heal(2, $.macros.myMostInjured);
     }
-    :variables.oppPlayedCount = 0;
   };
 };
 
