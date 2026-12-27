@@ -5,11 +5,8 @@ import {
   modSchema,
   overridesSchema,
 } from "../src/profiles/schema.ts";
+import { VERSIONS, CURRENT_VERSION } from "@gi-tcg/core";
 
-// Import source by relative path here, since Node.js cannot load .ts 
-// inside node_modules and we also haven't built the package yet.
-const versionModuleUrl = new URL("../../core/src/base/version.ts", import.meta.url).href;
-const { VERSIONS, CURRENT_VERSION } = await import(versionModuleUrl);
 const { presetSchema, pluginSchema, versionMapSchema } = createProfileSchemas(
   VERSIONS,
   CURRENT_VERSION,

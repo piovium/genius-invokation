@@ -13,8 +13,8 @@
     "debug": "gnx ./src/dev.ts --inspect",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.ts",
-    "generate:schemas": "node --conditions=development scripts/generate-schemas.ts",
-    "postinstall": "pnpm generate:schemas"
+    "generate:schemas": "node scripts/generate-schemas.ts",
+    "build": "pnpm generate:schemas"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1045.0",

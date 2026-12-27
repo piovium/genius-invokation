@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -948,7 +949,7 @@ export class RoomsService implements AsyncDisposable {
       }
       const players = room.getPlayers();
       const gameData = JSON.stringify(room.getStateLog());
-      if (this.deps.s3) {
+      if (this.#s3) {
         const now = new Date().toISOString();
         const date = now.slice(0, 10);
         const time = now.slice(11, 19).replaceAll(":", "");
