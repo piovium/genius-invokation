@@ -961,7 +961,7 @@ export class RoomsService implements AsyncDisposable {
           Body: gameData,
           ContentType: "application/json",
         });
-        this.#s3?.send(command).catch((error) => {
+        this.#s3.send(command).catch((error) => {
           this.logger.warn(
             `Failed to upload room ${room.id} game log: ${error}`,
           );

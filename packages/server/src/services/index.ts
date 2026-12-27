@@ -29,13 +29,13 @@ export type Services = Awaited<ReturnType<typeof createServices>>;
 export async function createServices(stack: AsyncDisposableStack) {
   const profiles = await register(ProfilesService);
   const db = await register(DbService);
-  const deployment = await register(DeploymentService);
   const metrics = await register(MetricsService);
   const users = await register(UsersService, { db });
   const auth = await register(AuthService, { users });
   const decks = await register(DecksService, { db, profiles });
   const games = await register(GamesService, { db, metrics });
   const s3 = await register(S3Service);
+  const deployment = await register(DeploymentService);
   const rooms = await register(RoomsService, {
     profiles,
     users,

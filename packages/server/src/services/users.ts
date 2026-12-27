@@ -39,7 +39,8 @@ export class UsersService implements AsyncDisposable {
   readonly #db: Database;
   private constructor(private readonly deps: UsersDeps) {
     this.#db = deps.db.db;
-    this.githubUserUrl = process.env.GH_GET_USER_API_URL || "https://api.github.com/user";
+    this.githubUserUrl =
+      process.env.GH_GET_USER_API_URL || "https://api.github.com/user";
   }
 
   static async create(deps: UsersDeps) {

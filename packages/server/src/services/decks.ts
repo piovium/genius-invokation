@@ -78,7 +78,7 @@ export class DecksService implements AsyncDisposable {
 
   static async create(deps: DecksDeps) {
     const service = new DecksService(deps);
-    await service.assets.prepareForSync();
+    await service.assets.prepareForSync().catch(console.error);
     return service;
   }
 
