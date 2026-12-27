@@ -23,15 +23,6 @@ catalog:
   "@gi-tcg/gts-language-server": *GTS_VERSION
   typescript: ~7.1.2
 
-# tsdown 0.21's declaration plugin still needs the TypeScript 6 compiler API.
-overrides:
-  "rolldown-plugin-dts@0.23.2>typescript:peer": "-"
-
-packageExtensions:
-  "rolldown-plugin-dts@0.23.2":
-    dependencies:
-      typescript: ~6.0.3
-
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: patches/puppeteer-screen-recorder@3.0.6.patch
 

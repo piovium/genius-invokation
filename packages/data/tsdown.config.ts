@@ -22,7 +22,11 @@ export default defineConfig({
     index: "./src/index.ts",
   },
   sourcemap: true,
-  dts: !process.env.NO_TYPING,
+  dts: process.env.NO_TYPING
+    ? false
+    : {
+        tsgo: { runExternalCode: true },
+      },
   minify: true,
   target: false,
   plugins: [gts()],

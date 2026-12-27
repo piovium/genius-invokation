@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { version } from "../package.json"; /*  with { type: "json" } */
-export { version as CORE_VERSION };
+export const CORE_VERSION: string = version;
 export {
   Game,
   type DeckConfig,

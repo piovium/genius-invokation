@@ -64,7 +64,6 @@
     "@gi-tcg/web-ui-core": "workspace:*",
     "dts-bundle-generator": "^9.5.1",
     "monaco-languageclient": "~10.7.0",
-    "rolldown": "^1.2.11",
     "@solidjs/web": "catalog:",
     "solid-js": "catalog:",
     "vite": "catalog:",
