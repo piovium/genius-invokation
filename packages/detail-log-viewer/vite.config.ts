@@ -17,7 +17,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import nodeExternals from "rollup-plugin-node-externals";
 import solid from "@solidjs/vite-plugin";
-import dts from "unplugin-dts/vite";
+import { declarations } from "../../scripts/dts.mjs";
 
 export default defineConfig({
   plugins: [
@@ -26,7 +26,7 @@ export default defineConfig({
       enforce: "pre",
     },
     solid(),
-    !process.env.NO_TYPING && dts({ bundleTypes: true }),
+    !process.env.NO_TYPING && declarations(),
   ],
   build: {
     sourcemap: true,

@@ -30,7 +30,6 @@
     "rollup-plugin-node-externals": "catalog:",
     "unocss": "catalog:",
     "vite": "catalog:",
-    "unplugin-dts": "catalog:",
     "@solidjs/vite-plugin": "catalog:",
     "ya-json-schema-types": "^2.0.0"
   }

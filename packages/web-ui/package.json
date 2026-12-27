@@ -26,7 +26,6 @@
     "@gi-tcg/web-ui-core": "workspace:*",
     "@gi-tcg/detail-log-viewer": "workspace:*",
     "vite": "catalog:",
-    "unplugin-dts": "catalog:",
     "@solidjs/vite-plugin": "catalog:"
   }
 }

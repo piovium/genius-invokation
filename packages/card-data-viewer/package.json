@@ -37,7 +37,6 @@
     "@gi-tcg/typings": "workspace:*",
     "unocss": "catalog:",
     "vite": "catalog:",
-    "unplugin-dts": "catalog:",
     "@solidjs/vite-plugin": "catalog:",
     "rollup-plugin-node-externals": "catalog:"
   }

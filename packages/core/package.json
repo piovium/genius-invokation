@@ -57,9 +57,11 @@
     "gen:s_expr_schema": "gnx scripts/gen_s_expr_schema.ts"
   },
   "dependencies": {
+    "@ark/schema": "catalog:",
     "@gi-tcg/gts-runtime": "catalog:",
     "@gi-tcg/typings": "workspace:*",
     "@gi-tcg/utils": "workspace:*",
+    "arktype": "catalog:",
     "immer": "^11.1.4",
     "remeda": "^2.39.0"
   },

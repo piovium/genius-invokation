@@ -2,9 +2,10 @@ packages:
   - "packages/*"
 
 catalog:
+  "@ark/schema": ^0.56.0
+  arktype: ^2.2.0
   axios: ^1.16.1
   vite: ^8.0.8
-  unplugin-dts: ^1.0.0
   "@solidjs/vite-plugin": ^3.0.1
   rollup-plugin-node-externals: ^8.0.1
   unocss: ^66.3.3
@@ -21,6 +22,15 @@ catalog:
   "@gi-tcg/gts-language-client-code": *GTS_VERSION
   "@gi-tcg/gts-language-server": *GTS_VERSION
   typescript: ~7.1.2
+
+# tsdown 0.21's declaration plugin still needs the TypeScript 6 compiler API.
+overrides:
+  "rolldown-plugin-dts@0.23.2>typescript:peer": "-"
+
+packageExtensions:
+  "rolldown-plugin-dts@0.23.2":
+    dependencies:
+      typescript: ~6.0.3
 
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: patches/puppeteer-screen-recorder@3.0.6.patch
