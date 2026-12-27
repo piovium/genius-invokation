@@ -22,6 +22,7 @@
     "@gi-tcg/assets-manager": "workspace:*"
   },
   "devDependencies": {
+    "@gi-tcg/config": "workspace:*",
     "@gi-tcg/core": "workspace:*",
     "@gi-tcg/typings": "workspace:*",
     "rollup-plugin-node-externals": "catalog:",

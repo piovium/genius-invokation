@@ -1,4 +1,5 @@
 // Copyright (C) 2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -21,7 +22,7 @@ import {
   createMemo,
   type Component,
 } from "solid-js";
-import { CustomDataLoader } from "..";
+import { CustomDataLoader } from "../..";
 import wasmURL from "esbuild-wasm/esbuild.wasm?url";
 import { render, dynamic } from "@solidjs/web";
 

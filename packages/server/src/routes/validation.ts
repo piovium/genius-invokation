@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { type, type ArkErrors } from "arktype";
+import { type } from "arktype";
 import { sValidator as standardValidator } from "@hono/standard-validator";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { ValidationTargets } from "hono";
@@ -30,20 +30,22 @@ export function sValidator<
 >(target: Target, schema: Schema) {
   return standardValidator(target, schema, (result) => {
     if (!result.success) {
-      throw new BadRequestException(
-        result.error.map((issue) => issue.message).join("\n"),
-      );
+      throw validationError(result.error);
     }
   });
 }
 
-export function validate<T>(
-  schema: (value: unknown) => T | ArkErrors,
+export async function validate<T>(
+  schema: StandardSchemaV1<unknown, T>,
   value: unknown,
-): T {
-  const result = schema(value);
-  if (result instanceof type.errors) {
-    throw new BadRequestException(result.summary);
+) {
+  const result = await schema["~standard"].validate(value);
+  if (result.issues) {
+    throw validationError(result.issues);
   }
-  return result;
+  return result.value;
+}
+
+function validationError(issues: readonly StandardSchemaV1.Issue[]) {
+  return new BadRequestException(issues.map((issue) => issue.message).join("\n"));
 }

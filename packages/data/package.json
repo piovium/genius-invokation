@@ -50,6 +50,7 @@
     "@gi-tcg/gts-content-mapper": "catalog:",
     "@microsoft/tsdoc": "^0.14.2",
     "case-anything": "^2.1.13",
-    "glob": "^11.0.3"
+    "glob": "^11.0.3",
+    "typescript": "catalog:"
   }
 }

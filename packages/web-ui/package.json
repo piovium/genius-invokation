@@ -20,6 +20,7 @@
     "build": "vite build"
   },
   "devDependencies": {
+    "@gi-tcg/config": "workspace:*",
     "@solidjs/element": "^2.0.0",
     "@solidjs/web": "catalog:",
     "solid-js": "catalog:",

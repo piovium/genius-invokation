@@ -25,6 +25,7 @@
     "solid-js": "catalog:"
   },
   "devDependencies": {
+    "@gi-tcg/config": "workspace:*",
     "@solid-primitives/storage": "^5.0.0",
     "immer": "^11.1.4",
     "rollup-plugin-node-externals": "catalog:",

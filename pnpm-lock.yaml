@@ -325,6 +325,9 @@ importers:
 
   packages/assets-manager:
     dependencies:
+      '@gi-tcg/core':
+        specifier: workspace:*
+        version: link:../core
       '@gi-tcg/typings':
         specifier: workspace:*
         version: link:../typings
@@ -335,9 +338,6 @@ importers:
       '@gi-tcg/config':
         specifier: workspace:*
         version: link:../config
-      '@gi-tcg/core':
-        specifier: workspace:*
-        version: link:../core
 
   packages/card-data-viewer:
     dependencies:
@@ -357,6 +357,9 @@ importers:
         specifier: 'catalog:'
         version: 2.0.1
     devDependencies:
+      '@gi-tcg/config':
+        specifier: workspace:*
+        version: link:../config
       '@gi-tcg/core':
         specifier: workspace:*
         version: link:../core
@@ -573,6 +576,9 @@ importers:
       glob:
         specifier: ^11.0.3
         version: 11.0.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
 
   packages/data-code-analyzer:
     dependencies:
@@ -645,6 +651,9 @@ importers:
         specifier: 'catalog:'
         version: 2.0.1
     devDependencies:
+      '@gi-tcg/config':
+        specifier: workspace:*
+        version: link:../config
       '@gi-tcg/core':
         specifier: workspace:*
         version: link:../core
@@ -898,6 +907,9 @@ importers:
         specifier: 'catalog:'
         version: 2.0.1
     devDependencies:
+      '@gi-tcg/config':
+        specifier: workspace:*
+        version: link:../config
       '@solid-primitives/storage':
         specifier: ^5.0.0
         version: 5.0.0(@solidjs/web@2.0.1(solid-js@2.0.1))(solid-js@2.0.1)
@@ -1057,6 +1069,9 @@ importers:
 
   packages/web-ui:
     devDependencies:
+      '@gi-tcg/config':
+        specifier: workspace:*
+        version: link:../config
       '@gi-tcg/detail-log-viewer':
         specifier: workspace:*
         version: link:../detail-log-viewer
