@@ -13,14 +13,14 @@ catalog:
   solid-js: ~2.0.1
   "@solidjs/web": ~2.0.1
   execa: ^9.6.1
-  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.8.1"
+  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.9.1"
   "@gi-tcg/gts-runtime": *GTS_VERSION
-  "@gi-tcg/gtsc": *GTS_VERSION
+  "@gi-tcg/gts-content-mapper": *GTS_VERSION
   "@gi-tcg/unplugin-gts": *GTS_VERSION
   "@gi-tcg/prettier-plugin-gts": *GTS_VERSION
   "@gi-tcg/gts-language-client-code": *GTS_VERSION
   "@gi-tcg/gts-language-server": *GTS_VERSION
-  typescript: ~6.0.3
+  typescript: ~7.1.2
 
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: patches/puppeteer-screen-recorder@3.0.6.patch
