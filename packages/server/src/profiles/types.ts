@@ -20,13 +20,12 @@ import type {
   VersionBehavior,
 } from "@gi-tcg/core";
 import type { AssetsManagerOption } from "@gi-tcg/assets-manager";
-import type { modSchema, createProfileSchemas } from "./schema";
+import type { modSchema, inlinePluginSchema, presetSchema } from "./schema";
 
 export type ProfileGameConfig = Omit<GameConfig, "randomSeed" | "hostWho">;
-type Schemas = ReturnType<typeof createProfileSchemas>;
 export type ModSource = typeof modSchema.infer;
-export type PluginConfig = Schemas["inlinePluginSchema"]["infer"];
-export type Preset = Schemas["presetSchema"]["infer"];
+export type PluginConfig = typeof inlinePluginSchema.infer;
+export type Preset = typeof presetSchema.infer;
 
 export interface PluginContext {
   preset: Preset;

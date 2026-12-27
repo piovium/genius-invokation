@@ -1,16 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
-  createProfileSchemas,
+  presetSchema,
+  pluginSchema,
+  versionMapSchema,
   modSchema,
   overridesSchema,
 } from "../src/profiles/schema.ts";
-import { VERSIONS, CURRENT_VERSION } from "@gi-tcg/core";
-
-const { presetSchema, pluginSchema, versionMapSchema } = createProfileSchemas(
-  VERSIONS,
-  CURRENT_VERSION,
-);
 
 const directory = resolve(import.meta.dirname, "../schemas");
 await mkdir(directory, { recursive: true });

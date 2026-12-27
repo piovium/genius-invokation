@@ -20,6 +20,7 @@ import { createJiti } from "jiti";
 import { parse as parseYaml } from "yaml";
 import JSON5 from "json5";
 import { parse as parseToml } from "smol-toml";
+import { type } from "arktype";
 
 export interface LoadedReference<T = unknown> {
   value: T;
@@ -133,16 +134,19 @@ async function loadExternalReference(
   return { value, source };
 }
 
-export async function loadReference<T>(
-  entry: string | T,
+export async function loadReference<
+  const Def,
+  R = type.instantiate<Def>["inferOut"],
+>(
+  entry: string | NoInfer<R>,
   parent: URL,
-  schema: { assert(value: unknown): T },
+  schema: type.validate<Def>,
   context?: unknown,
-): Promise<LoadedReference<T>> {
+): Promise<LoadedReference<NoInfer<R>>> {
   if (typeof entry !== "string") {
-    // The parent schema has already validated and normalized inline entries.
+    // Assume the inlined value has already validated
     return { value: entry, source: parent };
   }
   const { value, source } = await loadExternalReference(entry, parent, context);
-  return { value: schema.assert(value), source };
+  return { value: type.raw(schema).assert(value), source };
 }

@@ -15,8 +15,7 @@
 
 import { loadPresets } from "./compiler";
 
-// GTS allocates skill IDs from a process-wide counter. Compile the bundled
-// definitions once so recreating services preserves the IDs and profile hashes.
+// 全局定义从而生成稳定 ID （必要性很大吗？
 export const presets = await loadPresets(
   new URL("../../presets/", import.meta.url),
   { recursive: true },

@@ -19,7 +19,6 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   CURRENT_VERSION,
-  VERSIONS,
   createOfficialVersionResolver,
   getVersionBehavior,
   mergeGameConfigWithDefault,
@@ -38,12 +37,13 @@ import type {
   ProfileGameConfig,
 } from "./types";
 import { loadReference } from "./reference";
-import { createProfileSchemas, modSchema, overridesSchema } from "./schema";
-
-const { presetSchema, pluginSchema, versionMapSchema } = createProfileSchemas(
-  VERSIONS,
-  CURRENT_VERSION,
-);
+import {
+  presetSchema,
+  pluginSchema,
+  versionMapSchema,
+  modSchema,
+  overridesSchema,
+} from "./schema";
 
 const DEFAULT_GAME_CONFIG: ProfileGameConfig = (({
   randomSeed,
@@ -116,12 +116,14 @@ export async function compilePreset(
   const mods: ModSource[] = [];
   const explicitOverrides: OverrideData[] = [];
   for (const entry of preset.plugins ?? []) {
-    const { value: plugin, source: pluginSource } = await loadReference(
-      entry,
-      source,
-      pluginSchema,
-      { preset, baseVersion, gameConfig },
-    );
+    const { value: plugin, source: pluginSource } =
+      typeof entry === "string"
+        ? await loadReference(entry, source, pluginSchema, {
+            preset,
+            baseVersion,
+            gameConfig,
+          })
+        : { value: entry, source };
     for (const entry of plugin.version_maps ?? []) {
       const { value } = await loadReference(
         entry,
@@ -173,7 +175,6 @@ export async function compilePreset(
     throw new Error(`Profile ${preset.id} is not officialDeckCompatible`);
   }
   const merged = new Map<number, OverrideData>();
-  // Preserve the serialized field order used by existing profile hashes.
   for (const { id, ...fields } of [...overrideData, ...explicitOverrides]) {
     merged.set(id, { id, ...merged.get(id), ...fields });
   }
