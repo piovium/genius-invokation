@@ -214,6 +214,10 @@ define eventCard {
   associateExtension DisposedSupportAndSummonsCountExtension;
   variable supports, 0 { range 5; };
   variable summons, 0 { range 5; };
+  replaceDescription "[GCG_TOKEN_COUNTER]",
+    ((c, self) => self.variables.supports);
+  replaceDescription "[GCG_TOKEN_COUNTER_2]",
+    ((c, self) => self.variables.summons);
   // 两项计数独立锁定，换手时只有未满的计数跟随新持有者
   on selfHandCardInserted {
     const ext = :getExtensionState();
