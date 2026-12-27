@@ -39,7 +39,6 @@ import type {
 import { loadReference } from "./reference";
 import {
   presetSchema,
-  inlinePluginSchema,
   pluginSchema,
   versionMapSchema,
   modSchema,
@@ -117,13 +116,14 @@ export async function compilePreset(
   const mods: ModSource[] = [];
   const explicitOverrides: OverrideData[] = [];
   for (const entry of preset.plugins ?? []) {
-    const { value: plugin, source: pluginSource } = await loadReference(
-      entry,
-      source,
-      pluginSchema,
-      inlinePluginSchema,
-      { preset, baseVersion, gameConfig },
-    );
+    const { value: plugin, source: pluginSource } =
+      typeof entry === "string"
+        ? await loadReference(entry, source, pluginSchema, {
+            preset,
+            baseVersion,
+            gameConfig,
+          })
+        : { value: entry, source };
     for (const entry of plugin.version_maps ?? []) {
       const { value } = await loadReference(
         entry,
@@ -152,7 +152,7 @@ export async function compilePreset(
         pluginSource,
         overridesSchema,
       );
-      explicitOverrides.push(...value);
+      explicitOverrides.push(...(Array.isArray(value) ? value : [value]));
     }
   }
   const resolver = createOfficialVersionResolver(
@@ -175,8 +175,8 @@ export async function compilePreset(
     throw new Error(`Profile ${preset.id} is not officialDeckCompatible`);
   }
   const merged = new Map<number, OverrideData>();
-  for (const item of [...overrideData, ...explicitOverrides]) {
-    merged.set(item.id, { ...merged.get(item.id), ...item });
+  for (const { id, ...fields } of [...overrideData, ...explicitOverrides]) {
+    merged.set(id, { id, ...merged.get(id), ...fields });
   }
   return finishProfile(
     {
@@ -184,7 +184,10 @@ export async function compilePreset(
       name: preset.name ?? preset.id,
       baseVersion,
       officialDeckCompatible: true,
-      deck: preset.deck,
+      deck: preset.deck && {
+        blacklist: preset.deck.blacklist,
+        whitelist: preset.deck.whitelist,
+      },
       gameConfig,
       versionBehavior,
       versionMap,
@@ -228,7 +231,9 @@ export async function loadPreset(
     try {
       await stat(source);
     } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code === "ENOENT") continue;
+      if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
+        continue;
+      }
       throw cause;
     }
     try {
@@ -248,9 +253,13 @@ export async function loadPresets(
   const entries = await readdir(directory, { withFileTypes: true, recursive });
   const profiles: CompiledProfile[] = [];
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory()) {
+      continue;
+    }
     const profile = await loadPreset(join(entry.parentPath, entry.name));
-    if (profile) profiles.push(profile);
+    if (profile) {
+      profiles.push(profile);
+    }
   }
   return profiles;
 }

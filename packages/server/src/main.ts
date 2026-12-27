@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -15,12 +16,14 @@
 
 import console from "node:console";
 import { serve } from "@hono/node-server";
-import { root } from "./app.module";
-import { initializeServices, roomsService } from "./services";
+import { createApp } from "./routes/index";
+import { createServices } from "./services/index";
 import type { AddressInfo } from "node:net";
 
 export async function startServer() {
-  await using disposeStack = await initializeServices();
+  await using disposeStack = new AsyncDisposableStack();
+  const services = await createServices(disposeStack);
+  const root = createApp(services);
   const { promise, resolve, reject } = Promise.withResolvers<AddressInfo>();
   const server = serve(
     {
@@ -38,7 +41,8 @@ export async function startServer() {
   const { address, port } = await promise;
   server.off("error", reject);
   disposeStack.use(server);
-  disposeStack.defer(() => roomsService.waitForShutdown());
+  // Keep the HTTP server available while players finish their games.
+  disposeStack.defer(() => services.rooms.waitForShutdown());
   console.log(`Server listening at http://[${address}]:${port}`);
   return disposeStack.move();
 }

@@ -3,3 +3,6 @@
 
 # Persistent Drizzle development database
 .pglite/
+
+# Generated
+/schemas/
