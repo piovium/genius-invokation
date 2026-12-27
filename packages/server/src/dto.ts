@@ -43,6 +43,7 @@ export const PaginationDto = type({
 export type PaginationDto = typeof PaginationDto.infer;
 
 export const UpdateUserInfoDto = type({
+  "+": "reject",
   "chessboardColor?": type(/^#[0-9a-fA-F]{6}$/).or("null"),
   "name?": stringLength(1, 64),
 });

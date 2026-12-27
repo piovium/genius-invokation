@@ -91,7 +91,7 @@ export class UsersService implements AsyncDisposable {
   }
 
   async updateUserInfo(id: number, dto: UpdateUserInfoDto) {
-    if (dto.name === undefined && dto.chessboardColor === undefined) {
+    if (Object.keys(dto).length === 0) {
       const [user] = await this.#db
         .select({ id: users.id })
         .from(users)
@@ -101,9 +101,10 @@ export class UsersService implements AsyncDisposable {
       }
       return;
     }
+    const { name, chessboardColor } = dto;
     const [user] = await this.#db
       .update(users)
-      .set(dto)
+      .set({ name, chessboardColor })
       .where(eq(users.id, id))
       .returning({ id: users.id });
     if (!user) {
