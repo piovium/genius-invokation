@@ -23,6 +23,21 @@ catalog:
   "@gi-tcg/gts-language-server": *GTS_VERSION
   typescript: ~7.1.2
 
+# typescript-eslint doesn't support TS 7 yet
+# https://github.com/typescript-eslint/typescript-eslint/issues/13457
+packageExtensions:
+  "@typescript-eslint/eslint-plugin@8": &eslintTypeScript
+    dependencies:
+      typescript: "^6.0.3"
+  "@typescript-eslint/parser@8": *eslintTypeScript
+  "@typescript-eslint/project-service@8": *eslintTypeScript
+  "@typescript-eslint/tsconfig-utils@8": *eslintTypeScript
+  "@typescript-eslint/type-utils@8": *eslintTypeScript
+  "@typescript-eslint/typescript-estree@8": *eslintTypeScript
+  "@typescript-eslint/utils@8": *eslintTypeScript
+overrides:
+  "@typescript-eslint/*@8>typescript:peer": "-"
+
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: patches/puppeteer-screen-recorder@3.0.6.patch
 
@@ -67,4 +82,6 @@ permissions:
   solid-js:
     skills: true
   modern-web-guidance:
+    skills: true
+  tsdown:
     skills: true
