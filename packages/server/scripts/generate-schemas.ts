@@ -1,12 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { z } from "zod";
 import {
+  presetSchema,
+  pluginSchema,
+  versionMapSchema,
   modSchema,
   overridesSchema,
-  pluginSchema,
-  presetSchema,
-  versionMapSchema,
 } from "../src/profiles/schema.ts";
 
 const directory = resolve(import.meta.dirname, "../schemas");
@@ -18,10 +17,15 @@ await Promise.all(
     "version-map": versionMapSchema,
     mod: modSchema,
     overrides: overridesSchema,
-  }).map(([name, schema]) =>
-    writeFile(
+  }).map(([name, schema]) => {
+    const json = schema.in.toJsonSchema({
+      target: "draft-07",
+      // Keep structural constraints for checks that only apply to JS values.
+      fallback: { predicate: ({ base }) => base },
+    });
+    return writeFile(
       resolve(directory, `${name}.json`),
-      `${JSON.stringify(z.toJSONSchema(schema, { io: "input", target: "draft-07" }), null, 2)}\n`,
-    ),
-  ),
+      `${JSON.stringify(json, null, 2)}\n`,
+    );
+  }),
 );
