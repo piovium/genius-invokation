@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "gnx ./src/dev.ts",
     "start": "NODE_ENV=production node --experimental-vm-modules --enable-source-maps --import ./scripts/ts_preload.js src/main.ts",
-    "check": "tsc --noEmit",
+    "check": "tsc --runExternalCode --noEmit",
     "debug": "gnx ./src/dev.ts --inspect",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.ts",
@@ -32,7 +32,7 @@
     "@paralleldrive/cuid2": "^2.2.2",
     "@standard-schema/spec": "^1.1.0",
     "@swc/core": "^1.15.33",
-    "arktype": "^2.2.0",
+    "arktype": "catalog:",
     "axios": "catalog:",
     "dotenv": "^17.4.2",
     "drizzle-orm": "1.0.0-rc.4",
@@ -55,6 +55,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",
     "@gi-tcg/web-client": "workspace:*",
+    "@gi-tcg/gts-content-mapper": "catalog:",
     "@types/pg": "^8.15.6",
     "@types/semver": "^7.7.1",
     "drizzle-kit": "1.0.0-rc.4"

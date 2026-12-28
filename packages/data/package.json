@@ -33,7 +33,7 @@
   ],
   "scripts": {
     "regenerate_data": "gnx ./scripts/generators/index.ts",
-    "check": "NODE_OPTIONS=--max-old-space-size=8192 gtsc --noEmit",
+    "check": "tsc --runExternalCode --noEmit",
     "build": "tsdown"
   },
   "gamingTs": {
@@ -47,9 +47,10 @@
     "@gi-tcg/assets-manager": "workspace:*",
     "@gi-tcg/config": "workspace:*",
     "@gi-tcg/gts-transpiler": "catalog:",
-    "@gi-tcg/gtsc": "catalog:",
+    "@gi-tcg/gts-content-mapper": "catalog:",
     "@microsoft/tsdoc": "^0.14.2",
     "case-anything": "^2.1.13",
-    "glob": "^11.0.3"
+    "glob": "^11.0.3",
+    "typescript": "catalog:"
   }
 }

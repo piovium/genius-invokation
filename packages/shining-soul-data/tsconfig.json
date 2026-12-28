@@ -15,5 +15,6 @@
     "allowImportingTsExtensions": true,
 
     "types": ["node"]
-  }
+  },
+  "contentMappers": [{ "package": "@gi-tcg/gts-content-mapper" }],
 }

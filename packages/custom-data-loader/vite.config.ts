@@ -18,10 +18,15 @@ import gts from "@gi-tcg/unplugin-gts/rolldown";
 import solid from "@solidjs/vite-plugin";
 
 export default defineConfig({
+  root: "src/dev",
+  optimizeDeps: {
+    include: ["tsgo-browser-languageserver"],
+  },
   worker: {
     format: "es",
   },
   test: {
+    root: import.meta.dirname,
     environment: "node",
     env: {
       NODE_OPTIONS: "--experimental-vm-modules",

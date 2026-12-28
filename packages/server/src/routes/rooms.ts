@@ -114,10 +114,10 @@ export const roomsRoutes = new Hono()
     const payload = c.req.valid("json");
     const userId = await auth.getUserId(c);
     if (userId !== null) {
-      const dto = validate(UserCreateRoomDto, payload);
+      const dto = await validate(UserCreateRoomDto, payload);
       return c.json(await rooms.createRoomFromUser(userId, dto), 201);
     } else {
-      const dto = validate(GuestCreateRoomDto, payload);
+      const dto = await validate(GuestCreateRoomDto, payload);
       const { playerId, room } = await rooms.createRoomFromGuest(dto);
       return c.json(
         {
@@ -170,11 +170,11 @@ export const roomsRoutes = new Hono()
       const payload = c.req.valid("json");
       const userId = await auth.getUserId(c);
       if (userId !== null) {
-        const dto = validate(UserJoinRoomDto, payload);
+        const dto = await validate(UserJoinRoomDto, payload);
         await rooms.joinRoomFromUser(userId, roomId, dto.deckId);
         return c.body(null, 201);
       } else {
-        const dto = validate(GuestJoinRoomDto, payload);
+        const dto = await validate(GuestJoinRoomDto, payload);
         const { playerId } = await rooms.joinRoomFromGuest(roomId, dto);
         return c.json(
           {

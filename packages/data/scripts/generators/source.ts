@@ -1,4 +1,5 @@
 // Copyright (C) 2024-2025 Guyutongxue
+// Copyright (C) 2026 Piovium Labs
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as
@@ -13,7 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import ts from "typescript";
+import { getLeadingCommentRanges, SyntaxKind } from "typescript/ast";
+import { API } from "typescript/sync";
 import { parse } from "@gi-tcg/gts-transpiler";
 import tsdoc, {
   TSDocConfiguration,
@@ -114,22 +116,18 @@ function* getTsCommentRanges(
   path: string,
   content: string,
 ): Generator<CommentRange> {
-  const file = ts.createSourceFile(path, content, ts.ScriptTarget.Latest);
-  for (const node of file.statements) {
-    if (node.kind !== ts.SyntaxKind.VariableStatement) {
+  using api = new API();
+  using file = api.createSourceFile(path, content);
+  for (const node of file.sourceFile.statements) {
+    if (node.kind !== SyntaxKind.VariableStatement) {
       continue;
     }
-    const comments = ts.getLeadingCommentRanges(content, node.pos);
-    if (typeof comments === "undefined") {
-      continue;
-    }
-    const docComments = comments.filter(
-      (c) => c.kind === ts.SyntaxKind.MultiLineCommentTrivia,
+    const range = getLeadingCommentRanges(content, node.pos)?.findLast(
+      (c) => c.kind === SyntaxKind.MultiLineCommentTrivia,
     );
-    if (docComments.length === 0) {
+    if (!range) {
       continue;
     }
-    const range = docComments[docComments.length - 1];
     const code = content.substring(range.end + 1, node.end);
     const text = content.substring(range.pos, range.end);
     yield { type: "ts", range, text, code };

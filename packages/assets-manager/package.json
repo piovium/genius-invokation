@@ -11,9 +11,16 @@
     "@gi-tcg/typings": "workspace:*",
     "p-limit": "^7.1.1"
   },
-  "devDependencies": {
-    "@gi-tcg/config": "workspace:*",
+  "peerDependencies": {
     "@gi-tcg/core": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@gi-tcg/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@gi-tcg/config": "workspace:*"
   },
   "main": "./dist/index.js",
   "imports": {

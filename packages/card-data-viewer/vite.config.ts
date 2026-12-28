@@ -18,7 +18,7 @@ import { defineConfig } from "vite";
 import unoCss from "unocss/vite";
 import solid from "@solidjs/vite-plugin";
 import nodeExternals from "rollup-plugin-node-externals";
-import dts from "unplugin-dts/vite";
+import libDts from "@gi-tcg/config/vite-lib-dts-plugin";
 
 export default defineConfig({
   plugins: [
@@ -28,7 +28,7 @@ export default defineConfig({
     },
     unoCss(),
     solid(),
-    !process.env.NO_TYPING && dts({ bundleTypes: true }),
+    libDts(),
   ],
   build: {
     sourcemap: true,

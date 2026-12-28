@@ -16,5 +16,6 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
   },
+  "contentMappers": [{ "package": "@gi-tcg/gts-content-mapper" }],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

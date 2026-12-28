@@ -27,6 +27,7 @@
     "scripts",
     "drizzle.config.ts"
   ],
+  "contentMappers": [{ "package": "@gi-tcg/gts-content-mapper" }],
   "ts-node": {
     "esm": true,
     "swc": true,

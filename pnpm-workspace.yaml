@@ -2,9 +2,10 @@ packages:
   - "packages/*"
 
 catalog:
+  "@ark/schema": ^0.56.0
+  arktype: ^2.2.0
   axios: ^1.16.1
   vite: ^8.0.8
-  unplugin-dts: ^1.0.0
   "@solidjs/vite-plugin": ^3.0.1
   rollup-plugin-node-externals: ^8.0.1
   unocss: ^66.3.3
@@ -13,14 +14,29 @@ catalog:
   solid-js: ~2.0.1
   "@solidjs/web": ~2.0.1
   execa: ^9.6.1
-  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.8.1"
+  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.9.4"
   "@gi-tcg/gts-runtime": *GTS_VERSION
-  "@gi-tcg/gtsc": *GTS_VERSION
+  "@gi-tcg/gts-content-mapper": *GTS_VERSION
   "@gi-tcg/unplugin-gts": *GTS_VERSION
   "@gi-tcg/prettier-plugin-gts": *GTS_VERSION
   "@gi-tcg/gts-language-client-code": *GTS_VERSION
   "@gi-tcg/gts-language-server": *GTS_VERSION
-  typescript: ~6.0.3
+  typescript: ~7.1.2
+
+# typescript-eslint doesn't support TS 7 yet
+# https://github.com/typescript-eslint/typescript-eslint/issues/13457
+packageExtensions:
+  "@typescript-eslint/eslint-plugin@8": &eslintTypeScript
+    dependencies:
+      typescript: "^6.0.3"
+  "@typescript-eslint/parser@8": *eslintTypeScript
+  "@typescript-eslint/project-service@8": *eslintTypeScript
+  "@typescript-eslint/tsconfig-utils@8": *eslintTypeScript
+  "@typescript-eslint/type-utils@8": *eslintTypeScript
+  "@typescript-eslint/typescript-estree@8": *eslintTypeScript
+  "@typescript-eslint/utils@8": *eslintTypeScript
+overrides:
+  "@typescript-eslint/*@8>typescript:peer": "-"
 
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: patches/puppeteer-screen-recorder@3.0.6.patch
@@ -28,9 +44,7 @@ patchedDependencies:
 minimumReleaseAgeExclude:
   - "@gi-tcg/*"
   - espolar
-  - "@solidjs/signals@2.0.1"
-  - "@solidjs/web@2.0.1"
-  - solid-js@2.0.1
+  - tsgo-browser-languageserver
 
 shellEmulator: true
 
@@ -66,4 +80,6 @@ permissions:
   solid-js:
     skills: true
   modern-web-guidance:
+    skills: true
+  tsdown:
     skills: true

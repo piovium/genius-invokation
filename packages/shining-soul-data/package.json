@@ -11,7 +11,7 @@
     "#custom-data-loader": "@gi-tcg/custom-data-loader/gts/data"
   },
   "scripts": {
-    "check": "gtsc --noEmit"
+    "check": "tsc --runExternalCode --noEmit"
   },
   "gamingTs": {
     "runtimeImportSource": "@gi-tcg/custom-data-loader/gts/runtime",
@@ -22,6 +22,6 @@
   },
   "devDependencies": {
     "@gi-tcg/custom-data-loader": "workspace:*",
-    "@gi-tcg/gtsc": "catalog:"
+    "@gi-tcg/gts-content-mapper": "catalog:"
   }
 }

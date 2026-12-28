@@ -51,7 +51,6 @@
     "rollup-plugin-node-externals": "catalog:",
     "svgo": "^4.0.0",
     "unocss": "catalog:",
-    "unplugin-dts": "catalog:",
     "vite": "catalog:",
     "@solidjs/vite-plugin": "catalog:"
   }

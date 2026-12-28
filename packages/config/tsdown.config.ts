@@ -15,27 +15,29 @@
 
 import { defineConfig } from "tsdown";
 
-// We must ensure the built JS file doesn't contains `import.meta.env.*`
-// tsup only replace them when `env` config explicitly provided their value.
+const env = {
+  WEB_CLIENT_BASE_PATH: "",
+  SERVER_HOST: "",
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => /^[0-9A-Z_]+$/.test(key)),
+  ),
+};
 
-const requiredEnvVars = ["WEB_CLIENT_BASE_PATH", "SERVER_HOST"];
-
-const env: Record<string, string> = {};
-for (const [key, value] of Object.entries(process.env)) {
-  if (/^[A-Z_]+$/.test(key) && value) {
-    env[key] = value;
-  }
-}
-for (const key of requiredEnvVars) {
-  env[key] ??= "";
-}
-
-export default defineConfig({
-  platform: "neutral",
-  entry: ["./src/index.ts"],
-  sourcemap: true,
-  dts: !process.env.NO_TYPING,
-  minify: true,
-  env,
-  target: false,
-});
+export default defineConfig([
+  {
+    platform: "neutral",
+    entry: ["./src/index.ts"],
+    sourcemap: true,
+    dts: !process.env.NO_TYPING,
+    minify: true,
+    env,
+    target: false,
+  },
+  {
+    platform: "node",
+    fixedExtension: false,
+    entry: ["./src/vite-lib-dts-plugin.ts"],
+    dts: !process.env.NO_TYPING,
+    target: false,
+  },
+]);
