@@ -15,9 +15,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import type { UsersService } from "./users";
-import { ForbiddenException, UnauthorizedException } from "../errors";
-import { isGuestId } from "../guest";
+import type { UsersService } from "./users.ts";
+import { ForbiddenException, UnauthorizedException } from "../errors.ts";
+import { isGuestId } from "../guest.ts";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { jwt, sign, verify } from "hono/jwt";
@@ -38,7 +38,10 @@ export class AuthService implements AsyncDisposable {
   private readonly jwtMiddleware;
   #jwtSecret: string;
 
-  private constructor(private readonly deps: AuthDeps) {
+  private readonly deps: AuthDeps;
+
+  private constructor(deps: AuthDeps) {
+    this.deps = deps;
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) {
       throw new Error("JWT_SECRET environment variable is not set.");

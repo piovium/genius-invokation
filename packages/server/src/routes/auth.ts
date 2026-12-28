@@ -16,7 +16,7 @@
 
 import { Hono } from "hono";
 import { type } from "arktype";
-import { sValidator } from "./validation";
+import { sValidator } from "./validation.ts";
 
 const GitHubCallbackDto = type({ code: "string > 0" });
 

@@ -14,22 +14,24 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
-import { officialProfile } from "../profiles/compiler";
-import type { CompiledProfile } from "../profiles/types";
-import { NotFoundException } from "../errors";
+import { officialProfile } from "../profiles/compiler.ts";
+import type { CompiledProfile } from "../profiles/types.ts";
+import { NotFoundException } from "../errors.ts";
 import { IS_BETA } from "@gi-tcg/config";
 
 export class ProfilesService implements AsyncDisposable {
   readonly defaultProfileId = `official/${CURRENT_VERSION}`;
 
-  private constructor(
-    private readonly profiles: Map<string, CompiledProfile>,
-  ) {}
+  private readonly profiles: Map<string, CompiledProfile>;
+
+  private constructor(profiles: Map<string, CompiledProfile>) {
+    this.profiles = profiles;
+  }
 
   static async create() {
     const profiles = VERSIONS.map(officialProfile);
     if (!IS_BETA) {
-      profiles.push(...(await import("../profiles/builtin")).presets);
+      profiles.push(...(await import("../profiles/builtin.ts")).presets);
     }
     return new ProfilesService(
       new Map(profiles.map((profile) => [profile.summary.id, profile])),

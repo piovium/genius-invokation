@@ -14,17 +14,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { Database, DbService } from "./db";
-import type { MetricsService } from "./metrics";
+import type { Database, DbService } from "./db.ts";
+import type { MetricsService } from "./metrics.ts";
 import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
 import {
   games,
   playersOnGames,
   type Game as GameModel,
   type PlayerOnGames,
-} from "../db/schema";
-import type { PaginationDto, PaginationResult } from "../dto";
-import type { Profile } from "../profiles/types";
+} from "../db/schema.ts";
+import type { PaginationDto, PaginationResult } from "../dto.ts";
+import type { Profile } from "../profiles/types.ts";
 
 export interface AddGameOption {
   playerIds: number[];
@@ -48,7 +48,10 @@ interface GamesDeps {
 
 export class GamesService implements AsyncDisposable {
   readonly #db: Database;
-  private constructor(private readonly deps: GamesDeps) {
+  private readonly deps: GamesDeps;
+
+  private constructor(deps: GamesDeps) {
+    this.deps = deps;
     this.#db = deps.db.db;
   }
 

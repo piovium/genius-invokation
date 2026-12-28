@@ -13,16 +13,16 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { AuthService } from "./auth";
-import { DbService } from "./db";
-import { DecksService } from "./decks";
-import { DeploymentService } from "./deployment";
-import { GamesService } from "./games";
-import { MetricsService } from "./metrics";
-import { ProfilesService } from "./profiles";
-import { RoomsService } from "./rooms";
-import { S3Service } from "./s3";
-import { UsersService } from "./users";
+import { AuthService } from "./auth.ts";
+import { DbService } from "./db.ts";
+import { DecksService } from "./decks.ts";
+import { DeploymentService } from "./deployment.ts";
+import { GamesService } from "./games.ts";
+import { MetricsService } from "./metrics.ts";
+import { ProfilesService } from "./profiles.ts";
+import { RoomsService } from "./rooms.ts";
+import { S3Service } from "./s3.ts";
+import { UsersService } from "./users.ts";
 
 export type Services = Awaited<ReturnType<typeof createServices>>;
 

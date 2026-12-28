@@ -15,12 +15,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import type { Database, DbService } from "./db";
-import { NotFoundException } from "../errors";
+import type { Database, DbService } from "./db.ts";
+import { NotFoundException } from "../errors.ts";
 import { eq } from "drizzle-orm";
-import { users } from "../db/schema";
+import { users } from "../db/schema.ts";
 import axios from "axios";
-import type { UpdateUserInfoDto } from "../dto";
+import type { UpdateUserInfoDto } from "../dto.ts";
 
 export interface UserInfo {
   id: number;
@@ -37,7 +37,7 @@ interface UsersDeps {
 export class UsersService implements AsyncDisposable {
   public readonly githubUserUrl: string;
   readonly #db: Database;
-  private constructor(private readonly deps: UsersDeps) {
+  private constructor(deps: UsersDeps) {
     this.#db = deps.db.db;
     this.githubUserUrl =
       process.env.GH_GET_USER_API_URL || "https://api.github.com/user";

@@ -16,8 +16,8 @@
 
 import console from "node:console";
 import { serve } from "@hono/node-server";
-import { createApp } from "./routes/index";
-import { createServices } from "./services/index";
+import { createApp } from "./routes/index.ts";
+import { createServices } from "./services/index.ts";
 import type { AddressInfo } from "node:net";
 
 export async function startServer() {

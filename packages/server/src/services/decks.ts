@@ -15,19 +15,19 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import type { Database, DbService } from "./db";
-import type { ProfilesService } from "./profiles";
-import { BadRequestException, NotFoundException } from "../errors";
+import type { Database, DbService } from "./db.ts";
+import type { ProfilesService } from "./profiles.ts";
+import { BadRequestException, NotFoundException } from "../errors.ts";
 import type {
   CreateDeckDto,
   QueryDeckDto,
   UpdateDeckDto,
   PaginationResult,
-} from "../dto";
+} from "../dto.ts";
 import type { Deck } from "@gi-tcg/typings";
-import { decks, type Deck as DeckModel } from "../db/schema";
+import { decks, type Deck as DeckModel } from "../db/schema.ts";
 import { and, eq, desc, count, inArray, lte, sql } from "drizzle-orm";
-import type { CompiledProfile } from "../profiles/types";
+import type { CompiledProfile } from "../profiles/types.ts";
 import { CURRENT_VERSION, VERSIONS, type Version } from "@gi-tcg/core";
 import { compare as semverCompare } from "semver";
 import {
@@ -38,23 +38,7 @@ import {
   type EntityRawData,
 } from "@gi-tcg/assets-manager";
 
-enum DeckVerificationErrorCode {
-  SizeError = "SizeError",
-  NotFoundError = "NotFoundError",
-  CountLimitError = "CountLimitError",
-  RelationError = "RelationError",
-  VersionError = "VersionError",
-  CardRestrictionError = "CardRestrictionError",
-}
-
-class DeckVerificationError extends Error {
-  constructor(
-    public readonly code: DeckVerificationErrorCode,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+class DeckVerificationError extends Error {}
 
 const SINGLETON_REQUIRED_TAGS = ["GCG_TAG_LEGEND", "GCG_TAG_CARD_BLESSING"];
 
@@ -73,7 +57,10 @@ interface DecksDeps {
 export class DecksService implements AsyncDisposable {
   readonly #db: Database;
   readonly assets = new AssetsManager({ officialDeckCompatible: true });
-  private constructor(private readonly deps: DecksDeps) {
+  private readonly deps: DecksDeps;
+
+  private constructor(deps: DecksDeps) {
+    this.deps = deps;
     this.#db = deps.db.db;
   }
 
@@ -256,36 +243,25 @@ export class DecksService implements AsyncDisposable {
    * @returns 牌组可以打出的最低游戏版本
    */
   private async verifyDeck(deck: Deck): Promise<Version> {
-    const DEC = DeckVerificationErrorCode;
     const { characters = [], cards = [] } = deck;
     if (!isDeckValidByCount(deck)) {
       throw new DeckVerificationError(
-        DEC.SizeError,
         "deck must contain 3 characters and 30 cards",
       );
     }
     const versions = new Set<string | null>();
     const characterSet = new Set(characters);
     if (characterSet.size !== 3) {
-      throw new DeckVerificationError(
-        DEC.SizeError,
-        "deck must contain 3 unique characters",
-      );
+      throw new DeckVerificationError("deck must contain 3 unique characters");
     }
     const characterTags = [];
     for (const chId of characters) {
       const character = await this.getData<CharacterRawData>(chId);
       if (!character) {
-        throw new DeckVerificationError(
-          DEC.NotFoundError,
-          `character id ${chId} not found`,
-        );
+        throw new DeckVerificationError(`character id ${chId} not found`);
       }
       if (typeof character.shareId !== "number") {
-        throw new DeckVerificationError(
-          DEC.NotFoundError,
-          `character id ${chId} not obtainable`,
-        );
+        throw new DeckVerificationError(`character id ${chId} not obtainable`);
       }
       characterTags.push(...character.tags);
       versions.add(character.sinceVersion);
@@ -294,10 +270,7 @@ export class DecksService implements AsyncDisposable {
     for (const cardId of cards) {
       const card = await this.getData<EntityRawData>(cardId);
       if (!card) {
-        throw new DeckVerificationError(
-          DEC.NotFoundError,
-          `card id ${cardId} not found`,
-        );
+        throw new DeckVerificationError(`card id ${cardId} not found`);
       }
       const cardMaxCount = SINGLETON_REQUIRED_TAGS.some((tag) =>
         card?.tags.includes(tag),
@@ -308,24 +281,19 @@ export class DecksService implements AsyncDisposable {
         const count = cardCounts.get(cardId)! + 1;
         if (count > cardMaxCount) {
           throw new DeckVerificationError(
-            DEC.CountLimitError,
             `card id ${cardId} exceeds max count`,
           );
         }
         cardCounts.set(cardId, count);
       } else {
         if (typeof card.shareId !== "number") {
-          throw new DeckVerificationError(
-            DEC.RelationError,
-            `card id ${cardId} not obtainable`,
-          );
+          throw new DeckVerificationError(`card id ${cardId} not obtainable`);
         }
         if (
           card.relatedCharacterId !== null &&
           !characters.includes(card.relatedCharacterId)
         ) {
           throw new DeckVerificationError(
-            DEC.RelationError,
             `card id ${cardId} related character not in deck`,
           );
         }
@@ -334,7 +302,6 @@ export class DecksService implements AsyncDisposable {
           const idx = tempCharacterTags.indexOf(requiredTag);
           if (idx === -1) {
             throw new DeckVerificationError(
-              DEC.RelationError,
               `card id ${cardId} related character tags not in deck`,
             );
           }
@@ -351,7 +318,6 @@ export class DecksService implements AsyncDisposable {
     const version = await this.verifyDeck(deck);
     if (semverCompare(version, profile.profile.baseVersion) > 0) {
       throw new DeckVerificationError(
-        DeckVerificationErrorCode.VersionError,
         `Deck version required ${version}, it's higher game version ${profile.profile.baseVersion}`,
       );
     }
@@ -359,13 +325,11 @@ export class DecksService implements AsyncDisposable {
     const ids = [...deck.characters, ...deck.cards];
     if (whitelist && ids.some((id) => !whitelist.includes(id))) {
       throw new DeckVerificationError(
-        DeckVerificationErrorCode.CardRestrictionError,
         "Deck contains cards outside the profile whitelist",
       );
     }
     if (blacklist && ids.some((id) => blacklist.includes(id))) {
       throw new DeckVerificationError(
-        DeckVerificationErrorCode.CardRestrictionError,
         "Deck contains cards in the profile blacklist",
       );
     }

@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { JWTPayload } from "hono/utils/jwt/types";
-import type { Services } from "./services/index";
+import type { Services } from "./services/index.ts";
 
 declare module "hono" {
   interface ContextVariableMap extends Services {

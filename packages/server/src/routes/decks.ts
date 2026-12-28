@@ -15,11 +15,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { Hono } from "hono";
-import { NotFoundException } from "../errors";
+import { NotFoundException } from "../errors.ts";
 import { type } from "arktype";
-import { AuthService } from "../services/auth";
-import { IntParam, sValidator } from "./validation";
-import { CreateDeckDto, QueryDeckDto, UpdateDeckDto, DeckDto } from "../dto";
+import { AuthService } from "../services/auth.ts";
+import { IntParam, sValidator } from "./validation.ts";
+import { CreateDeckDto, QueryDeckDto, UpdateDeckDto, DeckDto } from "../dto.ts";
 
 const DeckParam = type({ deckId: IntParam });
 const BatchDeleteDecksDto = type({ ids: "(number.integer > 0)[] >= 1" });

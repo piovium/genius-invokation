@@ -15,20 +15,20 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { Hono, type Context } from "hono";
-import { UnauthorizedException } from "../errors";
+import { UnauthorizedException } from "../errors.ts";
 import { streamSSE } from "hono/streaming";
 import { type } from "arktype";
 import { type Observable, Subscription } from "rxjs";
-import type { SSEPayload } from "../services/rooms";
+import type { SSEPayload } from "../services/rooms.ts";
 import {
   UserCreateRoomDto,
   GuestCreateRoomDto,
   UserJoinRoomDto,
   GuestJoinRoomDto,
   PlayerActionResponseDto,
-} from "../dto";
-import { isGuestId } from "../guest";
-import { IntParam, sValidator, validate } from "./validation";
+} from "../dto.ts";
+import { isGuestId } from "../guest.ts";
+import { IntParam, sValidator, validate } from "./validation.ts";
 
 const PlayerIdParam = type("string").pipe((value, ctx) => {
   if (value.trim() === "") {
