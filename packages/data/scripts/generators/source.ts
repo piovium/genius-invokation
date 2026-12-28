@@ -55,10 +55,6 @@ const tagDefs = [
     tagName: "@cost",
     syntaxKind: TSDocTagSyntaxKind.BlockTag,
   }),
-  new TSDocTagDefinition({
-    tagName: "@outdated",
-    syntaxKind: TSDocTagSyntaxKind.BlockTag,
-  }),
 ];
 config.addTagDefinitions(tagDefs);
 config.setSupportForTags(tagDefs, true);
@@ -198,7 +194,6 @@ async function getExistsComments(path: string): Promise<CommentInfo[]> {
     let hp: number | undefined;
     let energy: number | undefined;
     let cost: string | undefined;
-    let outdated: string | null = null;
     for (const block of blocks) {
       switch (block.blockTag.tagNameWithUpperCase) {
         case "@ID": {
@@ -228,10 +223,6 @@ async function getExistsComments(path: string): Promise<CommentInfo[]> {
           cost = printNode(block.content).trim();
           break;
         }
-        case "@OUTDATED": {
-          outdated = printNode(block.content).trim();
-          break;
-        }
       }
     }
     if (id === null || name === null || description === null) {
@@ -241,9 +232,6 @@ async function getExistsComments(path: string): Promise<CommentInfo[]> {
         `${path}:${line + 1}:${character + 1} has incomplete documentation`,
       );
       continue;
-    }
-    if (outdated !== null) {
-      description = outdated;
     }
     result.push({ range, id, name, description, hp, energy, cost, code });
   }
@@ -278,16 +266,11 @@ function descriptionToLines(description: string): string[] {
     .filter((l) => !!l);
 }
 
-function writeDescriptionAsComment(description: string) {
-  return descriptionToLines(description).join("\n * ");
-}
-
 function writeComment(
   item: Pick<
     SourceInfo,
     "id" | "name" | "description" | "hp" | "energy" | "cost"
   >,
-  outdated?: string,
 ) {
   const metadata = [
     item.hp === undefined ? "" : `\n * @hp ${item.hp}`,
@@ -296,15 +279,11 @@ function writeComment(
       ? ""
       : `\n * @cost${item.cost.length > 0 ? ` ${item.cost}` : ""}`,
   ].join("");
-  const outdatedComment =
-    outdated === undefined
-      ? ""
-      : `\n * @outdated\n * ${writeDescriptionAsComment(outdated)}`;
   return `/**
  * @id ${item.id}
  * @name ${item.name}${metadata}
  * @description
- * ${writeDescriptionAsComment(item.description)}${outdatedComment}
+ * ${descriptionToLines(item.description).join("\n * ")}
  */`;
 }
 
@@ -410,14 +389,7 @@ export async function writeSourceCode(
     resultText = await readFile(existsPath, "utf-8");
     let offset = 0;
     for (const item of rewriteInfos) {
-      const descriptionChanged = !sameDescription(
-        item.description,
-        item.newInfo.description,
-      );
-      const newComment = writeComment(
-        item.newInfo,
-        descriptionChanged ? item.description : undefined,
-      );
+      const newComment = writeComment(item.newInfo);
       resultText = replaceBetween(
         resultText,
         item.range.pos + offset,
@@ -426,7 +398,10 @@ export async function writeSourceCode(
       );
       offset += newComment.length - (item.range.end - item.range.pos);
       // console.log("=====\n",item.code);
-      if (SAVE_OLD_CODES && descriptionChanged) {
+      if (
+        SAVE_OLD_CODES &&
+        !sameDescription(item.description, item.newInfo.description)
+      ) {
         await appendFile(
           OLD_VERSION_PATH,
           `

@@ -32,7 +32,7 @@ description: 更新正式服 data：刷新 assets-manager、推进正式版本�
 ## 1. 确定更新前版本并刷新正式服数据
 
 1. 读取正式服 `packages/core/src/base/version.ts`、`packages/data/package.json`、`packages/config/src/index.ts` 及当前 diff，记录更新前正式版本“ `CURRENT_VERSION` ”为 `OLD`。正式服配置应为 `IS_BETA = false`。
-2. 若用户已经推进版本或运行过生成器（通常表现为存在大量 `@outdated`、标记为`since CURRENT_VERSION` 的 `// TODO` 以及存在错误的 `old_versions/OLD_VERSION.gts`），则取最新版本的上一版本为 `OLD`；不能确定时询问。
+2. 若用户已经推进版本或运行过生成器（通常表现为存在大量 JSDoc 工作区变更、标记为`since CURRENT_VERSION` 的 `// TODO` 以及存在错误的 `old_versions/OLD_VERSION.gts`），则取最新版本的上一版本为 `OLD`；不能确定时询问。
 3. 在 `packages/assets-manager` 执行：
 
    ```sh
@@ -74,7 +74,7 @@ beta 最新版本必须符合 `vX.Y.Z-beta`，且：
 
 ## 3. 完成生成结果和关联定义
 
-检查生成前后 diff、`packages/data/src` 下的 `// TODO`、`@outdated`、JSDoc 元数据变化及 `old_versions`；同时按人工确认说明逐项列出平衡调整，不以搜索标记代替完整核对。
+检查生成前后 diff、`packages/data/src` 下的 `// TODO`、JSDoc 元数据变化及 `old_versions`；同时按人工确认说明逐项列出平衡调整，不以搜索标记代替完整核对。
 
 ### 新卡
 
@@ -88,7 +88,7 @@ beta 最新版本必须符合 `vX.Y.Z-beta`，且：
 
 - 修改前保存更新前正式服的完整实现。将受影响的角色、技能、卡牌或状态放入 `packages/data/src/old_versions/<OLD>.gts`，使用 `until "<OLD>"`，补齐 imports；生成器已归档的条目不重复添加。
 - 按人工确认说明的章节和条目顺序整理旧版定义，不按 ID 或源码位置排序。生命值等修改、费用修改等同样需要旧版角色/行动牌定义。
-- 原文件写入新实现，更新描述后移除 `@outdated` 及其旧描述段落。当前定义的 `since` 表示**首次实装版本**，既有定义保留原值或原来的省略方式，与本次平衡调整版本无关。
+- 原文件写入新实现。当前定义的 `since` 表示**首次实装版本**，既有定义保留原值或原来的省略方式，与本次平衡调整版本无关。
 - 元数据注释变化要对照当前实现：若已与新注释一致且不存在行为变化，无需为了注释同步复制历史定义。
 - 核对 `src/index.ts` 已导入新角色文件及 `<OLD>.gts`。当前定义和旧版定义的同一 ID 必须能按版本正确解析。
 
