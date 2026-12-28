@@ -16,7 +16,7 @@
 import { type } from "arktype";
 import { CURRENT_VERSION, VERSIONS } from "@gi-tcg/core";
 import type { VersionBehavior } from "@gi-tcg/core";
-import type { ProfileGameConfig } from "./types";
+import type { ProfileGameConfig } from "./types.ts";
 
 const safeInteger = type("number.integer & number.safe");
 const nonnegativeInteger = safeInteger.atLeast(0);

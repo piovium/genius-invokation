@@ -15,11 +15,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { Hono } from "hono";
-import { NotFoundException } from "../errors";
+import { NotFoundException } from "../errors.ts";
 import { type } from "arktype";
-import { UpdateUserInfoDto } from "../dto";
-import { IntParam, sValidator } from "./validation";
-import { AuthService } from "../services/auth";
+import { UpdateUserInfoDto } from "../dto.ts";
+import { IntParam, sValidator } from "./validation.ts";
+import { AuthService } from "../services/auth.ts";
 
 export const usersRoutes = new Hono()
   .get("/me", async (c) => {

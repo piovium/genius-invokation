@@ -15,19 +15,19 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
-import type { ProfilesService } from "./profiles";
-import type { UsersService } from "./users";
-import type { DecksService } from "./decks";
-import type { GamesService } from "./games";
-import type { DeploymentService } from "./deployment";
-import type { MetricsService, RoomMetricsSnapshot } from "./metrics";
+import type { ProfilesService } from "./profiles.ts";
+import type { UsersService } from "./users.ts";
+import type { DecksService } from "./decks.ts";
+import type { GamesService } from "./games.ts";
+import type { DeploymentService } from "./deployment.ts";
+import type { MetricsService, RoomMetricsSnapshot } from "./metrics.ts";
 import {
   NotFoundException,
   BadRequestException,
   ConflictException,
   InternalServerErrorException,
   UnauthorizedException,
-} from "../errors";
+} from "../errors.ts";
 import {
   type GameConfig,
   type GameStateLogEntry,
@@ -51,7 +51,7 @@ import {
   RpcResponse as PbRpcResponse,
   type Deck,
 } from "@gi-tcg/typings";
-import type { CompiledProfile, ProfileSummary } from "../profiles/types";
+import type { CompiledProfile, ProfileSummary } from "../profiles/types.ts";
 import { flip } from "@gi-tcg/utils";
 import {
   BehaviorSubject,
@@ -68,17 +68,17 @@ import {
   mergeWith,
   takeUntil,
 } from "rxjs";
-import { createGuestId } from "../guest";
+import { createGuestId } from "../guest.ts";
 import type {
   CreateRoomDto,
   GuestCreateRoomDto,
   GuestJoinRoomDto,
   PlayerActionResponseDto,
   UserCreateRoomDto,
-} from "../dto";
+} from "../dto.ts";
 import { inspect } from "node:util";
 import { type S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
-import type { S3Service } from "./s3";
+import type { S3Service } from "./s3.ts";
 
 interface RoomConfig extends Partial<GameConfig> {
   initTotalActionTime: number; // defaults 45
@@ -217,7 +217,10 @@ class Player implements PlayerIOWithError {
     mergeWith(this.actionSseSource, this.oppRpcSseSource, pingInterval),
     takeUntil(this.completeSubject),
   );
-  constructor(public readonly playerInfo: PlayerInfo) {
+  public readonly playerInfo: PlayerInfo;
+
+  constructor(playerInfo: PlayerInfo) {
+    this.playerInfo = playerInfo;
     this.initializedSubject.next({ type: "waiting" });
   }
 
@@ -428,11 +431,7 @@ class Player implements PlayerIOWithError {
 
 type GameStopHandler = (room: Room, game: InternalGame | null) => void;
 
-enum RoomStatus {
-  Waiting = "waiting",
-  Playing = "playing",
-  Finished = "finished",
-}
+type RoomStatus = "waiting" | "playing" | "finished";
 
 interface RoomInfo {
   id: number;
@@ -475,11 +474,16 @@ class Room {
   private startedAt: Date | null = null;
   private endedAt: Date | null = null;
 
+  public readonly id: number;
+  public readonly compiledProfile: CompiledProfile;
+
   constructor(
-    public readonly id: number,
+    id: number,
     createRoomConfig: CreateRoomConfig,
-    public readonly compiledProfile: CompiledProfile,
+    compiledProfile: CompiledProfile,
   ) {
+    this.id = id;
+    this.compiledProfile = compiledProfile;
     const { hostWho, ...config } = createRoomConfig;
     this.hostWho = hostWho;
     this.config = config;
@@ -503,12 +507,12 @@ class Room {
   }
   get status(): RoomStatus {
     if (!this.game) {
-      return RoomStatus.Waiting;
+      return "waiting";
     }
     if (this.terminated) {
-      return RoomStatus.Finished;
+      return "finished";
     }
-    return RoomStatus.Playing;
+    return "playing";
   }
 
   setHost(player: Player) {
@@ -685,7 +689,10 @@ export class RoomsService implements AsyncDisposable {
   private rooms = new Map<number, Room>();
   private shutdownResolvers: PromiseWithResolvers<void> | null = null;
 
-  private constructor(private readonly deps: RoomsDeps) {
+  private readonly deps: RoomsDeps;
+
+  private constructor(deps: RoomsDeps) {
+    this.deps = deps;
     this.#s3 = deps.s3.client;
   }
 
@@ -711,7 +718,7 @@ export class RoomsService implements AsyncDisposable {
 
   currentRoom(playerId: PlayerId) {
     for (const room of this.rooms.values()) {
-      if (room.status === RoomStatus.Finished) {
+      if (room.status === "finished") {
         continue;
       }
       if (
@@ -736,16 +743,14 @@ export class RoomsService implements AsyncDisposable {
 
     for (const room of this.rooms.values()) {
       switch (room.status) {
-        case RoomStatus.Waiting:
-        case RoomStatus.Playing: {
-          const statusKey =
-            room.status === RoomStatus.Waiting ? "waiting" : "playing";
-          snapshot.roomsByStatus[statusKey]++;
+        case "waiting":
+        case "playing": {
+          snapshot.roomsByStatus[room.status]++;
           snapshot.activeRooms++;
           snapshot.roomPlayers += room.getPlayers().length;
           break;
         }
-        case RoomStatus.Finished:
+        case "finished":
           snapshot.roomsByStatus.finished++;
           break;
       }
@@ -848,7 +853,7 @@ export class RoomsService implements AsyncDisposable {
         `Room ${room.id} stopped, status ${room.status}, keep it for ${keepRoomDuration} ms`,
       );
       this.logger.log(`Room ${room.id} game phase: ${game?.state.phase}`);
-      if (room.status !== RoomStatus.Waiting) {
+      if (room.status !== "waiting") {
         await new Promise((r) => setTimeout(r, keepRoomDuration));
       }
       this.logger.log(`Room ${room.id} removed`);
@@ -865,7 +870,7 @@ export class RoomsService implements AsyncDisposable {
     // 闲置五分钟后删除房间
     const idleTimeout = setTimeout(
       () => {
-        if (room.status === RoomStatus.Waiting) {
+        if (room.status === "waiting") {
           room.stop();
         }
       },
@@ -880,7 +885,7 @@ export class RoomsService implements AsyncDisposable {
     if (!room) {
       throw new NotFoundException(`Room ${roomId} not found`);
     }
-    if (room.status !== RoomStatus.Waiting) {
+    if (room.status !== "waiting") {
       throw new ConflictException(
         `${roomId} has status ${room.status}, while only waiting room can be deleted`,
       );
@@ -927,7 +932,7 @@ export class RoomsService implements AsyncDisposable {
     if (!room) {
       throw new NotFoundException(`Room ${roomId} not found`);
     }
-    if (room.status !== RoomStatus.Waiting) {
+    if (room.status !== "waiting") {
       throw new ConflictException(`Room ${roomId} is not waiting`);
     }
     if (playerInfo.isGuest && !room.config.allowGuest) {
@@ -1012,7 +1017,7 @@ export class RoomsService implements AsyncDisposable {
     if (!room) {
       throw new NotFoundException(`Room not found`);
     }
-    if (room.status !== RoomStatus.Finished) {
+    if (room.status !== "finished") {
       throw new ConflictException(`Room ${roomId} is not finished`);
     }
     if (
@@ -1030,7 +1035,7 @@ export class RoomsService implements AsyncDisposable {
   getAllRooms(guest: boolean): RoomInfo[] {
     const result: RoomInfo[] = [];
     for (const room of this.rooms.values()) {
-      if (room.status === RoomStatus.Finished) {
+      if (room.status === "finished") {
         continue;
       }
       if (room.config.private) {
@@ -1078,7 +1083,7 @@ export class RoomsService implements AsyncDisposable {
           finalize(() => {
             if (
               visitorPlayerId === watchingPlayerId &&
-              room.status !== RoomStatus.Finished
+              room.status !== "finished"
             ) {
               this.logger.warn(
                 `Player ${visitorPlayerId} disconnected from room ${roomId} while game not finished (status=${room.status})`,

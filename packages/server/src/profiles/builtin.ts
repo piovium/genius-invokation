@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { loadPresets } from "./compiler";
+import { loadPresets } from "./compiler.ts";
 
 // 全局定义从而生成稳定 ID （必要性很大吗？
 export const presets = await loadPresets(

@@ -15,12 +15,16 @@
 
 import { randomUUID } from "node:crypto";
 import Redis from "ioredis";
-import { ServiceUnavailableException } from "../errors";
+import { ServiceUnavailableException } from "../errors.ts";
 
 export class DeploymentService implements AsyncDisposable {
   private readonly instanceId = randomUUID();
 
-  private constructor(private readonly redis: Redis | null) {}
+  private readonly redis: Redis | null;
+
+  private constructor(redis: Redis | null) {
+    this.redis = redis;
+  }
 
   static async create() {
     const redisUrl = process.env.REDIS_URL;

@@ -19,17 +19,17 @@ import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
-import { appRoutes } from "./app";
-import { authRoutes } from "./auth";
-import { usersRoutes } from "./users";
-import { gamesRoutes } from "./games";
-import { decksRoutes } from "./decks";
-import { profilesRoutes } from "./profiles";
-import { roomsRoutes } from "./rooms";
-import { metricsRoutes } from "./metrics";
-import type { Services } from "../services/index";
-import { handleError, NotFoundException } from "../errors";
-import { frontendApp } from "./frontend";
+import { appRoutes } from "./app.ts";
+import { authRoutes } from "./auth.ts";
+import { usersRoutes } from "./users.ts";
+import { gamesRoutes } from "./games.ts";
+import { decksRoutes } from "./decks.ts";
+import { profilesRoutes } from "./profiles.ts";
+import { roomsRoutes } from "./rooms.ts";
+import { metricsRoutes } from "./metrics.ts";
+import type { Services } from "../services/index.ts";
+import { handleError, NotFoundException } from "../errors.ts";
+import { frontendApp } from "./frontend.ts";
 
 const api = new Hono()
   .route("/", appRoutes)

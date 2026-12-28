@@ -16,9 +16,9 @@
 
 import { Hono } from "hono";
 import { type } from "arktype";
-import { PaginationDto } from "../dto";
-import { IntParam, sValidator } from "./validation";
-import { AuthService } from "../services/auth";
+import { PaginationDto } from "../dto.ts";
+import { IntParam, sValidator } from "./validation.ts";
+import { AuthService } from "../services/auth.ts";
 
 export const gamesRoutes = new Hono()
   .use(AuthService.requireUser)

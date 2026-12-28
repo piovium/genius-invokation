@@ -35,15 +35,15 @@ import type {
   Preset,
   Profile,
   ProfileGameConfig,
-} from "./types";
-import { loadReference } from "./reference";
+} from "./types.ts";
+import { loadReference } from "./reference.ts";
 import {
   presetSchema,
   pluginSchema,
   versionMapSchema,
   modSchema,
   overridesSchema,
-} from "./schema";
+} from "./schema.ts";
 
 const DEFAULT_GAME_CONFIG: ProfileGameConfig = (({
   randomSeed,

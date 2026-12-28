@@ -18,7 +18,7 @@ import { type } from "arktype";
 import { sValidator as standardValidator } from "@hono/standard-validator";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { ValidationTargets } from "hono";
-import { BadRequestException } from "../errors";
+import { BadRequestException } from "../errors.ts";
 
 export const IntParam = type(/^-?\d+$/)
   .pipe(Number)
