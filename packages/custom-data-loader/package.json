@@ -57,7 +57,7 @@
     "@gi-tcg/assets-manager": "workspace:*",
     "@gi-tcg/deck-builder": "workspace:*",
     "@gi-tcg/gts-content-mapper": "catalog:",
-    "tsgo-browser-languageserver": "~0.1.3",
+    "tsgo-browser-languageserver": "~0.2.0",
     "@gi-tcg/gts-language-client-code": "catalog:",
     "@gi-tcg/gts-language-server": "catalog:",
     "@gi-tcg/typings": "workspace:*",

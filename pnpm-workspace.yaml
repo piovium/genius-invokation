@@ -14,7 +14,7 @@ catalog:
   solid-js: ~2.0.1
   "@solidjs/web": ~2.0.1
   execa: ^9.6.1
-  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.9.3"
+  "@gi-tcg/gts-transpiler": &GTS_VERSION "^0.9.4"
   "@gi-tcg/gts-runtime": *GTS_VERSION
   "@gi-tcg/gts-content-mapper": *GTS_VERSION
   "@gi-tcg/unplugin-gts": *GTS_VERSION
@@ -44,10 +44,7 @@ patchedDependencies:
 minimumReleaseAgeExclude:
   - "@gi-tcg/*"
   - espolar
-  - "@solidjs/signals@2.0.1"
-  - "@solidjs/web@2.0.1"
-  - solid-js@2.0.1
-  - tsgo-browser-languageserver@0.1.3
+  - tsgo-browser-languageserver
 
 shellEmulator: true
 
