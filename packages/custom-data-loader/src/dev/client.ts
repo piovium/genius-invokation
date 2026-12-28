@@ -107,7 +107,7 @@ export function startClient() {
       }
       gtsClient.onRequest("gamingTs/typescriptApiConnection", () =>
         tsClient.sendRequest<{ pipe: string }>(
-          "typescript/initializeAPIConnection",
+          "custom/initializeAPISession",
         ),
       );
       await gtsClient.start();
