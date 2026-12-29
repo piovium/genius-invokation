@@ -62,7 +62,7 @@ export function RoomInfo(props: RoomInfoProps) {
         >
           <button
             type="button"
-            class="room-side room-left cursor-pointer justify-center"
+            class="room-side room-left cursor-pointer"
             aria-label={t("joinRoomPlain")}
             onClick={() => props.onJoin?.(props)}
           >
