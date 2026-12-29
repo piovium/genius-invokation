@@ -19,11 +19,17 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./routes/index.ts";
 import { createServices } from "./services/index.ts";
 import type { AddressInfo } from "node:net";
+import { Hono } from "hono";
+import { SERVER_BASE_URL } from "@gi-tcg/config";
+
+const basePath = SERVER_BASE_URL.pathname.endsWith("/")
+  ? SERVER_BASE_URL.pathname
+  : `${SERVER_BASE_URL.pathname}/`;
 
 export async function startServer() {
   await using disposeStack = new AsyncDisposableStack();
   const services = await createServices(disposeStack);
-  const root = createApp(services);
+  const root = new Hono().route(basePath, createApp(services));
   const { promise, resolve, reject } = Promise.withResolvers<AddressInfo>();
   const server = serve(
     {

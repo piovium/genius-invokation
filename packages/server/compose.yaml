@@ -22,6 +22,7 @@ services:
       context: ../..
       dockerfile: packages/server/Dockerfile
       args:
+        SERVER_BASE_URL: ${SERVER_BASE_URL:-}
         DEFAULT_STATIC_DATA_API_BASE_URL: ${DEFAULT_STATIC_DATA_API_BASE_URL}
 
   server:
@@ -29,6 +30,7 @@ services:
     pull_policy: never
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
+      SERVER_BASE_URL: ${SERVER_BASE_URL:-}
       JWT_SECRET: ${JWT_SECRET}
       GH_CLIENT_ID: ${GH_CLIENT_ID}
       GH_CLIENT_SECRET: ${GH_CLIENT_SECRET}

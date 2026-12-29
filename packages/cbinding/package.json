@@ -2,7 +2,7 @@
   "name": "@gi-tcg/cbinding",
   "private": true,
   "type": "module",
-  "browserslist": "chrome >= 116",
+  "browserslist": "chrome >= 159",
   "devDependencies": {
     "@babel/preset-typescript": "^7.29.7",
     "@babel/preset-env": "^7.29.7",

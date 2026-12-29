@@ -19,7 +19,7 @@ import path from "node:path";
 import mime from "mime";
 import { Hono, type Handler } from "hono";
 import { etag } from "hono/etag";
-import { IS_BETA, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import { IS_BETA } from "@gi-tcg/config";
 
 const HTML_INJECTION_PLACEHOLDERS = {
   head: "<!-- server:head -->",
@@ -73,7 +73,7 @@ if (process.env.NODE_ENV === "production") {
     }
     const buffer = new Uint8Array(await readFile(filepath));
     const type = mime.getType(name) ?? "application/octet-stream";
-    frontendApp.get(`${WEB_CLIENT_BASE_PATH}${name}`, (c) => {
+    frontendApp.get(`/${name}`, (c) => {
       c.header(
         "Cache-Control",
         name === "sw.js"
@@ -94,7 +94,5 @@ if (process.env.NODE_ENV === "production") {
     c.header("Content-Type", "text/html");
     return c.body(indexHtmlBuffer);
   };
-  const baseNoSuffix = WEB_CLIENT_BASE_PATH.replace(/(.+)\/$/, "$1");
-  frontendApp.get(baseNoSuffix, indexHtmlHandler);
-  frontendApp.get(`${WEB_CLIENT_BASE_PATH}*`, indexHtmlHandler);
+  frontendApp.get(`/*`, indexHtmlHandler);
 }

@@ -16,7 +16,7 @@
 import { action, affects, createMemo, refresh, isPending, Accessor } from "solid-js";
 import { GuestInfo, useGuestInfo } from "./guest";
 import axios from "axios";
-import { EMPTY_IMAGE, getGithubAvatarUrl, getRandomAvatar } from "./utils";
+import { EMPTY_IMAGE, getGithubAvatarUrl, getGuestAvatarUrl } from "./utils";
 
 export interface UserInfo {
   type: "user";
@@ -108,7 +108,7 @@ export const useAuth = (): Auth => {
     avatarUrl: () => {
       const current = status();
       if (current.type === "guest") {
-        return current.avatarUrl ?? getRandomAvatar(current.name);
+        return getGuestAvatarUrl(current.name, current.avatarUrl);
       }
       if (current.type === "user") {
         return getGithubAvatarUrl(current.id);
