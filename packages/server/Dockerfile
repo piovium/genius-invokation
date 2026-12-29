@@ -1,6 +1,7 @@
 FROM ghcr.io/pnpm/pnpm:latest AS build
 RUN pnpm runtime set node 26 -g
 WORKDIR /app
+ARG SERVER_ORIGIN
 ARG DEFAULT_STATIC_DATA_API_BASE_URL
 COPY . .
 RUN PUPPETEER_SKIP_DOWNLOAD=true pnpm install --frozen-lockfile && pnpm build:no-typing server...

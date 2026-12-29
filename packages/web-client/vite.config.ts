@@ -30,7 +30,7 @@ export default defineConfig({
   base: WEB_CLIENT_BASE_PATH,
   server: {
     proxy: {
-      "/api": {
+      [`${WEB_CLIENT_BASE_PATH}api`]: {
         target: SERVER_ORIGIN,
         changeOrigin: true,
       },
