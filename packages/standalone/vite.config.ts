@@ -20,6 +20,9 @@ import babel from "@rollup/plugin-babel";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
 export default defineConfig({
+  oxc: {
+    target: "ES2022",
+  },
   plugins: [
     gts(),
     solid(),
