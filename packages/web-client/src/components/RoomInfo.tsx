@@ -66,7 +66,7 @@ export function RoomInfo(props: RoomInfoProps) {
             aria-label={t("joinRoomPlain")}
             onClick={() => props.onJoin?.(props)}
           >
-            <i class="ml-15% room-join-btn i-mdi-plus block h-12 w-12" />
+            <i class="ml-15% room-join-btn i-mdi-plus block h-16 w-16 text-gray-500" />
           </button>
         </Show>
       </Show>
@@ -85,7 +85,7 @@ export function RoomInfo(props: RoomInfoProps) {
           >
             <div class="room-player absolute flex items-center gap-2 font-semibold">
               <img
-                class="h-8 w-8 shrink-0 rounded-full bg-white/80"
+                class="h-8 w-8 shrink-0 rounded-full bg-white/80 room-avatar"
                 src={getPlayerAvatarUrl(player)}
                 alt=""
               />
@@ -93,7 +93,12 @@ export function RoomInfo(props: RoomInfoProps) {
             </div>
             <div class="room-team">
               <For each={player.deck.characters}>
-                {(id) => <CharacterAvatar id={id} class="h-7 w-7" />}
+                {(id) => (
+                  <CharacterAvatar
+                    id={id}
+                    class="h-12 w-12 mr--1 last:mr-0 room-character"
+                  />
+                )}
               </For>
             </div>
           </a>
@@ -108,6 +113,8 @@ export function RoomInfo(props: RoomInfoProps) {
         <div class="truncate text-sm leading-4 font-bold">
           {props.config.profile.name}
         </div>
+      </div>
+      <div class="pointer-events-none absolute bottom-2 left-2 max-w-43% rounded-full bg-white/85 px-3 py-1 text-center text-slate-800">
         <div class="text-xs leading-3.5 tabular-nums">
           {t("room", { code: code() })}
         </div>

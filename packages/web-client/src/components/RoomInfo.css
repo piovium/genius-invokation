@@ -1,6 +1,6 @@
 .room-info {
   --split: 50%;
-  --slant: min(17%, 4rem);
+  --slant: 2.625rem;
   --gap: 0.25rem;
   background: #fff;
 }
@@ -16,7 +16,7 @@
 }
 
 .room-side.room-left {
-  background: linear-gradient(115deg, transparent, #fce6b180 65%) #ffffccff;
+  background: linear-gradient(123deg, transparent, #ffcd5a80 65%) #ffffccff;
   clip-path: polygon(
     0 0,
     calc(var(--split) + var(--slant) - var(--gap)) 0,
@@ -26,7 +26,7 @@
 }
 
 .room-side.room-right {
-  background: linear-gradient(115deg, #a6cdff80 35%, transparent) #e6ffffff;
+  background: linear-gradient(123deg, #a6cdff80 35%, transparent) #e6ffffff;
   clip-path: polygon(
     calc(var(--split) + var(--slant) + var(--gap)) 0,
     100% 0,
@@ -48,6 +48,9 @@
       0px 1px 1px rgb(0 0 0 / 0.075),
       0px 2px 2px rgb(0 0 0 / 0.075);
   }
+  .room-join-btn {
+    color: white;
+  }
 }
 
 .room-info:has(.room-left:is(:any-link, button):is(:hover, :focus-visible)) {
@@ -55,6 +58,9 @@
 
   .room-left {
     background-color: #deab65;
+    .room-team .room-character {
+      border: 1px solid #ffffcc;
+    }
   }
 }
 
@@ -63,6 +69,9 @@
 
   .room-right {
     background-color: #4c6890;
+    .room-team .room-character {
+      border: 1px solid #e6ffff;
+    }
   }
 }
 
@@ -75,12 +84,20 @@
 .room-left .room-player {
   top: 0.625rem;
   left: 0.75rem;
+  .room-avatar {
+    outline: 2px solid #ffcd5a;
+    outline-offset: 1px;
+  }
 }
 
 .room-right .room-player {
   bottom: 0.625rem;
   right: 0.75rem;
   flex-direction: row-reverse;
+  .room-avatar {
+    outline: 2px solid #a6cdff;
+    outline-offset: 1px;
+  }
 }
 
 .room-team {
@@ -89,16 +106,30 @@
   transform: translateY(-50%);
   display: flex;
   justify-content: center;
-  gap: 3%;
-  height: 20%;
+  align-items: center;
+  height: 3rem;
+  opacity: 0.9;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 10%,
+    black 20%,
+    black 80%,
+    transparent 90%
+  );
 }
 
 .room-left .room-team {
-  left: 2.75rem;
+  left: calc((50% - 10.5rem) / 2);
+  .room-character {
+    border: 1px solid #deab65;
+  }
 }
 
 .room-right .room-team {
-  right: 2.75rem;
+  right: calc((50% - 10.5rem) / 2);
+  .room-character {
+    border: 1px solid #4c6890;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
