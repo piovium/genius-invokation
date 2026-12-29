@@ -13,9 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { SERVER_ORIGIN, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+export const BACKEND_BASE_URL = `${import.meta.env.BASE_URL}api`;
 
-// dev use Vite's proxy
-export const BACKEND_BASE_URL = `${import.meta.env.DEV ? "" : SERVER_ORIGIN}${WEB_CLIENT_BASE_PATH}api`;
-
-export const GITHUB_AUTH_REDIRECT_URL = `${SERVER_ORIGIN}${WEB_CLIENT_BASE_PATH}api/auth/github/callback`;
+export const GITHUB_AUTH_REDIRECT_URL = new URL(
+  `${BACKEND_BASE_URL}/auth/github/callback`,
+  location.origin,
+).href;

@@ -13,12 +13,18 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import "dotenv/config";
 import { defineConfig } from "vite";
 import unoCss from "unocss/vite";
 import solid from "@solidjs/vite-plugin";
 import babel from "@rollup/plugin-babel";
-import { SERVER_ORIGIN, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import { SERVER_BASE_URL } from "@gi-tcg/config";
 import { readdirSync } from "node:fs";
+
+const serverOrigin = SERVER_BASE_URL.origin;
+const base = SERVER_BASE_URL.pathname.endsWith("/")
+  ? SERVER_BASE_URL.pathname
+  : `${SERVER_BASE_URL.pathname}/`;
 
 const AVATARS_BASE_PATH = "public/avatars";
 const AVATARS = [...readdirSync(AVATARS_BASE_PATH)];
@@ -27,11 +33,11 @@ export default defineConfig({
   esbuild: {
     target: "ES2020",
   },
-  base: WEB_CLIENT_BASE_PATH,
+  base,
   server: {
     proxy: {
-      [`${WEB_CLIENT_BASE_PATH}api`]: {
-        target: SERVER_ORIGIN,
+      [`${base}api`]: {
+        target: serverOrigin,
         changeOrigin: true,
       },
     },
@@ -43,7 +49,6 @@ export default defineConfig({
       babelHelpers: "bundled",
     }),
   ],
-  envPrefix: ["SERVER_ORIGIN", "WEB_CLIENT_BASE_PATH"],
   define: {
     AVATARS: JSON.stringify(AVATARS),
   },

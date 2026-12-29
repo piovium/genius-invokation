@@ -26,5 +26,6 @@ if (!("env" in import.meta) && "process" in globalThis) {
   });
 }
 
-export const WEB_CLIENT_BASE_PATH = import.meta.env.WEB_CLIENT_BASE_PATH || "/";
-export const SERVER_ORIGIN = import.meta.env.SERVER_ORIGIN || "https://play.piovium.org";
+export const SERVER_BASE_URL = new URL(
+  import.meta.env?.SERVER_BASE_URL || "https://play.piovium.org/",
+);

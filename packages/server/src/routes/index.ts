@@ -18,7 +18,6 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
-import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { appRoutes } from "./app.ts";
 import { authRoutes } from "./auth.ts";
 import { usersRoutes } from "./users.ts";
@@ -63,7 +62,8 @@ export function createApp(services: Services) {
       }
       await next();
     })
-    .route(`${WEB_CLIENT_BASE_PATH}api`, api)
+    .route(`/api`, api)
+    // 这玩意儿能不能删了 @xqm32
     .route("/", metricsRoutes)
     .route("/", frontendApp);
 }

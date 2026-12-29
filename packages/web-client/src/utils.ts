@@ -53,31 +53,23 @@ function hashCode(s: string) {
 export const EMPTY_IMAGE = `data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7`;
 
 export function avatarToUrl(avatar: string): string {
-  if (AVATARS.includes(avatar)) {
-    return `/avatars/${avatar}`;
+  return `${import.meta.env.BASE_URL}avatars/${avatar}`;
+}
+
+export function getGuestAvatarUrl(name: string, avatarUrl?: string | null) {
+  // Previously saved guest avatars used /avatars/ even on subpath deployments.
+  const avatar = avatarUrl?.split("/").at(-1);
+  if (avatar && AVATARS.includes(avatar)) {
+    return avatarToUrl(avatar);
   }
-  return EMPTY_IMAGE;
-}
-
-export function getRandomAvatar(name: string): string {
-  const hash = Math.abs(hashCode(name));
-  return avatarToUrl(`${AVATARS[hash % AVATARS.length]}`);
-}
-
-const AVATAR_REGEX = new RegExp(`^/avatars/(${AVATARS.join("|")})$`);
-function isValidAvatar(avatar: string | null | undefined): avatar is string {
-  if (!avatar) return false;
-  return AVATAR_REGEX.test(avatar);
+  return avatarToUrl(AVATARS[Math.abs(hashCode(name)) % AVATARS.length]);
 }
 
 export function getPlayerAvatarUrl(player: PlayerInfo): string {
   if (!player.isGuest && typeof player.id === "number") {
     return getGithubAvatarUrl(player.id);
   }
-  if (isValidAvatar(player.avatarUrl)) {
-    return player.avatarUrl;
-  }
-  return getRandomAvatar(player.name);
+  return getGuestAvatarUrl(player.name, player.avatarUrl);
 }
 
 export async function copyShareCode(content: string, t: Translator) {

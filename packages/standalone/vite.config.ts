@@ -37,5 +37,5 @@ export default defineConfig({
       ]
     })
   ],
-  envPrefix: ["SERVER_ORIGIN", "WEB_CLIENT_BASE_PATH"],
+  envPrefix: ["SERVER_BASE_URL"],
 });
