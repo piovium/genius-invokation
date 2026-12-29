@@ -19,4 +19,4 @@ export const BACKEND_BASE_URL = import.meta.env.DEV
   ? `/api`
   : `${SERVER_ORIGIN}${WEB_CLIENT_BASE_PATH}api`;
 
-export const GITHUB_AUTH_REDIRECT_URL = `${SERVER_ORIGIN}/api/auth/github/callback`;
+export const GITHUB_AUTH_REDIRECT_URL = `${SERVER_ORIGIN}${WEB_CLIENT_BASE_PATH}/api/auth/github/callback`;

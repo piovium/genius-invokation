@@ -43,7 +43,7 @@ export default defineConfig({
       babelHelpers: "bundled",
     }),
   ],
-  envPrefix: ["WEB_CLIENT_BASE_PATH"],
+  envPrefix: ["SERVER_ORIGIN", "WEB_CLIENT_BASE_PATH"],
   define: {
     AVATARS: JSON.stringify(AVATARS),
   },
