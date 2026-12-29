@@ -1,0 +1,87 @@
+.room-dialog {
+  margin: auto;
+  width: min(40rem, 100dvw);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 1rem 3rem #0f172a30;
+}
+
+.room-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.5rem, 1.8dvh, 1rem);
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+}
+
+.room-panel select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.room-time-option {
+  padding: 0.4rem 0;
+  font-size: 0.875rem;
+  line-height: 1.15;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.room-time-option + .room-time-option {
+  border-left: 1px solid #cbd5e1;
+}
+
+.room-time-option:hover {
+  background: #f1f5f9;
+}
+
+.room-time-option[aria-pressed="true"] {
+  background: #334155;
+  color: white;
+}
+
+.room-avatar-icon {
+  width: min(24%, 3rem);
+  aspect-ratio: 1;
+}
+
+.room-action-cards {
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  row-gap: 2px;
+  padding-right: 3%;
+}
+
+.room-action-cards img {
+  width: 145%;
+  max-width: none;
+  aspect-ratio: 7 / 12;
+  border-radius: 12%;
+  box-shadow: 0 0 0 1px white;
+}
+
+@media (max-width: 480px), (max-height: 680px) {
+  .room-panel:not([hidden]) {
+    padding: 0.75rem;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .room-time-option {
+    font-size: 0.75rem;
+  }
+
+  .room-action-cards {
+    max-width: 13rem;
+    margin: auto;
+  }
+}
+
+@media (max-height: 560px) {
+  .room-dialog {
+    /* Keep the expanded deck and footer visible on short landscape screens. */
+    zoom: tan(atan2(100dvh, 560px));
+  }
+}
