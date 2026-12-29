@@ -15,14 +15,6 @@
 
 import { defineConfig } from "tsdown";
 
-const env = {
-  WEB_CLIENT_BASE_PATH: "",
-  SERVER_HOST: "",
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => /^[0-9A-Z_]+$/.test(key)),
-  ),
-};
-
 export default defineConfig([
   {
     platform: "neutral",
@@ -30,7 +22,6 @@ export default defineConfig([
     sourcemap: true,
     dts: !process.env.NO_TYPING,
     minify: true,
-    env,
     target: false,
   },
   {

@@ -17,7 +17,7 @@ import { defineConfig } from "vite";
 import unoCss from "unocss/vite";
 import solid from "@solidjs/vite-plugin";
 import babel from "@rollup/plugin-babel";
-import { WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import { SERVER_ORIGIN, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
 import { readdirSync } from "node:fs";
 
 const AVATARS_BASE_PATH = "public/avatars";
@@ -28,6 +28,14 @@ export default defineConfig({
     target: "ES2020",
   },
   base: WEB_CLIENT_BASE_PATH,
+  server: {
+    proxy: {
+      "/api": {
+        target: SERVER_ORIGIN,
+        changeOrigin: true,
+      },
+    },
+  },
   plugins: [
     unoCss(),
     solid(),
@@ -35,6 +43,7 @@ export default defineConfig({
       babelHelpers: "bundled",
     }),
   ],
+  envPrefix: ["WEB_CLIENT_BASE_PATH"],
   define: {
     AVATARS: JSON.stringify(AVATARS),
   },

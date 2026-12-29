@@ -19,6 +19,7 @@ import { For, Show, createMemo } from "solid-js";
 import { DeckInfo } from "../pages/Decks";
 import { copyShareCode } from "../utils";
 import { useI18n } from "../i18n";
+import type { JSX } from "@solidjs/web";
 
 export interface DeckInfoProps extends DeckInfo {
   editable?: boolean;
@@ -28,7 +29,7 @@ export interface DeckInfoProps extends DeckInfo {
   selected?: boolean;
 }
 
-function CharacterAvatar(props: { id: number }) {
+export function CharacterAvatar(props: { id: number; class?: JSX.ClassValue }) {
   const { assetsManager } = useI18n();
   const placeholder = `data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="100%" height="100%" fill="%23f0f0f0"/></svg>`;
   const url = createMemo(
@@ -43,7 +44,7 @@ function CharacterAvatar(props: { id: number }) {
   );
   return (
     <img
-      class="h-10 w-10 b-2 md:h-14 md:w-14 md:b-3 b-gray-500 rounded-full"
+      class={[props.class, "b-gray-500 rounded-full"]}
       src={url()}
       alt={assetsManager().getNameSync(props.id)}
     />
@@ -129,7 +130,14 @@ export function DeckBriefInfo(props: DeckInfoProps) {
         </Show>
       </div>
       <div class="p-1 md:p-2 flex flex-row items-center justify-around">
-        <For each={props.characters}>{(id) => <CharacterAvatar id={id} />}</For>
+        <For each={props.characters}>
+          {(id) => (
+            <CharacterAvatar
+              id={id}
+              class="h-10 w-10 b-2 md:h-14 md:w-14 md:b-3"
+            />
+          )}
+        </For>
       </div>
     </div>
   );

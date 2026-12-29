@@ -13,17 +13,20 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { paths } from "../router";
-import { Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useAuth } from "../auth";
-import { getPlayerAvatarUrl, roomIdToCode } from "../utils";
-import type { PlayerInfo } from "../utils";
 import { useI18n } from "../i18n";
+import { paths } from "../router";
+import { getPlayerAvatarUrl, roomIdToCode, type PlayerInfo } from "../utils";
+import type { RoomDialogProps } from "./RoomDialog";
+import Versus from "./Versus.svg";
+import "./RoomInfo.css";
+import { CharacterAvatar } from "./DeckBriefInfo";
 
-export interface RoomInfo {
-  id: number;
+export interface RoomInfo extends NonNullable<
+  RoomDialogProps["joiningRoomInfo"]
+> {
   watchable: boolean;
-  config: any;
   players: PlayerInfo[];
 }
 
@@ -34,82 +37,80 @@ export interface RoomInfoProps extends RoomInfo {
 export function RoomInfo(props: RoomInfoProps) {
   const { t } = useI18n();
   const { status } = useAuth();
-  const insideRoom = () => props.players.some((p) => p.id === status()?.id);
+  const insideRoom = () => props.players.some((p) => p.id === status().id);
+  const disabled = createMemo(() => !insideRoom() && !props.watchable);
   const code = () => roomIdToCode(props.id);
-  const url = (playerId: string | number) => {
+  const url = (player: PlayerInfo) => {
     if (insideRoom()) {
       return paths.rooms(code(), { player: status().id, action: 1 });
-    } else {
-      return paths.rooms(code(), { player: playerId });
+    }
+    if (props.watchable) {
+      return paths.rooms(code(), { player: player.id });
     }
   };
-  const avatarUrl0 = () =>
-    props.players[0] && getPlayerAvatarUrl(props.players[0]);
-  const avatarUrl1 = () =>
-    props.players[1] && getPlayerAvatarUrl(props.players[1]);
+
   return (
-    <div class="w-full bg-yellow-100 rounded-xl p-4 flex flex-col">
-      <div class="flex flex-row items-center gap-2 mb-3">
-        <h4 class="font-semibold">{t("room", { code: code() })}</h4>
-        <span class="text-sm text-yellow-800">
-          {props.config.profile?.name}
-        </span>
-        <Show when={!props.watchable}>
-          <span title={t("spectateUnavailable")}>&#8856;</span>
+    <div class="room-info relative w-full h-32 overflow-hidden rounded-xl">
+      <Show when={props.players.length === 1}>
+        <Show
+          when={!insideRoom() && props.onJoin}
+          fallback={
+            <div class="room-side room-left">
+              <span class="room-team italic">{t("slotAvailable")}</span>
+            </div>
+          }
+        >
+          <button
+            type="button"
+            class="room-side room-left cursor-pointer justify-center"
+            aria-label={t("joinRoomPlain")}
+            onClick={() => props.onJoin?.(props)}
+          >
+            <i class="ml-15% room-join-btn i-mdi-plus block h-12 w-12" />
+          </button>
         </Show>
-      </div>
-      <div
-        class="grid items-center group grid-cols-[calc(50%-1rem)_2rem_calc(50%-1rem)]"
-        data-disabled={!insideRoom() && !props.watchable}
-      >
-        <Show when={props.players.length > 0}>
+      </Show>
+      <For each={props.players}>
+        {(player, index) => (
           <a
-            href={url(props.players[0].id)}
-            class="flex flex-row items-center h-6 rounded-r-xl pr-2 bg-yellow-800 text-yellow-100 ml-2 hover:bg-yellow-700 transition-colors group-data-[disabled]:pointer-events-none max-w-[calc(100%-0.5rem)] mr-auto whitespace-nowrap"
+            class={[
+              "room-side",
+              props.players.length === 1 || index() === 1
+                ? "room-right"
+                : "room-left",
+            ]}
+            href={url(player)}
+            aria-disabled={disabled() ? "true" : undefined}
+            title={disabled() ? t("spectateUnavailable") : player.name}
           >
-            <img
-              src={avatarUrl0()}
-              width="30"
-              height="30"
-              class="rounded-full bg-yellow-100 b-yellow-800 b-1 translate-x--2"
-            />
-            <span class="overflow-hidden text-ellipsis">
-              {props.players[0].name}
-            </span>
-          </a>
-          <span class="text-xl font-bold w-8 text-center">VS</span>
-          <Show
-            when={props.players.length > 1}
-            fallback={
-              <div class="flex flex-row items-center justify-end gap-2 ml-auto">
-                <span class="text-yellow-600 italic">{t("slotAvailable")}</span>
-                <Show when={!insideRoom()}>
-                  <button
-                    class="h-30px w-30px rounded-full bg-yellow-800 flex items-center justify-center text-lg text-yellow-100 font-bold select-none hover:bg-yellow-700 transition-colors"
-                    onClick={() => props.onJoin?.(props)}
-                  >
-                    +
-                  </button>
-                </Show>
-              </div>
-            }
-          >
-            <a
-              href={url(props.players[1].id)}
-              class="flex flex-row items-center justify-end h-6 rounded-l-xl pl-2 bg-yellow-800 text-yellow-100 mr-2 hover:bg-yellow-700 transition-colors group-data-[disabled]:pointer-events-none max-w-[calc(100%-0.5rem)] ml-auto whitespace-nowrap"
-            >
-              <span class="overflow-hidden text-ellipsis">
-                {props.players[1].name}
-              </span>
+            <div class="room-player absolute flex items-center gap-2 font-semibold">
               <img
-                src={avatarUrl1()}
-                width="30"
-                height="30"
-                class="rounded-full bg-yellow-100 b-yellow-800 b-1 translate-x-2"
+                class="h-8 w-8 shrink-0 rounded-full bg-white/80"
+                src={getPlayerAvatarUrl(player)}
+                alt=""
               />
-            </a>
-          </Show>
-        </Show>
+              <span class="truncate">{player.name}</span>
+            </div>
+            <div class="room-team">
+              <For each={player.deck.characters}>
+                {(id) => <CharacterAvatar id={id} class="h-7 w-7" />}
+              </For>
+            </div>
+          </a>
+        )}
+      </For>
+      <img
+        class="pointer-events-none absolute inset-0 m-auto w-16"
+        src={Versus}
+        alt="VS"
+      />
+      <div class="pointer-events-none absolute top-2 right-2 max-w-43% rounded-full bg-white/85 px-3 py-1 text-center text-slate-800">
+        <div class="truncate text-sm leading-4 font-bold">
+          {props.config.profile.name}
+        </div>
+        <div class="text-xs leading-3.5 tabular-nums">
+          {t("room", { code: code() })}
+        </div>
       </div>
     </div>
   );

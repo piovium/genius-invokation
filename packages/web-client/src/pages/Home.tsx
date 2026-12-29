@@ -307,6 +307,7 @@ export default function Home() {
                       >
                         <For
                           each={allRooms()}
+                          keyed={(room) => room.id}
                           fallback={
                             <div class="text-gray-500">
                               {isPending(rooms)
@@ -317,7 +318,7 @@ export default function Home() {
                         >
                           {(roomInfo) => (
                             <li>
-                              <RoomInfo {...roomInfo} onJoin={joinRoomByInfo} />
+                              <RoomInfo {...roomInfo()} onJoin={joinRoomByInfo} />
                             </li>
                           )}
                         </For>

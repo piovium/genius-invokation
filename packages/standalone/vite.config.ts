@@ -20,9 +20,6 @@ import babel from "@rollup/plugin-babel";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
 export default defineConfig({
-  esbuild: {
-    target: "ES2020",
-  },
   plugins: [
     gts(),
     solid(),
@@ -40,4 +37,5 @@ export default defineConfig({
       ]
     })
   ],
+  envPrefix: ["SERVER_ORIGIN", "WEB_CLIENT_BASE_PATH"],
 });
