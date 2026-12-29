@@ -37,6 +37,7 @@
     "@rollup/plugin-babel": "^6.0.4",
     "@types/core-js": "^2.5.8",
     "@unocss/preset-icons": "catalog:",
+    "dotenv": "^17.4.2",
     "unocss": "catalog:",
     "vite": "catalog:",
     "@solidjs/vite-plugin": "catalog:"

@@ -27,7 +27,7 @@ import {
 } from "@gi-tcg/core";
 import { StandaloneChild } from "./StandaloneChild";
 import { StandaloneParent } from "./StandaloneParent";
-import { IS_BETA, SERVER_ORIGIN, WEB_CLIENT_BASE_PATH } from "@gi-tcg/config";
+import { IS_BETA, SERVER_BASE_URL } from "@gi-tcg/config";
 import { DeckBuilder } from "@gi-tcg/deck-builder";
 import "@gi-tcg/deck-builder/style.css";
 import "@gi-tcg/state-editor/style.css";
@@ -238,7 +238,7 @@ export function App() {
               id="multiplayerInput"
             />
             <label class="tab__header" for="multiplayerInput">
-              <a href={`${SERVER_ORIGIN}${WEB_CLIENT_BASE_PATH}`} target="_blank">
+              <a href={SERVER_BASE_URL.href} target="_blank">
                 多人对战
               </a>
             </label>

@@ -16,8 +16,6 @@ jobs:
   Build-Core:
     name: ⚙️ Build TypeScript Core
     runs-on: ubuntu-latest
-    env:
-      SERVER_ORIGIN: https://play.piovium.org
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
