@@ -13,7 +13,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { Alert, AlertDescription } from "#solid-ui/components/ui/alert";
 import { Button } from "#solid-ui/components/ui/button";
 import { ButtonGroup } from "#solid-ui/components/ui/button-group";
 import {
@@ -44,6 +43,8 @@ import {
 } from "solid-js";
 import type { Deck } from "@gi-tcg/typings";
 import { makePersisted } from "@solid-primitives/storage";
+import type { JSX } from "@solidjs/web";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/solid/tooltip";
 import axios, { AxiosError } from "axios";
 import { CharacterAvatar } from "./DeckBriefInfo";
 import type { DeckInfo } from "../pages/Decks";
@@ -382,9 +383,17 @@ export function RoomDialog(props: RoomDialogProps) {
                   </NativeSelect>
                 )}
               </Show>
-              <h4 class={["font-medium", { "self-start": !editable() }]}>
-                {t("thinkingTime")}
-              </h4>
+              <div
+                class={[
+                  "flex items-center gap-1",
+                  { "col-span-2": !editable() },
+                ]}
+              >
+                <h4 class="font-medium">{t("thinkingTime")}</h4>
+                <RoomSettingHint label={t("thinkingTime")}>
+                  <ThinkingTimeDetails timing={timing()} />
+                </RoomSettingHint>
+              </div>
               <Show when={editable()}>
                 <ButtonGroup
                   class="max-w-full flex-wrap"
@@ -409,29 +418,13 @@ export function RoomDialog(props: RoomDialogProps) {
                   </For>
                 </ButtonGroup>
               </Show>
-              <div class="col-start-2 flex flex-col text-xs text-muted-foreground">
-                <Show when={editable() && timeConfig().estimationTime} keyed>
-                  {(minutes) => (
-                    <span class="font-bold">
-                      {t("estimatedEachRound", { minutes })}
-                    </span>
-                  )}
-                </Show>
-                <span>
-                  {t("initTotalActionTime", {
-                    seconds: timing().initTotalActionTime,
-                  })}
-                </span>
-                <span>{t("rerollTime", { seconds: timing().rerollTime })}</span>
-                <span>
-                  {t("roundTotalActionTime", {
-                    seconds: timing().roundTotalActionTime,
-                  })}
-                </span>
-                <span>{t("actionTime", { seconds: timing().actionTime })}</span>
-              </div>
               <div class="contents">
-                <Label for="room-public">{t("publicRoom")}</Label>
+                <div class="flex items-center gap-1">
+                  <Label for="room-public">{t("publicRoom")}</Label>
+                  <RoomSettingHint label={t("publicRoom")}>
+                    {t("publicRoomHint")}
+                  </RoomSettingHint>
+                </div>
                 <Switch
                   id="room-public"
                   checked={
@@ -505,14 +498,28 @@ export function RoomDialog(props: RoomDialogProps) {
                       <span class="mb-2 truncate text-sm text-muted-foreground">
                         {t("myOpponent")}
                       </span>
-                      <Label class="mb-3 h-8">
-                        {t("allowGuestJoin")}
+                      <div class="mb-3 h-8 flex items-center gap-2">
+                        <div class="flex items-center gap-1">
+                          <Label for="room-allow-guest">
+                            {t("allowGuestJoin")}
+                          </Label>
+                          <Show when={editable() && allowGuest()}>
+                            <RoomSettingHint label={t("allowGuestJoin")}>
+                              {t("guestRecordWarning", {
+                                suggestion: !guestInfo()
+                                  ? t("disableGuestJoin")
+                                  : t("useGithubLogin"),
+                              })}
+                            </RoomSettingHint>
+                          </Show>
+                        </div>
                         <Switch
+                          id="room-allow-guest"
                           checked={allowGuest()}
                           disabled={!!guestInfo()}
                           onCheckedChange={setAllowGuest}
                         />
-                      </Label>
+                      </div>
                     </>
                   }
                 >
@@ -527,18 +534,6 @@ export function RoomDialog(props: RoomDialogProps) {
                       <DeckPreview deck={player().deck} />
                     </>
                   )}
-                </Show>
-                <Show when={editable() && allowGuest()}>
-                  <Alert role="note">
-                    <AlertDescription>
-                      {t("guestRecordWarning", {
-                        suggestion:
-                          editable() && !guestInfo()
-                            ? t("disableGuestJoin")
-                            : t("useGithubLogin"),
-                      })}
-                    </AlertDescription>
-                  </Alert>
                 </Show>
               </div>
             </div>
@@ -568,6 +563,114 @@ export function RoomDialog(props: RoomDialogProps) {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ThinkingTimeDetails(props: { timing: TimeSettings }) {
+  const { t } = useI18n();
+  const fields = [
+    "initTotalActionTime",
+    "rerollTime",
+    "roundTotalActionTime",
+    "actionTime",
+  ] as const;
+  const currentConfig = createMemo(
+    () =>
+      TIME_CONFIGS.find((config) =>
+        fields.every((field) => config[field] === props.timing[field]),
+      ) ?? {
+        ...props.timing,
+        nameKey: "timeConfigCurrent" as const,
+        estimationTime: 0,
+      },
+  );
+
+  return (
+    <>
+      <table class="w-full table-fixed border-collapse text-center tabular-nums">
+        <caption class="mb-2 text-left font-medium">
+          {t("timeConfigComparison")}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="w-1/3 px-1 py-1.5 text-left font-medium">
+              {t("timeConfigPreset")}
+            </th>
+            <For each={fields}>
+              {(field) => (
+                <th
+                  scope="col"
+                  class="whitespace-pre-line px-1 py-1.5 font-medium leading-tight"
+                >
+                  {t(field)}
+                </th>
+              )}
+            </For>
+          </tr>
+        </thead>
+        <tbody>
+          <For
+            each={
+              currentConfig().nameKey === "timeConfigCurrent"
+                ? [...TIME_CONFIGS, currentConfig()]
+                : TIME_CONFIGS
+            }
+          >
+            {(config) => (
+              <tr
+                aria-current={config === currentConfig() ? "true" : undefined}
+                class={[
+                  "border-t border-border/60",
+                  { "bg-primary/10": config === currentConfig() },
+                ]}
+              >
+                <th scope="row" class="px-1 py-1.5 text-left font-medium">
+                  <span class="block">{t(config.nameKey)}</span>
+                  <Show when={config.estimationTime}>
+                    <span class="block font-normal text-muted-foreground">
+                      {t("estimatedEachRound", {
+                        minutes: config.estimationTime,
+                      })}
+                    </span>
+                  </Show>
+                </th>
+                <For each={fields}>
+                  {(field) => <td class="px-1 py-1.5">{config[field]}</td>}
+                </For>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+      <p class="mt-2 text-muted-foreground">{t("timeConfigEstimateHint")}</p>
+    </>
+  );
+}
+
+function RoomSettingHint(props: { label: string; children: JSX.Element }) {
+  return (
+    <Tooltip type="description" delay={200} toggleable>
+      <TooltipTrigger
+        aria-label={props.label}
+        render={(part) => (
+          <Button
+            {...part}
+            variant="ghost"
+            size="icon-xs"
+            class="rounded-full text-muted-foreground"
+          />
+        )}
+      >
+        <i class="i-mdi-information-outline size-4" aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent
+        side="top"
+        sideOffset={6}
+        class="w-80 max-w-[calc(100dvw-2rem)] max-h-[min(28rem,var(--available-height))] overflow-y-auto overscroll-contain scrollbar-thin-hover rounded-lg bg-popover px-3 py-2 text-xs leading-relaxed text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      >
+        {props.children}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
