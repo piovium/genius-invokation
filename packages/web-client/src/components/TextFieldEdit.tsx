@@ -80,14 +80,19 @@ export function TextFieldEdit(props: TextFieldEditProps) {
           class="md:w-50"
           placeholder={props.placeholder}
         />
-        <Button type="submit" aria-label={t("save")} disabled={uploading()}>
+        <Button
+          type="submit"
+          variant="success"
+          aria-label={t("save")}
+          disabled={uploading()}
+        >
           <Show when={uploading()} fallback={t("save")}>
             <Spinner />
           </Show>
         </Button>
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           onClick={() => {
             props.onCancel?.();
             setEditing(false);

@@ -466,11 +466,12 @@ export function RoomDialog(props: RoomDialogProps) {
         </div>
         <DialogFooter>
           <DialogClose
-            render={(part) => <Button {...part} variant="outline" />}
+            render={(part) => <Button {...part} variant="secondary" />}
           >
             {t("cancel")}
           </DialogClose>
           <Button
+            variant="success"
             onClick={enterRoom}
             disabled={
               selectedDeck() === null ||

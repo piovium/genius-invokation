@@ -603,7 +603,7 @@ function RoomSession(props: {
               </div>
             </div>
             <Show when={mobileBoard()}>
-              <a href={paths()} class={buttonVariants({ variant: "outline" })}>
+              <a href={paths()} class={buttonVariants({ variant: "ghost" })}>
                 <i class="i-mdi-home" />
                 {t("backHome")}
               </a>

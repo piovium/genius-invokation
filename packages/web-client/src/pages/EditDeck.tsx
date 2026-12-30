@@ -101,7 +101,7 @@ function DeckLoadStatus(props: { message: string }) {
           {(name) => <h2 class="text-xl md:text-2xl font-bold">{name()}</h2>}
         </Show>
         <Button
-          variant="outline"
+          variant="ghost"
           class="ml-auto"
           onClick={() => history.back()}
         >
@@ -267,6 +267,7 @@ function DeckEditor(props: DeckRouteProps) {
             {t("generateShareCode")}
           </Button>
           <Button
+            variant="success"
             aria-label={t("saveDeck")}
             aria-busy={uploading() ? "true" : "false"}
             disabled={uploading()}
@@ -283,7 +284,7 @@ function DeckEditor(props: DeckRouteProps) {
             </Switch>
           </Button>
           <span class="flex-grow" />
-          <Button variant="outline" onClick={() => navigateBack()}>
+          <Button variant="ghost" onClick={() => navigateBack()}>
             {t("back")}
           </Button>
         </div>

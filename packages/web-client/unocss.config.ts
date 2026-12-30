@@ -52,6 +52,15 @@ export default defineConfig<object>({
       },
     }),
   ],
+  theme: {
+    colors: {
+      success: {
+        DEFAULT: "#16a34a",
+        hover: "#22c55e",
+        foreground: "#fff",
+      },
+    },
+  },
   shortcuts: {
     container: "w-full mx-auto 2xl:max-w-1400px",
   },

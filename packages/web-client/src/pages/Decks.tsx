@@ -206,7 +206,7 @@ export default function Decks() {
                     <>
                       <Show when={decks().count > 0}>
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           onClick={() => setSelected(new Set())}
                         >
                           {t("selectDecks")}
@@ -220,7 +220,7 @@ export default function Decks() {
                           </span>
                         }
                       >
-                        <a class={buttonVariants()} href={paths.decks("new")}>
+                        <a class={buttonVariants({ variant: "success" })} href={paths.decks("new")}>
                           <i class="i-mdi-plus" /> {t("add")}
                         </a>
                       </Show>
@@ -230,7 +230,7 @@ export default function Decks() {
                   {(selection) => (
                     <>
                       <Button
-                        variant="outline"
+                        variant="secondary"
                         onClick={() => toggleSelection(pageIds())}
                       >
                         {pageIds().isSubsetOf(selection())
@@ -245,7 +245,7 @@ export default function Decks() {
                         {t("deleteSelected", { count: selection().size })}
                       </Button>
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         onClick={() => setSelected(null)}
                       >
                         {t("cancel")}

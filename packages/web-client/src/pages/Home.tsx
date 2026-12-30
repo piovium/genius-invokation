@@ -180,7 +180,10 @@ export default function Home() {
                       <Show when={!limited()}>
                         <a
                           href={paths.decks("new")}
-                          class={buttonVariants({ size: "sm" })}
+                          class={buttonVariants({
+                            variant: "success",
+                            size: "sm",
+                          })}
                         >
                           {t("add")}
                         </a>
@@ -188,7 +191,7 @@ export default function Home() {
                       <a
                         href={paths.decks()}
                         class={buttonVariants({
-                          variant: "outline",
+                          variant: "secondary",
                           size: "sm",
                         })}
                       >
@@ -240,14 +243,18 @@ export default function Home() {
                   <h4 class="text-xl font-bold mb-5">{t("startGame")}</h4>
                   <Loading
                     fallback={
-                      <div class="text-gray-500">{t("roomInfoLoading")}</div>
+                      <div class="text-gray-500 mb-8">{t("roomInfoLoading")}</div>
                     }
                   >
                     <Show
                       when={currentRoom()}
                       fallback={
                         <div class="flex flex-col md:flex-row gap-2 md:gap-5 items-center mb-8">
-                          <Button class="w-full md:w-auto" onClick={createRoom}>
+                          <Button
+                            class="w-full md:w-auto px-6"
+                            variant="success"
+                            onClick={createRoom}
+                          >
                             {t("createRoom")}
                           </Button>
                           <span class="flex-shrink-0">{t("or")}</span>
@@ -272,7 +279,11 @@ export default function Home() {
                                 autofocus
                                 required
                               />
-                              <Button type="submit" disabled={!roomCodeValid()}>
+                              <Button
+                                class="px-6"
+                                type="submit"
+                                disabled={!roomCodeValid()}
+                              >
                                 {t("joinRoom")}
                               </Button>
                             </ButtonGroup>
@@ -323,6 +334,7 @@ export default function Home() {
                           fallback={
                             <li class="text-muted-foreground">
                               {isPending(rooms)
+                                // 手动刷新文案（不触发外层 Loading）
                                 ? t("roomInfoLoading")
                                 : t("noGames")}
                             </li>

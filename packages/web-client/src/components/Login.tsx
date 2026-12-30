@@ -60,7 +60,7 @@ export function Login() {
 
   return (
     <div class="w-full max-w-80 flex flex-col items-stretch text-xl my-8 gap-10">
-      <Button size="lg" onClick={githubLogin}>
+      <Button size="lg" class="bg-gray-900 hover:bg-gray-800" onClick={githubLogin}>
         <i class="block i-mdi-github" />
         <span>{t("recommendGithubLogin")}</span>
       </Button>

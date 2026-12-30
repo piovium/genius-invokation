@@ -38,6 +38,10 @@ export function ChessboardColor() {
   const [color, setColor] = createSignal<string | null>(
     untrack(status).chessboardColor,
   );
+  const customColor = () => {
+    const value = color();
+    return value && !CHESSBOARD_COLORS.includes(value) ? value : void 0;
+  };
   const [loading, setLoading] = createSignal<boolean>(false);
   const saveColor = async () => {
     try {
@@ -72,22 +76,40 @@ export function ChessboardColor() {
           />
         )}
       </For>
-      <Input
-        type="color"
-        class="size-8 p-0"
-        aria-label={t("chessboardColor")}
-        value={color() ?? "#ffffff"}
-        onValueChange={(value) => {
-          setDirty(true);
-          setColor(value);
+      <div
+        class="relative size-8 rounded-full p-1 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 data-[selected]:ring-2 data-[selected]:ring-ring"
+        data-selected={!!customColor() || void 0}
+        style={{
+          background:
+            "conic-gradient(red, yellow, lime, aqua, blue, fuchsia, red)",
         }}
-      />
+      >
+        <span
+          aria-hidden="true"
+          class="flex size-full items-center justify-center rounded-full bg-background"
+          style={{ "background-color": customColor() }}
+        >
+          <Show when={!customColor()}>
+            <i class="i-mdi-eyedropper" />
+          </Show>
+        </span>
+        <Input
+          type="color"
+          class="absolute inset-0 size-full cursor-pointer rounded-full p-0 opacity-0"
+          aria-label={t("chessboardColor")}
+          value={color() ?? "#ffffff"}
+          onValueChange={(value) => {
+            setDirty(true);
+            setColor(value);
+          }}
+        />
+      </div>
       <Show when={dirty() && color() !== null}>
-        <Button disabled={loading()} onClick={saveColor}>
+        <Button variant="success" disabled={loading()} onClick={saveColor}>
           {t("save")}
         </Button>
         <Button
-          variant="outline"
+          variant="secondary"
           disabled={loading()}
           onClick={() => {
             setColor(status().chessboardColor);

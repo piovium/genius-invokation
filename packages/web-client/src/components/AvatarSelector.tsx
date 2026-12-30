@@ -20,7 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "#solid-ui/components/ui/dialog";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { useI18n } from "../i18n";
 import { avatarToUrl } from "../utils";
 
@@ -42,7 +42,7 @@ export function AvatarSelector(props: {
         <For each={avatarUrls}>
           {(url, index) => (
             <Button
-              class="h-auto aspect-square rounded-full p-0 aria-pressed:ring-2 aria-pressed:ring-primary"
+              class="relative h-auto aspect-square rounded-full p-0 aria-pressed:ring-2 aria-pressed:ring-primary"
               variant="ghost"
               aria-pressed={props.value === url ? "true" : "false"}
               aria-label={t("avatar", { number: index() + 1 })}
@@ -51,6 +51,14 @@ export function AvatarSelector(props: {
               <Avatar class="size-full">
                 <AvatarImage src={url} alt="" />
               </Avatar>
+              <Show when={props.value === url}>
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-black/40"
+                >
+                  <i class="i-mdi-check-circle text-2xl text-green-300" />
+                </span>
+              </Show>
             </Button>
           )}
         </For>
