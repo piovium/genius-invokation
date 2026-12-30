@@ -152,6 +152,13 @@ interface TimeConfig extends TimeSettings {
   estimationTime: number;
 }
 
+const TIME_FIELDS = [
+  "initTotalActionTime",
+  "rerollTime",
+  "roundTotalActionTime",
+  "actionTime",
+] as const;
+
 const TIME_CONFIGS: TimeConfig[] = [
   {
     nameKey: "timeConfigMinimal",
@@ -230,6 +237,11 @@ export function RoomDialog(props: RoomDialogProps) {
     return availableDecks().find((deck) => deck.id === id);
   });
   const timing = () => props.joiningRoomInfo?.config ?? timeConfig();
+  const matchingTimeConfig = createMemo(() =>
+    TIME_CONFIGS.find((config) =>
+      TIME_FIELDS.every((field) => config[field] === timing()[field]),
+    ),
+  );
   const [entering, setEntering] = createSignal(false);
 
   const updateAvailableDecks = async (
@@ -383,18 +395,13 @@ export function RoomDialog(props: RoomDialogProps) {
                   </NativeSelect>
                 )}
               </Show>
-              <div
-                class={[
-                  "flex items-center gap-1",
-                  { "col-span-2": !editable() },
-                ]}
-              >
+              <div class="flex items-center gap-1">
                 <h4 class="font-medium">{t("thinkingTime")}</h4>
                 <RoomSettingHint label={t("thinkingTime")}>
-                  <ThinkingTimeDetails timing={timing()} />
+                  <ThinkingTimeDetails selected={matchingTimeConfig()} />
                 </RoomSettingHint>
               </div>
-              <Show when={editable()}>
+              <Show when={editable() || matchingTimeConfig()}>
                 <ButtonGroup
                   class="max-w-full flex-wrap"
                   aria-label={t("thinkingTime")}
@@ -403,13 +410,16 @@ export function RoomDialog(props: RoomDialogProps) {
                     {(config) => (
                       <Button
                         variant={
-                          config === timeConfig() ? "default" : "outline"
+                          config === matchingTimeConfig()
+                            ? "default"
+                            : "outline"
                         }
                         size="sm"
                         class="px-2 lt-md:text-xs"
                         aria-pressed={
-                          config === timeConfig() ? "true" : "false"
+                          config === matchingTimeConfig() ? "true" : "false"
                         }
+                        disabled={!editable()}
                         onClick={() => setTimeConfig(config)}
                       >
                         {t(config.nameKey)}
@@ -417,6 +427,36 @@ export function RoomDialog(props: RoomDialogProps) {
                     )}
                   </For>
                 </ButtonGroup>
+              </Show>
+              <Show when={!editable() && !matchingTimeConfig()}>
+                <table
+                  aria-label={t("thinkingTime")}
+                  class="col-start-2 w-full table-fixed border-collapse text-center text-xs tabular-nums"
+                >
+                  <thead class="text-muted-foreground">
+                    <tr>
+                      <For each={TIME_FIELDS}>
+                        {(field) => (
+                          <th
+                            scope="col"
+                            class="whitespace-pre-line px-0.5 pb-1 font-normal leading-tight"
+                          >
+                            {t(field)}
+                          </th>
+                        )}
+                      </For>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="border-t border-border">
+                      <For each={TIME_FIELDS}>
+                        {(field) => (
+                          <td class="px-0.5 pt-1">{timing()[field]}s</td>
+                        )}
+                      </For>
+                    </tr>
+                  </tbody>
+                </table>
               </Show>
               <div class="contents">
                 <div class="flex items-center gap-1">
@@ -566,24 +606,8 @@ export function RoomDialog(props: RoomDialogProps) {
   );
 }
 
-function ThinkingTimeDetails(props: { timing: TimeSettings }) {
+function ThinkingTimeDetails(props: { selected?: TimeConfig }) {
   const { t } = useI18n();
-  const fields = [
-    "initTotalActionTime",
-    "rerollTime",
-    "roundTotalActionTime",
-    "actionTime",
-  ] as const;
-  const currentConfig = createMemo(
-    () =>
-      TIME_CONFIGS.find((config) =>
-        fields.every((field) => config[field] === props.timing[field]),
-      ) ?? {
-        ...props.timing,
-        nameKey: "timeConfigCurrent" as const,
-        estimationTime: 0,
-      },
-  );
 
   return (
     <>
@@ -596,7 +620,7 @@ function ThinkingTimeDetails(props: { timing: TimeSettings }) {
             <th scope="col" class="w-1/3 px-1 py-1.5 text-left font-medium">
               {t("timeConfigPreset")}
             </th>
-            <For each={fields}>
+            <For each={TIME_FIELDS}>
               {(field) => (
                 <th
                   scope="col"
@@ -609,19 +633,13 @@ function ThinkingTimeDetails(props: { timing: TimeSettings }) {
           </tr>
         </thead>
         <tbody>
-          <For
-            each={
-              currentConfig().nameKey === "timeConfigCurrent"
-                ? [...TIME_CONFIGS, currentConfig()]
-                : TIME_CONFIGS
-            }
-          >
+          <For each={TIME_CONFIGS}>
             {(config) => (
               <tr
-                aria-current={config === currentConfig() ? "true" : undefined}
+                aria-current={config === props.selected ? "true" : undefined}
                 class={[
                   "border-t border-border/60",
-                  { "bg-primary/10": config === currentConfig() },
+                  { "bg-primary/10": config === props.selected },
                 ]}
               >
                 <th scope="row" class="px-1 py-1.5 text-left font-medium">
@@ -634,7 +652,7 @@ function ThinkingTimeDetails(props: { timing: TimeSettings }) {
                     </span>
                   </Show>
                 </th>
-                <For each={fields}>
+                <For each={TIME_FIELDS}>
                   {(field) => <td class="px-1 py-1.5">{config[field]}</td>}
                 </For>
               </tr>

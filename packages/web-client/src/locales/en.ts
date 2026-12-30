@@ -116,7 +116,6 @@ export default {
   timeConfigEndless: "Endlessⁱˢʰ",
   timeConfigComparison: "Time presets (seconds)",
   timeConfigPreset: "Preset",
-  timeConfigCurrent: "This room",
   timeConfigEstimateHint: "Below each preset: estimated time per round.",
   estimatedEachRound: "~{{minutes}} min",
   initTotalActionTime: "Initial\npool",

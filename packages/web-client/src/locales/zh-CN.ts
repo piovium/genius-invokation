@@ -113,7 +113,6 @@ export default {
   timeConfigEndless: "≈无尽",
   timeConfigComparison: "各档位时间（秒）",
   timeConfigPreset: "档位",
-  timeConfigCurrent: "本房间",
   timeConfigEstimateHint: "档位下方为预计每回合用时。",
   estimatedEachRound: "约 {{minutes}} 分钟",
   initTotalActionTime: "初始\n总时间",
