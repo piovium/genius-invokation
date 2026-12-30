@@ -128,7 +128,6 @@ export default {
   joiningRoom: "Joining room...",
   room: "Room {{code}}",
   spectateUnavailable: "Spectating disabled",
-  slotAvailable: "Empty slot",
   copyShareCode: "Copy share code",
   pinDeck: "Pin deck",
   pinFailed: "Failed to pin deck",

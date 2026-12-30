@@ -125,7 +125,6 @@ export default {
   joiningRoom: "正在加入房间…",
   room: "房间 {{code}}",
   spectateUnavailable: "不可观战",
-  slotAvailable: "虚位以待",
   copyShareCode: "复制分享码",
   pinDeck: "置顶牌组",
   pinFailed: "置顶失败",

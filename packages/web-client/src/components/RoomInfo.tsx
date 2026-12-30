@@ -55,8 +55,8 @@ export function RoomInfo(props: RoomInfoProps) {
         <Show
           when={!insideRoom() && props.onJoin}
           fallback={
-            <div class="room-side room-left">
-              <span class="room-team italic">{t("slotAvailable")}</span>
+            <div class="room-side room-left" aria-disabled="true">
+              <span class="room-team italic">{t("waitingForOpponent")}</span>
             </div>
           }
         >

@@ -347,7 +347,7 @@ export function RoomDialog(props: RoomDialogProps) {
         </div>
         <div>
           <Show when={editable()}>
-            <div class="flex items-center justify-between mb-1">
+            <div class="flex items-center gap-4 mb-1">
               <h4>{t("thinkingTime")}</h4>
               <span class="text-xs text-slate-500">
                 {t("estimatedEachRound", {
@@ -355,16 +355,12 @@ export function RoomDialog(props: RoomDialogProps) {
                 })}
               </span>
             </div>
-            <div
-              class="grid grid-cols-5 border border-slate-300 rounded-lg overflow-hidden mb-1"
-              role="group"
-              aria-label={t("thinkingTime")}
-            >
+            <div class="btn-group" role="group" aria-label={t("thinkingTime")}>
               <For each={TIME_CONFIGS}>
                 {(config) => (
                   <button
-                    class="room-time-option"
-                    aria-pressed={config === timeConfig() ? "true" : "false"}
+                    class="btn btn-outline data-[active]:btn-solid"
+                    data-active={config === timeConfig()}
                     onClick={() => setTimeConfig(config)}
                   >
                     {t(config.nameKey)}
@@ -373,7 +369,7 @@ export function RoomDialog(props: RoomDialogProps) {
               </For>
             </div>
           </Show>
-          <div class="grid grid-cols-2 text-xs text-slate-600 gap-x-1">
+          <div class="flex flex-col text-xs text-slate-600 gap-x-1">
             <span>
               {t("initTotalActionTime", {
                 seconds: timing().initTotalActionTime,
@@ -546,7 +542,7 @@ function DeckDialog(props: {
   return (
     <dialog
       ref={dialogEl}
-      class="room-deck-dialog"
+      class="room-dialog w-[min(36rem, 95dvw)]"
       aria-label={t("chooseDeck")}
       onClose={() => props.onClose()}
     >
@@ -614,7 +610,7 @@ function ProfileSelect(props: {
   );
   return (
     <select
-      class="appearance-none"
+      class="w-48 input input-outline"
       value={props.selected?.id}
       onChange={(e) => {
         const selected = list().profiles[e.currentTarget.selectedIndex];

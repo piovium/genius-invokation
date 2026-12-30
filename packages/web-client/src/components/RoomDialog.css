@@ -1,5 +1,4 @@
-.room-dialog,
-.room-deck-dialog {
+.room-dialog {
   margin: auto;
   width: min(40rem, 100dvw);
   max-width: none;
@@ -8,10 +7,6 @@
   border-radius: 1rem;
   overflow: hidden;
   box-shadow: 0 1rem 3rem #0f172a30;
-}
-
-.room-deck-dialog {
-  width: min(36rem, 95dvw);
 }
 
 .room-panel {
