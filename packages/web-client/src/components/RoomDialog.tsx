@@ -22,6 +22,7 @@ import {
   For,
   createEffect,
   createMemo,
+  onSettled,
 } from "solid-js";
 import type { Deck } from "@gi-tcg/typings";
 import { makePersisted } from "@solid-primitives/storage";
@@ -182,24 +183,21 @@ export function RoomDialog(props: RoomDialogProps) {
     const auth = status();
     return auth.type === "user" ? String(auth.id) : "guest";
   };
-  const selectedIndex = createMemo(() =>
-    availableDecks().findIndex((deck) => deck.id === lastDecks()[owner()]),
-  );
-  const selectedDeck = () => availableDecks()[selectedIndex()];
+  const selectedDeck = createMemo(() => {
+    const id = lastDecks()[owner()];
+    return availableDecks().find((deck) => deck.id === id);
+  });
   const timing = () => props.joiningRoomInfo?.config ?? timeConfig();
-  const [page, setPage] = createSignal<number | null>(null);
-  const pageSize = 4;
-  const pageCount = () => Math.ceil(availableDecks().length / pageSize);
-  const currentPage = () => Math.max(0, Math.min(page() ?? 0, pageCount() - 1));
-  const pageStart = () => currentPage() * pageSize;
+  const [choosingDeck, setChoosingDeck] = createSignal(false);
   const [entering, setEntering] = createSignal(false);
 
   const updateAvailableDecks = async (
     profileId: string,
+    { type }: ReturnType<typeof status>,
+    guest: DeckInfo[],
     signal?: AbortSignal,
   ) => {
     setLoadingDecks(true);
-    const { type } = status();
     try {
       let decks: DeckInfo[] = [];
       if (type === "user") {
@@ -209,7 +207,6 @@ export function RoomDialog(props: RoomDialogProps) {
         });
         decks = data.data;
       } else if (type === "guest") {
-        const guest = guestDecks();
         const { data } = await axios.post<{ matches: boolean[] }>(
           "decks/filter",
           {
@@ -239,10 +236,10 @@ export function RoomDialog(props: RoomDialogProps) {
 
   createEffect(
     () => [profile()?.id, status(), guestDecks().slice()] as const,
-    ([profileId]) => {
+    ([profileId, auth, guest]) => {
       if (profileId) {
         const controller = new AbortController();
-        void updateAvailableDecks(profileId, controller.signal);
+        void updateAvailableDecks(profileId, auth, guest, controller.signal);
         return () => controller.abort();
       }
     },
@@ -315,15 +312,8 @@ export function RoomDialog(props: RoomDialogProps) {
         }
       }}
       class="room-dialog"
-      onClose={() => setPage(null)}
-      onCancel={(event) => {
-        if (page() !== null) {
-          event.preventDefault();
-          setPage(null);
-        }
-      }}
     >
-      <div class="room-panel" hidden={page() !== null}>
+      <div class="room-panel">
         <h3 class="font-bold text-lg">{t("roomConfig")}</h3>
         <div class="flex items-center gap-3">
           <h4 class="shrink-0">{t("roomProfile")}</h4>
@@ -425,9 +415,8 @@ export function RoomDialog(props: RoomDialogProps) {
             <button
               class="text-primary font-bold hover:underline"
               disabled={loadingDecks() || !availableDecks().length}
-              onClick={() =>
-                setPage(Math.max(0, Math.floor(selectedIndex() / pageSize)))
-              }
+              aria-haspopup="dialog"
+              onClick={() => setChoosingDeck(true)}
             >
               {t("changeDeck")}
             </button>
@@ -520,65 +509,15 @@ export function RoomDialog(props: RoomDialogProps) {
           </button>
         </div>
       </div>
-      <Show when={page() !== null}>
-        <div class="room-panel">
-          <div class="flex items-center gap-3">
-            <button class="btn btn-ghost" onClick={() => setPage(null)}>
-              <i class="i-mdi-arrow-left w-5 h-5" />
-              {t("back")}
-            </button>
-            <h3 class="font-bold text-lg">{t("chooseDeck")}</h3>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <For
-              each={availableDecks().slice(pageStart(), pageStart() + pageSize)}
-              fallback={<p>{t("noDeckForProfile")}</p>}
-            >
-              {(deck) => (
-                <button
-                  class={[
-                    "deck-info-card min-w-0 rounded-xl p-2",
-                    { "ring-2 ring-blue-500": selectedDeck()?.id === deck.id },
-                  ]}
-                  onClick={() => {
-                    setLastDecks((decks) => ({ ...decks, [owner()]: deck.id }));
-                    setPage(null);
-                  }}
-                >
-                  <div class="flex justify-center gap-1">
-                    <For each={deck.characters}>
-                      {(id) => (
-                        <CharacterAvatar id={id} class="room-avatar-icon b-1" />
-                      )}
-                    </For>
-                  </div>
-                  <div class="truncate">{deck.name}</div>
-                </button>
-              )}
-            </For>
-          </div>
-          <Show when={pageCount() > 1}>
-            <div class="flex items-center justify-center gap-3">
-              <button
-                class="btn btn-ghost"
-                aria-label={t("previousPage")}
-                disabled={!currentPage()}
-                onClick={() => setPage(currentPage() - 1)}
-              >
-                <i class="i-mdi-chevron-left w-5 h-5" />
-              </button>
-              {currentPage() + 1} / {pageCount()}
-              <button
-                class="btn btn-ghost"
-                aria-label={t("nextPage")}
-                disabled={currentPage() + 1 >= pageCount()}
-                onClick={() => setPage(currentPage() + 1)}
-              >
-                <i class="i-mdi-chevron-right w-5 h-5" />
-              </button>
-            </div>
-          </Show>
-        </div>
+      <Show when={choosingDeck()}>
+        <DeckDialog
+          decks={availableDecks()}
+          selected={selectedDeck()}
+          onSelect={(deck) =>
+            setLastDecks((decks) => ({ ...decks, [owner()]: deck.id }))
+          }
+          onClose={() => setChoosingDeck(false)}
+        />
       </Show>
       <button
         autofocus
@@ -588,6 +527,65 @@ export function RoomDialog(props: RoomDialogProps) {
       >
         <i class="inline-block h-full w-full i-mdi-window-close" />
       </button>
+    </dialog>
+  );
+}
+
+function DeckDialog(props: {
+  decks: DeckInfo[];
+  selected?: DeckInfo;
+  onSelect: (deck: DeckInfo) => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  let dialogEl!: HTMLDialogElement;
+  onSettled(() => {
+    dialogEl.showModal();
+  });
+
+  return (
+    <dialog
+      ref={dialogEl}
+      class="room-deck-dialog"
+      aria-label={t("chooseDeck")}
+      onClose={() => props.onClose()}
+    >
+      <div class="room-panel max-h-80dvh">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-lg">{t("chooseDeck")}</h3>
+          <button
+            class="h-5 w-5"
+            aria-label={t("cancel")}
+            onClick={() => dialogEl.close()}
+          >
+            <i class="inline-block h-full w-full i-mdi-window-close" />
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 overflow-y-auto overscroll-contain scrollbar-thin-hover p-1">
+          <For each={props.decks} fallback={<p>{t("noDeckForProfile")}</p>}>
+            {(deck) => (
+              <button
+                class="deck-info-card min-w-0 rounded-xl p-2 aria-pressed:ring-2 aria-pressed:ring-blue-500"
+                aria-pressed={props.selected === deck ? "true" : "false"}
+                autofocus={props.selected === deck}
+                onClick={() => {
+                  props.onSelect(deck);
+                  dialogEl.close();
+                }}
+              >
+                <div class="flex justify-center gap-1">
+                  <For each={deck.characters}>
+                    {(id) => (
+                      <CharacterAvatar id={id} class="room-avatar-icon b-1" />
+                    )}
+                  </For>
+                </div>
+                <div class="truncate">{deck.name}</div>
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
     </dialog>
   );
 }
