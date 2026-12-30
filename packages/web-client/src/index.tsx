@@ -20,7 +20,6 @@ import { I18nProvider } from "./i18n";
 
 import "./style.css";
 import "virtual:uno.css";
-import "@una-ui/preset/una.css";
 import "@unocss/reset/tailwind-compat.css";
 
 import axios from "axios";

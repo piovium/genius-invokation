@@ -8,9 +8,9 @@ catalog:
   vite: ^8.0.8
   "@solidjs/vite-plugin": ^3.0.1
   rollup-plugin-node-externals: ^8.0.1
-  unocss: ^66.3.3
-  "@unocss/preset-icons": ^66.3.3
-  "@unocss/reset": ^66.3.3
+  unocss: ^66.15.0
+  "@unocss/preset-icons": ^66.15.0
+  "@unocss/reset": ^66.15.0
   solid-js: ~2.0.1
   "@solidjs/web": ~2.0.1
   execa: ^9.6.1

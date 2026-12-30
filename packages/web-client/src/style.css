@@ -1,6 +1,11 @@
-@unocss;
-
+/* Keep the original page defaults independent of Una UI's global reset. */
 :root {
+  --un-default-border-color: #e7e5e4;
+  --una-primary: from #ca8a04 l c h;
+  color: #0c0a09;
+  background: white;
+  height: 100dvh;
+  font-size: 16px;
   --root-padding-top: env(safe-area-inset-top, 0px);
   --root-padding-bottom: env(safe-area-inset-bottom, 0px);
   --root-padding-left: env(safe-area-inset-left, 0px);
@@ -10,6 +15,45 @@
   /* 抵消部分浏览器的字号缩放 */
   text-size-adjust: none !important;
   -webkit-text-size-adjust: none !important;
+}
+
+button,
+input,
+optgroup,
+select,
+textarea {
+  background-color: transparent;
+}
+
+::selection {
+  background: rgb(202 138 4 / 20%);
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-color: #8885 var(--un-default-border-color);
+}
+
+::-webkit-scrollbar {
+  width: 0.5rem;
+}
+
+::-webkit-scrollbar:horizontal {
+  height: 0.5rem;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--un-default-border-color);
+  border-radius: 0.5rem;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #78716c;
+  border-radius: 0.25rem;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #f5f5f4 !important;
 }
 
 #app {

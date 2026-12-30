@@ -1858,7 +1858,7 @@ export function Chessboard(props: ChessboardProps) {
         <ChessboardBackground color={props.chessboardColor} />
         {/* 3d space */}
         <div
-          class="relative h-full w-full preserve-3d select-none z-1"
+          class="relative h-full w-full transform-3d select-none z-1"
           ref={chessboardElement}
           onClick={onChessboardClick}
           style={{
