@@ -594,7 +594,7 @@ function DeckDialog(props: {
               {t("chooseDeck")}
             </DialogTitle>
           </DialogHeader>
-          <div class="grid grid-cols-2 gap-2 overflow-y-auto overscroll-contain scrollbar-thin-hover p-1">
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2 md:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] overflow-y-auto overscroll-contain scrollbar-thin-hover p-1">
             <For each={props.decks} fallback={<p>{t("noDeckForProfile")}</p>}>
               {(deck) => (
                 <DialogClose
