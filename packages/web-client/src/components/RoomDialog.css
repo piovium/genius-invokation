@@ -24,10 +24,6 @@
 }
 
 .room-action-cards {
-  display: grid;
-  grid-template-columns: repeat(15, minmax(0, 1fr));
-  row-gap: 2px;
-  padding-right: 3%;
 }
 
 .room-action-cards img {

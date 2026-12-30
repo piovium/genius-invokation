@@ -61,46 +61,61 @@ const [lastDecks, setLastDecks] = makePersisted(
   { name: "room-decks", storage: localStorage },
 );
 
-function DeckPreview(props: { deck: Deck }) {
+interface DeckPreviewProps {
+  deck: Deck & { name?: string };
+  name?: string;
+}
+
+function DeckPreview(props: DeckPreviewProps) {
   const { t, assetsManager } = useI18n();
   const [expanded, setExpanded] = createSignal(false);
   return (
     <div class="w-full">
-      <Button
-        variant="ghost"
-        class="h-auto w-full gap-1 px-0 py-1"
+      <button
+        class="bg-white/50 h-auto w-full flex flex-col p-2 rounded-sm"
         aria-label={t("actionCards")}
         aria-expanded={expanded() ? "true" : "false"}
         onClick={() => setExpanded(!expanded())}
       >
-        <For each={props.deck.characters}>
-          {(id) => (
-            <CharacterAvatar
-              id={id}
-              class="size-auto w-[min(24%,3rem)] aspect-square"
-            />
-          )}
-        </For>
-        <i
-          class={[
-            "i-mdi-chevron-down w-5 h-5 shrink-0",
-            { "rotate-180": expanded() },
-          ]}
-        />
-      </Button>
-      <Show when={expanded()}>
-        <div class="room-action-cards">
-          <For each={props.deck.cards}>
+        <span class="mb-1">{props.name || props.deck.name || "\u00a0"}</span>
+        <div class="flex w-full justify-center relative gap-1">
+          <For each={props.deck.characters}>
             {(id) => (
-              <img
-                src={assetsManager().getImageUrlSync(id, { thumbnail: true })}
-                alt={assetsManager().getNameSync(id)}
-                title={assetsManager().getNameSync(id)}
+              <CharacterAvatar
+                id={id}
+                class="size-auto w-[min(24%,3rem)] aspect-square"
               />
             )}
           </For>
+          <i
+            class={[
+              "i-mdi-chevron-down absolute right-0 top-1/2 translate-y--1/2 w-5 h-5 shrink-0 motion-safe:transition-transform motion-safe:duration-200",
+              { "rotate-180": expanded() },
+            ]}
+          />
         </div>
-      </Show>
+        <div
+          class="grid grid-rows-[1fr] aria-hidden:grid-rows-[0fr] aria-hidden:opacity-0 motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200"
+          aria-hidden={expanded() ? "false" : "true"}
+        >
+          <div class="overflow-hidden">
+            <div class="grid grid-cols-15 gap-row-2px pt-1 pb-px pl-px pr-3%">
+              <For each={props.deck.cards}>
+                {(id) => (
+                  <img
+                    class="w-145% max-w-none aspect-ratio-7/12 rounded-[12%] shadow-[0_0_0_1px_white]"
+                    src={assetsManager().getImageUrlSync(id, {
+                      thumbnail: true,
+                    })}
+                    alt={assetsManager().getNameSync(id)}
+                    title={assetsManager().getNameSync(id)}
+                  />
+                )}
+              </For>
+            </div>
+          </div>
+        </div>
+      </button>
     </div>
   );
 }
@@ -205,6 +220,10 @@ export function RoomDialog(props: RoomDialogProps) {
     const auth = status();
     return auth.type === "user" ? String(auth.id) : "guest";
   };
+  const myName = createMemo(() => {
+    const auth = status();
+    return auth.name;
+  });
   const selectedDeck = createMemo(() => {
     const id = lastDecks()[owner()];
     return availableDecks().find((deck) => deck.id === id);
@@ -378,7 +397,7 @@ export function RoomDialog(props: RoomDialogProps) {
                           config === timeConfig() ? "default" : "outline"
                         }
                         size="sm"
-                        class="px-2 lt-md:text-xs lt-sm:px-1"
+                        class="px-2 lt-md:text-xs"
                         aria-pressed={
                           config === timeConfig() ? "true" : "false"
                         }
@@ -411,28 +430,37 @@ export function RoomDialog(props: RoomDialogProps) {
                 </span>
                 <span>{t("actionTime", { seconds: timing().actionTime })}</span>
               </div>
-              <Label for="room-public">{t("publicRoom")}</Label>
-              <Switch
-                id="room-public"
-                checked={
-                  props.joiningRoomInfo
-                    ? !props.joiningRoomInfo.config.private
-                    : isPublic()
-                }
-                onCheckedChange={setIsPublic}
-                disabled={!editable()}
-              />
-              <Label for="room-watchable">{t("watchable")}</Label>
-              <Switch
-                id="room-watchable"
-                checked={props.joiningRoomInfo?.config.watchable ?? watchable()}
-                onCheckedChange={setWatchable}
-                disabled={!editable()}
-              />
+              <div class="contents">
+                <Label for="room-public">{t("publicRoom")}</Label>
+                <Switch
+                  id="room-public"
+                  checked={
+                    props.joiningRoomInfo
+                      ? !props.joiningRoomInfo.config.private
+                      : isPublic()
+                  }
+                  onCheckedChange={setIsPublic}
+                  disabled={!editable()}
+                />
+              </div>
+              <div class="contents">
+                <Label for="room-watchable">{t("watchable")}</Label>
+                <Switch
+                  id="room-watchable"
+                  checked={
+                    props.joiningRoomInfo?.config.watchable ?? watchable()
+                  }
+                  onCheckedChange={setWatchable}
+                  disabled={!editable()}
+                />
+              </div>
             </div>
-            <div class="grid sm:grid-cols-2 sm:grow border-t">
-              <div class="min-w-0 py-2 pr-2 bg-linear-to-tr from-muted/50 to-popover">
-                <div class="flex justify-between items-center mb-2">
+            <div class="grid sm:grid-cols-2 sm:grow gap-3">
+              <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-br from-#ffcd5a80 via-65% via-transparent">
+                <span class="mb-2 truncate text-sm text-muted-foreground">
+                  {myName() || t("me")}
+                </span>
+                <div class="flex justify-between items-center h-8 mb-2">
                   <h4 class="font-medium">{t("myBattleDeck")}</h4>
                   <DeckDialog
                     loading={loadingDecks()}
@@ -457,7 +485,6 @@ export function RoomDialog(props: RoomDialogProps) {
                 >
                   <Show
                     when={selectedDeck()}
-                    keyed
                     fallback={
                       <p class="text-sm text-muted-foreground">
                         {availableDecks().length
@@ -466,26 +493,15 @@ export function RoomDialog(props: RoomDialogProps) {
                       </p>
                     }
                   >
-                    {(deck) => (
-                      <>
-                        <p
-                          class="truncate text-sm text-muted-foreground"
-                          title={deck.name}
-                        >
-                          {deck.name}
-                        </p>
-                        <DeckPreview deck={deck} />
-                      </>
-                    )}
+                    {(deck) => <DeckPreview deck={deck()} name={deck().name} />}
                   </Show>
                 </Show>
               </div>
-              <div class="min-w-0 py-2 lt-sm:border-t sm:border-l sm:pl-2">
+              <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-br from-#a6cdff80 via-65% via-transparent">
                 <Show
                   when={props.joiningRoomInfo?.players[0]}
                   fallback={
                     <>
-                      <h4 class="font-medium mb-2">{t("opponentSettings")}</h4>
                       <Label class="mb-3">
                         {t("allowGuestJoin")}
                         <Switch
@@ -499,17 +515,17 @@ export function RoomDialog(props: RoomDialogProps) {
                 >
                   {(player) => (
                     <>
-                      <h4 class="font-medium mb-2 flex items-center h-8">
+                      <span class="mb-2 truncate text-sm text-muted-foreground">
+                        {player().name}
+                      </span>
+                      <h4 class="font-medium mb-2 h-8 flex items-center h-8">
                         {t("opponentDeck")}
                       </h4>
-                      <p class="truncate text-sm text-muted-foreground">
-                        {player().name}
-                      </p>
                       <DeckPreview deck={player().deck} />
                     </>
                   )}
                 </Show>
-                <Show when={editable() ? allowGuest() : guestInfo()}>
+                <Show when={editable() && allowGuest()}>
                   <Alert role="note">
                     <AlertDescription>
                       {t("guestRecordWarning", {
