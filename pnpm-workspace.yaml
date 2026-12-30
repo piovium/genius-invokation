@@ -40,6 +40,7 @@ overrides:
 
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: patches/puppeteer-screen-recorder@3.0.6.patch
+  unocss-preset-shadcn: patches/unocss-preset-shadcn.patch
 
 minimumReleaseAgeExclude:
   - "@gi-tcg/*"

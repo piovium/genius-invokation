@@ -23,7 +23,6 @@
     "@solidjs/web": "catalog:",
     "@ui-sdk/core": "0.1.0-beta.25",
     "@ui-sdk/solid": "0.1.0-beta.25",
-    "@una-ui/preset": "1.0.0-alpha.27",
     "@unocss/reset": "catalog:",
     "axios": "catalog:",
     "class-variance-authority": "^0.7.1",
@@ -32,8 +31,7 @@
     "dayjs": "^1.11.13",
     "p-limit": "^7.3.0",
     "solid-js": "catalog:",
-    "tailwind-merge": "^3.7.3",
-    "tw-animate-css": "^1.5.0"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@babel/core": "^7.24.4",
@@ -47,7 +45,6 @@
     "@unocss/preset-icons": "catalog:",
     "dotenv": "^17.4.2",
     "solidui-cli": "^1.0.2",
-    "tailwindcss": "^4.3.5",
     "typescript": "catalog:",
     "unocss": "catalog:",
     "unocss-preset-animations": "^1.3.0",

@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Badge } from "#solid-ui/components/ui/badge";
+import { Button } from "#solid-ui/components/ui/button";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import { onSettled, Show } from "solid-js";
@@ -24,7 +26,7 @@ import { getErrorMessage } from "../utils";
 dayjs.extend(relativeTime);
 
 export interface GameInfoProps {
-  gameId: number;
+  id: number;
   createdAt: string;
   winnerId: number | null;
 }
@@ -38,12 +40,12 @@ export function GameInfo(props: GameInfoProps) {
 
   const downloadLog = async () => {
     try {
-      const { data } = await axios.get(`games/${props.gameId}`);
+      const { data } = await axios.get(`games/${props.id}`);
       const blob = new Blob([data.data], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `gameLog-${props.gameId}.json`;
+      a.download = `gameLog-${props.id}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -60,17 +62,15 @@ export function GameInfo(props: GameInfoProps) {
       <div class="w-24" title={props.createdAt}>
         {dayjs(props.createdAt).fromNow()}
       </div>
-      <div class="text-lg">
-        <Show
-          when={status()?.id === props.winnerId}
-          fallback={<div class="text-red-400">{t("defeat")}</div>}
-        >
-          <div class="text-green-400">{t("victory")}</div>
-        </Show>
-      </div>
-      <button class="btn btn-outline" onClick={downloadLog}>
+      <Show
+        when={status()?.id === props.winnerId}
+        fallback={<Badge variant="destructive">{t("defeat")}</Badge>}
+      >
+        <Badge>{t("victory")}</Badge>
+      </Show>
+      <Button variant="outline" onClick={downloadLog}>
         {t("downloadLog")}
-      </button>
+      </Button>
     </div>
   );
 }

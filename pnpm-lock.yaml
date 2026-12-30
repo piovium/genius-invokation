@@ -251,6 +251,7 @@ packageExtensionsChecksum: sha256-6r6scfoC4qve4CZBkT4xKCcXZSI5fI8SqhAx7qMQ1sM=
 
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: 6cbd641eee294ce41aa766152d68847dba2aea1ad1b1f3c408d4a037142da208
+  unocss-preset-shadcn: 2074a320983f0422311e6bb15d0cd79ae9159eccbf85caeee6c1b57f691516e2
 
 importers:
 
@@ -1011,9 +1012,6 @@ importers:
       '@ui-sdk/solid':
         specifier: 0.1.0-beta.25
         version: 0.1.0-beta.25(@solidjs/web@2.0.1(solid-js@2.0.1))(@ui-sdk/core@0.1.0-beta.25)(solid-js@2.0.1)
-      '@una-ui/preset':
-        specifier: 1.0.0-alpha.27
-        version: 1.0.0-alpha.27(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
       '@unocss/reset':
         specifier: 'catalog:'
         version: 66.15.0
@@ -1041,9 +1039,6 @@ importers:
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3
-      tw-animate-css:
-        specifier: ^1.5.0
-        version: 1.5.0
     devDependencies:
       '@babel/core':
         specifier: ^7.24.4
@@ -1078,9 +1073,6 @@ importers:
       solidui-cli:
         specifier: ^1.0.2
         version: 1.0.2
-      tailwindcss:
-        specifier: ^4.3.5
-        version: 4.3.5
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1092,7 +1084,7 @@ importers:
         version: 1.3.0(@unocss/preset-wind3@66.15.0)(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       unocss-preset-shadcn:
         specifier: ^1.0.1
-        version: 1.0.1(unocss-preset-animations@1.3.0(@unocss/preset-wind3@66.15.0)(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 1.0.1(patch_hash=2074a320983f0422311e6bb15d0cd79ae9159eccbf85caeee6c1b57f691516e2)(unocss-preset-animations@1.3.0(@unocss/preset-wind3@66.15.0)(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       vite:
         specifier: 'catalog:'
         version: 8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
@@ -3762,9 +3754,6 @@ packages:
       '@ui-sdk/core': ^0.1.0-beta.25
       solid-js: ^2.0.0
 
-  '@una-ui/preset@1.0.0-alpha.27':
-    resolution: {integrity: sha512-GtnNmagqbFbuaoJcN9Pg2hTumL1iHRkKP+hqxBQOIXd9fuyIsWGcvbcT2mU+ih4CSHRD8JiGkVyqmxJietSvTg==}
-
   '@unocss/autocomplete@66.15.0':
     resolution: {integrity: sha512-FRSTFQoroairygo9bSUYILKEmDwMw0COZut8Uk+90ZFbHHjY60qPGMZ40B9WhKBZPrK23xnuBqWTE/2ZUqEwYA==}
 
@@ -5947,9 +5936,6 @@ packages:
   tailwind-merge@3.7.3:
     resolution: {integrity: sha512-mso1nJGehpi+6B8vjy21KqSBRiH07O2gTohSaf7TjbNTYRtT8CHqKJ+6IykDEhfE8e1UpKX7Cx5WjL3QI7jbrQ==}
 
-  tailwindcss@4.3.5:
-    resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
-
   tar-fs@2.1.1:
     resolution: {integrity: sha512-V0r2Y9scmbDRLCNex/+hYzvp/zyYjvFbHPNgVTKfQvVrb6guiE/fxP+XblDNR011utopbkex2nM4dHNV6GDsng==}
 
@@ -6079,9 +6065,6 @@ packages:
         optional: true
       typescript:
         optional: true
-
-  tw-animate-css@1.5.0:
-    resolution: {integrity: sha512-t3zACF31P7/cJrlEHJH+aDuUQi36PoSWOlzZ4Purw+omgPcLBFOxa50ZCnflMVvcHPNajI7C/UGE1u6e/cRzWA==}
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
@@ -9204,26 +9187,6 @@ snapshots:
       '@ui-sdk/core': 0.1.0-beta.25
       solid-js: 2.0.1
 
-  '@una-ui/preset@1.0.0-alpha.27(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))':
-    dependencies:
-      '@unocss/core': 66.15.0
-      '@unocss/preset-mini': 66.15.0
-      '@unocss/preset-uno': 66.15.0
-      '@unocss/preset-wind4': 66.15.0
-      unocss: 66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
-    transitivePeerDependencies:
-      - '@devframes/agentic'
-      - '@oxc-project/types'
-      - '@unocss/astro'
-      - '@unocss/postcss'
-      - '@unocss/webpack'
-      - cac
-      - ocache
-      - rolldown
-      - rollup
-      - srvx
-      - vite
-
   '@unocss/autocomplete@66.15.0':
     dependencies:
       '@unocss/core': 66.15.0
@@ -11377,8 +11340,6 @@ snapshots:
 
   tailwind-merge@3.7.3: {}
 
-  tailwindcss@4.3.5: {}
-
   tar-fs@2.1.1:
     dependencies:
       chownr: 1.1.4
@@ -11517,8 +11478,6 @@ snapshots:
       - tsx
       - yaml
 
-  tw-animate-css@1.5.0: {}
-
   type-check@0.4.0:
     dependencies:
       prelude-ls: 1.2.1
@@ -11598,7 +11557,7 @@ snapshots:
     optionalDependencies:
       '@unocss/preset-wind3': 66.15.0
 
-  unocss-preset-shadcn@1.0.1(unocss-preset-animations@1.3.0(@unocss/preset-wind3@66.15.0)(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))):
+  unocss-preset-shadcn@1.0.1(patch_hash=2074a320983f0422311e6bb15d0cd79ae9159eccbf85caeee6c1b57f691516e2)(unocss-preset-animations@1.3.0(@unocss/preset-wind3@66.15.0)(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))):
     dependencies:
       unocss: 66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
       unocss-preset-animations: 1.3.0(@unocss/preset-wind3@66.15.0)(unocss@66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))

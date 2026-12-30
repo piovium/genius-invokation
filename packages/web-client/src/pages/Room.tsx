@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Alert } from "#solid-ui/components/ui/alert";
+import { Button, buttonVariants } from "#solid-ui/components/ui/button";
+import { Toggle } from "#solid-ui/components/ui/toggle";
 import { paths } from "../router";
-import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
+import { useParams, useSearchParams } from "@solidjs/router";
 import { Layout } from "../layouts/Layout";
 import {
   PlayerInfo,
@@ -35,7 +38,6 @@ import {
   Switch,
   Match,
   Component,
-  createUniqueId,
 } from "solid-js";
 import axios, { AxiosError } from "axios";
 import "@gi-tcg/web-ui-core/style.css";
@@ -66,7 +68,7 @@ interface InitializedPayload {
   who: 0 | 1;
   config: {
     watchable: boolean;
-  };
+  } | null;
   myPlayerInfo: PlayerInfo;
   oppPlayerInfo: PlayerInfo;
 }
@@ -81,6 +83,14 @@ interface ActionRequestPayload {
   timer: RpcTimer;
   request: string;
 }
+
+type RoomEvent =
+  | ({ type: "initialized" } & InitializedPayload)
+  | { type: "notification"; data: string }
+  | { type: "rpc"; data: ActionRequestPayload | null }
+  | { type: "oppRpc"; oppTimer: RpcTimer | null }
+  | { type: "error"; message: string }
+  | { type: "waiting" | "ping" };
 
 const SSE_RECONNECT_TIMEOUT = 30 * 1000;
 
@@ -209,8 +219,7 @@ function RoomSession(props: {
 }) {
   const owner = getOwner();
   const { t, assetsManager, locale } = useI18n();
-  const checkboxId = createUniqueId();
-  const navigate = useNavigate();
+  const [showInfo, setShowInfo] = createSignal(false);
   const id = () => roomCodeToId(props.code);
   const { status } = useAuth();
   const [playerIo, setPlayerIo] = createSignal<WebUiPlayerIO>();
@@ -234,7 +243,9 @@ function RoomSession(props: {
       if (response?.data instanceof ReadableStream) {
         try {
           response.data = await new Response(response.data).json();
-        } catch {}
+        } catch {
+          // Keep the HTTP error if the stream contains no JSON message.
+        }
         const message = getErrorMessage(e);
         if (initialized()) {
           alert(message);
@@ -252,9 +263,7 @@ function RoomSession(props: {
     const profile = await fetchProfile(payload.profile);
     const onGiveUp = async () => {
       try {
-        const { data } = await axios.post(
-          `rooms/${id()}/players/${props.playerId}/giveUp`,
-        );
+        await axios.post(`rooms/${id()}/players/${props.playerId}/giveUp`);
       } catch (e) {
         if (e instanceof AxiosError) {
           alert(getErrorMessage(e));
@@ -263,12 +272,13 @@ function RoomSession(props: {
       }
     };
     if (!playerIo()) {
+      const disableAction = !props.action;
       const [io, Ui] = runWithOwner(owner, () =>
         createClient(payload.who, {
           assetsManager: () => assetsManager(profile),
           locale,
           onGiveUp,
-          disableAction: !props.action,
+          disableAction,
         }),
       );
       setChessboard(() => Ui);
@@ -311,7 +321,7 @@ function RoomSession(props: {
       return;
     }
     try {
-      const { data } = await axios.delete(`rooms/${id()}`);
+      await axios.delete(`rooms/${id()}`);
       history.back();
     } catch (e) {
       if (e instanceof AxiosError) {
@@ -362,19 +372,21 @@ function RoomSession(props: {
     axios.get<{ status: string }>(`rooms/${id()}`).then(({ data }) => data),
   );
   const loadingNotice = () => (
-    <div class="mb-3 alert alert-outline-info">{t("roomLoading")}</div>
+    <Alert class="mb-3" role="status">
+      {t("roomLoading")}
+    </Alert>
   );
 
   const [fetchMyNotification, abortMyNotification] = createReconnectSse(
     () => `rooms/${id()}/players/${props.playerId}/notification`,
-    async (payload: any) => {
+    async (payload: RoomEvent) => {
       setLoading(false);
       switch (payload.type) {
         case "initialized": {
           await initializeClient(payload);
           setFailed(null);
           setInitialized(payload);
-          if (payload?.config?.watchable && allowWatchOpp()) {
+          if (payload.config?.watchable && allowWatchOpp()) {
             setObserverMode(true);
           }
           break;
@@ -389,7 +401,7 @@ function RoomSession(props: {
           break;
         }
         case "rpc": {
-          const rpc: ActionRequestPayload | null = payload.data;
+          const rpc = payload.data;
           if (rpc) {
             onActionRequested(rpc);
           } else {
@@ -419,7 +431,7 @@ function RoomSession(props: {
 
   const [fetchOppNotification, abortOppNotification] = createReconnectSse(
     () => `rooms/${id()}/players/${getOppPlayerId()}/notification`,
-    (payload: any) => {
+    (payload: RoomEvent) => {
       switch (payload.type) {
         case "initialized": {
           const myPlayerIo = playerIo();
@@ -435,7 +447,7 @@ function RoomSession(props: {
           break;
         }
         case "rpc": {
-          const rpc: ActionRequestPayload | null = payload.data;
+          const rpc = payload.data;
           if (rpc) {
             const request = RpcRequest.decode(base64Decode(rpc.request));
             oppPlayerIo()
@@ -509,120 +521,128 @@ function RoomSession(props: {
     };
   });
 
+  const mobileBoard = () => mobile() && !!chessboard();
   const RoomLayout = dynamic(() =>
-    mobile() && !!chessboard() ? MobileChessboardLayout : Layout,
+    mobileBoard() ? MobileChessboardLayout : Layout,
   );
   const Chessboard = dynamic(chessboard);
   return (
     <RoomLayout>
       <div
         class="p-0 data-[mobile]:h-100dvh data-[mobile]:overflow-clip container mx-auto flex flex-col group max-w-[calc((100dvh-13.5rem)*160/81)]"
-        data-mobile={!!(mobile() && chessboard())}
+        data-mobile={mobileBoard() || void 0}
       >
-        <div class="group-data-[mobile]:fixed top-0 right-0 z-100 group-data-[mobile]:translate-x-100% group-data-[mobile]:rotate-90 transform-origin-top-left flex group-data-[mobile]:flex-col flex-row group-data-[mobile]:items-start items-center has-[:where(.visibility-control:checked)]:bg-white group-data-[mobile]:pl-[calc(var(--root-padding-top)+1rem)] group-data-[mobile]:p-4 rounded-br-2xl">
-          <input
-            hidden
-            type="checkbox"
-            class="peer visibility-control"
-            id={checkboxId}
-          />
-          <label
-            for={checkboxId}
-            class="hidden ml-4 mb-3 group-data-[mobile]:inline-flex btn btn-soft-primary peer-checked:btn-solid-primary text-primary peer-checked:text-white text-1.2rem h-8 w-8 p-0 items-center justify-center opacity-50 peer-checked:opacity-100"
-          >
-            <i class="i-mdi-info" />
-          </label>
-          <div class="flex-grow group-data-[mobile]:hidden group-data-[mobile]:peer-checked:flex flex flex-row group-data-[mobile]:flex-col flex-wrap items-center justify-between mb-3">
-            <div class="flex flex-row flex-wrap gap-3 items-center">
-              <h2 class="text-2xl font-bold flex-shrink-0">
-                {t("roomNumber", { code: props.code })}
-              </h2>
-              <Show when={!loading() && !failed() && !initialized()}>
-                <button class="btn btn-outline-red" onClick={deleteRoom}>
-                  <i class="i-mdi-delete" />
-                </button>
-              </Show>
-              <Show when={initialized()?.config.watchable}>
-                <Show when={allowWatchOpp()}>
-                  <button
-                    class="btn btn-outline-primary"
-                    onClick={() => setObserverMode((v) => !v)}
+        <div
+          class="group-data-[mobile]:fixed top-0 right-0 z-100 group-data-[mobile]:translate-x-100% group-data-[mobile]:rotate-90 transform-origin-top-left flex group-data-[mobile]:flex-col flex-row group-data-[mobile]:items-start items-center group-data-[mobile]:pl-[calc(var(--root-padding-top)+1rem)] group-data-[mobile]:p-4 rounded-br-2xl data-[expanded]:bg-background"
+          data-expanded={showInfo() || void 0}
+        >
+          <Show when={mobileBoard()}>
+            <Toggle
+              variant="outline"
+              class="mb-3 bg-background"
+              aria-label={t("roomInfo")}
+              pressed={showInfo()}
+              onPressedChange={setShowInfo}
+            >
+              <i class="i-mdi-info" />
+            </Toggle>
+          </Show>
+          <Show when={!mobileBoard() || showInfo()}>
+            <div class="flex-grow flex flex-row group-data-[mobile]:flex-col flex-wrap items-center justify-between mb-3">
+              <div class="flex flex-row flex-wrap gap-3 items-center">
+                <h2 class="text-2xl font-bold flex-shrink-0">
+                  {t("roomNumber", { code: props.code })}
+                </h2>
+                <Show when={!loading() && !failed() && !initialized()}>
+                  <Button
+                    variant="destructive"
+                    size="icon"
+                    aria-label={t("deleteRoom")}
+                    onClick={deleteRoom}
                   >
-                    <i class="i-mdi-video-switch-outline" />
-                    <span>
-                      {t(
-                        `enter${observerMode() ? "PlayerView" : "ObserverMode"}`,
-                      )}
-                    </span>
-                  </button>
+                    <i class="i-mdi-delete" />
+                  </Button>
                 </Show>
-              </Show>
-            </div>
-            <div>
-              <Show when={initialized()}>
-                {(payload) => (
-                  <div class="flex group-data-[mobile]:flex-col flex-row items-center">
-                    <div>
+                <Show when={initialized()?.config?.watchable}>
+                  <Show when={allowWatchOpp()}>
+                    <Button
+                      variant="outline"
+                      onClick={() => setObserverMode((v) => !v)}
+                    >
+                      <i class="i-mdi-video-switch-outline" />
                       <span>
-                        {payload().myPlayerInfo.name}
-                        {props.action ? t("meLabel") : t("spectatingLabel")}
+                        {t(
+                          `enter${observerMode() ? "PlayerView" : "ObserverMode"}`,
+                        )}
                       </span>
-                      <span class="font-bold"> VS </span>
-                      <span>{payload().oppPlayerInfo.name}</span>
+                    </Button>
+                  </Show>
+                </Show>
+              </div>
+              <div>
+                <Show when={initialized()}>
+                  {(payload) => (
+                    <div class="flex group-data-[mobile]:flex-col flex-row items-center">
+                      <div>
+                        <span>
+                          {payload().myPlayerInfo.name}
+                          {props.action ? t("meLabel") : t("spectatingLabel")}
+                        </span>
+                        <span class="font-bold"> VS </span>
+                        <span>{payload().oppPlayerInfo.name}</span>
+                      </div>
+                      <span class="group-data-[mobile]:hidden">，</span>
+                      <span>
+                        {payload().who === 0
+                          ? t("youAreFirst")
+                          : t("youAreSecond")}
+                      </span>
                     </div>
-                    <span class="group-data-[mobile]:hidden">，</span>
-                    <span>
-                      {payload().who === 0
-                        ? t("youAreFirst")
-                        : t("youAreSecond")}
-                    </span>
-                  </div>
-                )}
-              </Show>
+                  )}
+                </Show>
+              </div>
             </div>
-          </div>
-          <button
-            class="hidden group-data-[mobile]:peer-checked:inline-flex btn btn-outline-blue whitespace-normal text-center leading-tight min-h-10 px-4 py-2"
-            onClick={() => {
-              navigate(paths());
-            }}
-          >
-            <i class="i-mdi-home" />
-            {t("backHome")}
-          </button>
+            <Show when={mobileBoard()}>
+              <a href={paths()} class={buttonVariants({ variant: "outline" })}>
+                <i class="i-mdi-home" />
+                {t("backHome")}
+              </a>
+            </Show>
+          </Show>
         </div>
         <Show when={!loading()} fallback={loadingNotice()}>
           <Errored
             fallback={(err) => (
-              <div class="mb-3 alert alert-outline-error">
+              <Alert class="mb-3" variant="destructive">
                 {t("roomLoadFailed", {
                   message: failed() ?? getErrorMessage(err()),
                 })}
-              </div>
+              </Alert>
             )}
           >
             <Loading fallback={loadingNotice()}>
               <Switch>
                 <Match when={failed()}>
-                  <div class="mb-3 alert alert-outline-error">
+                  <Alert class="mb-3" variant="destructive">
                     {t("roomLoadFailed", { message: failed() ?? "" })}
-                  </div>
+                  </Alert>
                 </Match>
                 <Match when={!initialized() && roomInfo().status === "waiting"}>
-                  <div class="mb-3 alert alert-outline-info">
+                  <Alert class="mb-3" role="status">
                     {t("waitingForOpponent")}
-                  </div>
+                  </Alert>
                 </Match>
                 <Match when={roomInfo().status === "finished"}>
-                  <div class="mb-3 alert alert-outline-info">
+                  <Alert class="mb-3" role="status">
                     {t("roomFinished")}
-                    <button
-                      class="btn btn-soft-info whitespace-normal text-center leading-tight min-h-10 px-4 py-2"
+                    <Button
+                      variant="outline"
+                      class="w-fit"
                       onClick={downloadGameLog}
                     >
                       {t("downloadLog")}
-                    </button>
-                  </div>
+                    </Button>
+                  </Alert>
                 </Match>
               </Switch>
             </Loading>
@@ -640,28 +660,13 @@ function RoomSession(props: {
                 myPlayerInfo={getClientPlayerInfo(payload().myPlayerInfo)}
                 oppPlayerInfo={getClientPlayerInfo(payload().oppPlayerInfo)}
                 gameEndExtra={
-                  <div class="flex justify-center gap-20 mt-10">
-                    <div class="flex flex-col justify-start w-36 h-30">
-                      <button
-                        class="px-4 py-1 w-36 h-10 mt-20 font-bold font-size-4.5 text-yellow-800 bg-yellow-50 rounded-full border-yellow-800 b-2 active:bg-yellow-800 active:text-yellow-200 hover:shadow-[inset_0_0_16px_white] hover:border-white"
-                        onClick={downloadGameLog}
-                      >
-                        {t("downloadLog")}
-                      </button>
-                      {/* <Show when={logtimer}>
-                        <span class="text-white/60 text-3">{logtimer}后到期</span>
-                      </Show> */}
-                    </div>
-                    <div class="flex flex-col justify-start w-36 h-30">
-                      <button
-                        class="px-4 py-1 w-36 h-10 mt-20 font-bold font-size-4.5 text-yellow-800 bg-yellow-50 rounded-full border-yellow-800 b-2 active:bg-yellow-800 active:text-yellow-200 hover:shadow-[inset_0_0_16px_white] hover:border-white"
-                        onClick={() => {
-                          navigate(paths());
-                        }}
-                      >
-                        {t("backHome")}
-                      </button>
-                    </div>
+                  <div class="flex justify-center gap-4 mt-10">
+                    <Button variant="outline" onClick={downloadGameLog}>
+                      {t("downloadLog")}
+                    </Button>
+                    <a href={paths()} class={buttonVariants()}>
+                      {t("backHome")}
+                    </a>
                   </div>
                 }
                 spectatorMode={observerMode()}

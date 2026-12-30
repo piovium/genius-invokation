@@ -15,6 +15,7 @@
 
 import { Router } from "./router";
 import {
+  Loading,
   createContext,
   createSignal,
   onSettled,
@@ -60,7 +61,9 @@ function App() {
 
   return (
     <MobileContext value={mobile}>
-      <Router />
+      <Loading>
+        <Router />
+      </Loading>
     </MobileContext>
   );
 }

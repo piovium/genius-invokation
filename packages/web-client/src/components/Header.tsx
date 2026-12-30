@@ -13,6 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Avatar, AvatarImage } from "#solid-ui/components/ui/avatar";
+import { Badge } from "#solid-ui/components/ui/badge";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "#solid-ui/components/ui/native-select";
 import { paths } from "../router";
 import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
@@ -22,6 +28,7 @@ import Title from "./Title.svg";
 import LanguageIcon from "./Language.svg";
 import { useAuth } from "../auth";
 import { Locale, useI18n } from "../i18n";
+import { Button } from "#solid-ui/components/ui/button";
 
 const USE_LOGO = true;
 
@@ -30,52 +37,53 @@ export function Header() {
   const { status, logout, avatarUrl } = useAuth();
   const { t, locale, setLocale } = useI18n();
   return (
-    <header class="fixed top-0 left-0 w-100dvw flex flex-row h-[calc(3rem+var(--root-padding-top))] md:h-[calc(4rem+var(--root-padding-top))] pt-[var(--root-padding-top)] bg-white z-200 px-4 shadow-md items-center gap-2">
-      <img src={Logo} class="h-10 md:h-12" />
-      <div class="flex-grow flex flex-col md:flex-row items-start md:items-end gap-1 md:gap-2">
-        <h1 class="text-xl line-height-none font-bold">
+    <header class="fixed top-0 left-0 w-100dvw flex flex-row h-[calc(3rem+var(--root-padding-top))] md:h-[calc(4rem+var(--root-padding-top))] pt-[var(--root-padding-top)] bg-background z-40 px-4 shadow-md items-center gap-2">
+      <img src={Logo} alt="" class="h-10 md:h-12" />
+      <div class="min-w-0 flex-grow flex flex-col md:flex-row items-start md:items-end gap-1 md:gap-2">
+        <h1 class="max-w-full text-xl line-height-none font-bold">
           <a href={paths()}>
             <Show when={USE_LOGO} fallback={t("platformTitle")}>
-              <img src={Title} class="h-5 md:h-6" alt={t("platformLogoAlt")} />
+              <img
+                src={Title}
+                class="h-5 md:h-6 object-contain"
+                alt={t("platformLogoAlt")}
+              />
             </Show>
           </a>
         </h1>
-        <div class="flex flex-row gap-2">
-          <Show when={IS_BETA}>
-            <span class="text-8px md:text-10px badge badge-soft-error">
-              {t("includeUnreleasedData")}
-            </span>
-          </Show>
-        </div>
+        <Show when={IS_BETA}>
+          <Badge variant="destructive" class="max-w-full truncate">
+            {t("includeUnreleasedData")}
+          </Badge>
+        </Show>
       </div>
-      <div class="flex flex-row items-center relative">
-        <select
-          class="select h-8 text-xs border rounded-full pl-7 py-1 bg-white"
-          value={locale()}
-          onChange={(e) => setLocale(e.currentTarget.value as Locale)}
-          aria-label={t("languageLabel")}
-        >
-          <option value="zh-CN">{t("languageChinese")}</option>
-          <option value="en">{t("languageEnglish")}</option>
-        </select>
-        <img
-          src={LanguageIcon}
-          class="absolute h-6 -translate-x-50% left-4"
-          alt={t("languageLabel")}
-        />
-      </div>
+      <img src={LanguageIcon} class="hidden sm:block size-6" alt="" />
+      <NativeSelect
+        size="sm"
+        value={locale()}
+        onChange={(e) => setLocale(e.currentTarget.value as Locale)}
+        aria-label={t("languageLabel")}
+      >
+        <NativeSelectOption value="zh-CN">
+          {t("languageChinese")}
+        </NativeSelectOption>
+        <NativeSelectOption value="en">
+          {t("languageEnglish")}
+        </NativeSelectOption>
+      </NativeSelect>
       <Show when={status().type !== "notLogin"}>
         <a
           href={paths.user(
             status().type === "guest" ? "guest" : String(status().id),
           )}
         >
-          <div class="rounded-full w-10 h-10 md:w-12 md:h-12 b-solid b-1 b-gray-200 flex items-center justify-center">
-            <img src={avatarUrl()} class="w-85% h-85% [clip-path:circle()]" />
-          </div>
+          <Avatar>
+            <AvatarImage src={avatarUrl()} alt={t("profile")} />
+          </Avatar>
         </a>
-        <button
-          class="btn btn-outline-red"
+        <Button
+          aria-label={t("logout")}
+          variant="destructive"
           onClick={() => {
             logout();
             navigate(paths());
@@ -83,7 +91,7 @@ export function Header() {
         >
           <i class="i-mdi-logout" />
           <span class="hidden sm:inline">{t("logout")}</span>
-        </button>
+        </Button>
       </Show>
     </header>
   );

@@ -13,13 +13,16 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Avatar, AvatarImage } from "#solid-ui/components/ui/avatar";
+import { Button, buttonVariants } from "#solid-ui/components/ui/button";
+import { Dialog, DialogTrigger } from "#solid-ui/components/ui/dialog";
+import { Separator } from "#solid-ui/components/ui/separator";
 import { paths } from "../router";
 import { createMemo, Loading, Errored, For, Show } from "solid-js";
 import axios from "axios";
-import { GameInfo } from "./GameInfo";
+import { GameInfo, type GameInfoProps } from "./GameInfo";
 import { ChessboardColor } from "./ChessboardColor";
 import { useI18n } from "../i18n";
-import { Portal } from "@solidjs/web";
 import { AvatarSelector } from "./AvatarSelector";
 import { useAuth } from "../auth";
 import { TextFieldEdit } from "./TextFieldEdit";
@@ -36,12 +39,11 @@ export interface UserInfoProps {
 export function UserInfo(props: UserInfoProps) {
   const { t } = useI18n();
   const games = createMemo(() =>
-    axios.get<{ data: any[] }>(`games/mine`).then((res) => res.data),
+    axios
+      .get<{ data: { game: GameInfoProps }[] }>("games/mine")
+      .then((res) => res.data),
   );
 
-  let avatarSelectorEl: HTMLDialogElement | undefined;
-
-  // Nickname editing state
   const { updateInfo } = useAuth();
 
   const saveName = async (newName: string) => {
@@ -63,31 +65,30 @@ export function UserInfo(props: UserInfoProps) {
   return (
     <div class="flex flex-col md:flex-row container gap-4 px-2 h-full md:overflow-y-auto">
       <div class="flex flex-col w-full md:w-45 justify-start items-center">
-        <div class="relative rounded-full w-40 h-40 b-solid b-1 b-gray-200 flex items-center justify-center">
-          <img
-            src={props.avatarUrl}
-            class="w-36 h-36 object-cover rounded-full"
-          />
+        <div class="relative">
+          <Avatar class="size-36">
+            <AvatarImage src={props.avatarUrl} alt={props.name} />
+          </Avatar>
           <Show
             when={props.editable && props.type === "guest" && props.avatarUrl}
           >
             {(avatarUrl) => (
-              <>
-                <button
-                  class="absolute top-28 right-2 btn btn-ghost bg-white h-10 w-10 p-1 rounded-full shadow-md"
-                  onClick={() => avatarSelectorEl?.showModal()}
-                  title={t("selectAvatar")}
+              <Dialog>
+                <DialogTrigger
+                  aria-label={t("selectAvatar")}
+                  render={(part) => (
+                    <Button
+                      {...part}
+                      variant="outline"
+                      size="icon"
+                      class="absolute bottom-0 right-0 rounded-full"
+                    />
+                  )}
                 >
-                  <i class="i-mdi-camera h-6 w-6" />
-                </button>
-                <Portal>
-                  <AvatarSelector
-                    ref={avatarSelectorEl!}
-                    value={avatarUrl()}
-                    onChange={setAvatarUrl}
-                  />
-                </Portal>
-              </>
+                  <i class="i-mdi-camera" />
+                </DialogTrigger>
+                <AvatarSelector value={avatarUrl()} onChange={setAvatarUrl} />
+              </Dialog>
             )}
           </Show>
         </div>
@@ -97,27 +98,28 @@ export function UserInfo(props: UserInfoProps) {
         <div class="flex items-end gap-2 mb-5">
           <span class="text-gray-400 text-sm font-300">{props.idText}</span>
         </div>
-        <dl class="flex flex-row gap-4 items-center">
+        <dl class="flex max-w-full gap-4 items-center">
           <dt class="font-bold text-nowrap">{t("nickname")}</dt>
-          <dd class="flex flex-row gap-4 items-center h-8">
+          <dd class="flex min-w-0 items-center">
             <TextFieldEdit
               disable={!props.editable}
               value={props.name || ""}
-              saveText={t("save")}
-              cancelText={t("cancel")}
+              label={t("nickname")}
               placeholder={t("guestNamePlaceholder")}
               onSave={saveName}
             />
           </dd>
         </dl>
         <Show when={props.editable}>
-          <hr class="h-1 w-full text-gray-400 my-4" />
-          <dl class="flex flex-row gap-4 items-center">
+          <Separator class="my-4" />
+          <dl class="flex max-w-full gap-4 items-center">
             <dt class="font-bold text-nowrap">{t("chessboardColor")}</dt>
-            <ChessboardColor />
+            <dd>
+              <ChessboardColor />
+            </dd>
           </dl>
-          <hr class="h-1 w-full text-gray-400 my-4" />
-          <div class="flex flex-col gap-4">
+          <Separator class="my-4" />
+          <dl class="flex flex-col gap-4">
             <dt class="font-bold">{t("gameRecords")}</dt>
             <dd class="flex flex-col gap-1">
               <Show
@@ -131,22 +133,19 @@ export function UserInfo(props: UserInfoProps) {
                 >
                   <Loading fallback={t("loading")}>
                     <For each={games().data} fallback={t("noGameRecords")}>
-                      {(data) => (
-                        <GameInfo
-                          gameId={data.game.id}
-                          createdAt={data.game.createdAt}
-                          winnerId={data.game.winnerId}
-                        />
-                      )}
+                      {(data) => <GameInfo {...data.game} />}
                     </For>
                   </Loading>
                 </Errored>
               </Show>
             </dd>
-          </div>
-          <hr class="h-1 w-full text-gray-400 my-4" />
+          </dl>
+          <Separator class="my-4" />
           <div class="flex items-center gap-3">
-            <a class="btn btn-ghost font-bold" href={paths.decks()}>
+            <a
+              class={buttonVariants({ variant: "outline" })}
+              href={paths.decks()}
+            >
               {t("myDecksMore")}
             </a>
           </div>

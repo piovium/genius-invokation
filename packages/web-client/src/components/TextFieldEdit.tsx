@@ -13,12 +13,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { createEffect, createSignal, Show } from "solid-js";
+import { Button } from "#solid-ui/components/ui/button";
+import { Input } from "#solid-ui/components/ui/input";
+import { Spinner } from "#solid-ui/components/ui/spinner";
+import { useI18n } from "../i18n";
+import { createSignal, Show } from "solid-js";
 
 export interface TextFieldEditProps {
+  label: string;
   value: string;
-  saveText: string;
-  cancelText: string;
   class?: string;
   placeholder?: string;
   disable?: boolean;
@@ -30,16 +33,7 @@ export function TextFieldEdit(props: TextFieldEditProps) {
   const [editing, setEditing] = createSignal(false);
   const [uploading, setUploading] = createSignal(false);
 
-  let inputEl: HTMLInputElement | undefined;
-
-  createEffect(editing, () => {
-    if (!inputEl) {
-      return;
-    }
-    inputEl.value = props.value;
-    inputEl.focus();
-    inputEl.select();
-  });
+  const { t } = useI18n();
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
@@ -59,50 +53,48 @@ export function TextFieldEdit(props: TextFieldEditProps) {
     <Show
       when={editing() && !props.disable}
       fallback={
-        <div class="flex flex-row items-center gap-2">
-          <h2 class={["min-w-0 overflow-hidden whitespace-nowrap text-ellipsis flex-shrink-0", props.class]}>
-            {props.value}
-          </h2>
-          <button
-            class="btn btn-ghost h-8 w-8 p-1"
-            onClick={() => setEditing(true)}
-          >
-            <i class="i-mdi-square-edit-outline h-6 w-6" />
-          </button>
+        <div class="flex min-w-0 items-center gap-2">
+          <h2 class={["truncate", props.class]}>{props.value}</h2>
+          <Show when={!props.disable}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("editField", { field: props.label })}
+              onClick={() => setEditing(true)}
+            >
+              <i class="i-mdi-square-edit-outline" />
+            </Button>
+          </Show>
         </div>
       }
     >
-      <form
-        onSubmit={submit}
-        class="flex flex-row gap-1 md:gap-3 text-3.2 md:text-3.5"
-      >
-        <input
+      <form onSubmit={submit} class="flex min-w-0 gap-1 md:gap-3">
+        <Input
           type="text"
           required
-          ref={(el) => (inputEl = el)}
+          defaultValue={props.value}
+          autofocus
+          onFocus={(e) => e.currentTarget.select()}
+          aria-label={props.label}
           name="name"
-          class="input input-outline min-w-40 md:w-50 h-8 text-1rem"
+          class="md:w-50"
           placeholder={props.placeholder}
         />
-        <button
-          type="submit"
-          class="btn btn-soft-green h-8 w-12"
-          disabled={uploading()}
-        >
-          <Show when={uploading()} fallback={props.saveText}>
-            <i class="i-mdi-loading animate-spin" />
+        <Button type="submit" aria-label={t("save")} disabled={uploading()}>
+          <Show when={uploading()} fallback={t("save")}>
+            <Spinner />
           </Show>
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          class="btn btn-soft-red h-8 w-12"
+          variant="outline"
           onClick={() => {
             props.onCancel?.();
             setEditing(false);
           }}
         >
-          {props.cancelText}
-        </button>
+          {t("cancel")}
+        </Button>
       </form>
     </Show>
   );

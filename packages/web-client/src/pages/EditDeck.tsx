@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Button } from "#solid-ui/components/ui/button";
+import { Spinner } from "#solid-ui/components/ui/spinner";
 import {
   createMemo,
   Errored,
@@ -38,7 +40,6 @@ import { useAuth } from "../auth";
 import { copyShareCode, getErrorMessage } from "../utils";
 import { useI18n } from "../i18n";
 import { TextFieldEdit } from "../components/TextFieldEdit";
-import { AutoResizeText } from "@gi-tcg/web-ui-core";
 
 export default function EditDeck() {
   const params = useParams<{ id: string }>();
@@ -99,12 +100,13 @@ function DeckLoadStatus(props: { message: string }) {
         <Show when={searchParams.name}>
           {(name) => <h2 class="text-xl md:text-2xl font-bold">{name()}</h2>}
         </Show>
-        <button
-          class="ml-auto btn btn-outline-red"
+        <Button
+          variant="outline"
+          class="ml-auto"
           onClick={() => history.back()}
         >
           {t("back")}
-        </button>
+        </Button>
       </div>
       <p>{props.message}</p>
     </div>
@@ -242,55 +244,48 @@ function DeckEditor(props: DeckRouteProps) {
     }
   };
 
+  const saveAndReturn = async () => {
+    if ((await saveDeck()) && isNew) {
+      history.back();
+    }
+  };
+
   return (
     <div class="container mx-auto h-full flex flex-col px-2 @container">
-      <div class="flex flex-row flex-wrap items-center gap-1 md:gap-3 mb-3 md:mb-5 min-h-0">
+      <div class="flex flex-row flex-wrap items-center gap-1 md:gap-3 mb-3 md:mb-5 shrink-0">
         <TextFieldEdit
           value={deckName()}
-          saveText={t("save")}
-          cancelText={t("cancel")}
+          label={t("deckName")}
           class="text-xl md:text-2xl font-bold "
           onSave={saveName}
         />
-        <div class="flex flex-row flex-1 gap-1 md:gap-3 text-3.2 md:text-3.5">
-          <button class="btn btn-outline-blue" onClick={importCode}>
+        <div class="flex flex-wrap grow gap-1 md:gap-3">
+          <Button variant="outline" onClick={importCode}>
             {t("importShareCode")}
-          </button>
-          <button class="btn btn-outline" onClick={exportCode}>
+          </Button>
+          <Button variant="outline" onClick={exportCode}>
             {t("generateShareCode")}
-          </button>
-          <button
-            class="flex-shrink-0 btn btn-solid-green min-w-15 md:min-w-22 max-w-20% py-0 px-1"
+          </Button>
+          <Button
             aria-label={t("saveDeck")}
             aria-busy={uploading() ? "true" : "false"}
             disabled={uploading()}
-            onClick={async () => {
-              if ((await saveDeck()) && isNew) {
-                history.back();
-              }
-            }}
+            onClick={saveAndReturn}
           >
             <Switch>
               <Match when={uploading()}>
-                <i class="i-mdi-loading animate-spin" />
+                <Spinner />
               </Match>
               <Match when={uploadDone()}>
                 <i class="i-mdi-check" />
               </Match>
-              <Match when={true}>
-                <AutoResizeText minFontSize={10}>
-                  {t("saveDeck")}
-                </AutoResizeText>
-              </Match>
+              <Match when={true}>{t("saveDeck")}</Match>
             </Switch>
-          </button>
+          </Button>
           <span class="flex-grow" />
-          <button
-            class="flex-shrink-0 btn btn-outline-red min-w-15 max-w-20% py-0 px-1"
-            onClick={() => navigateBack()}
-          >
-            <AutoResizeText minFontSize={10}>{t("back")}</AutoResizeText>
-          </button>
+          <Button variant="outline" onClick={() => navigateBack()}>
+            {t("back")}
+          </Button>
         </div>
       </div>
       <DeckBuilder

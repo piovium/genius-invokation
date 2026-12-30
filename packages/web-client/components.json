@@ -3,7 +3,7 @@
   "style": "vega",
   "preset": "bIkeymG",
   "tailwind": {
-    "css": "temp/placeholder.css"
+    "css": "src/solid-ui.css"
   },
   "menuColor": "default",
   "menuAccent": "subtle",

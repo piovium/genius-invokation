@@ -1,0 +1,36 @@
+diff --git a/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.cts b/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.cts
+index 78a6c4ff6d85884f2475e05ac2a79501664a0f64..6d9eb694bbb8c933472b35db93063f337d695488 100644
+--- a/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.cts
++++ b/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.cts
+@@ -1,6 +1,6 @@
+ import { DeepPartial } from 'unocss';
+ 
+-type ThemeColorString = `${number} ${number}% ${number}%`;
++type ThemeColorString = string;
+ declare const themeCSSVarKeys: readonly ["background", "foreground", "card", "card-foreground", "popover", "popover-foreground", "primary", "primary-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground", "destructive", "destructive-foreground", "border", "input", "ring", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "sidebar", "sidebar-foreground", "sidebar-primary", "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border", "sidebar-ring"];
+ type ThemeCSSVarKey = (typeof themeCSSVarKeys)[number];
+ type ThemeCSSVars = Record<ThemeCSSVarKey, ThemeColorString>;
+diff --git a/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.mts b/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.mts
+index 78a6c4ff6d85884f2475e05ac2a79501664a0f64..6d9eb694bbb8c933472b35db93063f337d695488 100644
+--- a/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.mts
++++ b/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.mts
+@@ -1,6 +1,6 @@
+ import { DeepPartial } from 'unocss';
+ 
+-type ThemeColorString = `${number} ${number}% ${number}%`;
++type ThemeColorString = string;
+ declare const themeCSSVarKeys: readonly ["background", "foreground", "card", "card-foreground", "popover", "popover-foreground", "primary", "primary-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground", "destructive", "destructive-foreground", "border", "input", "ring", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "sidebar", "sidebar-foreground", "sidebar-primary", "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border", "sidebar-ring"];
+ type ThemeCSSVarKey = (typeof themeCSSVarKeys)[number];
+ type ThemeCSSVars = Record<ThemeCSSVarKey, ThemeColorString>;
+diff --git a/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.ts b/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.ts
+index 78a6c4ff6d85884f2475e05ac2a79501664a0f64..6d9eb694bbb8c933472b35db93063f337d695488 100644
+--- a/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.ts
++++ b/dist/shared/unocss-preset-shadcn.BUyqIK6P.d.ts
+@@ -1,6 +1,6 @@
+ import { DeepPartial } from 'unocss';
+ 
+-type ThemeColorString = `${number} ${number}% ${number}%`;
++type ThemeColorString = string;
+ declare const themeCSSVarKeys: readonly ["background", "foreground", "card", "card-foreground", "popover", "popover-foreground", "primary", "primary-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground", "destructive", "destructive-foreground", "border", "input", "ring", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "sidebar", "sidebar-foreground", "sidebar-primary", "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border", "sidebar-ring"];
+ type ThemeCSSVarKey = (typeof themeCSSVarKeys)[number];
+ type ThemeCSSVars = Record<ThemeCSSVarKey, ThemeColorString>;
