@@ -9,6 +9,7 @@
 
     "declaration": true,
     "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": true,
     
     "useDefineForClassFields": true,
     "esModuleInterop": true,

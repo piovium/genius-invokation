@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { IS_BETA } from "@gi-tcg/config";
-import type { Language } from "./manager";
+import type { Language } from "./manager.ts";
 
 export const DEFAULT_STATIC_DATA_API_BASE_URL: string =
   import.meta.env?.DEFAULT_STATIC_DATA_API_BASE_URL ||

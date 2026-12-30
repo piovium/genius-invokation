@@ -26,7 +26,7 @@ import {
   type Argument,
   type NonTerminalConfig,
   // @ts-ignore
-} from "../src/query/expr_schema";
+} from "../src/query/expr_schema.ts";
 import path from "node:path";
 
 function ruleToString(rule: Rule): string {

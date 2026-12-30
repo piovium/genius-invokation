@@ -2,6 +2,9 @@
   "include": ["scripts/**/*.ts", "tsdown.config.ts"],
   "compilerOptions": {
     "composite": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
 
     "target": "ESNext",
     "module": "Preserve",

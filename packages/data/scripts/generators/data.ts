@@ -16,8 +16,8 @@
 
 export type * from "@gi-tcg/assets-manager";
 import type { CharacterRawData, EntityRawData } from "@gi-tcg/assets-manager";
-import { default as charactersRaw } from "@gi-tcg/assets-manager/data/CHS/characters";
-import { default as entitiesRaw } from "@gi-tcg/assets-manager/data/CHS/entities";
+import charactersRaw from "@gi-tcg/assets-manager/data/CHS/characters" with { type: "json" };
+import entitiesRaw from "@gi-tcg/assets-manager/data/CHS/entities" with { type: "json" };
 
 export const characters = charactersRaw as CharacterRawData[];
 export const entities = entitiesRaw as EntityRawData[];

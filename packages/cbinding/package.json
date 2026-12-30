@@ -17,7 +17,7 @@
     "rolldown": "^1.6.0"
   },
   "scripts": {
-    "build": "gnx scripts/prepare.ts",
+    "build": "node scripts/prepare.ts",
     "cmake:configure": "cmake -B build -GNinja",
     "cmake:build": "cmake --build build --config Release",
     "cmake:install": "cmake --install build --config Release --prefix install",

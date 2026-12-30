@@ -27,9 +27,9 @@ export {
   type AssetsVersionMap,
   type AssetsManagerOption,
   type OverrideData,
-} from "./manager";
-export * from "./constants";
-export { getNameSync } from "./names";
+} from "./manager.ts";
+export * from "./constants.ts";
+export { getNameSync } from "./names.ts";
 export type {
   CustomAttachment,
   CustomCharacter,
@@ -37,14 +37,14 @@ export type {
   CustomEntity,
   CustomPlayCost,
   CustomSkill,
-} from "./custom_data";
+} from "./custom_data.ts";
 export {
   getDeckData,
   isDeckValidByCount,
   type DeckData,
   type DeckDataActionCardInfo,
   type DeckDataCharacterInfo,
-} from "./deck_data";
+} from "./deck_data.ts";
 export {
   ALL_CATEGORIES,
   type Category,
@@ -54,5 +54,5 @@ export {
   type ActionCardRawData,
   type EntityRawData,
   type KeywordRawData,
-} from "./data_types";
-export { type DecodeOptions, staticEncode, staticDecode } from "./sharing";
+} from "./data_types.ts";
+export { type DecodeOptions, staticEncode, staticDecode } from "./sharing.ts";
