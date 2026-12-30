@@ -311,12 +311,12 @@ export function RoomDialog(props: RoomDialogProps) {
           props.ref(el);
         }
       }}
-      class="room-dialog"
+      class="room-dialog group"
     >
-      <div class="room-panel">
+      <div class="room-panel" data-editable={editable()}>
         <h3 class="font-bold text-lg">{t("roomConfig")}</h3>
-        <div class="flex items-center gap-3">
-          <h4 class="shrink-0">{t("roomProfile")}</h4>
+        <div class="grid grid-cols-[max-content_minmax(0,1fr)] items-center justify-items-start gap-x-4 gap-y-3">
+          <h4>{t("roomProfile")}</h4>
           <Show
             when={props.joiningRoomInfo?.config.profile}
             fallback={
@@ -344,22 +344,17 @@ export function RoomDialog(props: RoomDialogProps) {
               </select>
             )}
           </Show>
-        </div>
-        <div>
+          <h4 class="self-start group-data-[editable]:self-center">{t("thinkingTime")}</h4>
           <Show when={editable()}>
-            <div class="flex items-center gap-4 mb-1">
-              <h4>{t("thinkingTime")}</h4>
-              <span class="text-xs text-slate-500">
-                {t("estimatedEachRound", {
-                  minutes: timeConfig().estimationTime,
-                })}
-              </span>
-            </div>
-            <div class="btn-group" role="group" aria-label={t("thinkingTime")}>
+            <div
+              class="btn-group flex flex-wrap"
+              role="group"
+              aria-label={t("thinkingTime")}
+            >
               <For each={TIME_CONFIGS}>
                 {(config) => (
                   <button
-                    class="btn btn-outline data-[active]:btn-solid"
+                    class="btn btn-outline data-[active]:btn-solid px-2 lt-md:text-xs"
                     data-active={config === timeConfig()}
                     onClick={() => setTimeConfig(config)}
                   >
@@ -369,7 +364,14 @@ export function RoomDialog(props: RoomDialogProps) {
               </For>
             </div>
           </Show>
-          <div class="flex flex-col text-xs text-slate-600 gap-x-1">
+          <div class="col-start-2 flex flex-col text-xs text-slate-600">
+            <Show when={editable() && timeConfig().estimationTime} keyed>
+              {(minutes) => (
+                <span class="font-bold">
+                  {t("estimatedEachRound", { minutes })}
+                </span>
+              )}
+            </Show>
             <span>
               {t("initTotalActionTime", {
                 seconds: timing().initTotalActionTime,
@@ -383,31 +385,25 @@ export function RoomDialog(props: RoomDialogProps) {
             </span>
             <span>{t("actionTime", { seconds: timing().actionTime })}</span>
           </div>
-        </div>
-        <div class="grid grid-cols-2 gap-1">
-          <div class="flex gap-2 items-center">
-            <h4>{t("publicRoom")}</h4>
-            <ToggleSwitch
-              checked={
-                props.joiningRoomInfo
-                  ? !props.joiningRoomInfo.config.private
-                  : isPublic()
-              }
-              onChange={(e) => setIsPublic(e.target.checked)}
-              disabled={!editable()}
-            />
-          </div>
-          <div class="flex gap-2 items-center">
-            <h4>{t("watchable")}</h4>
-            <ToggleSwitch
-              checked={props.joiningRoomInfo?.config.watchable ?? watchable()}
-              onChange={(e) => setWatchable(e.target.checked)}
-              disabled={!editable()}
-            />
-          </div>
+          <h4>{t("publicRoom")}</h4>
+          <ToggleSwitch
+            checked={
+              props.joiningRoomInfo
+                ? !props.joiningRoomInfo.config.private
+                : isPublic()
+            }
+            onChange={(e) => setIsPublic(e.target.checked)}
+            disabled={!editable()}
+          />
+          <h4>{t("watchable")}</h4>
+          <ToggleSwitch
+            checked={props.joiningRoomInfo?.config.watchable ?? watchable()}
+            onChange={(e) => setWatchable(e.target.checked)}
+            disabled={!editable()}
+          />
         </div>
         <div class="grid grid-cols-2 b-y b-slate-200">
-          <div class="min-w-0 text-center py-2 pr-2">
+          <div class="min-w-0 py-2 pr-2">
             <button
               class="text-primary font-bold hover:underline"
               disabled={loadingDecks() || !availableDecks().length}
@@ -445,12 +441,12 @@ export function RoomDialog(props: RoomDialogProps) {
               </Show>
             </Show>
           </div>
-          <div class="min-w-0 text-center py-2 pl-2 b-l b-slate-200">
+          <div class="min-w-0 py-2 pl-2 b-l b-slate-200">
             <Show
               when={props.joiningRoomInfo?.players[0]}
               keyed
               fallback={
-                <div class="flex flex-wrap gap-2 justify-center items-center">
+                <div class="mb-3 flex flex-row gap-2 items-center">
                   <h4>{t("allowGuestJoin")}</h4>
                   <ToggleSwitch
                     checked={allowGuest()}
@@ -468,23 +464,22 @@ export function RoomDialog(props: RoomDialogProps) {
                 </>
               )}
             </Show>
+            <Show when={editable() ? allowGuest() : guestInfo()}>
+              <div class="mb-3 alert alert-border-warning">
+                <p class="alert-description break-all">
+                  {t("guestRecordWarning", {
+                    suggestion:
+                      editable() && !guestInfo()
+                        ? t("disableGuestJoin")
+                        : t("useGithubLogin"),
+                  })}
+                </p>
+              </div>
+            </Show>
           </div>
         </div>
 
-        <Show when={editable() ? allowGuest() : guestInfo()}>
-          <div class="text-xs text-amber-800">
-            <p class="leading-tight">
-              {t("guestRecordWarning", {
-                suggestion:
-                  editable() && !guestInfo()
-                    ? t("disableGuestJoin")
-                    : t("useGithubLogin"),
-              })}
-            </p>
-          </div>
-        </Show>
-
-        <div class="flex justify-end gap-3 mt-auto">
+        <div class="flex justify-end gap-3 mt-auto sticky bottom-0 bg-white md:static">
           <button class="btn btn-ghost-red" onClick={closeDialog}>
             {t("cancel")}
           </button>
@@ -517,7 +512,7 @@ export function RoomDialog(props: RoomDialogProps) {
       </Show>
       <button
         autofocus
-        class="absolute right-3 top-3 h-5 w-5"
+        class="hidden md:block absolute right-3 top-3 h-5 w-5"
         aria-label={t("cancel")}
         onClick={closeDialog}
       >
@@ -542,11 +537,11 @@ function DeckDialog(props: {
   return (
     <dialog
       ref={dialogEl}
-      class="room-dialog w-[min(36rem, 95dvw)]"
+      class="room-dialog md:w-[min(36rem,95dvw)]"
       aria-label={t("chooseDeck")}
       onClose={() => props.onClose()}
     >
-      <div class="room-panel max-h-80dvh">
+      <div class="room-panel md:max-h-80dvh">
         <div class="flex items-center justify-between">
           <h3 class="font-bold text-lg">{t("chooseDeck")}</h3>
           <button
@@ -610,7 +605,7 @@ function ProfileSelect(props: {
   );
   return (
     <select
-      class="w-48 input input-outline"
+      class="w-48 max-w-full input input-outline"
       value={props.selected?.id}
       onChange={(e) => {
         const selected = list().profiles[e.currentTarget.selectedIndex];
