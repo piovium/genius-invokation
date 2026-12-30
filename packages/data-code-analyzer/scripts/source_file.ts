@@ -16,7 +16,7 @@
 import path from "node:path";
 import { EXTENSION_ID_OFFSET } from "@gi-tcg/core/data";
 import { parse, type AST } from "@gi-tcg/gts-transpiler";
-import type { Location } from "../src/types";
+import type { Location } from "../src/types.ts";
 import { walk } from "zimmerframe";
 
 export interface EntityDefinition {
@@ -129,11 +129,14 @@ export class TcgDataSourceFile {
   readonly bindings = new Map<string, Binding>();
   readonly imports = new Map<string, ImportBinding>();
 
-  constructor(
-    public readonly base: string,
-    public readonly filepath: string,
-    public readonly source: string,
-  ) {
+  readonly base: string;
+  readonly filepath: string;
+  readonly source: string;
+
+  constructor(base: string, filepath: string, source: string) {
+    this.base = base;
+    this.filepath = filepath;
+    this.source = source;
     for (const statement of parse(source).body) {
       this.addTopLevelStatement(statement);
     }

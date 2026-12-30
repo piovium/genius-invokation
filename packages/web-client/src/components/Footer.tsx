@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Badge } from "#solid-ui/components/ui/badge";
 import { IS_BETA } from "@gi-tcg/config";
 import { onSettled, Loading, Errored, createMemo } from "solid-js";
 import dayjs from "dayjs";
@@ -60,7 +61,7 @@ export function Footer() {
           <div>
             {t("gameVersion")}{" "}
             {IS_BETA ? (
-              <span class="text-red-300">{t("latestBeta")}</span>
+              <Badge variant="destructive">{t("latestBeta")}</Badge>
             ) : (
               versionInfo().currentGameVersion
             )}

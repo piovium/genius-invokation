@@ -21,10 +21,10 @@ import type {
   KeywordRawData,
   PlayCost,
   SkillRawData,
-} from "./data_types";
-import { blobToDataUrl } from "./data_url";
-import { getNameSync } from "./names";
-import type { CustomData, CustomPlayCost, CustomSkill } from "./custom_data";
+} from "./data_types.ts";
+import { blobToDataUrl } from "./data_url.ts";
+import { getNameSync } from "./names.ts";
+import type { CustomData, CustomPlayCost, CustomSkill } from "./custom_data.ts";
 import type {
   CharacterTag,
   CommonSkillType,
@@ -34,16 +34,16 @@ import type {
   PbDiceRequirementType,
 } from "@gi-tcg/core";
 import { DiceType } from "@gi-tcg/typings";
-import { getDeckData, type DeckData } from "./deck_data";
-import { getStaticDeckData } from "./static_deck_data";
+import { getDeckData, type DeckData } from "./deck_data.ts";
+import { getStaticDeckData } from "./static_deck_data.ts";
 import {
   DEFAULT_STATIC_DATA_API_BASE_URL,
   DEFAULT_LANGUAGE,
   DEFAULT_VERSION,
-} from "./constants";
+} from "./constants.ts";
 import { limitFunction } from "p-limit";
-import { type Category } from "./data_types";
-import { type DecodeOptions, staticDecode, staticEncode } from "./sharing";
+import { type Category } from "./data_types.ts";
+import { type DecodeOptions, staticDecode, staticEncode } from "./sharing.ts";
 
 export type AnyData =
   CharacterRawData | EntityRawData | KeywordRawData | SkillRawData;

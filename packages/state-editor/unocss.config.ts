@@ -13,13 +13,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { defineConfig, presetWind3, transformerDirectives } from "unocss";
+import { defineConfig, transformerDirectives } from "unocss";
+import { scopedWind4 } from "@gi-tcg/config/unocss";
 
 export default defineConfig({
-  presets: [presetWind3()],
+  presets: [scopedWind4(".gi-state-editor")],
   transformers: [transformerDirectives()],
-  postprocess: (obj) => {
-    const scope = `.gi-state-editor`;
-    obj.selector += `:where(${scope},${scope} *)`;
-  },
 });

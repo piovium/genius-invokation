@@ -13,13 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { EntityRawData, characters, entities } from "./data";
+import { type EntityRawData, characters, entities } from "./data.ts";
 
 import { snakeCase } from "case-anything";
-import { writeSourceCode, SourceInfo, identifier } from "./source";
-import { getCostCode, inlineCostDescription } from "./cost";
-import { getCardCode, TODO_LINE } from "./cards";
-import { NEW_VERSION } from "./config";
+import { writeSourceCode, type SourceInfo, identifier } from "./source.ts";
+import { getCostCode, inlineCostDescription } from "./cost.ts";
+import { getCardCode, TODO_LINE } from "./cards.ts";
+import { NEW_VERSION } from "./config.ts";
 
 interface AuxiliaryFound {
   items: SourceInfo[];

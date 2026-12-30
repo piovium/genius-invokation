@@ -25,7 +25,7 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "build": "vite build",
-    "svg_render": "gnx ./scripts/svg_render.ts"
+    "svg_render": "node ./scripts/svg_render.ts"
   },
   "dependencies": {
     "@gi-tcg/assets-manager": "workspace:*",

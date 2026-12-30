@@ -13,6 +13,25 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Alert, AlertDescription } from "#solid-ui/components/ui/alert";
+import { Button } from "#solid-ui/components/ui/button";
+import { ButtonGroup } from "#solid-ui/components/ui/button-group";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "#solid-ui/components/ui/dialog";
+import { Label } from "#solid-ui/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "#solid-ui/components/ui/native-select";
+import { Spinner } from "#solid-ui/components/ui/spinner";
+import { Switch } from "#solid-ui/components/ui/switch";
 import { paths } from "../router";
 import {
   createSignal,
@@ -22,12 +41,10 @@ import {
   For,
   createEffect,
   createMemo,
-  onSettled,
 } from "solid-js";
 import type { Deck } from "@gi-tcg/typings";
 import { makePersisted } from "@solid-primitives/storage";
 import axios, { AxiosError } from "axios";
-import { ToggleSwitch } from "./ToggleSwitch";
 import { CharacterAvatar } from "./DeckBriefInfo";
 import type { DeckInfo } from "../pages/Decks";
 import { getErrorMessage, roomIdToCode, type PlayerInfo } from "../utils";
@@ -44,24 +61,25 @@ const [lastDecks, setLastDecks] = makePersisted(
   { name: "room-decks", storage: localStorage },
 );
 
-interface DeckPreviewProps {
-  deck: Deck;
-  name?: string;
-}
-
-function DeckPreview(props: DeckPreviewProps) {
+function DeckPreview(props: { deck: Deck }) {
   const { t, assetsManager } = useI18n();
   const [expanded, setExpanded] = createSignal(false);
   return (
     <div class="w-full">
-      <button
-        class="flex items-center justify-center gap-1 w-full rounded-lg hover:bg-slate-100 py-1"
+      <Button
+        variant="ghost"
+        class="h-auto w-full gap-1 px-0 py-1"
         aria-label={t("actionCards")}
         aria-expanded={expanded() ? "true" : "false"}
         onClick={() => setExpanded(!expanded())}
       >
         <For each={props.deck.characters}>
-          {(id) => <CharacterAvatar id={id} class="room-avatar-icon b-1" />}
+          {(id) => (
+            <CharacterAvatar
+              id={id}
+              class="size-auto w-[min(24%,3rem)] aspect-square"
+            />
+          )}
         </For>
         <i
           class={[
@@ -69,7 +87,7 @@ function DeckPreview(props: DeckPreviewProps) {
             { "rotate-180": expanded() },
           ]}
         />
-      </button>
+      </Button>
       <Show when={expanded()}>
         <div class="room-action-cards">
           <For each={props.deck.cards}>
@@ -88,7 +106,8 @@ function DeckPreview(props: DeckPreviewProps) {
 }
 
 export interface RoomDialogProps {
-  ref: HTMLDialogElement | ((el: HTMLDialogElement) => void);
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   joiningRoomInfo?: {
     id: number;
     players: PlayerInfo[];
@@ -160,6 +179,11 @@ const TIME_CONFIGS: TimeConfig[] = [
   },
 ];
 
+const [savedProfile, setSavedProfile] = makePersisted(
+  createSignal<string | null>(null),
+  { name: "room-profile" },
+);
+
 export function RoomDialog(props: RoomDialogProps) {
   const { t } = useI18n();
   const { status } = useAuth();
@@ -167,17 +191,10 @@ export function RoomDialog(props: RoomDialogProps) {
   const [guestDecks] = useGuestDecks();
   const navigate = useNavigate();
   const editable = () => !props.joiningRoomInfo;
-  let dialogEl: HTMLDialogElement;
-  const closeDialog = () => {
-    dialogEl.close();
-  };
-  const [savedProfile, setSavedProfile] = makePersisted(
-    createSignal<string | null>(null),
-    { name: "room-profile" },
-  );
   const [selectedProfile, setSelectedProfile] = createSignal<ProfileSummary>();
-  const profile = () =>
-    props.joiningRoomInfo?.config.profile ?? selectedProfile();
+  const profileId = createMemo(
+    () => props.joiningRoomInfo?.config.profile.id ?? selectedProfile()?.id,
+  );
   const [timeConfig, setTimeConfig] = createSignal(TIME_CONFIGS[1]);
   const [isPublic, setIsPublic] = createSignal(true);
   const [watchable, setWatchable] = createSignal(true);
@@ -193,14 +210,13 @@ export function RoomDialog(props: RoomDialogProps) {
     return availableDecks().find((deck) => deck.id === id);
   });
   const timing = () => props.joiningRoomInfo?.config ?? timeConfig();
-  const [choosingDeck, setChoosingDeck] = createSignal(false);
   const [entering, setEntering] = createSignal(false);
 
   const updateAvailableDecks = async (
     profileId: string,
     { type }: ReturnType<typeof status>,
     guest: DeckInfo[],
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ) => {
     setLoadingDecks(true);
     try {
@@ -227,7 +243,7 @@ export function RoomDialog(props: RoomDialogProps) {
       }
       setAvailableDecks(decks);
     } catch (e) {
-      if (signal?.aborted) {
+      if (signal.aborted) {
         return;
       }
       setAvailableDecks([]);
@@ -240,7 +256,7 @@ export function RoomDialog(props: RoomDialogProps) {
   };
 
   createEffect(
-    () => [profile()?.id, status(), guestDecks().slice()] as const,
+    () => [props.open && profileId(), status(), guestDecks()] as const,
     ([profileId, auth, guest]) => {
       if (profileId) {
         const controller = new AbortController();
@@ -258,10 +274,9 @@ export function RoomDialog(props: RoomDialogProps) {
       let playerId = id ?? null;
       let response;
       if (typeof roomId === "undefined") {
-        const profileId = profile()!.id;
-        setSavedProfile(profileId);
+        setSavedProfile(profileId()!);
         const payload = {
-          profileId,
+          profileId: profileId(),
           ...timeConfig(),
           private: !isPublic(),
           watchable: watchable(),
@@ -309,284 +324,284 @@ export function RoomDialog(props: RoomDialogProps) {
   };
 
   return (
-    <dialog
-      ref={(el) => {
-        dialogEl = el;
-        if (typeof props.ref === "function") {
-          props.ref(el);
-        }
-      }}
-      class="room-dialog"
-    >
-      <div class="room-panel group" data-editable={editable()}>
-        <h3 class="font-bold text-lg">{t("roomConfig")}</h3>
-        <div class="grid grid-cols-[max-content_minmax(0,1fr)] items-center justify-items-start gap-x-4 gap-y-3">
-          <h4>{t("roomProfile")}</h4>
-          <Show
-            when={props.joiningRoomInfo?.config.profile}
-            fallback={
-              <Errored
-                fallback={(err) =>
-                  t("loadFailed", { message: getErrorMessage(err()) })
-                }
-              >
-                <Loading fallback={t("loading")}>
-                  <ProfileSelect
-                    savedId={savedProfile()}
-                    selected={selectedProfile()}
-                    onSelect={setSelectedProfile}
-                  />
-                </Loading>
-              </Errored>
-            }
-          >
-            {(fixed) => (
-              <select
-                disabled
-                class="disabled:pointer-events-none appearance-none"
-              >
-                <option>{fixed().name}</option>
-              </select>
-            )}
-          </Show>
-          <h4 class="self-start group-data-[editable]:self-center">{t("thinkingTime")}</h4>
-          <Show when={editable()}>
-            <div
-              class="btn-group flex flex-wrap"
-              role="group"
-              aria-label={t("thinkingTime")}
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent
+        closeLabel={t("close")}
+        initialFocus="content"
+        class="room-dialog block max-w-none sm:max-w-none md:w-[40rem] p-0 overflow-hidden"
+      >
+        <div class="room-panel max-h-[max(560px,100dvh)]">
+          <DialogHeader>
+            <DialogTitle class="text-lg font-bold">
+              {t("roomConfig")}
+            </DialogTitle>
+          </DialogHeader>
+          <div class="grid grid-cols-[max-content_minmax(0,1fr)] items-center justify-items-start gap-x-4 gap-y-3">
+            <Label for="room-profile">{t("roomProfile")}</Label>
+            <Show
+              when={props.joiningRoomInfo?.config.profile}
+              fallback={
+                <Errored
+                  fallback={(err) =>
+                    t("loadFailed", { message: getErrorMessage(err()) })
+                  }
+                >
+                  <Loading fallback={t("loading")}>
+                    <ProfileSelect
+                      savedId={savedProfile()}
+                      selected={selectedProfile()}
+                      onSelect={setSelectedProfile}
+                    />
+                  </Loading>
+                </Errored>
+              }
             >
-              <For each={TIME_CONFIGS}>
-                {(config) => (
-                  <button
-                    class="btn btn-outline data-[active]:btn-solid px-2 md:px-3 lt-md:text-xs"
-                    data-active={config === timeConfig()}
-                    onClick={() => setTimeConfig(config)}
-                  >
-                    {t(config.nameKey)}
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
-          <div class="col-start-2 flex flex-col text-xs text-slate-600">
-            <Show when={editable() && timeConfig().estimationTime} keyed>
-              {(minutes) => (
-                <span class="font-bold">
-                  {t("estimatedEachRound", { minutes })}
-                </span>
+              {(fixed) => (
+                <NativeSelect id="room-profile" class="max-w-full" disabled>
+                  <NativeSelectOption>{fixed().name}</NativeSelectOption>
+                </NativeSelect>
               )}
             </Show>
-            <span>
-              {t("initTotalActionTime", {
-                seconds: timing().initTotalActionTime,
-              })}
-            </span>
-            <span>{t("rerollTime", { seconds: timing().rerollTime })}</span>
-            <span>
-              {t("roundTotalActionTime", {
-                seconds: timing().roundTotalActionTime,
-              })}
-            </span>
-            <span>{t("actionTime", { seconds: timing().actionTime })}</span>
-          </div>
-          <h4>{t("publicRoom")}</h4>
-          <ToggleSwitch
-            checked={
-              props.joiningRoomInfo
-                ? !props.joiningRoomInfo.config.private
-                : isPublic()
-            }
-            onChange={(e) => setIsPublic(e.target.checked)}
-            disabled={!editable()}
-          />
-          <h4>{t("watchable")}</h4>
-          <ToggleSwitch
-            checked={props.joiningRoomInfo?.config.watchable ?? watchable()}
-            onChange={(e) => setWatchable(e.target.checked)}
-            disabled={!editable()}
-          />
-        </div>
-        <div class="grid sm:grid-cols-2 sm:flex-grow b-t b-slate-200">
-          <div class="min-w-0 min-h-0 py-2 pr-2 flex flex-col bg-gradient-linear shape-[45deg] from-[#f8fafc] to-white">
-            <div class="flex justify-between items-center mb-2">
-              <h4>我的出战牌组</h4>
-              <button
-                class="btn btn-solid-primary text-sm h-8"
-                disabled={loadingDecks() || !availableDecks().length}
-                aria-haspopup="dialog"
-                onClick={() => setChoosingDeck(true)}
+            <h4 class={["font-medium", { "self-start": !editable() }]}>
+              {t("thinkingTime")}
+            </h4>
+            <Show when={editable()}>
+              <ButtonGroup
+                class="max-w-full flex-wrap"
+                aria-label={t("thinkingTime")}
               >
-                修改...
-              </button>
+                <For each={TIME_CONFIGS}>
+                  {(config) => (
+                    <Button
+                      variant={config === timeConfig() ? "default" : "outline"}
+                      size="sm"
+                      class="px-2 lt-md:text-xs lt-sm:px-1"
+                      aria-pressed={config === timeConfig() ? "true" : "false"}
+                      onClick={() => setTimeConfig(config)}
+                    >
+                      {t(config.nameKey)}
+                    </Button>
+                  )}
+                </For>
+              </ButtonGroup>
+            </Show>
+            <div class="col-start-2 flex flex-col text-xs text-muted-foreground">
+              <Show when={editable() && timeConfig().estimationTime} keyed>
+                {(minutes) => (
+                  <span class="font-bold">
+                    {t("estimatedEachRound", { minutes })}
+                  </span>
+                )}
+              </Show>
+              <span>
+                {t("initTotalActionTime", {
+                  seconds: timing().initTotalActionTime,
+                })}
+              </span>
+              <span>{t("rerollTime", { seconds: timing().rerollTime })}</span>
+              <span>
+                {t("roundTotalActionTime", {
+                  seconds: timing().roundTotalActionTime,
+                })}
+              </span>
+              <span>{t("actionTime", { seconds: timing().actionTime })}</span>
             </div>
-            <Show
-              when={!loadingDecks()}
-              fallback={<p>{t("loadingEllipsis")}</p>}
-            >
+            <Label for="room-public">{t("publicRoom")}</Label>
+            <Switch
+              id="room-public"
+              checked={
+                props.joiningRoomInfo
+                  ? !props.joiningRoomInfo.config.private
+                  : isPublic()
+              }
+              onCheckedChange={setIsPublic}
+              disabled={!editable()}
+            />
+            <Label for="room-watchable">{t("watchable")}</Label>
+            <Switch
+              id="room-watchable"
+              checked={props.joiningRoomInfo?.config.watchable ?? watchable()}
+              onCheckedChange={setWatchable}
+              disabled={!editable()}
+            />
+          </div>
+          <div class="grid sm:grid-cols-2 sm:grow border-t">
+            <div class="min-w-0 py-2 pr-2 bg-linear-to-tr from-muted/50 to-popover">
+              <div class="flex justify-between items-center mb-2">
+                <h4 class="font-medium">{t("myBattleDeck")}</h4>
+                <DeckDialog
+                  loading={loadingDecks()}
+                  decks={availableDecks()}
+                  selected={selectedDeck()}
+                  onSelect={(deck) =>
+                    setLastDecks((decks) => ({ ...decks, [owner()]: deck.id }))
+                  }
+                />
+              </div>
               <Show
-                when={selectedDeck()}
-                keyed
+                when={!loadingDecks()}
                 fallback={
-                  <p class="text-sm text-slate-500">
-                    {availableDecks().length
-                      ? t("selectDeckFirst")
-                      : t("noDeckForProfile")}
-                  </p>
+                  <div class="flex items-center gap-2">
+                    <Spinner />
+                    {t("loadingEllipsis")}
+                  </div>
                 }
               >
-                {(deck) => (
-                  <>
-                    <p
-                      class="truncate text-sm text-slate-600"
-                      title={deck.name}
-                    >
-                      {deck.name}
+                <Show
+                  when={selectedDeck()}
+                  keyed
+                  fallback={
+                    <p class="text-sm text-muted-foreground">
+                      {availableDecks().length
+                        ? t("selectDeckFirst")
+                        : t("noDeckForProfile")}
                     </p>
-                    <DeckPreview deck={deck} />
+                  }
+                >
+                  {(deck) => (
+                    <>
+                      <p
+                        class="truncate text-sm text-muted-foreground"
+                        title={deck.name}
+                      >
+                        {deck.name}
+                      </p>
+                      <DeckPreview deck={deck} />
+                    </>
+                  )}
+                </Show>
+              </Show>
+            </div>
+            <div class="min-w-0 py-2 lt-sm:border-t sm:border-l sm:pl-2">
+              <Show
+                when={props.joiningRoomInfo?.players[0]}
+                fallback={
+                  <>
+                    <h4 class="font-medium mb-2">{t("opponentSettings")}</h4>
+                    <Label class="mb-3">
+                      {t("allowGuestJoin")}
+                      <Switch
+                        checked={allowGuest()}
+                        disabled={!!guestInfo()}
+                        onCheckedChange={setAllowGuest}
+                      />
+                    </Label>
+                  </>
+                }
+              >
+                {(player) => (
+                  <>
+                    <h4 class="font-medium mb-2 flex items-center h-8">
+                      {t("opponentDeck")}
+                    </h4>
+                    <p class="truncate text-sm text-muted-foreground">
+                      {player().name}
+                    </p>
+                    <DeckPreview deck={player().deck} />
                   </>
                 )}
               </Show>
-            </Show>
+              <Show when={editable() ? allowGuest() : guestInfo()}>
+                <Alert role="note">
+                  <AlertDescription>
+                    {t("guestRecordWarning", {
+                      suggestion:
+                        editable() && !guestInfo()
+                          ? t("disableGuestJoin")
+                          : t("useGithubLogin"),
+                    })}
+                  </AlertDescription>
+                </Alert>
+              </Show>
+            </div>
           </div>
-          <div class="min-w-0 py-2 lt-sm:b-t sm:b-l sm:pl-2  b-slate-200">
-            <h4>对手配置</h4>
-            <Show
-              when={props.joiningRoomInfo?.players[0]}
-              keyed
-              fallback={
-                <div class="mb-3 flex flex-row gap-2 items-center">
-                  <h4>{t("allowGuestJoin")}</h4>
-                  <ToggleSwitch
-                    checked={allowGuest()}
-                    disabled={!!guestInfo()}
-                    onChange={(e) => setAllowGuest(e.target.checked)}
-                  />
-                </div>
+
+          <DialogFooter class="mt-auto sticky bottom-0 flex-row justify-end gap-3 bg-popover">
+            <DialogClose
+              render={(part) => <Button {...part} variant="secondary" />}
+            >
+              {t("cancel")}
+            </DialogClose>
+            <Button
+              variant="success"
+              onClick={enterRoom}
+              disabled={
+                !selectedDeck() || entering() || loadingDecks() || !profileId()
               }
             >
-              {(player) => (
-                <>
-                  <h4 class="font-bold">{t("opponentDeck")}</h4>
-                  <p class="truncate text-sm text-slate-600">{player.name}</p>
-                  <DeckPreview deck={player.deck} />
-                </>
-              )}
-            </Show>
-            <Show when={editable() ? allowGuest() : guestInfo()}>
-              <div class="mb-3 alert alert-border-warning">
-                <p class="alert-description break-all">
-                  {t("guestRecordWarning", {
-                    suggestion:
-                      editable() && !guestInfo()
-                        ? t("disableGuestJoin")
-                        : t("useGithubLogin"),
-                  })}
-                </p>
-              </div>
-            </Show>
-          </div>
+              {!selectedDeck()
+                ? t("selectDeckFirst")
+                : entering()
+                  ? t("joiningRoom")
+                  : editable()
+                    ? t("createRoomPlain")
+                    : t("joinRoomPlain")}
+            </Button>
+          </DialogFooter>
         </div>
-
-        <div class="flex justify-end gap-3 mt-auto sticky bottom-0 bg-white md:static">
-          <button class="btn btn-ghost-red" onClick={closeDialog}>
-            {t("cancel")}
-          </button>
-          <button
-            class="btn btn-solid-green"
-            onClick={enterRoom}
-            disabled={
-              !selectedDeck() || entering() || loadingDecks() || !profile()
-            }
-          >
-            {!selectedDeck()
-              ? t("selectDeckFirst")
-              : entering()
-                ? t("joiningRoom")
-                : editable()
-                  ? t("createRoomPlain")
-                  : t("joinRoomPlain")}
-          </button>
-        </div>
-      </div>
-      <Show when={choosingDeck()}>
-        <DeckDialog
-          decks={availableDecks()}
-          selected={selectedDeck()}
-          onSelect={(deck) =>
-            setLastDecks((decks) => ({ ...decks, [owner()]: deck.id }))
-          }
-          onClose={() => setChoosingDeck(false)}
-        />
-      </Show>
-      <button
-        autofocus
-        class="hidden md:block absolute right-3 top-3 h-5 w-5"
-        aria-label={t("cancel")}
-        onClick={closeDialog}
-      >
-        <i class="inline-block h-full w-full i-mdi-window-close" />
-      </button>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function DeckDialog(props: {
+  loading: boolean;
   decks: DeckInfo[];
   selected?: DeckInfo;
   onSelect: (deck: DeckInfo) => void;
-  onClose: () => void;
 }) {
   const { t } = useI18n();
-  let dialogEl!: HTMLDialogElement;
-  onSettled(() => {
-    dialogEl.showModal();
-  });
-
   return (
-    <dialog
-      ref={dialogEl}
-      class="room-dialog md:w-[min(36rem,95dvw)]"
-      aria-label={t("chooseDeck")}
-      onClose={() => props.onClose()}
-    >
-      <div class="room-panel md:max-h-80dvh">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-lg">{t("chooseDeck")}</h3>
-          <button
-            class="h-5 w-5"
-            aria-label={t("cancel")}
-            onClick={() => dialogEl.close()}
-          >
-            <i class="inline-block h-full w-full i-mdi-window-close" />
-          </button>
+    <Dialog>
+      <DialogTrigger
+        disabled={props.loading || !props.decks.length}
+        render={(part) => <Button {...part} size="sm" />}
+      >
+        {t("changeDeck")}
+      </DialogTrigger>
+      <DialogContent
+        closeLabel={t("close")}
+        initialFocus='[aria-pressed="true"]'
+        class="room-dialog block max-w-none sm:max-w-none md:w-[36rem] p-0 overflow-hidden"
+      >
+        <div class="room-panel md:max-h-[80dvh]">
+          <DialogHeader>
+            <DialogTitle class="text-lg font-bold">
+              {t("chooseDeck")}
+            </DialogTitle>
+          </DialogHeader>
+          <div class="grid grid-cols-2 gap-2 overflow-y-auto overscroll-contain scrollbar-thin-hover p-1">
+            <For each={props.decks} fallback={<p>{t("noDeckForProfile")}</p>}>
+              {(deck) => (
+                <DialogClose
+                  action={() => props.onSelect(deck)}
+                  aria-pressed={props.selected === deck ? "true" : "false"}
+                  render={(part) => (
+                    <Button
+                      {...part}
+                      variant="ghost"
+                      class="deck-info-card h-auto min-w-0 flex-col rounded-xl p-2 aria-pressed:ring-2 aria-pressed:ring-primary"
+                    />
+                  )}
+                >
+                  <span class="flex w-full justify-center gap-1">
+                    <For each={deck.characters}>
+                      {(id) => (
+                        <CharacterAvatar
+                          id={id}
+                          class="size-auto w-[min(24%,3rem)] aspect-square"
+                        />
+                      )}
+                    </For>
+                  </span>
+                  <span class="max-w-full truncate">{deck.name}</span>
+                </DialogClose>
+              )}
+            </For>
+          </div>
         </div>
-        <div class="grid grid-cols-2 gap-2 overflow-y-auto overscroll-contain scrollbar-thin-hover p-1">
-          <For each={props.decks} fallback={<p>{t("noDeckForProfile")}</p>}>
-            {(deck) => (
-              <button
-                class="deck-info-card min-w-0 rounded-xl p-2 aria-pressed:ring-2 aria-pressed:ring-blue-500"
-                aria-pressed={props.selected === deck ? "true" : "false"}
-                autofocus={props.selected === deck}
-                onClick={() => {
-                  props.onSelect(deck);
-                  dialogEl.close();
-                }}
-              >
-                <div class="flex justify-center gap-1">
-                  <For each={deck.characters}>
-                    {(id) => (
-                      <CharacterAvatar id={id} class="room-avatar-icon b-1" />
-                    )}
-                  </For>
-                </div>
-                <div class="truncate">{deck.name}</div>
-              </button>
-            )}
-          </For>
-        </div>
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -613,8 +628,9 @@ function ProfileSelect(props: {
     },
   );
   return (
-    <select
-      class="w-48 max-w-full input input-outline"
+    <NativeSelect
+      id="room-profile"
+      class="w-48 max-w-full"
       value={props.selected?.id}
       onChange={(e) => {
         const selected = list().profiles[e.currentTarget.selectedIndex];
@@ -624,8 +640,8 @@ function ProfileSelect(props: {
       }}
     >
       <For each={list().profiles}>
-        {(p) => <option value={p.id}>{p.name}</option>}
+        {(p) => <NativeSelectOption value={p.id}>{p.name}</NativeSelectOption>}
       </For>
-    </select>
+    </NativeSelect>
   );
 }

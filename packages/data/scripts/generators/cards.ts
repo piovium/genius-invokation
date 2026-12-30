@@ -13,10 +13,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { getCostCode, inlineCostDescription, isLegend } from "./cost";
-import { identifier, SourceInfo, writeSourceCode } from "./source";
-import { EntityRawData, entities } from "./data";
-import { NEW_VERSION } from "./config";
+import { getCostCode, inlineCostDescription, isLegend } from "./cost.ts";
+import { identifier, type SourceInfo, writeSourceCode } from "./source.ts";
+import { type EntityRawData, entities } from "./data.ts";
+import { NEW_VERSION } from "./config.ts";
 
 function getCardTypeAndTags(card: EntityRawData) {
   const TAG_MAP: Record<string, string> = {

@@ -16,7 +16,7 @@
 import { glob } from "glob";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
-import { BASE_PATH, LICENSE } from "./config";
+import { BASE_PATH, LICENSE } from "./config.ts";
 
 const TARGET = path.join(BASE_PATH, "index.ts");
 const GLOB = path.join(BASE_PATH, "**/*.{ts,gts}");

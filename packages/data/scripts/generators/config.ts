@@ -17,7 +17,7 @@ import path from "node:path";
 import { IS_BETA, BETA_VERSION } from "@gi-tcg/config";
 import { existsSync } from "node:fs";
 import { VERSIONS } from "@gi-tcg/core";
-import { version } from "../../package.json" with { type: "json" };
+import packageJson from "../../package.json" with { type: "json" };
 
 export const OLD_VERSION = VERSIONS.at(-2)!;
 export const NEW_VERSION: string = IS_BETA ? BETA_VERSION : VERSIONS.at(-1)!;
@@ -27,6 +27,7 @@ if (SAVE_OLD_CODES && existsSync(path.resolve(import.meta.dirname, `../../src/ol
   throw new Error("Old version already exists!");
 }
 
+const { version } = packageJson;
 const giIndex = version.indexOf("gi-");
 const packageJsonVersion = "v" + version.substring(giIndex + 3).replace(/-/g, ".");
 

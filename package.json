@@ -11,8 +11,8 @@
   },
   "packageManager": "pnpm@12.30.1",
   "scripts": {
-    ".filter": "gnx scripts/filter.ts",
-    ".filter-prod": "gnx scripts/filter.ts -P",
+    ".filter": "node scripts/filter.ts",
+    ".filter-prod": "node scripts/filter.ts -P",
     "build": "pnpm .filter build",
     "test": "pnpm -r test",
     "publish": "pnpm -r publish",

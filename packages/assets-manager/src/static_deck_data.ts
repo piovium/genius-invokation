@@ -18,8 +18,8 @@ import type {
   DeckData,
   DeckDataActionCardInfo,
   DeckDataCharacterInfo,
-} from "./deck_data";
-import staticDeckData from "./data/deck.json";
+} from "./deck_data.ts";
+import staticDeckData from "./data/deck.json" with { type: "json" };
 
 export function getStaticDeckData(): DeckData {
   return {
