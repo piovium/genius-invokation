@@ -37,16 +37,15 @@ export default defineConfig<object>({
     breakpoint: theme.breakpoints,
     colors: {
       ...colors,
-      // Una used stone for full gray names, but gray for numbered aliases.
-      gray: { ...colors.stone, 4: colors.gray[400], 5: colors.gray[500] },
-      brand: colors.yellow[600],
-      input: colors.stone[200],
-      primary: { ...colors.yellow, DEFAULT: colors.yellow[600] },
+      // brand: colors.yellow[600],
+      // input: colors.stone[200],
+      primary: {
+        ...colors.yellow,
+        DEFAULT: colors.yellow[600],
+      },
+      // internal used by una-ui
       foreground: colors.stone[950],
       background: colors.white,
-      error: colors.red,
-      info: colors.blue,
-      warning: colors.amber,
     },
   },
   // Keep the existing control sizes and states across Una UI’s theme change.
@@ -57,7 +56,6 @@ export default defineConfig<object>({
       input:
         "block w-full rounded-md border-0 bg-transparent px-0.8571428571em py-0.5em text-0.875em leading-6 placeholder:text-gray-400 shadow-xs outline-hidden ring-inset ring-gray-200 input-disabled",
       "input-outline": "ring-1 focus:ring-2 focus:ring-primary-500",
-      "input-solid": "input-outline ring-primary-500",
       alert: "p-1em",
       "alert-description": "text-0.875em leading-1.625em text-warning-800/90",
       "alert-border-warning":

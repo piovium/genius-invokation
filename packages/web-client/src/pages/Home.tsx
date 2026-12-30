@@ -250,7 +250,7 @@ export default function Home() {
                           >
                             <input
                               type="text"
-                              class="input input-solid rounded-r-0 b-r-0 flex-grow md:flex-grow-0 text-1rem line-height-none h-9 text-4"
+                              class="input input-outline ring-primary-500 rounded-r-0 b-r-0 flex-grow md:flex-grow-0 text-1rem line-height-none h-9 text-4"
                               name="roomCode"
                               placeholder={t("enterRoomCode")}
                               inputmode="numeric"

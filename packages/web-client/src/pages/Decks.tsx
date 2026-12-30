@@ -251,7 +251,7 @@ export default function Decks() {
               <For
                 each={decks().data}
                 fallback={
-                  <li class="p-4 text-gray-5">{t("noDecksAddHint")}</li>
+                  <li class="p-4 text-gray-500">{t("noDecksAddHint")}</li>
                 }
               >
                 {(deckData) => (

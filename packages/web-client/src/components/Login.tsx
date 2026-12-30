@@ -71,7 +71,7 @@ export function Login() {
         <form class="flex flex-row items-stretch" onSubmit={guestLogin}>
           <input
             type="text"
-            class="input input-solid rounded-r-0 b-r-0 h-9 text-4"
+            class="input input-outline ring-primary-500 rounded-r-0 b-r-0 h-9 text-4"
             name="guestName"
             maxlength={64}
             placeholder={t("guestNamePlaceholder")}

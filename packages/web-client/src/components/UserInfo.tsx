@@ -95,7 +95,7 @@ export function UserInfo(props: UserInfoProps) {
       <div class="flex-grow flex flex-col items-start">
         <h2 class="text-2xl font-bold">{t("profile")}</h2>
         <div class="flex items-end gap-2 mb-5">
-          <span class="text-gray-4 text-sm font-300">{props.idText}</span>
+          <span class="text-gray-400 text-sm font-300">{props.idText}</span>
         </div>
         <dl class="flex flex-row gap-4 items-center">
           <dt class="font-bold text-nowrap">{t("nickname")}</dt>
@@ -111,12 +111,12 @@ export function UserInfo(props: UserInfoProps) {
           </dd>
         </dl>
         <Show when={props.editable}>
-          <hr class="h-1 w-full text-gray-4 my-4" />
+          <hr class="h-1 w-full text-gray-400 my-4" />
           <dl class="flex flex-row gap-4 items-center">
             <dt class="font-bold text-nowrap">{t("chessboardColor")}</dt>
             <ChessboardColor />
           </dl>
-          <hr class="h-1 w-full text-gray-4 my-4" />
+          <hr class="h-1 w-full text-gray-400 my-4" />
           <div class="flex flex-col gap-4">
             <dt class="font-bold">{t("gameRecords")}</dt>
             <dd class="flex flex-col gap-1">
@@ -144,7 +144,7 @@ export function UserInfo(props: UserInfoProps) {
               </Show>
             </dd>
           </div>
-          <hr class="h-1 w-full text-gray-4 my-4" />
+          <hr class="h-1 w-full text-gray-400 my-4" />
           <div class="flex items-center gap-3">
             <a class="btn btn-ghost font-bold" href={paths.decks()}>
               {t("myDecksMore")}
