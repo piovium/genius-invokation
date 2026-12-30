@@ -330,193 +330,201 @@ export function RoomDialog(props: RoomDialogProps) {
         initialFocus="content"
         class="room-dialog block max-w-none sm:max-w-none md:w-[40rem] p-0 overflow-hidden"
       >
-        <div class="room-panel max-h-[max(560px,100dvh)]">
+        <div class="room-panel md:h-[min(38rem,calc(100dvh-2rem))]">
           <DialogHeader>
             <DialogTitle class="text-lg font-bold">
               {t("roomConfig")}
             </DialogTitle>
           </DialogHeader>
-          <div class="grid grid-cols-[max-content_minmax(0,1fr)] items-center justify-items-start gap-x-4 gap-y-3">
-            <Label for="room-profile">{t("roomProfile")}</Label>
-            <Show
-              when={props.joiningRoomInfo?.config.profile}
-              fallback={
-                <Errored
-                  fallback={(err) =>
-                    t("loadFailed", { message: getErrorMessage(err()) })
-                  }
-                >
-                  <Loading fallback={t("loading")}>
-                    <ProfileSelect
-                      savedId={savedProfile()}
-                      selected={selectedProfile()}
-                      onSelect={setSelectedProfile}
-                    />
-                  </Loading>
-                </Errored>
-              }
-            >
-              {(fixed) => (
-                <NativeSelect id="room-profile" class="max-w-full" disabled>
-                  <NativeSelectOption>{fixed().name}</NativeSelectOption>
-                </NativeSelect>
-              )}
-            </Show>
-            <h4 class={["font-medium", { "self-start": !editable() }]}>
-              {t("thinkingTime")}
-            </h4>
-            <Show when={editable()}>
-              <ButtonGroup
-                class="max-w-full flex-wrap"
-                aria-label={t("thinkingTime")}
-              >
-                <For each={TIME_CONFIGS}>
-                  {(config) => (
-                    <Button
-                      variant={config === timeConfig() ? "default" : "outline"}
-                      size="sm"
-                      class="px-2 lt-md:text-xs lt-sm:px-1"
-                      aria-pressed={config === timeConfig() ? "true" : "false"}
-                      onClick={() => setTimeConfig(config)}
-                    >
-                      {t(config.nameKey)}
-                    </Button>
-                  )}
-                </For>
-              </ButtonGroup>
-            </Show>
-            <div class="col-start-2 flex flex-col text-xs text-muted-foreground">
-              <Show when={editable() && timeConfig().estimationTime} keyed>
-                {(minutes) => (
-                  <span class="font-bold">
-                    {t("estimatedEachRound", { minutes })}
-                  </span>
-                )}
-              </Show>
-              <span>
-                {t("initTotalActionTime", {
-                  seconds: timing().initTotalActionTime,
-                })}
-              </span>
-              <span>{t("rerollTime", { seconds: timing().rerollTime })}</span>
-              <span>
-                {t("roundTotalActionTime", {
-                  seconds: timing().roundTotalActionTime,
-                })}
-              </span>
-              <span>{t("actionTime", { seconds: timing().actionTime })}</span>
-            </div>
-            <Label for="room-public">{t("publicRoom")}</Label>
-            <Switch
-              id="room-public"
-              checked={
-                props.joiningRoomInfo
-                  ? !props.joiningRoomInfo.config.private
-                  : isPublic()
-              }
-              onCheckedChange={setIsPublic}
-              disabled={!editable()}
-            />
-            <Label for="room-watchable">{t("watchable")}</Label>
-            <Switch
-              id="room-watchable"
-              checked={props.joiningRoomInfo?.config.watchable ?? watchable()}
-              onCheckedChange={setWatchable}
-              disabled={!editable()}
-            />
-          </div>
-          <div class="grid sm:grid-cols-2 sm:grow border-t">
-            <div class="min-w-0 py-2 pr-2 bg-linear-to-tr from-muted/50 to-popover">
-              <div class="flex justify-between items-center mb-2">
-                <h4 class="font-medium">{t("myBattleDeck")}</h4>
-                <DeckDialog
-                  loading={loadingDecks()}
-                  decks={availableDecks()}
-                  selected={selectedDeck()}
-                  onSelect={(deck) =>
-                    setLastDecks((decks) => ({ ...decks, [owner()]: deck.id }))
-                  }
-                />
-              </div>
+          <div class="room-body scrollbar-thin-hover">
+            <div class="grid grid-cols-[max-content_minmax(0,1fr)] items-center justify-items-start gap-x-4 gap-y-3">
+              <Label for="room-profile">{t("roomProfile")}</Label>
               <Show
-                when={!loadingDecks()}
+                when={props.joiningRoomInfo?.config.profile}
                 fallback={
-                  <div class="flex items-center gap-2">
-                    <Spinner />
-                    {t("loadingEllipsis")}
-                  </div>
+                  <Errored
+                    fallback={(err) =>
+                      t("loadFailed", { message: getErrorMessage(err()) })
+                    }
+                  >
+                    <Loading fallback={t("loading")}>
+                      <ProfileSelect
+                        savedId={savedProfile()}
+                        selected={selectedProfile()}
+                        onSelect={setSelectedProfile}
+                      />
+                    </Loading>
+                  </Errored>
                 }
               >
+                {(fixed) => (
+                  <NativeSelect id="room-profile" class="max-w-full" disabled>
+                    <NativeSelectOption>{fixed().name}</NativeSelectOption>
+                  </NativeSelect>
+                )}
+              </Show>
+              <h4 class={["font-medium", { "self-start": !editable() }]}>
+                {t("thinkingTime")}
+              </h4>
+              <Show when={editable()}>
+                <ButtonGroup
+                  class="max-w-full flex-wrap"
+                  aria-label={t("thinkingTime")}
+                >
+                  <For each={TIME_CONFIGS}>
+                    {(config) => (
+                      <Button
+                        variant={
+                          config === timeConfig() ? "default" : "outline"
+                        }
+                        size="sm"
+                        class="px-2 lt-md:text-xs lt-sm:px-1"
+                        aria-pressed={
+                          config === timeConfig() ? "true" : "false"
+                        }
+                        onClick={() => setTimeConfig(config)}
+                      >
+                        {t(config.nameKey)}
+                      </Button>
+                    )}
+                  </For>
+                </ButtonGroup>
+              </Show>
+              <div class="col-start-2 flex flex-col text-xs text-muted-foreground">
+                <Show when={editable() && timeConfig().estimationTime} keyed>
+                  {(minutes) => (
+                    <span class="font-bold">
+                      {t("estimatedEachRound", { minutes })}
+                    </span>
+                  )}
+                </Show>
+                <span>
+                  {t("initTotalActionTime", {
+                    seconds: timing().initTotalActionTime,
+                  })}
+                </span>
+                <span>{t("rerollTime", { seconds: timing().rerollTime })}</span>
+                <span>
+                  {t("roundTotalActionTime", {
+                    seconds: timing().roundTotalActionTime,
+                  })}
+                </span>
+                <span>{t("actionTime", { seconds: timing().actionTime })}</span>
+              </div>
+              <Label for="room-public">{t("publicRoom")}</Label>
+              <Switch
+                id="room-public"
+                checked={
+                  props.joiningRoomInfo
+                    ? !props.joiningRoomInfo.config.private
+                    : isPublic()
+                }
+                onCheckedChange={setIsPublic}
+                disabled={!editable()}
+              />
+              <Label for="room-watchable">{t("watchable")}</Label>
+              <Switch
+                id="room-watchable"
+                checked={props.joiningRoomInfo?.config.watchable ?? watchable()}
+                onCheckedChange={setWatchable}
+                disabled={!editable()}
+              />
+            </div>
+            <div class="grid sm:grid-cols-2 sm:grow border-t">
+              <div class="min-w-0 py-2 pr-2 bg-linear-to-tr from-muted/50 to-popover">
+                <div class="flex justify-between items-center mb-2">
+                  <h4 class="font-medium">{t("myBattleDeck")}</h4>
+                  <DeckDialog
+                    loading={loadingDecks()}
+                    decks={availableDecks()}
+                    selected={selectedDeck()}
+                    onSelect={(deck) =>
+                      setLastDecks((decks) => ({
+                        ...decks,
+                        [owner()]: deck.id,
+                      }))
+                    }
+                  />
+                </div>
                 <Show
-                  when={selectedDeck()}
-                  keyed
+                  when={!loadingDecks()}
                   fallback={
-                    <p class="text-sm text-muted-foreground">
-                      {availableDecks().length
-                        ? t("selectDeckFirst")
-                        : t("noDeckForProfile")}
-                    </p>
+                    <div class="flex items-center gap-2">
+                      <Spinner />
+                      {t("loadingEllipsis")}
+                    </div>
                   }
                 >
-                  {(deck) => (
-                    <>
-                      <p
-                        class="truncate text-sm text-muted-foreground"
-                        title={deck.name}
-                      >
-                        {deck.name}
+                  <Show
+                    when={selectedDeck()}
+                    keyed
+                    fallback={
+                      <p class="text-sm text-muted-foreground">
+                        {availableDecks().length
+                          ? t("selectDeckFirst")
+                          : t("noDeckForProfile")}
                       </p>
-                      <DeckPreview deck={deck} />
+                    }
+                  >
+                    {(deck) => (
+                      <>
+                        <p
+                          class="truncate text-sm text-muted-foreground"
+                          title={deck.name}
+                        >
+                          {deck.name}
+                        </p>
+                        <DeckPreview deck={deck} />
+                      </>
+                    )}
+                  </Show>
+                </Show>
+              </div>
+              <div class="min-w-0 py-2 lt-sm:border-t sm:border-l sm:pl-2">
+                <Show
+                  when={props.joiningRoomInfo?.players[0]}
+                  fallback={
+                    <>
+                      <h4 class="font-medium mb-2">{t("opponentSettings")}</h4>
+                      <Label class="mb-3">
+                        {t("allowGuestJoin")}
+                        <Switch
+                          checked={allowGuest()}
+                          disabled={!!guestInfo()}
+                          onCheckedChange={setAllowGuest}
+                        />
+                      </Label>
+                    </>
+                  }
+                >
+                  {(player) => (
+                    <>
+                      <h4 class="font-medium mb-2 flex items-center h-8">
+                        {t("opponentDeck")}
+                      </h4>
+                      <p class="truncate text-sm text-muted-foreground">
+                        {player().name}
+                      </p>
+                      <DeckPreview deck={player().deck} />
                     </>
                   )}
                 </Show>
-              </Show>
-            </div>
-            <div class="min-w-0 py-2 lt-sm:border-t sm:border-l sm:pl-2">
-              <Show
-                when={props.joiningRoomInfo?.players[0]}
-                fallback={
-                  <>
-                    <h4 class="font-medium mb-2">{t("opponentSettings")}</h4>
-                    <Label class="mb-3">
-                      {t("allowGuestJoin")}
-                      <Switch
-                        checked={allowGuest()}
-                        disabled={!!guestInfo()}
-                        onCheckedChange={setAllowGuest}
-                      />
-                    </Label>
-                  </>
-                }
-              >
-                {(player) => (
-                  <>
-                    <h4 class="font-medium mb-2 flex items-center h-8">
-                      {t("opponentDeck")}
-                    </h4>
-                    <p class="truncate text-sm text-muted-foreground">
-                      {player().name}
-                    </p>
-                    <DeckPreview deck={player().deck} />
-                  </>
-                )}
-              </Show>
-              <Show when={editable() ? allowGuest() : guestInfo()}>
-                <Alert role="note">
-                  <AlertDescription>
-                    {t("guestRecordWarning", {
-                      suggestion:
-                        editable() && !guestInfo()
-                          ? t("disableGuestJoin")
-                          : t("useGithubLogin"),
-                    })}
-                  </AlertDescription>
-                </Alert>
-              </Show>
+                <Show when={editable() ? allowGuest() : guestInfo()}>
+                  <Alert role="note">
+                    <AlertDescription>
+                      {t("guestRecordWarning", {
+                        suggestion:
+                          editable() && !guestInfo()
+                            ? t("disableGuestJoin")
+                            : t("useGithubLogin"),
+                      })}
+                    </AlertDescription>
+                  </Alert>
+                </Show>
+              </div>
             </div>
           </div>
-
-          <DialogFooter class="mt-auto sticky bottom-0 flex-row justify-end gap-3 bg-popover">
+          <DialogFooter class="flex-row justify-end gap-3">
             <DialogClose
               render={(part) => <Button {...part} variant="secondary" />}
             >

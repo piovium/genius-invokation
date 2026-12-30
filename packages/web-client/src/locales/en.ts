@@ -113,7 +113,7 @@ export default {
   timeConfigStandard: "Standard",
   timeConfigDouble: "Double",
   timeConfigLong: "Extended",
-  timeConfigEndless: "Almost Endless",
+  timeConfigEndless: "Endlessⁱˢʰ",
   estimatedEachRound: "About {{minutes}} min per round",
   initTotalActionTime: "Initial total time: {{seconds}}s",
   rerollTime: "Reroll time: {{seconds}}s",
