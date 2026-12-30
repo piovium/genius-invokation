@@ -1,0 +1,17 @@
+{
+  "$schema": "https://solid-ui.com/schema.json",
+  "style": "vega",
+  "preset": "bIkeymG",
+  "tailwind": {
+    "css": "temp/placeholder.css"
+  },
+  "menuColor": "default",
+  "menuAccent": "subtle",
+  "aliases": {
+    "components": "#solid-ui/components",
+    "ui": "#solid-ui/components/ui",
+    "lib": "#solid-ui/lib",
+    "utils": "#solid-ui/lib/utils",
+    "hooks": "#solid-ui/hooks"
+  }
+}

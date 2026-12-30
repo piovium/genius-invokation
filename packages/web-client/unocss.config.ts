@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import presetAnimations from "unocss-preset-animations";
+import presetShadcn from "unocss-preset-shadcn";
 import {
   defineConfig,
   presetWind4,
@@ -26,6 +28,8 @@ import presetIcons from "@unocss/preset-icons";
 export default defineConfig<object>({
   presets: [
     presetWind4({ preflights: { reset: false } }),
+    presetAnimations(),
+    presetShadcn(),
     presetIcons({
       collections: {
         mdi: () => import("@iconify-json/mdi").then((i) => i.icons),

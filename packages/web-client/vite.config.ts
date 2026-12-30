@@ -30,6 +30,7 @@ const AVATARS_BASE_PATH = "public/avatars";
 const AVATARS = [...readdirSync(AVATARS_BASE_PATH)];
 
 export default defineConfig({
+  resolve: { tsconfigPaths: true },
   oxc: {
     target: "ES2022",
   },

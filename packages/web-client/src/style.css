@@ -1,4 +1,5 @@
-/* Keep the original page defaults independent of Una UI's global reset. */
+@import "./solid-ui.css";
+
 :root {
   --un-default-border-color: #e7e5e4;
   --una-primary: from #ca8a04 l c h;
