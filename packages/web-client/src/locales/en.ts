@@ -129,6 +129,7 @@ export default {
   me: "Me",
   myBattleDeck: "My deck",
   changeDeck: "Change deck…",
+  myOpponent: "My opponent",
   opponentDeck: "Opponent’s deck",
   actionCards: "Action cards",
   chooseDeck: "Choose a deck",

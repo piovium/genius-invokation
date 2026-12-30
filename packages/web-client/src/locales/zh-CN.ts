@@ -126,6 +126,7 @@ export default {
   me: "我",
   myBattleDeck: "我的出战牌组",
   changeDeck: "修改出战牌组…",
+  myOpponent: "我的对手",
   opponentDeck: "对手出战牌组",
   actionCards: "行动牌",
   chooseDeck: "选择出战牌组",

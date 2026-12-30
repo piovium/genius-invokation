@@ -502,7 +502,10 @@ export function RoomDialog(props: RoomDialogProps) {
                   when={props.joiningRoomInfo?.players[0]}
                   fallback={
                     <>
-                      <Label class="mb-3">
+                      <span class="mb-2 truncate text-sm text-muted-foreground">
+                        {t("myOpponent")}
+                      </span>
+                      <Label class="mb-3 h-8">
                         {t("allowGuestJoin")}
                         <Switch
                           checked={allowGuest()}
