@@ -423,13 +423,12 @@ importers:
       rolldown-plugin-dts:
         specifier: ^0.31.3
         version: 0.31.3(rolldown@1.6.0)(typescript@7.1.2)
-      vite:
-        specifier: 'catalog:'
-        version: 8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
-    devDependencies:
       unocss:
         specifier: 'catalog:'
         version: 66.15.0(@oxc-project/types@0.164.0)(cac@7.1.1)(rolldown@1.6.0)(rollup@4.46.2)(srvx@1.0.11)(vite@8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
+      vite:
+        specifier: 'catalog:'
+        version: 8.0.8(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
 
   packages/core:
     dependencies:
