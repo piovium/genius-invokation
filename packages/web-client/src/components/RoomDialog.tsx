@@ -44,7 +44,12 @@ const [lastDecks, setLastDecks] = makePersisted(
   { name: "room-decks", storage: localStorage },
 );
 
-function DeckPreview(props: { deck: Deck }) {
+interface DeckPreviewProps {
+  deck: Deck;
+  name?: string;
+}
+
+function DeckPreview(props: DeckPreviewProps) {
   const { t, assetsManager } = useI18n();
   const [expanded, setExpanded] = createSignal(false);
   return (
@@ -402,16 +407,19 @@ export function RoomDialog(props: RoomDialogProps) {
             disabled={!editable()}
           />
         </div>
-        <div class="grid grid-cols-2 b-y b-slate-200">
-          <div class="min-w-0 py-2 pr-2">
-            <button
-              class="text-primary font-bold hover:underline"
-              disabled={loadingDecks() || !availableDecks().length}
-              aria-haspopup="dialog"
-              onClick={() => setChoosingDeck(true)}
-            >
-              {t("changeDeck")}
-            </button>
+        <div class="grid sm:grid-cols-2 sm:flex-grow b-t b-slate-200">
+          <div class="min-w-0 min-h-0 py-2 pr-2 flex flex-col bg-gradient-linear shape-[45deg] from-[#f8fafc] to-white">
+            <div class="flex justify-between items-center mb-2">
+              <h4>我的出战牌组</h4>
+              <button
+                class="btn btn-solid-primary text-sm h-8"
+                disabled={loadingDecks() || !availableDecks().length}
+                aria-haspopup="dialog"
+                onClick={() => setChoosingDeck(true)}
+              >
+                修改...
+              </button>
+            </div>
             <Show
               when={!loadingDecks()}
               fallback={<p>{t("loadingEllipsis")}</p>}
@@ -441,7 +449,8 @@ export function RoomDialog(props: RoomDialogProps) {
               </Show>
             </Show>
           </div>
-          <div class="min-w-0 py-2 pl-2 b-l b-slate-200">
+          <div class="min-w-0 py-2 lt-sm:b-t sm:b-l sm:pl-2  b-slate-200">
+            <h4>对手配置</h4>
             <Show
               when={props.joiningRoomInfo?.players[0]}
               keyed
