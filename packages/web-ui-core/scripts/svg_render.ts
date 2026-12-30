@@ -19,7 +19,7 @@ import { serve } from "@hono/node-server";
 import puppeteer from "puppeteer-core";
 import {
   PuppeteerScreenRecorder,
-  PuppeteerScreenRecorderOptions,
+  type PuppeteerScreenRecorderOptions,
 } from "puppeteer-screen-recorder";
 import path from "node:path";
 import { glob, mkdir, readFile } from "node:fs/promises";

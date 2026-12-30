@@ -13,9 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import enNames from "./data/EN/names.json";
-import chsNames from "./data/CHS/names.json";
-import type { Language } from "./manager";
+import enNames from "./data/EN/names.json" with { type: "json" };
+import chsNames from "./data/CHS/names.json" with { type: "json" };
+import type { Language } from "./manager.ts";
 
 export function getNameSync(language: Language, id: number): string | undefined {
   const namesJson = language === "CHS" ? chsNames : enNames;

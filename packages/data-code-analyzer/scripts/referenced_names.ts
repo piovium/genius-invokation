@@ -33,10 +33,13 @@ type ReferenceNode =
 class Scope {
   readonly bindings = new Set<string>();
 
-  constructor(
-    readonly parent: Scope | null,
-    readonly isFunction = false,
-  ) {}
+  readonly parent: Scope | null;
+  readonly isFunction: boolean;
+
+  constructor(parent: Scope | null, isFunction = false) {
+    this.parent = parent;
+    this.isFunction = isFunction;
+  }
 
   get varScope(): Scope {
     return this.isFunction || !this.parent ? this : this.parent.varScope;

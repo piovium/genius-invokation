@@ -14,7 +14,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type { Deck } from "@gi-tcg/typings";
-import shareIdMap from "./data/share_id.json";
+import shareIdMap from "./data/share_id.json" with { type: "json" };
 /**
  * 标记为“国服”的为经过测试只在国服生效的屏蔽词
  * 标记为“亚服”的为经过测试只在亚服生效的屏蔽词

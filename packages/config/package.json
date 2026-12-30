@@ -3,10 +3,6 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "bin": {
-    "gnx": "./bin/gnx.mjs",
-    "bun": "./bin/bun.mjs"
-  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -19,10 +15,6 @@
       "development": "./src/vite-lib-dts-plugin.ts",
       "types": "./dist/vite-lib-dts-plugin.d.ts",
       "import": "./dist/vite-lib-dts-plugin.js"
-    },
-    "./preload": {
-      "node": "./src/preload/node.js",
-      "default": "./src/preload/default.js"
     }
   },
   "scripts": {

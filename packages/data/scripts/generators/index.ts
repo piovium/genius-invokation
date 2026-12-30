@@ -13,9 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import { generateCards } from "./cards";
-import { generateCharacters } from "./characters";
-import { generateImports } from "./imports";
+import { generateCards } from "./cards.ts";
+import { generateCharacters } from "./characters.ts";
+import { generateImports } from "./imports.ts";
 
 await Promise.all([
   generateCharacters(),
