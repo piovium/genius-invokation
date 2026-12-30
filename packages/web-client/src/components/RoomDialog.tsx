@@ -311,9 +311,9 @@ export function RoomDialog(props: RoomDialogProps) {
           props.ref(el);
         }
       }}
-      class="room-dialog group"
+      class="room-dialog"
     >
-      <div class="room-panel" data-editable={editable()}>
+      <div class="room-panel group" data-editable={editable()}>
         <h3 class="font-bold text-lg">{t("roomConfig")}</h3>
         <div class="grid grid-cols-[max-content_minmax(0,1fr)] items-center justify-items-start gap-x-4 gap-y-3">
           <h4>{t("roomProfile")}</h4>
@@ -354,7 +354,7 @@ export function RoomDialog(props: RoomDialogProps) {
               <For each={TIME_CONFIGS}>
                 {(config) => (
                   <button
-                    class="btn btn-outline data-[active]:btn-solid px-2 lt-md:text-xs"
+                    class="btn btn-outline data-[active]:btn-solid px-2 md:px-3 lt-md:text-xs"
                     data-active={config === timeConfig()}
                     onClick={() => setTimeConfig(config)}
                   >
