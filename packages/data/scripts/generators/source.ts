@@ -26,7 +26,7 @@ import tsdoc, {
 import { existsSync } from "node:fs";
 import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
-import { BASE_PATH, LICENSE, SAVE_OLD_CODES, OLD_VERSION } from "./config";
+import { BASE_PATH, LICENSE, SAVE_OLD_CODES, OLD_VERSION } from "./config.ts";
 import { pascalCase } from "case-anything";
 
 const config = new TSDocConfiguration();

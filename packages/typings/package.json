@@ -27,7 +27,7 @@
     "dist"
   ],
   "scripts": {
-    "build:buf": "gnx scripts/buf.ts",
+    "build:buf": "node scripts/buf.ts",
     "build": "pnpm build:buf && tsdown"
   },
   "dependencies": {

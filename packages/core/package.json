@@ -54,7 +54,7 @@
     "check": "tsc --noEmit",
     "test": "vitest",
     "build": "tsdown",
-    "gen:s_expr_schema": "gnx scripts/gen_s_expr_schema.ts"
+    "gen:s_expr_schema": "node scripts/gen_s_expr_schema.ts"
   },
   "dependencies": {
     "@ark/schema": "catalog:",

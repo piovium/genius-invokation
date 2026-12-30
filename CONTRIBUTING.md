@@ -13,10 +13,6 @@ pnpm build
 
 To start the standalone simulator, run `pnpm --filter @gi-tcg/standalone dev` and open the URL printed by Vite.
 
-### Run TypeScript scripts
-
-The [`gnx` wrapper](./packages/config/bin/gnx.mjs) handles TypeScript module resolution and transpilation. Use `gnx` in package scripts and `pnpm gnx` on the command line, as in `pnpm gnx scripts/filter.ts --help`. The build and type-check tools handle `.gts` files.
-
 ### Work on cards and game rules
 
 - For card changes, edit the GTS definitions in [`packages/data/src`](./packages/data/src/) and consult the [card authoring guide](./docs/development/data/README.md).
