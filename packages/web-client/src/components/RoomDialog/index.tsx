@@ -310,7 +310,7 @@ export function RoomDialog(props: RoomDialogProps) {
               </div>
             </form>
             <div class="grid sm:grid-cols-2 sm:grow gap-3">
-              <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-r from-#ffcd5a80 via-100% via-transparent">
+              <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-r from-#ffcd5a80 to-transparent">
                 <span class="mb-2 truncate text-sm text-muted-foreground">
                   {myName() || t("me")}
                 </span>
@@ -351,7 +351,7 @@ export function RoomDialog(props: RoomDialogProps) {
                   </Show>
                 </Show>
               </div>
-              <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-r from-#a6cdff80 via-100% via-transparent">
+              <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-r from-#a6cdff80 to-transparent">
                 <Show
                   when={props.joiningRoomInfo?.players[0]}
                   fallback={
