@@ -17,6 +17,14 @@ import { Button } from "#solid-ui/components/ui/button";
 import { ButtonGroup } from "#solid-ui/components/ui/button-group";
 import { Input } from "#solid-ui/components/ui/input";
 import { Label } from "#solid-ui/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#solid-ui/components/ui/table";
 import "long-press-event";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n";
@@ -36,7 +44,7 @@ interface ThinkingTimeSelectProps {
 }
 
 export function ThinkingTimeSelect(props: ThinkingTimeSelectProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [custom, setCustom] = createSignal(false);
   const editing = () => !props.disabled && custom();
   const matchingTimeConfig = createMemo(() => {
@@ -135,32 +143,28 @@ export function ThinkingTimeSelect(props: ThinkingTimeSelectProps) {
         </ButtonGroup>
       </Show>
       <Show when={props.disabled && !matchingTimeConfig()}>
-        <table
-          aria-label={t("thinkingTime")}
-          class="col-start-2 w-full table-fixed border-collapse text-center text-xs tabular-nums"
-        >
-          <thead class="text-muted-foreground">
-            <tr>
-              <For each={TIME_FIELDS}>
-                {(field) => (
-                  <th
-                    scope="col"
-                    class="whitespace-pre-line px-0.5 pb-1 font-normal leading-tight"
-                  >
-                    {t(field)}
-                  </th>
-                )}
-              </For>
-            </tr>
-          </thead>
-          <tbody>
-            <tr class="border-t border-border">
-              <For each={TIME_FIELDS}>
-                {(field) => <td class="px-0.5 pt-1">{props.timing[field]}s</td>}
-              </For>
-            </tr>
-          </tbody>
-        </table>
+        <div class="w-full lt-sm:col-span-full">
+          <Table aria-label={t("thinkingTime")} class="text-xs tabular-nums">
+            <TableHeader>
+              <TableRow>
+                <For each={TIME_FIELDS}>
+                  {(field) => (
+                    <TableHead scope="col" class="whitespace-normal">
+                      {t(field)}
+                    </TableHead>
+                  )}
+                </For>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow>
+                <For each={TIME_FIELDS}>
+                  {(field) => <TableCell>{props.timing[field]}s</TableCell>}
+                </For>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
       </Show>
     </>
   );

@@ -13,6 +13,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#solid-ui/components/ui/table";
 import { For, Show } from "solid-js";
 import { useI18n } from "../../i18n";
 import { TIME_CONFIGS, TIME_FIELDS, type TimeConfig } from "./timeConfig";
@@ -22,38 +31,30 @@ export function ThinkingTimeHintDetails(props: { selected?: TimeConfig }) {
 
   return (
     <>
-      <table class="w-full table-fixed border-collapse text-center tabular-nums">
-        <caption class="mb-2 text-left font-medium">
+      <Table class="caption-top text-xs tabular-nums">
+        <TableCaption class="mt-0 mb-2">
           {t("timeConfigComparison")}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" class="w-1/3 px-1 py-1.5 text-left font-medium">
-              {t("timeConfigPreset")}
-            </th>
+        </TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">{t("timeConfigPreset")}</TableHead>
             <For each={TIME_FIELDS}>
               {(field) => (
-                <th
-                  scope="col"
-                  class="whitespace-pre-line px-1 py-1.5 font-medium leading-tight"
-                >
+                <TableHead scope="col" class="whitespace-normal">
                   {t(field)}
-                </th>
+                </TableHead>
               )}
             </For>
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <For each={TIME_CONFIGS}>
             {(config) => (
-              <tr
+              <TableRow
                 aria-current={config === props.selected ? "true" : undefined}
-                class={[
-                  "border-t border-border/60",
-                  { "bg-primary/10": config === props.selected },
-                ]}
+                data-state={config === props.selected ? "selected" : undefined}
               >
-                <th scope="row" class="px-1 py-1.5 text-left font-medium">
+                <TableHead scope="row">
                   <span class="block">{t(config.nameKey)}</span>
                   <Show when={config.estimationTime}>
                     <span class="block font-normal text-muted-foreground">
@@ -62,15 +63,15 @@ export function ThinkingTimeHintDetails(props: { selected?: TimeConfig }) {
                       })}
                     </span>
                   </Show>
-                </th>
+                </TableHead>
                 <For each={TIME_FIELDS}>
-                  {(field) => <td class="px-1 py-1.5">{config[field]}</td>}
+                  {(field) => <TableCell>{config[field]}</TableCell>}
                 </For>
-              </tr>
+              </TableRow>
             )}
           </For>
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       <p class="mt-2 text-muted-foreground">{t("timeConfigHintFooter")}</p>
     </>
   );
