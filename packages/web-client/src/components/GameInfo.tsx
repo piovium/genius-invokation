@@ -66,7 +66,7 @@ export function GameInfo(props: GameInfoProps) {
         when={status()?.id === props.winnerId}
         fallback={<Badge variant="destructive">{t("defeat")}</Badge>}
       >
-        <Badge>{t("victory")}</Badge>
+        <Badge variant="success">{t("victory")}</Badge>
       </Show>
       <Button variant="outline" onClick={downloadLog}>
         {t("downloadLog")}
