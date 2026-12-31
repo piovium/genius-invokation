@@ -29,7 +29,7 @@ export function DeckPreview(props: DeckPreviewProps) {
   return (
     <div class="w-full">
       <button
-        class="bg-white/50 h-auto w-full flex flex-col p-2 rounded-sm"
+        class="bg-gray-500/20 h-auto w-full flex flex-col p-2 rounded-sm"
         aria-label={t("actionCards")}
         aria-expanded={expanded() ? "true" : "false"}
         onClick={() => setExpanded(!expanded())}
