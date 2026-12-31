@@ -906,6 +906,43 @@ const SkillTriggeredPart = (props: {
 
 type HistoryEventBlock = Exclude<HistoryDetailBlock, PocketHistoryBlock>;
 
+function getBlockEnergyChange(block: HistoryEventBlock) {
+  function extractBlockEnergyProps(
+    characterDefinitionId: number,
+    maxEnergy: number,
+  ) {
+    const energyChildren = block.children.filter(
+      (child): child is EnergyHistoryChild =>
+        child.type === "energy" &&
+        child.characterDefinitionId === characterDefinitionId,
+    );
+    if (energyChildren.length === 0) {
+      return;
+    }
+    const { oldEnergy } = energyChildren[0];
+    const { newEnergy } = energyChildren[energyChildren.length - 1];
+    const energyValue = newEnergy - oldEnergy;
+    return {
+      oldEnergy,
+      newEnergy,
+      energyValue,
+      how: energyValue >= 0 ? "gain" : "loss",
+      maxEnergy,
+    } as const;
+  }
+
+  switch (block.type) {
+    case "switchOrChooseActive":
+      return extractBlockEnergyProps(block.characterDefinitionId, 0); // 可填写maxEnergy
+    case "useSkill":
+      return block.skillType === "technique"
+        ? void 0
+        : extractBlockEnergyProps(block.callerDefinitionId, 0); // 可填写maxEnergy
+    case "triggered":
+      return extractBlockEnergyProps(block.masterOrCallerDefinitionId, 0); // 可填写maxEnergy
+  }
+}
+
 function getCallerId(block: HistoryDetailBlock) {
   switch (block.type) {
     case "switchOrChooseActive":
@@ -1208,42 +1245,6 @@ function HistorySummaryShot(props: { data: SummaryShot }) {
   );
 }
 
-function getBlockEnergyChange(block: HistoryEventBlock) {
-  function extractBlockEnergyProps(
-    characterDefinitionId: number,
-    maxEnergy: number,
-  ) {
-    const energyChildren = block.children.filter(
-      (child): child is EnergyHistoryChild =>
-        child.type === "energy" &&
-        child.characterDefinitionId === characterDefinitionId,
-    );
-    if (energyChildren.length === 0) {
-      return;
-    }
-    const { oldEnergy } = energyChildren[0];
-    const { newEnergy } = energyChildren[energyChildren.length - 1];
-    const energyValue = newEnergy - oldEnergy;
-    return {
-      oldEnergy,
-      newEnergy,
-      energyValue,
-      how: energyValue >= 0 ? "gain" : "loss",
-      maxEnergy,
-    } as const;
-  }
-
-  switch (block.type) {
-    case "switchOrChooseActive":
-      return extractBlockEnergyProps(block.characterDefinitionId, 0); // 可填写maxEnergy
-    case "useSkill":
-      return block.skillType === "technique"
-        ? void 0
-        : extractBlockEnergyProps(block.callerDefinitionId, 0); // 可填写maxEnergy
-    case "triggered":
-      return extractBlockEnergyProps(block.masterOrCallerDefinitionId, 0); // 可填写maxEnergy
-  }
-}
 
 function HistoryBlockBox(props: {
   block: HistoryEventBlock;
