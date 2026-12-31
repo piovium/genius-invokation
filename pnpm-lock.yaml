@@ -1007,11 +1007,11 @@ importers:
         specifier: 'catalog:'
         version: 2.0.1(solid-js@2.0.1)
       '@ui-sdk/core':
-        specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25
+        specifier: 0.1.0-beta.26
+        version: 0.1.0-beta.26
       '@ui-sdk/solid':
-        specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25(@solidjs/web@2.0.1(solid-js@2.0.1))(@ui-sdk/core@0.1.0-beta.25)(solid-js@2.0.1)
+        specifier: 0.1.0-beta.26
+        version: 0.1.0-beta.26(@solidjs/web@2.0.1(solid-js@2.0.1))(@ui-sdk/core@0.1.0-beta.26)(solid-js@2.0.1)
       '@unocss/reset':
         specifier: 'catalog:'
         version: 66.15.0
@@ -1030,6 +1030,9 @@ importers:
       dayjs:
         specifier: ^1.11.13
         version: 1.11.13
+      long-press-event:
+        specifier: ^2.5.0
+        version: 2.5.0
       p-limit:
         specifier: ^7.3.0
         version: 7.3.0
@@ -3744,14 +3747,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@ui-sdk/core@0.1.0-beta.25':
-    resolution: {integrity: sha512-hKF2mFYdD+nzW8j6M38wXeLPWz/EP1D3DsoXN0XEjnRxTXNgTJvoAiL+MOl7xoqMPqMGQAeKx2shNeRB0xh7yg==}
+  '@ui-sdk/core@0.1.0-beta.26':
+    resolution: {integrity: sha512-VP0AQxU2PBtFuVSXFUew4p80KVy0HuQY9rDKTgqO6C3ipRDeVSEsG7gX/nT3pJmm0Lb0ecXF6aJnURHsvcUuqw==}
 
-  '@ui-sdk/solid@0.1.0-beta.25':
-    resolution: {integrity: sha512-i14FCV6qxYTUyC5GJdd32rNYm7ixmPwnq8yM4Ajkt7rc/26/YX0YxuGgqjFc8TGkhoNW55uWp8dUxcVx9nK5jw==}
+  '@ui-sdk/solid@0.1.0-beta.26':
+    resolution: {integrity: sha512-fsp8TVdKVJdEqWr9xazbRZGHhr4eoNHI80qEvjaDYl/nyVNS5HaPNeWbqbNPTj+LectZ6IlVQQLX1Mmi8uCjBg==}
     peerDependencies:
       '@solidjs/web': ^2.0.0
-      '@ui-sdk/core': ^0.1.0-beta.25
+      '@ui-sdk/core': ^0.1.0-beta.26
       solid-js: ^2.0.0
 
   '@unocss/autocomplete@66.15.0':
@@ -9179,12 +9182,12 @@ snapshots:
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
-  '@ui-sdk/core@0.1.0-beta.25': {}
+  '@ui-sdk/core@0.1.0-beta.26': {}
 
-  '@ui-sdk/solid@0.1.0-beta.25(@solidjs/web@2.0.1(solid-js@2.0.1))(@ui-sdk/core@0.1.0-beta.25)(solid-js@2.0.1)':
+  '@ui-sdk/solid@0.1.0-beta.26(@solidjs/web@2.0.1(solid-js@2.0.1))(@ui-sdk/core@0.1.0-beta.26)(solid-js@2.0.1)':
     dependencies:
       '@solidjs/web': 2.0.1(solid-js@2.0.1)
-      '@ui-sdk/core': 0.1.0-beta.25
+      '@ui-sdk/core': 0.1.0-beta.26
       solid-js: 2.0.1
 
   '@unocss/autocomplete@66.15.0':
