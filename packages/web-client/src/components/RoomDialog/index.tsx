@@ -240,7 +240,7 @@ export function RoomDialog(props: RoomDialogProps) {
               {t("roomConfig")}
             </DialogTitle>
           </DialogHeader>
-          <div class="room-body scrollbar-thin-hover">
+          <div class="scrollbar-thin-hover flex flex-col flex-1 gap-inherit overflow-y-auto overscroll-contain m--1 p-1">
             <form
               id="room-settings"
               class="grid grid-cols-[max-content_minmax(0,1fr)] items-center justify-items-start gap-x-4 gap-y-3"
