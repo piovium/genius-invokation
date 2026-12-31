@@ -35,6 +35,7 @@ import type {
   CardHistoryChildren,
   CharacterHistoryChildren,
   CreateEntityHistoryChild,
+  EnergyHistoryChild,
   RemoveEntityHistoryChild,
   PocketHistoryBlock,
   VariableChangeHistoryChild,
@@ -75,9 +76,10 @@ const useDefinitionName = () => {
 function InlineImage(props: { type: "dice" | "element" | "icon"; id: number }) {
   return (
     <span class="inline-flex items-center justify-center align-middle">
-      {props.type === "dice" ? (
-        <InlineDice class="h-3.5 w-3.5 my--0.5" type={props.id} />
-      ) : (
+      <Show
+        when={props.type !== "dice"}
+        fallback={<InlineDice class="h-3.5 w-3.5 my--0.5" type={props.id} />}
+      >
         <Image
           class="h-3.5 w-3.5 my--0.5"
           imageId={props.id}
@@ -85,7 +87,7 @@ function InlineImage(props: { type: "dice" | "element" | "icon"; id: number }) {
           zeroIsPhysic={props.type === "element"}
           fallback={props.type === "element" ? "state" : "skill"}
         />
-      )}
+      </Show>
     </span>
   );
 }
@@ -1206,6 +1208,43 @@ function HistorySummaryShot(props: { data: SummaryShot }) {
   );
 }
 
+function getBlockEnergyChange(block: HistoryEventBlock) {
+  function extractBlockEnergyProps(
+    characterDefinitionId: number,
+    maxEnergy: number,
+  ) {
+    const energyChildren = block.children.filter(
+      (child): child is EnergyHistoryChild =>
+        child.type === "energy" &&
+        child.characterDefinitionId === characterDefinitionId,
+    );
+    if (energyChildren.length === 0) {
+      return;
+    }
+    const { oldEnergy } = energyChildren[0];
+    const { newEnergy } = energyChildren[energyChildren.length - 1];
+    const energyValue = newEnergy - oldEnergy;
+    return {
+      oldEnergy,
+      newEnergy,
+      energyValue,
+      how: energyValue >= 0 ? "gain" : "loss",
+      maxEnergy,
+    } as const;
+  }
+
+  switch (block.type) {
+    case "switchOrChooseActive":
+      return extractBlockEnergyProps(block.characterDefinitionId, 0); // 可填写maxEnergy
+    case "useSkill":
+      return block.skillType === "technique"
+        ? void 0
+        : extractBlockEnergyProps(block.callerDefinitionId, 0); // 可填写maxEnergy
+    case "triggered":
+      return extractBlockEnergyProps(block.masterOrCallerDefinitionId, 0); // 可填写maxEnergy
+  }
+}
+
 function HistoryBlockBox(props: {
   block: HistoryEventBlock;
   isSelected: boolean;
@@ -1214,7 +1253,11 @@ function HistoryBlockBox(props: {
   const who = useWho();
   const { t } = useUiContext();
   const isOpp = () => props.block.who !== who();
-  const summary = createMemo(() => buildSummaryShots(props.block.children));
+  const summary = createMemo(() => ({
+    shots: buildSummaryShots(props.block.children),
+    // TODO @CherryC9H13N
+    energyChange: void 0 // getBlockEnergyChange(props.block),
+  }));
   const title = () => {
     const block = props.block;
     const side = isOpp() ? "opp" : "my";
@@ -1339,12 +1382,12 @@ function HistoryBlockBox(props: {
             </Show>
           </div>
         </div>
-        <Show when={summary().length}>
+        <Show when={summary().shots.length}>
           <div class="w-4 font-bold text-white/80">→</div>
-          <For each={summary().slice(0, 3)}>
+          <For each={summary().shots.slice(0, 3)}>
             {(shot) => <HistorySummaryShot data={shot} />}
           </For>
-          <Show when={summary().length > 3}>
+          <Show when={summary().shots.length > 3}>
             <div class="w-4 font-bold text-3 text-white/80">···</div>
           </Show>
         </Show>
@@ -1553,17 +1596,23 @@ function HistoryBlockHeader(props: { block: HistoryEventBlock }) {
         class="absolute top-1px left-1px w-3.5 h-3.5 rounded-lt bg-#806440 data-[opp]:bg-#48678b history-card-hint"
         data-opp={props.block.who !== who()}
       />
-      {props.block.type === "selectOption" ? (
-        <HistoryOption
-          image={props.block.selectedImage}
-          class="grid-area-[1/1] w-10.5 h-18 m-2"
-        />
-      ) : (
-        <HistoryCard
-          definitionId={imageId()}
-          class="grid-area-[1/1] w-10.5 h-18 m-2"
-        />
-      )}
+      <Show
+        when={props.block.type === "selectOption" && props.block}
+        keyed
+        fallback={
+          <HistoryCard
+            definitionId={imageId()}
+            class="grid-area-[1/1] w-10.5 h-18 m-2"
+          />
+        }
+      >
+        {(block) => (
+          <HistoryOption
+            image={block.selectedImage}
+            class="grid-area-[1/1] w-10.5 h-18 m-2"
+          />
+        )}
+      </Show>
       <div class="grid-area-[1/2] py-1.5 pr-2 min-w-0 flex flex-col text-2.5 text-#b2afa8">
         <div class="text-3.5 text-#fff3e0 font-bold whitespace-pre-wrap break-words">
           {name()}
