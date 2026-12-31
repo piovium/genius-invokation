@@ -51,8 +51,8 @@ export function ThinkingTimeHintDetails(props: { selected?: TimeConfig }) {
           <For each={TIME_CONFIGS}>
             {(config) => (
               <TableRow
-                aria-current={config === props.selected ? "true" : undefined}
-                data-state={config === props.selected ? "selected" : undefined}
+                aria-current={config === props.selected ? "true" : void 0}
+                data-state={config === props.selected ? "selected" : void 0}
               >
                 <TableHead scope="row">
                   <span class="block">{t(config.nameKey)}</span>
