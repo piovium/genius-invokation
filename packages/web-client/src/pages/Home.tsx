@@ -13,6 +13,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Alert } from "#solid-ui/components/ui/alert";
+import { Button, buttonVariants } from "#solid-ui/components/ui/button";
+import { ButtonGroup } from "#solid-ui/components/ui/button-group";
+import { Input } from "#solid-ui/components/ui/input";
+import { Separator } from "#solid-ui/components/ui/separator";
 import { paths } from "../router";
 import {
   affects,
@@ -35,12 +40,11 @@ import axios, { AxiosError } from "axios";
 import { DeckBriefInfo } from "../components/DeckBriefInfo";
 import { RoomDialog } from "../components/RoomDialog";
 import { getErrorMessage, roomCodeToId } from "../utils";
-import { RoomInfo } from "../components/RoomInfo";
+import { RoomInfo } from "../components/RoomInfo/index";
 import { useDecks } from "./Decks";
 import { Login } from "../components/Login";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
-import { Portal } from "@solidjs/web";
 import { useGuestDecks } from "../guest";
 
 export default function Home() {
@@ -51,8 +55,7 @@ export default function Home() {
   const [, { limited }] = useGuestDecks();
 
   const [roomCodeValid, setRoomCodeValid] = createSignal(false);
-  let createRoomDialogEl!: HTMLDialogElement;
-  let joinRoomDialogEl!: HTMLDialogElement;
+  const [roomDialogOpen, setRoomDialogOpen] = createSignal(false);
   const [joiningRoomInfo, setJoiningRoomInfo] = createSignal<
     RoomInfo | undefined
   >();
@@ -102,7 +105,8 @@ export default function Home() {
   };
   const createRoom = async () => {
     if (await requireDeck()) {
-      createRoomDialogEl.showModal();
+      setJoiningRoomInfo();
+      setRoomDialogOpen(true);
     }
   };
   const joinRoomBySubmitCode = async (e: SubmitEvent) => {
@@ -116,7 +120,7 @@ export default function Home() {
     try {
       const { data } = await axios.get(`rooms/${roomId}`);
       setJoiningRoomInfo(data);
-      joinRoomDialogEl.showModal();
+      setRoomDialogOpen(true);
     } catch (e) {
       if (e instanceof AxiosError) {
         alert(getErrorMessage(e));
@@ -130,7 +134,7 @@ export default function Home() {
       return;
     }
     setJoiningRoomInfo(roomInfo);
-    joinRoomDialogEl.showModal();
+    setRoomDialogOpen(true);
   };
 
   return (
@@ -141,7 +145,7 @@ export default function Home() {
             <div class="text-gray-500">{t("loadingNow")}</div>
           </Match>
           <Match when={userError()}>
-            <div class="text-red-500">
+            <Alert variant="destructive">
               <p>
                 {t("userInfoLoadFailed", {
                   message: getErrorMessage(userError()),
@@ -149,11 +153,11 @@ export default function Home() {
               </p>
               <p>
                 {t("pleaseTry")}{" "}
-                <button class="btn btn-outline-red" onClick={logout}>
+                <Button variant="destructive" onClick={logout}>
                   {t("logout")}
-                </button>
+                </Button>
               </p>
-            </div>
+            </Alert>
           </Match>
           <Match when={isLogin()}>
             <div class="flex flex-col h-full min-h-0">
@@ -176,14 +180,20 @@ export default function Home() {
                       <Show when={!limited()}>
                         <a
                           href={paths.decks("new")}
-                          class="btn btn-outline-green h-6 py-0"
+                          class={buttonVariants({
+                            variant: "success",
+                            size: "sm",
+                          })}
                         >
                           {t("add")}
                         </a>
                       </Show>
                       <a
                         href={paths.decks()}
-                        class="btn btn-outline-blue h-6 py-0"
+                        class={buttonVariants({
+                          variant: "outline",
+                          size: "sm",
+                        })}
                       >
                         {t("manage")}
                       </a>
@@ -191,11 +201,11 @@ export default function Home() {
                   </div>
                   <Errored
                     fallback={(err) => (
-                      <div class="text-gray-500">
+                      <Alert variant="destructive">
                         {t("deckInfoLoadFailed", {
                           message: getErrorMessage(err()),
                         })}
-                      </div>
+                      </Alert>
                     )}
                   >
                     <Loading
@@ -212,7 +222,7 @@ export default function Home() {
                               {t("noDecks")}
                               <a
                                 href={paths.decks("new")}
-                                class="text-blue-500"
+                                class={buttonVariants({ variant: "link" })}
                               >
                                 {t("goAdd")}
                               </a>
@@ -225,49 +235,58 @@ export default function Home() {
                     </Loading>
                   </Errored>
                 </div>
-                <div class="b-r-gray-200 b-1 hidden md:block mr-8" />
+                <Separator
+                  orientation="vertical"
+                  class="hidden md:block mr-8"
+                />
                 <div class="flex-grow flex flex-col md:min-w-128">
                   <h4 class="text-xl font-bold mb-5">{t("startGame")}</h4>
                   <Loading
                     fallback={
-                      <div class="text-gray-500">{t("roomInfoLoading")}</div>
+                      <div class="text-gray-500 mb-8">{t("roomInfoLoading")}</div>
                     }
                   >
                     <Show
                       when={currentRoom()}
                       fallback={
                         <div class="flex flex-col md:flex-row gap-2 md:gap-5 items-center mb-8">
-                          <button
-                            class="flex-shrink-0 w-full md:w-35 btn btn-solid-green h-2.3rem"
+                          <Button
+                            class="w-full md:w-auto px-6"
+                            variant="success"
                             onClick={createRoom}
                           >
                             {t("createRoom")}
-                          </button>
+                          </Button>
                           <span class="flex-shrink-0">{t("or")}</span>
                           <form
-                            class="flex-grow flex flex-row w-full md:w-unset"
+                            class="min-w-0 grow w-full md:w-auto"
                             onSubmit={joinRoomBySubmitCode}
                           >
-                            <input
-                              type="text"
-                              class="input input-solid rounded-r-0 b-r-0 flex-grow md:flex-grow-0 text-1rem line-height-none h-9 text-4"
-                              name="roomCode"
-                              placeholder={t("enterRoomCode")}
-                              inputmode="numeric"
-                              pattern="\d{4}"
-                              onInput={(e) =>
-                                setRoomCodeValid(e.target.checkValidity())
-                              }
-                              autofocus
-                              required
-                            />
-                            <button
-                              type="submit"
-                              class="flex-shrink-0 btn btn-solid rounded-l-0 h-9 text-4"
-                              disabled={!roomCodeValid()}
+                            <ButtonGroup
+                              class="w-full"
+                              aria-label={t("joinRoomPlain")}
                             >
-                              {t("joinRoom")}
-                            </button>
+                              <Input
+                                type="text"
+                                aria-label={t("enterRoomCode")}
+                                name="roomCode"
+                                placeholder={t("enterRoomCode")}
+                                inputmode="numeric"
+                                pattern="\d{4}"
+                                onInput={(e) =>
+                                  setRoomCodeValid(e.target.checkValidity())
+                                }
+                                autofocus
+                                required
+                              />
+                              <Button
+                                class="px-6"
+                                type="submit"
+                                disabled={!roomCodeValid()}
+                              >
+                                {t("joinRoom")}
+                              </Button>
+                            </ButtonGroup>
                           </form>
                         </div>
                       }
@@ -281,44 +300,52 @@ export default function Home() {
                   </Loading>
                   <h4 class="text-xl font-bold mb-5 flex flex-row items-center gap-2">
                     {t("currentGames")}
-                    <button
-                      class="btn btn-ghost-primary p-1"
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("refreshMatches")}
                       onClick={refreshAllRooms}
                     >
                       <i class="i-mdi-refresh" />
-                    </button>
+                    </Button>
                   </h4>
                   <ul class="grid scrollbar-thin-hover grid w-full grid-cols-1 gap-2 md:grid-cols-[repeat(auto-fill,minmax(360px,1fr))] md:gap-3 md:overflow-y-auto">
                     <Errored
                       fallback={(error) => (
-                        <div class="text-red-500">
-                          {t("roomInfoLoadFailed", {
-                            message: getErrorMessage(error()),
-                          })}
-                        </div>
+                        <li>
+                          <Alert variant="destructive">
+                            {t("roomInfoLoadFailed", {
+                              message: getErrorMessage(error()),
+                            })}
+                          </Alert>
+                        </li>
                       )}
                     >
                       <Loading
                         fallback={
-                          <div class="text-gray-500">
+                          <li class="text-muted-foreground">
                             {t("roomInfoLoading")}
-                          </div>
+                          </li>
                         }
                       >
                         <For
                           each={allRooms()}
                           keyed={(room) => room.id}
                           fallback={
-                            <div class="text-gray-500">
+                            <li class="text-muted-foreground">
                               {isPending(rooms)
+                                // 手动刷新文案（不触发外层 Loading）
                                 ? t("roomInfoLoading")
                                 : t("noGames")}
-                            </div>
+                            </li>
                           }
                         >
                           {(roomInfo) => (
                             <li>
-                              <RoomInfo {...roomInfo()} onJoin={joinRoomByInfo} />
+                              <RoomInfo
+                                {...roomInfo()}
+                                onJoin={joinRoomByInfo}
+                              />
                             </li>
                           )}
                         </For>
@@ -336,13 +363,11 @@ export default function Home() {
           </Match>
         </Switch>
       </div>
-      <Portal>
-        <RoomDialog ref={createRoomDialogEl!} />
-        <RoomDialog
-          ref={joinRoomDialogEl!}
-          joiningRoomInfo={joiningRoomInfo()}
-        />
-      </Portal>
+      <RoomDialog
+        open={roomDialogOpen()}
+        onOpenChange={setRoomDialogOpen}
+        joiningRoomInfo={joiningRoomInfo()}
+      />
     </Layout>
   );
 }

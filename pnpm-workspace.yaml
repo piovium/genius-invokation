@@ -8,9 +8,9 @@ catalog:
   vite: ^8.0.8
   "@solidjs/vite-plugin": ^3.0.1
   rollup-plugin-node-externals: ^8.0.1
-  unocss: ^66.3.3
-  "@unocss/preset-icons": ^66.3.3
-  "@unocss/reset": ^66.3.3
+  unocss: ^66.15.0
+  "@unocss/preset-icons": ^66.15.0
+  "@unocss/reset": ^66.15.0
   solid-js: ~2.0.1
   "@solidjs/web": ~2.0.1
   execa: ^9.6.1
@@ -40,6 +40,7 @@ overrides:
 
 patchedDependencies:
   puppeteer-screen-recorder@3.0.6: patches/puppeteer-screen-recorder@3.0.6.patch
+  unocss-preset-shadcn: patches/unocss-preset-shadcn.patch
 
 minimumReleaseAgeExclude:
   - "@gi-tcg/*"

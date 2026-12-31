@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { createSignal, For, Show } from "solid-js";
+import { Button } from "#solid-ui/components/ui/button";
+import { Input } from "#solid-ui/components/ui/input";
+import { createSignal, For, Show, untrack } from "solid-js";
 import { useAuth } from "../auth";
 import { AxiosError } from "axios";
 import { useI18n } from "../i18n";
@@ -29,96 +31,93 @@ export const CHESSBOARD_COLORS = [
   "#783f29",
 ];
 
-export interface ChessboardColorProps {}
-
-export function ChessboardColor(props: ChessboardColorProps) {
+export function ChessboardColor() {
   const { t } = useI18n();
   const { status, updateInfo } = useAuth();
   const [dirty, setDirty] = createSignal<boolean>(false);
   const [color, setColor] = createSignal<string | null>(
-    status().chessboardColor,
+    untrack(status).chessboardColor,
   );
+  const customColor = () => {
+    const value = color();
+    return value && !CHESSBOARD_COLORS.includes(value) ? value : void 0;
+  };
   const [loading, setLoading] = createSignal<boolean>(false);
+  const saveColor = async () => {
+    try {
+      setLoading(true);
+      await updateInfo({ chessboardColor: color() });
+      setDirty(false);
+    } catch (e) {
+      if (e instanceof AxiosError) {
+        alert(getErrorMessage(e));
+      }
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div class="flex items-center gap-2 flex-wrap">
       <For each={CHESSBOARD_COLORS}>
         {(presetColor) => (
-          <button
-            class="h-8 w-8 flex items-center justify-center rounded-full cursor-pointer border b-1 b-gray-300 data-[selected]:b-3 data-[selected]:b-gray-600"
-            onClick={async () => {
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label={presetColor}
+            aria-pressed={color() === presetColor ? "true" : "false"}
+            class="rounded-full aria-pressed:ring-2 aria-pressed:ring-ring"
+            style={{ "background-color": presetColor }}
+            onClick={() => {
               setDirty(true);
               setColor(presetColor);
             }}
-            data-selected={color() === presetColor}
-          >
-            <div
-              class="h-6 w-6 rounded-full"
-              style={{ "background-color": presetColor }}
-            />
-          </button>
+          />
         )}
       </For>
-      <div class="relative h-8 w-8 flex items-center justify-center rounded-full cursor-pointer inset-0">
-        <input
+      <div
+        class="relative size-8 rounded-full p-1 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 data-[selected]:ring-2 data-[selected]:ring-ring"
+        data-selected={!!customColor() || void 0}
+        style={{
+          background:
+            "conic-gradient(red, yellow, lime, aqua, blue, fuchsia, red)",
+        }}
+      >
+        <span
+          aria-hidden="true"
+          class="flex size-full items-center justify-center rounded-full bg-background"
+          style={{ "background-color": customColor() }}
+        >
+          <Show when={!customColor()}>
+            <i class="i-mdi-eyedropper" />
+          </Show>
+        </span>
+        <Input
           type="color"
-          class="h-7 w-7 flex items-center justify-center rounded-full cursor-pointer"
+          class="absolute inset-0 size-full cursor-pointer rounded-full p-0 opacity-0"
+          aria-label={t("chessboardColor")}
           value={color() ?? "#ffffff"}
-          onInput={async (e) => {
+          onValueChange={(value) => {
             setDirty(true);
-            setColor(e.currentTarget.value);
+            setColor(value);
           }}
         />
-        <div
-          class="absolute h-8 w-8 flex items-center justify-center rounded-full cursor-pointer border b-1 b-gray-300 data-[selected]:b-3 data-[selected]:b-gray-600 bg-white pointer-events-none"
-          data-selected={!CHESSBOARD_COLORS.includes(color() ?? "")}
-        >
-          <div
-            class="h-6 w-6 rounded-full"
-            style={
-              CHESSBOARD_COLORS.includes(color() ?? "") || !color()
-                ? {
-                    background:
-                      "conic-gradient(#ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg)",
-                    opacity: "0.5",
-                  }
-                : {
-                    "background-color": color() ?? void 0,
-                  }
-            }
-          />
-        </div>
       </div>
       <Show when={dirty() && color() !== null}>
-        <button
-          class="btn btn-soft-green"
-          disabled={loading()}
-          onClick={async () => {
-            try {
-              setLoading(true);
-              await updateInfo({ chessboardColor: color() });
-              setDirty(false);
-            } catch (e) {
-              if (e instanceof AxiosError) {
-                alert(getErrorMessage(e));
-              }
-              console.error(e);
-            } finally {
-              setLoading(false);
-            }
-          }}
-        >
+        <Button variant="success" disabled={loading()} onClick={saveColor}>
           {t("save")}
-        </button>
-        <button
-          class="btn btn-soft-red"
+        </Button>
+        <Button
+          variant="secondary"
           disabled={loading()}
-          onClick={async () => {
+          onClick={() => {
             setColor(status().chessboardColor);
             setDirty(false);
           }}
         >
           {t("cancel")}
-        </button>
+        </Button>
       </Show>
     </div>
   );

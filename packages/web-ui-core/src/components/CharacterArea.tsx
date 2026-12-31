@@ -454,7 +454,7 @@ export function CharacterArea(props: CharacterAreaProps) {
   );
   return (
     <div
-      class="absolute w-21 h-48 grid grid-cols-1 grid-rows-[1fr_6fr_1fr] transition-transform preserve-3d [&_*]:backface-hidden data-[hidden]:invisible"
+      class="absolute w-21 h-48 grid grid-cols-1 grid-rows-[1fr_6fr_1fr] transition-transform transform-3d [&_*]:backface-hidden data-[hidden]:invisible"
       style={cssPropertyOfTransform(props.uiState.transform)}
       ref={el}
       onClick={(e) => {
@@ -478,7 +478,7 @@ export function CharacterArea(props: CharacterAreaProps) {
       </Show>
       {/* Card Area */}
       <div
-        class="grid-area-[2/1] relative preserve-3d grid rounded-md transition-shadow children:grid-area-[1/1] clickable-outline"
+        class="grid-area-[2/1] relative transform-3d grid rounded-md transition-shadow children:grid-area-[1/1] clickable-outline"
         data-clickable={
           props.clickStep && props.clickStep.ui >= ActionStepEntityUi.Outlined
         }

@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Alert } from "#solid-ui/components/ui/alert";
 import { Errored } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Header } from "../components/Header";
@@ -33,7 +34,7 @@ export function Layout(props: LayoutProps) {
         ) : (
           <Errored
             fallback={(err) => (
-              <div class="text-red-500">{getErrorMessage(err())}</div>
+              <Alert variant="destructive">{getErrorMessage(err())}</Alert>
             )}
           >
             {props.children}
