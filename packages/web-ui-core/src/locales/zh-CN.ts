@@ -97,8 +97,8 @@ export default {
   history: {
     unknownDice: "未知元素",
 
-    createStatus: "附属状态：",
-    createEquipment: "附属装备：",
+    createStatus: "附属状态：{{entity}}",
+    createEquipment: "附属装备：{{entity}}",
 
     removeCombatStatus: "出战状态消失",
     removeStatus: "失去状态：{{entity}}",

@@ -16,7 +16,12 @@
 import type { AssetsManager } from "@gi-tcg/assets-manager";
 import { createContext, useContext } from "solid-js";
 import type { Translator } from "../locales";
-import { flatten, resolveTemplate, translator } from "@solid-primitives/i18n";
+import {
+  flatten,
+  resolveRichTemplate,
+  resolveTemplate,
+  translator,
+} from "@solid-primitives/i18n";
 import zhCN from "../locales/zh-CN";
 import en from "../locales/en";
 
@@ -28,7 +33,10 @@ const translations = {
 };
 
 export function createUiTranslator(locale: () => Locale): Translator {
-  return translator(() => translations[locale()], resolveTemplate);
+  const dictionary = () => translations[locale()];
+  return Object.assign(translator(dictionary, resolveTemplate), {
+    rich: translator(dictionary, resolveRichTemplate),
+  });
 }
 
 export interface UiContextValue {

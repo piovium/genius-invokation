@@ -17,10 +17,8 @@
 import { createSignal, type Component } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { RichText } from "./RichText";
-
 export interface AlertController {
-  show: (content: string) => void;
+  show: (content: JSX.Element) => void;
   hide: () => void;
 }
 
@@ -29,11 +27,11 @@ export const createAlert = (): [
   component: Component,
 ] => {
   const [showAlert, setShowAlert] = createSignal(false);
-  const [content, setContent] = createSignal("");
+  const [content, setContent] = createSignal<JSX.Element>("");
 
   let autoHideTimeout: number | null = null;
 
-  const show = (content: string) => {
+  const show = (content: JSX.Element) => {
     setShowAlert(false); // retrigger animation
     window.setTimeout(() => {
       setContent(content);
@@ -59,7 +57,7 @@ export const createAlert = (): [
     },
     () => (
       <Alert shown={showAlert()} onBackdropClick={hide}>
-        <RichText content={content()} />
+        {content()}
       </Alert>
     ),
   ];

@@ -610,10 +610,6 @@
     --text-color: #7eb5ff;
   }
 
-  .history-children .rich-text .inline-image {
-    @apply h-3.5 w-3.5;
-  }
-
   /* RoundAndPhaseNotifiaction */
   .phase-notification {
     animation: 500ms linear both display;

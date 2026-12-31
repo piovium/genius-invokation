@@ -1246,8 +1246,8 @@ export function Chessboard(props: ChessboardProps) {
           }
           setSelectedDice(selectingDice);
         }
-        if (actionState.alertText) {
-          showAlert(actionState.alertText);
+        if (actionState.alert) {
+          showAlert(actionState.alert);
         }
         setDicePanelState(actionState.dicePanel);
       } else if (prevActionState) {

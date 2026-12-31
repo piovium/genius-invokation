@@ -36,8 +36,9 @@ import {
   type ReadonlyDiceRequirement,
   type SwitchActiveAction,
 } from "@gi-tcg/typings";
-import type { DicePanelState } from "./components/DicePanel";
+import type { JSX } from "@solidjs/web";
 import { DICE_COLOR } from "./components/Dice";
+import type { DicePanelState } from "./components/DicePanel";
 import { checkDice } from "@gi-tcg/utils";
 import type { EntityRawData } from "@gi-tcg/assets-manager";
 import type { AssetsManager } from "@gi-tcg/assets-manager";
@@ -428,7 +429,7 @@ export interface ActionState {
   /** 底部提示文本 */
   bottomHintText: string;
   /** 进入此状态会出现报错 */
-  alertText?: string;
+  alert?: JSX.Element;
   /** 骰子面板的状态（不显示、默认收起或默认展开） */
   dicePanel: DicePanelState;
   /** 骰子面板不可选中的骰子类型 */
@@ -574,31 +575,34 @@ interface CreatePlayCardActionStateContext extends ActionContextBase {
   index: number;
 }
 
-function diceReqText(
+function renderDiceReq(
   diceReq: ReadonlyDiceRequirement,
-  ctx: { assetsManager: AssetsManager; t: Translator },
-) {
-  if ([...diceReq].reduce((acc, [, v]) => acc + v, 0) === 0) {
-    return ctx.t("action.payCostNoDice");
+  t: Translator,
+): JSX.Element {
+  if (diceReq.values().every((count) => count === 0)) {
+    return t("action.payCostNoDice");
   }
-  const diceText = diceReq
-    .entries()
-    .map(([type, count]) => {
-      const typeText =
-        type === DiceType.Aligned && count === 1
-          ? ctx.t("action.Elemental")
-          : getDiceText(type, ctx.t);
-      const color =
-        type >= 1 && type <= 7 ? `color="var(--c-${DICE_COLOR[type]})"` : "";
-      return ctx.t("action.payCostSingle", {
+  const cost = Array.from(diceReq, ([type, count], index) => {
+    const name =
+      type === DiceType.Aligned && count === 1
+        ? t("action.Elemental")
+        : getDiceText(type, t);
+    return [
+      index > 0 && t("action.payCostAndSeparator"),
+      t.rich("action.payCostSingle", {
         count,
-        diceType: `<font ${color}>${typeText}</font>`,
-      });
-    })
-    .toArray();
-  return ctx.t("action.payCost", {
-    cost: diceText.join(ctx.t("action.payCostAndSeparator")),
+        diceType:
+          type >= DiceType.Cryo && type <= DiceType.Dendro ? (
+            <span style={{ color: `var(--c-${DICE_COLOR[type]})` }}>
+              {name}
+            </span>
+          ) : (
+            name
+          ),
+      }),
+    ];
   });
+  return t.rich("action.payCost", { cost });
 }
 
 function createPlayCardActionState(
@@ -618,7 +622,7 @@ function createPlayCardActionState(
       type: "newState",
       newState: {
         ...root,
-        alertText: validityText(ctx.action.validity, ctx.t),
+        alert: validityText(ctx.action.validity, ctx.t),
       },
     }));
     return;
@@ -700,7 +704,7 @@ function createPlayCardActionState(
             newState: {
               ...resultState,
               autoSelectedDice: null,
-              alertText: diceReqText(diceReq, ctx),
+              alert: renderDiceReq(diceReq, ctx.t),
             },
           };
         }
@@ -816,7 +820,7 @@ function createMultiStepState<T extends UseSkillAction | PlayCardAction>(
                 type: "newState",
                 newState: {
                   ...resultState,
-                  alertText: diceReqText(diceReq, ctx),
+                  alert: renderDiceReq(diceReq, ctx.t),
                 },
               };
             }
@@ -825,7 +829,7 @@ function createMultiStepState<T extends UseSkillAction | PlayCardAction>(
               type: "newState",
               newState: {
                 ...resultState,
-                alertText: ctx.t("action.chooseTarget"),
+                alert: ctx.t("action.chooseTarget"),
               },
             };
           } else {
@@ -863,7 +867,7 @@ function createMultiStepState<T extends UseSkillAction | PlayCardAction>(
               type: "newState",
               newState: {
                 ...resultState,
-                alertText: ctx.t("action.chooseTarget"),
+                alert: ctx.t("action.chooseTarget"),
               },
             };
           } else {
@@ -1001,9 +1005,9 @@ function createUseSkillActionState(
             newState: {
               ...resultState,
               autoSelectedDice: null,
-              alertText:
+              alert:
                 validityText(ctx.action.validity, ctx.t) ??
-                diceReqText(diceReq, ctx),
+                renderDiceReq(diceReq, ctx.t),
             },
           };
         }
@@ -1062,7 +1066,7 @@ function createElementalTuningActionState(
             type: "newState",
             newState: {
               ...resultState,
-              alertText: ctx.t("action.chooseOneDiceToTune"),
+              alert: ctx.t("action.chooseOneDiceToTune"),
             },
           };
         }
@@ -1158,9 +1162,9 @@ function createSwitchActiveActionState(
             newState: {
               ...innerState,
               autoSelectedDice: null,
-              alertText:
+              alert:
                 validityText(ctx.action.validity, ctx.t) ??
-                diceReqText(diceReq, ctx),
+                renderDiceReq(diceReq, ctx.t),
             },
           };
         }
@@ -1320,7 +1324,7 @@ export function createActionState(
             type: "newState",
             newState: {
               ...root,
-              alertText: validityText(validity, t),
+              alert: validityText(validity, t),
             },
           }));
           break;
@@ -1440,7 +1444,7 @@ export function createChooseActiveState(
           type: "newState",
           newState: {
             ...root,
-            alertText: t("action.chooseActiveCharacter"),
+            alert: t("action.chooseActiveCharacter"),
           },
         };
       } else if (step.type === "clickEntity") {

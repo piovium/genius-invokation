@@ -21,6 +21,7 @@ import {
   createSignal,
   createContext,
   useContext,
+  untrack,
   For,
   Match,
   Show,
@@ -34,12 +35,15 @@ import type {
   CardHistoryChildren,
   CharacterHistoryChildren,
   CreateEntityHistoryChild,
-  EnergyHistoryChild,
+  RemoveEntityHistoryChild,
+  PocketHistoryBlock,
+  VariableChangeHistoryChild,
   HistoryBlock,
   HistoryChildren,
   HistoryDetailBlock,
   HistoryHintBlock,
 } from "../history/typings";
+import { AssetFallback } from "./AssetFallback";
 import { Image } from "./Image";
 import type { EntityRawData } from "@gi-tcg/assets-manager";
 import TuningIcon from "../svg/TuningIcon.svg?fb";
@@ -54,568 +58,362 @@ import SelectOptionCard from "../svg/SelectOption.svg?fb";
 import { SelectOptionImage, textWithReference } from "./SelectOptionView";
 import { DAMAGE_COLOR } from "./Damage";
 import { REACTION_TEXT_MAP } from "./Reaction";
-import { RichText } from "./RichText";
+import { InlineDice } from "./Dice";
 import { MoreStatus } from "./StatusGroup";
-
-interface ChildHealthChange {
-  type: "damage" | "heal";
-  value: number;
-  special: boolean;
-}
-
-interface HistoryChildData {
-  opp: boolean;
-  imageId?: number | "tuning";
-  imageType?: "cardFace" | "icon" | "unspecified";
-  title?: string;
-  healthChange?: ChildHealthChange;
-  content: string;
-}
 
 export const WhoContext = createContext<() => 0 | 1>(() => 0 as 0 | 1);
 export function useWho() {
   return useContext(WhoContext);
 }
 
-const createRenderName = () => {
+const useDefinitionName = () => {
   const { assetsManager } = useUiContext();
   return (definitionId?: number) =>
     definitionId ? assetsManager().getNameSync(definitionId) : "???";
 };
 
-const renderHistoryChild = async (
-  child: HistoryChildren,
-  parentCallerDefinitionId?: number,
-): Promise<HistoryChildData> => {
-  const who = useWho();
-  const { assetsManager, t } = useUiContext();
-  let result: HistoryChildData;
-  const opp = (historyOwner: 0 | 1) => historyOwner !== who();
+function InlineImage(props: { type: "dice" | "element" | "icon"; id: number }) {
+  return (
+    <span class="inline-flex items-center justify-center align-middle">
+      {props.type === "dice" ? (
+        <InlineDice class="h-3.5 w-3.5 my--0.5" type={props.id} />
+      ) : (
+        <Image
+          class="h-3.5 w-3.5 my--0.5"
+          imageId={props.id}
+          type="icon"
+          zeroIsPhysic={props.type === "element"}
+          fallback={props.type === "element" ? "state" : "skill"}
+        />
+      )}
+    </span>
+  );
+}
 
-  const renderName = createRenderName();
+function HistoryVariableName(props: { child: VariableChangeHistoryChild }) {
+  const { assetsManager } = useUiContext();
+  const tokenName = createMemo(async () => {
+    const data = await assetsManager().getData(props.child.cardDefinitionId);
+    return "shownTokenName" in data ? data.shownTokenName : void 0;
+  });
+  return (
+    <span title={props.child.variableName}>
+      <AssetFallback
+        on={[props.child.cardDefinitionId, assetsManager()]}
+        fallback={props.child.variableName}
+      >
+        {tokenName() ?? props.child.variableName}
+      </AssetFallback>
+    </span>
+  );
+}
+
+function isAttachedEntity(
+  child: CreateEntityHistoryChild | RemoveEntityHistoryChild,
+) {
+  return (
+    child.entityType === "status" ||
+    child.entityType === "equipment" ||
+    child.entityType === "attachment"
+  );
+}
+
+function HistoryChildDescription(props: {
+  child: HistoryChildren;
+  opp: boolean;
+}) {
+  const { assetsManager, t } = useUiContext();
+  const definitionName = useDefinitionName();
 
   const diceIconAndText = (type: DiceType) => {
-    const manager = assetsManager();
     if (type === DiceType.Void) {
       return t("history.unknownDice");
     }
-    if (type === DiceType.Omni) {
-      return `<image type="dice" id="${type}" />` + manager.getNameSync(-411);
-    }
     return (
-      `<image type="dice" id="${type}" />` + manager.getNameSync(-300 - type)
+      <>
+        <InlineImage type="dice" id={type} />
+        {assetsManager().getNameSync(
+          type === DiceType.Omni ? -411 : -300 - type,
+        )}
+      </>
     );
   };
 
-  const damageIconAndText = (type: DamageType) => {
-    const manager = assetsManager();
-    const icon = type <= 7 ? `<image type="element" id="${type}" />` : "";
-    const color =
-      type >= 1 && type <= 7 ? `color="var(--c-${DAMAGE_COLOR[type]})"` : "";
-    if (type === DamageType.Piercing) {
-      return `${icon}<font ${color}>${manager.getNameSync(-5)}</font>`;
-    } else {
-      return `${icon}<font ${color}>${manager.getNameSync(-100 - type)}</font>`;
-    }
-  };
+  const entityIconAndText = (id: number) => (
+    <>
+      <InlineImage type="icon" id={id} />
+      {definitionName(id)}
+    </>
+  );
 
-  const applyIconAndText = (type: DamageType) => {
-    const icon = `<image type="element" id="${type}" />`;
-    const color = `color="var(--c-${DAMAGE_COLOR[type]})"`;
-    const manager = assetsManager();
-    return `${icon}<font ${color}>${manager.getNameSync(-300 - type)}</font>`;
-  };
+  const elementIconAndText = (type: DamageType, nameId: number) => (
+    <>
+      {type <= 7 && <InlineImage type="element" id={type} />}
+      <span
+        style={{
+          color:
+            type >= 1 && type <= 7 ? `var(--c-${DAMAGE_COLOR[type]})` : void 0,
+        }}
+      >
+        {assetsManager().getNameSync(nameId)}
+      </span>
+    </>
+  );
 
   const reactionIconAndText = (reaction: Reaction, apply: DamageType) => {
-    const { elements: element, nameKey } = REACTION_TEXT_MAP[reaction];
-    const base = element.find((e) => e !== apply) as DamageType;
-    return `(<image type="element" id="${base}" /><image type="element" id="${apply}" />${t(nameKey)})`;
+    const { elements, nameKey } = REACTION_TEXT_MAP[reaction];
+    const [first, second] = elements;
+    return (
+      <>
+        (<InlineImage type="element" id={first === apply ? second : first} />
+        <InlineImage type="element" id={apply} />
+        {t(nameKey)})
+      </>
+    );
   };
 
-  const variableNameText = async (id: number, name: string) => {
-    const manager = assetsManager();
-    const data = await manager.getData(id);
-    const tokenName = "shownTokenName" in data ? data.shownTokenName : name;
-    return `<tooltip title="${name}">${tokenName}</tooltip>`;
-  };
-
-  switch (child.type) {
-    case "switchActive": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.characterDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.characterDefinitionId),
-        content: `${t("history.switchActive")}(${
+  const description = () => {
+    const child = props.child;
+    switch (child.type) {
+      case "switchActive": {
+        return `${t("history.switchActive")}(${
           child.isOverloaded ? t("history.overloaded") : t("history.cardEffect")
-        })`,
-      };
-      break;
-    }
-    case "willTriggered": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.callerDefinitionId,
-        title: renderName(child.callerDefinitionId),
-        content: t("history.willTriggered"),
-      };
-      break;
-    }
-    case "drawCard": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: parentCallerDefinitionId,
-        title: renderName(parentCallerDefinitionId),
-        content: t(isOpp ? "history.oppDrawCards" : "history.myDrawCards", {
-          count: child.drawCardsCount,
-        }),
-      };
-      break;
-    }
-    case "stealHand": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: child.cardDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.cardDefinitionId),
-        content: t(isOpp ? "history.oppStealMyHand" : "history.myStealOppHand"),
-      };
-      break;
-    }
-    case "createEntity": {
-      const isOpp = opp(child.who);
-      if (["status", "equipment", "attachment"].includes(child.entityType)) {
-        result = {
-          opp: isOpp,
-          imageId: child.masterDefinitionId,
-          imageType: "cardFace",
-          title: renderName(child.masterDefinitionId),
-          content:
-            t(
-              child.entityType === "equipment"
-                ? "history.createEquipment"
-                : "history.createStatus",
-            ) +
-            `<image id="${child.entityDefinitionId}" />` +
-            renderName(child.entityDefinitionId),
-        };
-      } else {
-        // child.entityType === "combatStatus" | "summon" | "support"
-        const key =
-          `history.${isOpp ? "opp" : "my"}Create${child.entityType === "combatStatus" ? "CombatStatus" : child.entityType === "summon" ? "Summon" : "Support"}` as const;
-        result = {
-          opp: isOpp,
-          imageId: child.entityDefinitionId,
-          title: renderName(child.entityDefinitionId),
-          content: t(key),
-        };
+        })`;
       }
-      break;
-    }
-    case "generateDice": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: parentCallerDefinitionId,
-        title: renderName(parentCallerDefinitionId),
-        content: t(`history.${isOpp ? "opp" : "my"}GenerateDice`, {
+      case "willTriggered": {
+        return t("history.willTriggered");
+      }
+      case "drawCard": {
+        return t(props.opp ? "history.oppDrawCards" : "history.myDrawCards", {
+          count: child.drawCardsCount,
+        });
+      }
+      case "stealHand": {
+        return t(
+          props.opp ? "history.oppStealMyHand" : "history.myStealOppHand",
+        );
+      }
+      case "createEntity": {
+        if (isAttachedEntity(child)) {
+          return t.rich(
+            child.entityType === "equipment"
+              ? "history.createEquipment"
+              : "history.createStatus",
+            { entity: entityIconAndText(child.entityDefinitionId) },
+          );
+        } else {
+          // child.entityType === "combatStatus" | "summon" | "support"
+          const key =
+            `history.${props.opp ? "opp" : "my"}Create${child.entityType === "combatStatus" ? "CombatStatus" : child.entityType === "summon" ? "Summon" : "Support"}` as const;
+          return t(key);
+        }
+      }
+      case "generateDice": {
+        return t.rich(`history.${props.opp ? "opp" : "my"}GenerateDice`, {
           count: child.count,
           diceType: diceIconAndText(child.diceType),
-        }),
-      };
-      break;
-    }
-    case "absorbDice": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: parentCallerDefinitionId,
-        title: renderName(parentCallerDefinitionId),
-        content: t(isOpp ? "history.oppAbsorbDice" : "history.myAbsorbDice", {
+        });
+      }
+      case "absorbDice": {
+        return t(props.opp ? "history.oppAbsorbDice" : "history.myAbsorbDice", {
           count: child.count,
-        }),
-      };
-      break;
-    }
-    case "createCard": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: child.cardDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.cardDefinitionId),
-        content: t(
+        });
+      }
+      case "createCard": {
+        return t(
           child.target === "pile"
-            ? isOpp
+            ? props.opp
               ? "history.oppCreateCardToPile"
               : "history.myCreateCardToPile"
-            : isOpp
+            : props.opp
               ? "history.oppGainHandCard"
               : "history.myGainHandCard",
-        ),
-      };
-      break;
-    }
-    case "switchCard": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: parentCallerDefinitionId,
-        title: renderName(parentCallerDefinitionId),
-        content: t(
-          isOpp ? "history.oppSwitchHandOnce" : "history.mySwitchHandOnce",
-        ),
-      };
-      break;
-    }
-    case "undrawCard": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: parentCallerDefinitionId,
-        title: renderName(parentCallerDefinitionId),
-        content: t(
-          isOpp ? "history.oppPutHandToPile" : "history.myPutHandToPile",
+        );
+      }
+      case "switchCard": {
+        return t(
+          props.opp ? "history.oppSwitchHandOnce" : "history.mySwitchHandOnce",
+        );
+      }
+      case "undrawCard": {
+        return t(
+          props.opp ? "history.oppPutHandToPile" : "history.myPutHandToPile",
           { count: child.count },
-        ),
-      };
-      break;
-    }
-    case "rerollDice": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: parentCallerDefinitionId,
-        title: renderName(parentCallerDefinitionId),
-        content: t(
-          isOpp ? "history.oppRerolledTimes" : "history.myRerolledTimes",
+        );
+      }
+      case "rerollDice": {
+        return t(
+          props.opp ? "history.oppRerolledTimes" : "history.myRerolledTimes",
           { count: child.count },
-        ),
-      };
-      break;
-    }
-    case "damage": {
-      const reactionText = child.reaction
-        ? reactionIconAndText(child.reaction, child.damageType)
-        : "";
-      result = {
-        opp: opp(child.who),
-        imageId: child.characterDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.characterDefinitionId),
-        healthChange: {
-          type: "damage",
-          value: child.damageValue,
-          special: child.causeDefeated,
-        },
-        content:
-          t("history.takeDamage", {
+        );
+      }
+      case "damage": {
+        const type = child.damageType;
+        return [
+          t.rich("history.takeDamage", {
             count: child.damageValue,
-            damageType: damageIconAndText(child.damageType),
-          }) +
-          reactionText +
-          t("history.healthTo", {
-            old: child.oldHealth,
-            next: child.newHealth,
-          }) +
-          (child.causeDefeated ? t("history.defeated") : ""),
-      };
-      break;
-    }
-    case "heal": {
-      const prefixTextKey =
-        child.healType === "revive"
-          ? "history.reviveAnd"
-          : child.healType === "immuneDefeated"
-            ? "history.immuneDefeatedAnd"
-            : ("history.healed" as const);
-
-      result = {
-        opp: opp(child.who),
-        imageId: child.characterDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.characterDefinitionId),
-        healthChange: {
-          type: "heal",
-          value: child.healValue,
-          special: child.healType !== "normal",
-        },
-        content:
-          t(prefixTextKey, { count: child.healValue }) +
+            damageType: elementIconAndText(
+              type,
+              type === DamageType.Piercing ? -5 : -100 - type,
+            ),
+          }),
+          child.reaction ? reactionIconAndText(child.reaction, type) : "",
           t("history.healthTo", {
             old: child.oldHealth,
             next: child.newHealth,
           }),
-      };
-      break;
-    }
-    case "apply": {
-      const reactionText = child.reaction
-        ? reactionIconAndText(child.reaction, child.elementType)
-        : "";
-      result = {
-        opp: opp(child.who),
-        imageId: child.characterDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.characterDefinitionId),
-        content:
-          t("history.applyElement", {
-            elementType: applyIconAndText(child.elementType),
-          }) + reactionText,
-      };
-      break;
-    }
-    case "increaseMaxHealth": {
-      const increaseValue = child.newMaxHealth - child.oldMaxHealth;
-      result = {
-        opp: opp(child.who),
-        imageId: child.characterDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.characterDefinitionId),
-        content: t("history.gainMaxHealth", {
-          count: increaseValue,
+          child.causeDefeated && t("history.defeated"),
+        ];
+      }
+      case "heal": {
+        const prefixTextKey =
+          child.healType === "revive"
+            ? "history.reviveAnd"
+            : child.healType === "immuneDefeated"
+              ? "history.immuneDefeatedAnd"
+              : ("history.healed" as const);
+
+        return (
+          t(prefixTextKey, { count: child.healValue }) +
+          t("history.healthTo", {
+            old: child.oldHealth,
+            next: child.newHealth,
+          })
+        );
+      }
+      case "apply": {
+        const type = child.elementType;
+        return [
+          t.rich("history.applyElement", {
+            elementType: elementIconAndText(type, -300 - type),
+          }),
+          child.reaction ? reactionIconAndText(child.reaction, type) : "",
+        ];
+      }
+      case "increaseMaxHealth": {
+        return t("history.gainMaxHealth", {
+          count: child.newMaxHealth - child.oldMaxHealth,
           old: child.oldMaxHealth,
           next: child.newMaxHealth,
-        }),
-      };
-      break;
-    }
-    case "energy": {
-      const energyValue = child.newEnergy - child.oldEnergy;
-      const payload = {
-        count: Math.abs(energyValue),
-        old: child.oldEnergy,
-        next: child.newEnergy,
-      };
-      result = {
-        opp: opp(child.who),
-        imageId: child.characterDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.characterDefinitionId),
-        content: t(
+        });
+      }
+      case "energy": {
+        const energyValue = child.newEnergy - child.oldEnergy;
+        return t(
           energyValue > 0 ? "history.gainEnergy" : "history.loseEnergy",
-          payload,
-        ),
-      };
-      break;
-    }
-    case "removeCard": {
-      const isOpp = opp(child.who);
-      result = {
-        opp: isOpp,
-        imageId: child.cardDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.cardDefinitionId),
-        content: t(isOpp ? "history.oppDiscardHand" : "history.myDiscardHand"),
-      };
-      break;
-    }
-    case "variableChange": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.cardDefinitionId,
-        title: renderName(child.cardDefinitionId),
-        content: `${await variableNameText(child.cardDefinitionId, child.variableName)}: ${child.oldValue}→${child.newValue}`,
-      };
-      break;
-    }
-    case "cardVariableReset": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.cardDefinitionId,
-        title: renderName(child.cardDefinitionId),
-        content: t("history.cardVariableReset"),
-      };
-      break;
-    }
-    case "removeEntity": {
-      if (["status", "equipment", "attachment"].includes(child.entityType)) {
-        result = {
-          opp: opp(child.who),
-          imageId: child.masterDefinitionId,
-          imageType: "cardFace",
-          title: renderName(child.masterDefinitionId),
-          content: t(
+          {
+            count: Math.abs(energyValue),
+            old: child.oldEnergy,
+            next: child.newEnergy,
+          },
+        );
+      }
+      case "removeCard": {
+        return t(
+          props.opp ? "history.oppDiscardHand" : "history.myDiscardHand",
+        );
+      }
+      case "variableChange": {
+        return (
+          <>
+            <HistoryVariableName child={child} />
+            {`: ${child.oldValue}→${child.newValue}`}
+          </>
+        );
+      }
+      case "cardVariableReset": {
+        return t("history.cardVariableReset");
+      }
+      case "removeEntity": {
+        if (isAttachedEntity(child)) {
+          return t.rich(
             child.entityType === "equipment"
               ? "history.removeEquipment"
               : "history.removeStatus",
-            {
-              entity:
-                `<image id="${child.entityDefinitionId}" />` +
-                renderName(child.entityDefinitionId),
-            },
-          ),
-        };
-      } else {
-        // child.entityType === "combatStatus" | "summon" | "support"
-        result = {
-          opp: opp(child.who),
-          imageId: child.entityDefinitionId,
-          title: renderName(child.entityDefinitionId),
-          content: t(
+            { entity: entityIconAndText(child.entityDefinitionId) },
+          );
+        } else {
+          // child.entityType === "combatStatus" | "summon" | "support"
+          return t(
             child.entityType === "combatStatus"
               ? "history.removeCombatStatus"
               : child.entityType === "summon"
                 ? "history.removeSummon"
                 : "history.removeSupport",
-          ),
-        };
+          );
+        }
       }
-      break;
-    }
-    case "convertDice": {
-      const isOpp = opp(child.who);
-      // 对方转换元素骰的数目由不完整的数据计算得到，为避免误导始终显示 SomeDice
-      const uncertain = isOpp && !child.isTuning;
-      const key =
-        `history.${isOpp ? "opp" : "my"}Convert${uncertain ? "Some" : "To"}Dice` as const;
-      result = {
-        opp: isOpp,
-        imageId: child.isTuning ? "tuning" : parentCallerDefinitionId,
-        title: child.isTuning
-          ? t("history.elementalTuning")
-          : renderName(parentCallerDefinitionId),
-        content: t(key, {
+      case "convertDice": {
+        // 对方转换元素骰的数目由不完整的数据计算得到，为避免误导始终显示 SomeDice
+        const uncertain = props.opp && !child.isTuning;
+        const key =
+          `history.${props.opp ? "opp" : "my"}Convert${uncertain ? "Some" : "To"}Dice` as const;
+        return t.rich(key, {
           diceType: diceIconAndText(child.diceType),
           count: child.count,
-        }),
-      };
-      break;
-    }
-    case "playCardNoEffect": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.cardDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.cardDefinitionId),
-        content: t("history.blockedNoEffect"),
-      };
-      break;
-    }
-    case "transformDefinition": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.cardDefinitionId,
-        title: renderName(child.cardDefinitionId),
-        content: t(
+        });
+      }
+      case "playCardNoEffect": {
+        return t("history.blockedNoEffect");
+      }
+      case "transformDefinition": {
+        return t(
           child.stage === "old"
             ? "history.transformOld"
             : "history.transformNew",
-        ),
-      };
-      break;
+        );
+      }
+      case "swapCharacterPosition": {
+        return t("history.swapPosition", {
+          name: definitionName(child.character1DefinitionId) ?? "???",
+        });
+      }
+      case "overflowCard": {
+        return t("history.overflowCard");
+      }
     }
-    case "swapCharacterPosition": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.character0DefinitionId,
-        title: renderName(child.character0DefinitionId),
-        content: t("history.swapPosition", {
-          name: renderName(child.character1DefinitionId) ?? "???",
-        }),
-      };
-      break;
-    }
-    case "overflowCard": {
-      result = {
-        opp: opp(child.who),
-        imageId: child.cardDefinitionId,
-        imageType: "cardFace",
-        title: renderName(child.cardDefinitionId),
-        content: t("history.overflowCard"),
-      };
-      break;
-    }
-    default: {
-      result = {
-        opp: false,
-        title: "",
-        content: "",
-      };
-      break;
-    }
-  }
-  return result;
-};
+  };
 
-interface HistoryHintData {
-  type: "changePhase" | "action";
-  opp?: boolean;
-  content: string;
+  return <p class="text-2.5 text-#b2afa8">{description()}</p>;
 }
 
-const renderHistoryHint = (block: HistoryHintBlock) => {
+function HistoryHint(props: { block: HistoryHintBlock }) {
   const who = useWho();
   const { t } = useUiContext();
-  let result: HistoryHintData;
-  const opp = (historyOwner: 0 | 1) => historyOwner !== who();
-
-  switch (block.type) {
-    case "changePhase": {
-      switch (block.newPhase) {
-        case "initHands":
-          result = {
-            type: block.type,
-            content: t("history.replaceInitialHand"),
-          };
-          break;
-        case "initActives":
-          result = {
-            type: block.type,
-            content: t("history.chooseInitialActiveCharacter"),
-          };
-          break;
-        case "action":
-          result = {
-            type: block.type,
-            content: t("history.roundStart", { round: block.roundNumber }),
-          };
-          break;
-        case "end":
-          result = {
-            type: block.type,
-            content: t("history.endPhase"),
-          };
-          break;
-        default:
-          result = {
-            type: block.type,
-            content: `???`,
-          };
-          break;
-      }
-      break;
+  const isOpp = () =>
+    props.block.type === "action" && props.block.who !== who();
+  const text = () => {
+    const block = props.block;
+    if (block.type === "action") {
+      return block.actionType === "action"
+        ? t(isOpp() ? "history.oppActionTurn" : "history.myActionTurn")
+        : t(isOpp() ? "history.oppDeclareEndTurn" : "history.myDeclareEndTurn");
     }
-    case "action": {
-      switch (block.actionType) {
-        case "action":
-          result = {
-            type: block.type,
-            opp: opp(block.who),
-            content: t(
-              opp(block.who) ? "history.oppActionTurn" : "history.myActionTurn",
-            ),
-          };
-          break;
-        case "declareEnd":
-          result = {
-            type: block.type,
-            opp: opp(block.who),
-            content: t(
-              opp(block.who)
-                ? "history.oppDeclareEndTurn"
-                : "history.myDeclareEndTurn",
-            ),
-          };
-          break;
-      }
-      break;
+    switch (block.newPhase) {
+      case "initHands":
+        return t("history.replaceInitialHand");
+      case "initActives":
+        return t("history.chooseInitialActiveCharacter");
+      case "action":
+        return t("history.roundStart", { round: block.roundNumber });
+      case "end":
+        return t("history.endPhase");
     }
-  }
-  return result;
-};
+  };
+  return (
+    <div
+      class={[
+        "w-full h-6 rounded-sm shrink-0 text-center text-3 font-bold line-height-loose",
+        props.block.type === "changePhase"
+          ? "bg-#212933 text-#b1ada8"
+          : "bg-#885e2e data-[opp]:bg-#3e69a8 text-#efb264 data-[opp]:text-#9bc6ff",
+      ]}
+      data-opp={isOpp()}
+    >
+      {text()}
+    </div>
+  );
+}
 
 interface HistoryChildrenSummary {
   characterSummary: CharacterSummary[];
@@ -849,7 +647,7 @@ interface SummaryShot {
   combat?: number[] | "more";
 }
 
-function renderSummary(children: HistoryChildren[]): SummaryShot[] {
+function buildSummaryShots(children: HistoryChildren[]): SummaryShot[] {
   const { characterSummary, cardSummary } = buildSummary(children);
   const shotGroups = {
     damage: [] as CharacterSummary[],
@@ -1104,359 +902,22 @@ const SkillTriggeredPart = (props: {
   );
 };
 
-interface HistoryBlockData {
-  type:
-    | "switchOrChooseActive"
-    | "useSkill"
-    | "triggered"
-    | "playCard"
-    | "selectCard"
-    | "selectOption"
-    | "elementalTuning"
-    | "pocket";
-  opp: boolean;
-  title: string;
-  indent: number;
-  imageId?: number;
-  imageSize: "normal" | "summon" | "option";
-  optionImage?: string;
-  callerId?: number;
-  energyChange?: blockEnergyProps;
-  status?: number;
-  combatStatus?: number;
-  content: BlockDetailProps;
-  summary: SummaryShot[];
-}
+type HistoryEventBlock = Exclude<HistoryDetailBlock, PocketHistoryBlock>;
 
-interface BlockDetailProps {
-  opp: boolean;
-  imageId?: number;
-  name?: string;
-  content?: JSX.Element;
-}
-
-interface blockEnergyProps {
-  oldEnergy: number;
-  newEnergy: number;
-  energyValue: number;
-  how: "gain" | "loss";
-  maxEnergy: number;
-}
-
-const renderHistoryBlock = (block: HistoryDetailBlock) => {
-  const who = useWho();
-  const { t } = useUiContext();
-  const renderName = createRenderName();
-  const selectOptionText = textWithReference();
-
-  let result: HistoryBlockData;
-  const opp = (historyOwner: 0 | 1) => historyOwner !== who();
-
-  function extractBlockEnergyProps(
-    block: {
-      characterDefinitionId: number;
-      children: HistoryChildren[];
-    },
-    maxEnergy: number,
-  ): blockEnergyProps | undefined {
-    const energyChildren = block.children.filter(
-      (c): c is EnergyHistoryChild =>
-        c.type === "energy" &&
-        c.characterDefinitionId === block.characterDefinitionId,
-    );
-    if (energyChildren.length === 0) return;
-    const first = energyChildren[0];
-    const last = energyChildren[energyChildren.length - 1];
-    const energyValue = last.newEnergy - first.oldEnergy;
-    return {
-      oldEnergy: first.oldEnergy,
-      newEnergy: last.newEnergy,
-      energyValue,
-      how: energyValue >= 0 ? "gain" : "loss",
-      maxEnergy: maxEnergy,
-    };
-  }
-
+function getCallerId(block: HistoryDetailBlock) {
   switch (block.type) {
-    case "switchOrChooseActive": {
-      const isOpp = opp(block.who);
-      const titleKey =
-        block.how === "init"
-          ? isOpp
-            ? "history.oppInitialActiveTitle"
-            : "history.myInitialActiveTitle"
-          : block.how === "switch"
-            ? isOpp
-              ? "history.oppSwitchActiveTitle"
-              : "history.mySwitchActiveTitle"
-            : isOpp
-              ? "history.oppChooseActiveTitle"
-              : "history.myChooseActiveTitle";
-      result = {
-        type: block.type,
-        opp: isOpp,
-        title: t(titleKey),
-        indent: block.indent,
-        imageId: block.characterDefinitionId,
-        imageSize: "normal",
-        callerId: block.characterDefinitionId,
-        energyChange: extractBlockEnergyProps(block, 0), // 可填写maxEnergy
-        content: {
-          opp: opp(block.who),
-          imageId: block.characterDefinitionId,
-          name: renderName(block.characterDefinitionId),
-          content: (
-            <span class="text-3 text-#d4bc8e font-bold">
-              {t("history.switchActive")}
-            </span>
-          ),
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    case "useSkill": {
-      const isOpp = opp(block.who);
-      result = {
-        type: block.type,
-        opp: isOpp,
-        title: t(
-          block.skillType === "technique"
-            ? isOpp
-              ? "history.oppUseTechniqueTitle"
-              : "history.myUseTechniqueTitle"
-            : isOpp
-              ? "history.oppUseSkillTitle"
-              : "history.myUseSkillTitle",
-        ),
-        indent: block.indent,
-        imageId: block.callerDefinitionId,
-        imageSize: "normal",
-        callerId: block.callerDefinitionId,
-        energyChange:
-          block.skillType === "technique"
-            ? void 0
-            : extractBlockEnergyProps(
-                {
-                  characterDefinitionId: block.callerDefinitionId,
-                  children: block.children,
-                },
-                0, // 可填写maxEnergy
-              ),
-        content: {
-          opp: opp(block.who),
-          imageId: block.callerDefinitionId,
-          name: renderName(block.callerDefinitionId),
-          content: (
-            <SkillTriggeredPart
-              subtitle={t(
-                `history.use${block.skillType === "technique" ? "Technique" : "Skill"}`,
-              )}
-              imageId={block.skillDefinitionId}
-              name={renderName(block.skillDefinitionId)}
-            />
-          ),
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    case "triggered": {
-      result = {
-        type: block.type,
-        opp: opp(block.who),
-        title: t("history.triggered"),
-        indent: block.indent,
-        imageId:
-          block.entityType === "equipment"
-            ? block.callerOrSkillDefinitionId
-            : block.masterOrCallerDefinitionId,
-        imageSize:
-          block.entityType === "summon" || block.entityType === "support"
-            ? "summon"
-            : "normal",
-        callerId: block.callerOrSkillDefinitionId,
-        energyChange: extractBlockEnergyProps(
-          {
-            characterDefinitionId: block.masterOrCallerDefinitionId,
-            children: block.children,
-          },
-          0, // 可填写maxEnergy
-        ),
-        status:
-          block.entityType === "status" || block.entityType === "attachment"
-            ? block.callerOrSkillDefinitionId
-            : undefined,
-        combatStatus:
-          block.entityType === "combatStatus"
-            ? block.callerOrSkillDefinitionId
-            : undefined,
-        content: {
-          opp: opp(block.who),
-          imageId: block.masterOrCallerDefinitionId,
-          name: renderName(block.masterOrCallerDefinitionId),
-          content: !block.callerOrSkillDefinitionId ? (
-            <div class="text-3 text-#d4bc8e font-bold">
-              {t("history.willTriggered")}
-            </div>
-          ) : block.callerOrSkillDefinitionId ===
-            block.masterOrCallerDefinitionId ? (
-            <CardDescriptionPart
-              cardDefinitionId={block.masterOrCallerDefinitionId}
-            />
-          ) : (
-            <SkillTriggeredPart
-              subtitle={t("history.willTriggered")}
-              imageId={block.callerOrSkillDefinitionId}
-              name={renderName(block.callerOrSkillDefinitionId)}
-            />
-          ),
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    case "playCard": {
-      const isOpp = opp(block.who);
-      result = {
-        type: block.type,
-        opp: isOpp,
-        title: t(
-          isOpp ? "history.oppPlayCardTitle" : "history.myPlayCardTitle",
-        ),
-        indent: block.indent,
-        imageId: block.cardDefinitionId,
-        imageSize: "normal",
-        callerId: block.cardDefinitionId,
-        content: {
-          opp: opp(block.who),
-          imageId: block.cardDefinitionId,
-          name: renderName(block.cardDefinitionId),
-          content: (
-            <CardDescriptionPart cardDefinitionId={block.cardDefinitionId} />
-          ),
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    case "selectOption": {
-      const isOpp = opp(block.who);
-      const description =
-        typeof block.selectedTitle === "undefined"
-          ? block.selectedKey
-          : block.prompt;
-      result = {
-        type: block.type,
-        opp: isOpp,
-        title: t(
-          isOpp
-            ? "history.oppSelectOptionTitle"
-            : "history.mySelectOptionTitle",
-        ),
-        indent: block.indent,
-        imageSize: "option",
-        optionImage: block.selectedImage,
-        content: {
-          opp: isOpp,
-          name: selectOptionText(block.selectedTitle ?? block.prompt ?? ""),
-          content: (
-            <p class="whitespace-pre-wrap break-words">
-              {selectOptionText(description ?? "")}
-            </p>
-          ),
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    case "selectCard": {
-      const isOpp = opp(block.who);
-      result = {
-        type: block.type,
-        opp: isOpp,
-        title: t(
-          isOpp ? "history.oppSelectCardTitle" : "history.mySelectCardTitle",
-        ),
-        indent: block.indent,
-        imageId: block.cardDefinitionId,
-        imageSize: "normal",
-        callerId: block.cardDefinitionId,
-        content: {
-          opp: opp(block.who),
-          imageId: block.cardDefinitionId,
-          name: renderName(block.cardDefinitionId),
-          content: (
-            <span class="text-3 text-#d4bc8e font-bold">
-              {t(
-                isOpp
-                  ? "history.oppTriggeredSelectEffect"
-                  : "history.myTriggeredSelectEffect",
-              )}
-            </span>
-          ),
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    case "elementalTuning": {
-      const isOpp = opp(block.who);
-      result = {
-        type: block.type,
-        opp: isOpp,
-        title: t(
-          isOpp
-            ? "history.oppElementalTuningTitle"
-            : "history.myElementalTuningTitle",
-        ),
-        indent: block.indent,
-        imageId: block.cardDefinitionId,
-        imageSize: "normal",
-        callerId: block.cardDefinitionId,
-        content: {
-          opp: opp(block.who),
-          imageId: block.cardDefinitionId,
-          name: renderName(block.cardDefinitionId),
-          content: (
-            <CardDescriptionPart cardDefinitionId={block.cardDefinitionId} />
-          ),
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    case "pocket": {
-      result = {
-        type: "pocket",
-        opp: false,
-        title: t("history.judgeAction"),
-        indent: block.indent,
-        imageSize: "normal",
-        content: {
-          opp: false,
-        },
-        summary: renderSummary(block.children),
-      };
-      break;
-    }
-    default: {
-      result = {
-        type: "pocket",
-        opp: false,
-        title: "",
-        indent: 0,
-        imageSize: "normal",
-        content: {
-          opp: false,
-        },
-        summary: [],
-      };
-      break;
-    }
+    case "switchOrChooseActive":
+      return block.characterDefinitionId;
+    case "useSkill":
+      return block.callerDefinitionId;
+    case "triggered":
+      return block.callerOrSkillDefinitionId;
+    case "playCard":
+    case "selectCard":
+    case "elementalTuning":
+      return block.cardDefinitionId;
   }
-  return result;
-};
+}
 
 export interface HistoryCardProps {
   definitionId?: number;
@@ -1513,25 +974,95 @@ function HistoryOption(props: { image?: string; class?: string }) {
   );
 }
 
-function HistoryChildBox(props: { data: HistoryChildData }) {
+function HistoryChild(props: { child: HistoryChildren; callerId?: number }) {
+  const who = useWho();
+  const { t } = useUiContext();
+  const definitionName = useDefinitionName();
+  const isOpp = () => props.child.who !== who();
+
+  const image = createMemo<{ id?: number | "tuning"; cardFace?: boolean }>(
+    () => {
+      const child = props.child;
+      switch (child.type) {
+        case "switchActive":
+        case "damage":
+        case "heal":
+        case "apply":
+        case "increaseMaxHealth":
+        case "energy":
+          return { id: child.characterDefinitionId, cardFace: true };
+        case "stealHand":
+        case "createCard":
+        case "removeCard":
+        case "playCardNoEffect":
+        case "overflowCard":
+          return { id: child.cardDefinitionId, cardFace: true };
+        case "variableChange":
+        case "cardVariableReset":
+        case "transformDefinition":
+          return { id: child.cardDefinitionId };
+        case "willTriggered":
+          return { id: child.callerDefinitionId };
+        case "swapCharacterPosition":
+          return { id: child.character0DefinitionId };
+        case "createEntity":
+        case "removeEntity":
+          return isAttachedEntity(child)
+            ? { id: child.masterDefinitionId, cardFace: true }
+            : { id: child.entityDefinitionId };
+        case "convertDice":
+          return child.isTuning
+            ? { id: "tuning" as const }
+            : { id: props.callerId };
+        default:
+          return { id: props.callerId };
+      }
+    },
+  );
+
+  const title = () => {
+    const { id } = image();
+    return id === "tuning" ? t("history.elementalTuning") : definitionName(id);
+  };
+
+  const healthChange = createMemo<
+    { type: "damage" | "heal"; value: number; special: boolean } | undefined
+  >(() => {
+    const child = props.child;
+    if (child.type === "damage") {
+      return {
+        type: child.type,
+        value: child.damageValue,
+        special: child.causeDefeated,
+      };
+    }
+    if (child.type === "heal") {
+      return {
+        type: child.type,
+        value: child.healValue,
+        special: child.healType !== "normal",
+      };
+    }
+  });
+
   return (
     <div
       class="w-full min-h-11.6 flex flex-row items-center shrink-0 bg-white/4 gap-2 p-1 b-l-4 b-#806440 data-[opp]:b-#48678b"
-      data-opp={props.data.opp}
+      data-opp={isOpp()}
     >
       <Switch>
-        <Match when={!props.data.imageId}>
+        <Match when={!image().id}>
           <CardbackNormal class="w-5.6 h-9.6 shrink-0" />
         </Match>
-        <Match when={props.data.imageId === "tuning"}>
+        <Match when={image().id === "tuning"}>
           <div class="w-5.6 h-5.6 shrink-0">
             <TuningIcon />
           </div>
         </Match>
         <Match when={true}>
           <Image
-            imageId={props.data.imageId as number}
-            type={props.data.imageType}
+            imageId={image().id as number}
+            type={image().cardFace ? "cardFace" : void 0}
             class="w-5.6 shrink-0 min-h-5.6 max-h-9.6"
             fallback="skill"
           />
@@ -1539,33 +1070,31 @@ function HistoryChildBox(props: { data: HistoryChildData }) {
       </Switch>
       <div class="flex-1">
         <div class="flex gap-2 h-4 text-3 text-white mb-1">
-          <span>{props.data.title}</span>
-          <Show when={props.data.healthChange}>
-            {(healthChange) => (
+          <span>{title()}</span>
+          <Show when={healthChange()}>
+            {(change) => (
               <div
                 class="flex h-4 px-3 gap-1 rounded-full b-1 b-black bg-#d14f51 data-[increase]:bg-#6e9b3a"
-                data-increase={healthChange().type === "heal"}
+                data-increase={change().type === "heal"}
               >
-                <Show when={healthChange().special}>
+                <Show when={change().special}>
                   <Switch>
-                    <Match when={healthChange().type === "heal"}>
+                    <Match when={change().type === "heal"}>
                       <RevivePreviewIcon class="h-5 w-5 mx--1 mt--1.5 shrink-0" />
                     </Match>
-                    <Match when={healthChange().type === "damage"}>
+                    <Match when={change().type === "damage"}>
                       <DefeatedPreviewIcon class="h-5 w-5 mx--1 mt--1.5 shrink-0" />
                     </Match>
                   </Switch>
                 </Show>
                 <span class="line-height-3.5 font-bold">
-                  {`${healthChange().type === "heal" ? "+" : "-"}${healthChange().value}`}
+                  {`${change().type === "heal" ? "+" : "-"}${change().value}`}
                 </span>
               </div>
             )}
           </Show>
         </div>
-        <p class="text-2.5 text-#b2afa8 history-children">
-          <RichText content={props.data.content} />
-        </p>
+        <HistoryChildDescription child={props.child} opp={isOpp()} />
       </div>
     </div>
   );
@@ -1678,170 +1207,149 @@ function HistorySummaryShot(props: { data: SummaryShot }) {
 }
 
 function HistoryBlockBox(props: {
-  data: HistoryBlockData;
+  block: HistoryEventBlock;
   isSelected: boolean;
   onClick: () => void;
 }) {
+  const who = useWho();
+  const { t } = useUiContext();
+  const isOpp = () => props.block.who !== who();
+  const summary = createMemo(() => buildSummaryShots(props.block.children));
+  const title = () => {
+    const block = props.block;
+    const side = isOpp() ? "opp" : "my";
+    switch (block.type) {
+      case "switchOrChooseActive":
+        return t(
+          `history.${side}${block.how === "init" ? "Initial" : block.how === "switch" ? "Switch" : "Choose"}ActiveTitle`,
+        );
+      case "useSkill":
+        return t(
+          `history.${side}Use${block.skillType === "technique" ? "Technique" : "Skill"}Title`,
+        );
+      case "triggered":
+        return t("history.triggered");
+      case "playCard":
+        return t(`history.${side}PlayCardTitle`);
+      case "selectCard":
+        return t(`history.${side}SelectCardTitle`);
+      case "selectOption":
+        return t(`history.${side}SelectOptionTitle`);
+      case "elementalTuning":
+        return t(`history.${side}ElementalTuningTitle`);
+    }
+  };
+  const image = createMemo(() => {
+    const block = props.block;
+    if (block.type === "selectOption") {
+      return { size: "option", optionImage: block.selectedImage };
+    }
+    if (block.type === "triggered") {
+      const {
+        entityType,
+        callerOrSkillDefinitionId,
+        masterOrCallerDefinitionId,
+      } = block;
+      return {
+        id:
+          entityType === "equipment"
+            ? callerOrSkillDefinitionId
+            : masterOrCallerDefinitionId,
+        size:
+          entityType === "summon" || entityType === "support"
+            ? "summon"
+            : "normal",
+        status:
+          entityType === "status" || entityType === "attachment"
+            ? callerOrSkillDefinitionId
+            : void 0,
+        combatStatus:
+          entityType === "combatStatus" ? callerOrSkillDefinitionId : void 0,
+      };
+    }
+    return { size: "normal", id: getCallerId(block) };
+  });
   return (
     <div
       class={`w-full h-31 flex flex-col rounded-sm shrink-0 bg-[var(--bg-color)] border-[var(--bd-color)] b-2 relative overflow-clip history-block`}
-      data-opp={props.data.opp}
+      data-opp={isOpp()}
       data-selected={props.isSelected}
       onClick={() => props.onClick()}
     >
       <div class="w-full h-6 bg-[var(--title-color)] flex flex-row items-center px-1 gap-1">
         <div
           class="text-[var(--text-color)] text-3 font-bold whitespace-nowrap flex-1"
-          data-opp={props.data.opp}
+          data-opp={isOpp()}
         >
-          {props.data.title}
+          {title()}
         </div>
-        <For each={Array.from({ length: props.data.indent + 1 }, (_, i) => i)}>
+        <For each={Array.from({ length: props.block.indent + 1 }, (_, i) => i)}>
           {() => <div class="w-1 h-full bg-[var(--bd-color)]" />}
         </For>
       </div>
       <div class="h-24 flex flex-row items-center justify-center gap-1.5">
         <div class="w-10.5 h-24 grid grid-cols-1 grid-rows-[1fr_6fr_1fr]">
           <Switch>
-            <Match when={props.data.imageSize === "option"}>
+            <Match when={image().size === "option"}>
               <HistoryOption
-                image={props.data.optionImage}
+                image={image().optionImage}
                 class="grid-area-[2/1] w-10.5 h-18"
               />
             </Match>
-            <Match when={props.data.imageSize === "normal"}>
+            <Match when={image().size === "normal"}>
               <HistoryCard
-                definitionId={props.data.imageId}
+                definitionId={image().id}
                 class="grid-area-[2/1] w-10.5 h-18"
               />
             </Match>
-            <Match when={props.data.imageSize === "summon"}>
+            <Match when={image().size === "summon"}>
               <HistorySummon
-                definitionId={props.data.imageId}
+                definitionId={image().id}
                 class="grid-area-[2/1] place-self-center w-10.5 h-12.5"
               />
             </Match>
           </Switch>
           <Switch>
-            <Match when={props.data.type === "switchOrChooseActive"}>
+            <Match when={props.block.type === "switchOrChooseActive"}>
               <SwitchActiveHistoryIcon class="grid-area-[2/1] place-self-center h-9 w-9" />
             </Match>
-            <Match when={props.data.type === "triggered"}>
+            <Match when={props.block.type === "triggered"}>
               <TriggerIcon class="grid-area-[2/1] place-self-center h-9 w-9" />
             </Match>
-            <Match when={props.data.type === "elementalTuning"}>
+            <Match when={props.block.type === "elementalTuning"}>
               <TuningIcon class="grid-area-[2/1] place-self-center h-8 w-8" />
             </Match>
           </Switch>
           <div class="grid-area-[2/1] self-end m-0.5 flex">
-            <Show when={!!props.data.status}>
+            <Show when={!!image().status}>
               <Image
-                imageId={props.data.status as number}
+                imageId={image().status as number}
                 type="icon"
                 class="h-3 w-3"
               />
             </Show>
           </div>
           <div class="grid-area-[3/1] flex">
-            <Show when={!!props.data.combatStatus}>
+            <Show when={!!image().combatStatus}>
               <Image
-                imageId={props.data.combatStatus as number}
+                imageId={image().combatStatus as number}
                 type="icon"
                 class="h-3 w-3"
               />
             </Show>
           </div>
         </div>
-        <Show when={props.data.summary.length}>
+        <Show when={summary().length}>
           <div class="w-4 font-bold text-white/80">→</div>
-          <For each={props.data.summary.slice(0, 3)}>
-            {(summary) => <HistorySummaryShot data={summary} />}
+          <For each={summary().slice(0, 3)}>
+            {(shot) => <HistorySummaryShot data={shot} />}
           </For>
-          <Show when={props.data.summary.length > 3}>
+          <Show when={summary().length > 3}>
             <div class="w-4 font-bold text-3 text-white/80">···</div>
           </Show>
         </Show>
       </div>
     </div>
-  );
-}
-
-function PocketHistoryBlockBox(props: {
-  data: HistoryBlockData;
-  isSelected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <div
-      class={`w-full h-6 rounded-sm shrink-0 text-center text-3 font-bold line-height-5 b-2 bg-#b1ada8 b-white text-#212933 opacity-60 data-[selected]:opacity-100`}
-      data-selected={props.isSelected}
-      onClick={() => props.onClick()}
-    >
-      {props.data.title}
-    </div>
-  );
-}
-
-function HistoryHintBox(props: { data: HistoryHintData }) {
-  return (
-    <Switch>
-      <Match when={props.data.type === "changePhase"}>
-        <div class="w-full h-6 rounded-sm shrink-0 text-center text-3 font-bold line-height-loose bg-#212933 text-#b1ada8">
-          {props.data.content}
-        </div>
-      </Match>
-      <Match when={props.data.type === "action"}>
-        <div
-          class="w-full h-6 rounded-sm shrink-0 text-center text-3 font-bold line-height-loose bg-#885e2e data-[opp]:bg-#3e69a8 text-#efb264 data-[opp]:text-#9bc6ff"
-          data-opp={props.data.opp}
-        >
-          {props.data.content}
-        </div>
-      </Match>
-    </Switch>
-  );
-}
-
-function HistoryBlockItem(props: {
-  block: HistoryBlock;
-  isSelected: boolean;
-  onSelect: (block: HistoryBlock) => void;
-}) {
-  const isHint = (b: HistoryBlock = props.block): b is HistoryHintBlock =>
-    b.type === "changePhase" || b.type === "action";
-
-  const hintData = createMemo(() => {
-    if (!isHint(props.block)) return null;
-    return renderHistoryHint(props.block);
-  });
-
-  const detailData = createMemo(() => {
-    if (isHint(props.block) || props.block.type === "boundary") {
-      return null;
-    }
-    return renderHistoryBlock(props.block);
-  });
-
-  return (
-    <Switch>
-      <Match when={isHint()}>
-        <HistoryHintBox data={hintData() as HistoryHintData} />
-      </Match>
-      <Match when={props.block.type === "pocket"}>
-        <PocketHistoryBlockBox
-          data={detailData() as HistoryBlockData}
-          isSelected={props.isSelected}
-          onClick={() => props.onSelect(props.block)}
-        />
-      </Match>
-      <Match when={props.block.type !== "boundary"}>
-        <HistoryBlockBox
-          data={detailData() as HistoryBlockData}
-          isSelected={props.isSelected}
-          onClick={() => props.onSelect(props.block)}
-        />
-      </Match>
-    </Switch>
   );
 }
 
@@ -1852,10 +1360,10 @@ export interface HistoryPanelProps {
 }
 
 export function HistoryPanel(props: HistoryPanelProps) {
+  const { t } = useUiContext();
   const [selectedBlock, setSelectedBlock] = createSignal<HistoryBlock | null>(
     null,
   );
-  const [keepScrollingBottom, setKeepScrollingBottom] = createSignal(true);
   const [showBackToBottom, setShowBackToBottom] = createSignal(false);
   let scrollRef!: HTMLDivElement;
 
@@ -1867,7 +1375,6 @@ export function HistoryPanel(props: HistoryPanelProps) {
     const distance =
       scrollRef.scrollHeight - scrollRef.scrollTop - scrollRef.clientHeight;
     setShowBackToBottom(distance > 100);
-    setKeepScrollingBottom(distance <= 100);
   };
 
   const who = createMemo(() => props.who);
@@ -1875,7 +1382,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
   createEffect(
     () => props.history.at(-1),
     () => {
-      if (keepScrollingBottom()) {
+      if (!untrack(showBackToBottom)) {
         scrollToBottom("smooth");
       }
     },
@@ -1901,15 +1408,34 @@ export function HistoryPanel(props: HistoryPanelProps) {
         >
           <For each={props.history}>
             {(block) => (
-              <HistoryBlockItem
-                block={block}
-                isSelected={selectedBlock() === block}
-                onSelect={(b) => {
-                  if (b.type !== "changePhase" && b.type !== "action") {
-                    setSelectedBlock(b);
+              <Switch>
+                <Match when={block.type === "boundary"}>{null}</Match>
+                <Match
+                  when={
+                    (block.type === "changePhase" || block.type === "action") &&
+                    block
                   }
-                }}
-              />
+                  keyed
+                >
+                  {(block) => <HistoryHint block={block} />}
+                </Match>
+                <Match when={block.type === "pocket"} keyed>
+                  <div
+                    class="w-full h-6 rounded-sm shrink-0 text-center text-3 font-bold line-height-5 b-2 bg-#b1ada8 b-white text-#212933 opacity-60 data-[selected]:opacity-100"
+                    data-selected={selectedBlock() === block}
+                    onClick={() => setSelectedBlock(block)}
+                  >
+                    {t("history.judgeAction")}
+                  </div>
+                </Match>
+                <Match when={true}>
+                  <HistoryBlockBox
+                    block={block as HistoryEventBlock}
+                    isSelected={selectedBlock() === block}
+                    onClick={() => setSelectedBlock(block)}
+                  />
+                </Match>
+              </Switch>
             )}
           </For>
         </div>
@@ -1920,27 +1446,135 @@ export function HistoryPanel(props: HistoryPanelProps) {
               hover:b-white hover:b-2 hover:opacity-100`}
             onClick={() => scrollToBottom("instant")}
           >
-            {useUiContext().t("history.jumpLatest")}
+            {t("history.jumpLatest")}
           </button>
         </Show>
       </div>
-      <Show when={selectedBlock()}>
+      <Show when={selectedBlock()} keyed>
         {(block) => (
-          <HistoryBlockDetailPanel
-            block={block() as HistoryDetailBlock}
-            onClose={() => setSelectedBlock(null)}
-          />
+          <HistoryBlockDetailPanel block={block as HistoryDetailBlock} />
         )}
       </Show>
     </WhoContext>
   );
 }
 
-function HistoryBlockDetailPanel(props: {
-  block: HistoryDetailBlock;
-  onClose: () => void;
-}) {
-  const renderBlock = createMemo(() => renderHistoryBlock(props.block));
+function HistoryBlockHeader(props: { block: HistoryEventBlock }) {
+  const who = useWho();
+  const { t } = useUiContext();
+  const definitionName = useDefinitionName();
+  const selectOptionText = textWithReference();
+  const imageId = () =>
+    props.block.type === "triggered"
+      ? props.block.masterOrCallerDefinitionId
+      : getCallerId(props.block);
+  const name = () => {
+    const block = props.block;
+    return block.type === "selectOption"
+      ? selectOptionText(block.selectedTitle ?? block.prompt ?? "")
+      : definitionName(imageId());
+  };
+  const description = () => {
+    const block = props.block;
+    switch (block.type) {
+      case "switchOrChooseActive":
+        return (
+          <span class="text-3 text-#d4bc8e font-bold">
+            {t("history.switchActive")}
+          </span>
+        );
+      case "useSkill":
+        return (
+          <SkillTriggeredPart
+            subtitle={t(
+              block.skillType === "technique"
+                ? "history.useTechnique"
+                : "history.useSkill",
+            )}
+            imageId={block.skillDefinitionId}
+            name={definitionName(block.skillDefinitionId)}
+          />
+        );
+      case "triggered":
+        if (!block.callerOrSkillDefinitionId) {
+          return (
+            <div class="text-3 text-#d4bc8e font-bold">
+              {t("history.willTriggered")}
+            </div>
+          );
+        }
+        if (
+          block.callerOrSkillDefinitionId === block.masterOrCallerDefinitionId
+        ) {
+          return (
+            <CardDescriptionPart
+              cardDefinitionId={block.masterOrCallerDefinitionId}
+            />
+          );
+        }
+        return (
+          <SkillTriggeredPart
+            subtitle={t("history.willTriggered")}
+            imageId={block.callerOrSkillDefinitionId}
+            name={definitionName(block.callerOrSkillDefinitionId)}
+          />
+        );
+      case "playCard":
+      case "elementalTuning":
+        return (
+          <CardDescriptionPart cardDefinitionId={block.cardDefinitionId} />
+        );
+      case "selectOption": {
+        const text =
+          typeof block.selectedTitle === "undefined"
+            ? block.selectedKey
+            : block.prompt;
+        return (
+          <p class="whitespace-pre-wrap break-words">
+            {selectOptionText(text ?? "")}
+          </p>
+        );
+      }
+      case "selectCard":
+        return (
+          <span class="text-3 text-#d4bc8e font-bold">
+            {t(
+              block.who !== who()
+                ? "history.oppTriggeredSelectEffect"
+                : "history.myTriggeredSelectEffect",
+            )}
+          </span>
+        );
+    }
+  };
+  return (
+    <div class="relative w-full bg-#2d333a rounded-t-md grid grid-cols-[3.625rem_1fr] self-start b-2 b-white/10 shrink-0">
+      <div
+        class="absolute top-1px left-1px w-3.5 h-3.5 rounded-lt bg-#806440 data-[opp]:bg-#48678b history-card-hint"
+        data-opp={props.block.who !== who()}
+      />
+      {props.block.type === "selectOption" ? (
+        <HistoryOption
+          image={props.block.selectedImage}
+          class="grid-area-[1/1] w-10.5 h-18 m-2"
+        />
+      ) : (
+        <HistoryCard
+          definitionId={imageId()}
+          class="grid-area-[1/1] w-10.5 h-18 m-2"
+        />
+      )}
+      <div class="grid-area-[1/2] py-1.5 pr-2 min-w-0 flex flex-col text-2.5 text-#b2afa8">
+        <div class="text-3.5 text-#fff3e0 font-bold whitespace-pre-wrap break-words">
+          {name()}
+        </div>
+        {description()}
+      </div>
+    </div>
+  );
+}
+
+function HistoryBlockDetailPanel(props: { block: HistoryDetailBlock }) {
   return (
     <div
       class={`justify-self-end mr-71 z-5 w-90 select-none
@@ -1948,47 +1582,15 @@ function HistoryBlockDetailPanel(props: {
       onClick={(e) => e.stopPropagation()}
     >
       <div class="overflow-y-scroll max-h-120 flex flex-col gap-1 history-scrollbar">
-        <Show when={renderBlock().type !== "pocket"}>
-          <div class="relative w-full bg-#2d333a rounded-t-md grid grid-cols-[3.625rem_1fr] self-start b-2 b-white/10 shrink-0">
-            <div
-              class="absolute top-1px left-1px w-3.5 h-3.5 rounded-lt bg-#806440 data-[opp]:bg-#48678b history-card-hint"
-              data-opp={renderBlock().content.opp}
-            />
-            <Switch>
-              <Match when={renderBlock().imageSize === "option"}>
-                <HistoryOption
-                  image={renderBlock().optionImage}
-                  class="grid-area-[1/1] w-10.5 h-18 m-2"
-                />
-              </Match>
-              <Match when={true}>
-                <HistoryCard
-                  definitionId={renderBlock().content.imageId}
-                  class="grid-area-[1/1] w-10.5 h-18 m-2"
-                />
-              </Match>
-            </Switch>
-            <div class="grid-area-[1/2] py-1.5 pr-2 min-w-0 flex flex-col text-2.5 text-#b2afa8">
-              <div class="text-3.5 text-#fff3e0 font-bold whitespace-pre-wrap break-words">
-                {renderBlock().content.name}
-              </div>
-              {renderBlock().content.content}
-            </div>
-          </div>
-        </Show>
+        {props.block.type !== "pocket" && (
+          <HistoryBlockHeader block={props.block} />
+        )}
         <For each={props.block.children}>
-          {(child) => {
-            const childData = createMemo(() =>
-              renderHistoryChild(child, renderBlock().callerId),
-            );
-            return (
-              <Errored fallback={null}>
-                <Loading>
-                  <HistoryChildBox data={childData()} />
-                </Loading>
-              </Errored>
-            );
-          }}
+          {(child) => (
+            <Errored fallback={null}>
+              <HistoryChild child={child} callerId={getCallerId(props.block)} />
+            </Errored>
+          )}
         </For>
       </div>
     </div>

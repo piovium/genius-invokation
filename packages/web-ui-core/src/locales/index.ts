@@ -14,8 +14,11 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import type { Flatten, Translator as TranslatorT } from "@solid-primitives/i18n";
+import type { JSX } from "@solidjs/web";
 
 export type I18nRawDictionary = typeof import("./zh-CN").default;
 export type I18nDictionary = Flatten<I18nRawDictionary>;
 export type I18nKey = keyof I18nDictionary;
-export type Translator = TranslatorT<I18nDictionary>;
+export type Translator = TranslatorT<I18nDictionary> & {
+  rich: TranslatorT<I18nDictionary, JSX.Element>;
+};
