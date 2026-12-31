@@ -40,7 +40,7 @@ import axios, { AxiosError } from "axios";
 import { DeckBriefInfo } from "../components/DeckBriefInfo";
 import { RoomDialog } from "../components/RoomDialog";
 import { getErrorMessage, roomCodeToId } from "../utils";
-import { RoomInfo } from "../components/RoomInfo";
+import { RoomInfo } from "../components/RoomInfo/index";
 import { useDecks } from "./Decks";
 import { Login } from "../components/Login";
 import { useAuth } from "../auth";
@@ -191,7 +191,7 @@ export default function Home() {
                       <a
                         href={paths.decks()}
                         class={buttonVariants({
-                          variant: "secondary",
+                          variant: "outline",
                           size: "sm",
                         })}
                       >

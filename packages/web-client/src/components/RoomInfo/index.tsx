@@ -16,14 +16,14 @@
 import { Avatar, AvatarImage } from "#solid-ui/components/ui/avatar";
 import { Button } from "#solid-ui/components/ui/button";
 import { createMemo, For, Show } from "solid-js";
-import { useAuth } from "../auth";
-import { useI18n } from "../i18n";
-import { paths } from "../router";
-import { getPlayerAvatarUrl, roomIdToCode, type PlayerInfo } from "../utils";
-import type { RoomDialogProps } from "./RoomDialog";
+import { useAuth } from "../../auth";
+import { useI18n } from "../../i18n";
+import { paths } from "../../router";
+import { getPlayerAvatarUrl, roomIdToCode, type PlayerInfo } from "../../utils";
+import type { RoomDialogProps } from "../RoomDialog";
 import Versus from "./Versus.svg";
-import "./RoomInfo.css";
-import { CharacterAvatar } from "./DeckBriefInfo";
+import "./style.css";
+import { CharacterAvatar } from "../DeckBriefInfo";
 
 export interface RoomInfo extends NonNullable<
   RoomDialogProps["joiningRoomInfo"]
