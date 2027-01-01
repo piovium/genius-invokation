@@ -73,7 +73,7 @@ export function getPlayerAvatarUrl(player: PlayerInfo): string {
     case "guest":
       return getGuestAvatarUrl(player.name, player.avatarUrl);
     case "bot":
-      return `${import.meta.env.BASE_URL}robot.svg`;
+      return `${import.meta.env.BASE_URL}ineffa.png`;
   }
 }
 
