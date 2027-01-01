@@ -42,6 +42,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  InternalServerErrorException,
   NotFoundException,
   UnauthorizedException,
 } from "../errors.ts";
@@ -176,7 +177,7 @@ class Invitation implements Disposable {
       throw new ConflictException("Invitation expired");
     }
     if (this.botId !== latest.id) {
-      throw new ConflictException("Bot ID mismatch (internal error, this should not happen)");
+      throw new InternalServerErrorException("Bot ID mismatch (this should not happen)");
     }
     if (!latest?.assignable || latest.configHash !== this.botConfigHash) {
       throw new ConflictException("Bot availability or configuration changed");
