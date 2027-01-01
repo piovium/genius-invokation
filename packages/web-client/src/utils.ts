@@ -15,7 +15,25 @@
 
 import type { Deck } from "@gi-tcg/typings";
 import type { Translator } from "./i18n";
-import { isAxiosError } from "axios";
+import axios, { isAxiosError } from "axios";
+
+export async function getAllPages<T>(
+  url: string,
+  params: Record<string, string>,
+  signal?: AbortSignal,
+) {
+  const items: T[] = [];
+  while (true) {
+    const { data } = await axios.get<{ data: T[]; count: number }>(url, {
+      params: { ...params, skip: items.length || void 0, take: 100 },
+      signal,
+    });
+    items.push(...data.data);
+    if (!data.data.length || items.length >= data.count) {
+      return items;
+    }
+  }
+}
 
 export function getErrorMessage(error: unknown): string {
   if (isAxiosError<{ error?: { message?: unknown } }>(error)) {

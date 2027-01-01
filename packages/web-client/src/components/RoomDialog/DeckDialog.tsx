@@ -67,17 +67,7 @@ export function DeckDialog(props: {
                     />
                   )}
                 >
-                  <span class="flex w-full justify-center gap-1">
-                    <For each={deck.characters}>
-                      {(id) => (
-                        <CharacterAvatar
-                          id={id}
-                          class="size-auto w-[min(24%,3rem)] aspect-square"
-                        />
-                      )}
-                    </For>
-                  </span>
-                  <span class="max-w-full truncate">{deck.name}</span>
+                  <DeckCardContent deck={deck} />
                 </DialogClose>
               )}
             </For>
@@ -85,5 +75,25 @@ export function DeckDialog(props: {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function DeckCardContent(props: {
+  deck: Pick<DeckInfo, "name" | "characters">;
+}) {
+  return (
+    <>
+      <span class="flex w-full justify-center gap-1">
+        <For each={props.deck.characters}>
+          {(id) => (
+            <CharacterAvatar
+              id={id}
+              class="size-auto w-[min(24%,3rem)] aspect-square"
+            />
+          )}
+        </For>
+      </span>
+      <span class="max-w-full truncate">{props.deck.name}</span>
+    </>
   );
 }

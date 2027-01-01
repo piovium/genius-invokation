@@ -177,7 +177,9 @@ class Invitation implements Disposable {
       throw new ConflictException("Invitation expired");
     }
     if (this.botId !== latest.id) {
-      throw new InternalServerErrorException("Bot ID mismatch (this should not happen)");
+      throw new InternalServerErrorException(
+        "Bot ID mismatch (this should not happen)",
+      );
     }
     if (!latest?.assignable || latest.configHash !== this.botConfigHash) {
       throw new ConflictException("Bot availability or configuration changed");
@@ -494,20 +496,24 @@ export class BotsService implements AsyncDisposable {
         ? void 0
         : inArray(bots.id, [...this.activeBots(profileId).keys()]),
     );
-    return this.#db.transaction(async (tx) => {
-      const data = await tx
+    const [data, [total]] = await Promise.all([
+      this.#db
         .select(BOT_PUBLIC_FIELDS)
         .from(bots)
         .where(where)
         .orderBy(bots.id)
         .offset(skip)
-        .limit(take);
-      const [total] = await tx
-        .select({ count: count() })
-        .from(bots)
-        .where(where);
-      return { count: total!.count, data };
-    });
+        .limit(take),
+      this.#db.select({ count: count() }).from(bots).where(where),
+    ]);
+    return {
+      count: total!.count,
+      data: data.map((bot) => {
+        const { config = null, assignable = false } =
+          this.#active.get(bot.id) ?? {};
+        return { ...bot, config, assignable };
+      }),
+    };
   }
 
   async updateBot(

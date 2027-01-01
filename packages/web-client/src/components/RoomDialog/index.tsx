@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { ButtonGroup } from "#solid-ui/components/ui/button-group";
+import { BotDialog, type BotSelection } from "./BotDialog";
 import { Button } from "#solid-ui/components/ui/button";
 import {
   Dialog,
@@ -37,6 +39,7 @@ import {
   createMemo,
   createSignal,
   Errored,
+  For,
   Loading,
   Show,
 } from "solid-js";
@@ -46,7 +49,12 @@ import { useI18n } from "../../i18n";
 import type { DeckInfo } from "../../pages/Decks";
 import type { ProfileSummary } from "../../profiles";
 import { paths } from "../../router";
-import { getErrorMessage, roomIdToCode, type PlayerInfo } from "../../utils";
+import {
+  getAllPages,
+  getErrorMessage,
+  roomIdToCode,
+  type PlayerInfo,
+} from "../../utils";
 import { DeckDialog } from "./DeckDialog";
 import { DeckPreview } from "./DeckPreview";
 import { ProfileSelect } from "./ProfileSelect";
@@ -94,7 +102,11 @@ export function RoomDialog(props: RoomDialogProps) {
   const [timeConfig, setTimeConfig] = createSignal(TIME_CONFIGS[1]);
   const [isPublic, setIsPublic] = createSignal(true);
   const [watchable, setWatchable] = createSignal(true);
-  const [allowGuest, setAllowGuest] = createSignal(true);
+  const [opponent, setOpponent] = createSignal<
+    "everyone" | "usersOnly" | "bot"
+  >("everyone");
+  const [bot, setBot] = createSignal<BotSelection>();
+  const needsBot = () => editable() && opponent() === "bot" && !bot();
   const [availableDecks, setAvailableDecks] = createSignal<DeckInfo[]>([]);
   const [loadingDecks, setLoadingDecks] = createSignal(true);
   const owner = () => {
@@ -121,11 +133,7 @@ export function RoomDialog(props: RoomDialogProps) {
     try {
       let decks: DeckInfo[] = [];
       if (type === "user") {
-        const { data } = await axios.get("decks", {
-          params: { profileId },
-          signal,
-        });
-        decks = data.data;
+        decks = await getAllPages<DeckInfo>("decks", { profileId }, signal);
       } else if (type === "guest") {
         const { data } = await axios.post<{ matches: boolean[] }>(
           "decks/filter",
@@ -184,7 +192,8 @@ export function RoomDialog(props: RoomDialogProps) {
           ),
           private: !isPublic(),
           watchable: watchable(),
-          allowGuest: allowGuest(),
+          allowGuest: opponent() !== "usersOnly",
+          requestBot: opponent() === "bot" ? bot()?.requestBot : void 0,
           ...(type === "guest"
             ? { name, deck: selectedDeck(), avatarUrl: guestInfo()?.avatarUrl }
             : { hostDeckId: selectedDeck()?.id }),
@@ -262,7 +271,12 @@ export function RoomDialog(props: RoomDialogProps) {
                       <ProfileSelect
                         savedId={lastProfile()}
                         selected={selectedProfile()}
-                        onSelect={setSelectedProfile}
+                        onSelect={(profile) => {
+                          if (profile.id !== profileId()) {
+                            setBot(undefined);
+                          }
+                          setSelectedProfile(profile);
+                        }}
                       />
                     </Loading>
                   </Errored>
@@ -311,9 +325,9 @@ export function RoomDialog(props: RoomDialogProps) {
             </form>
             <div class="grid sm:grid-cols-2 sm:grow gap-3">
               <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-r from-#ffcd5a80 to-transparent">
-                <span class="mb-2 truncate text-sm text-muted-foreground">
+                <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                   {myName() || t("me")}
-                </span>
+                </div>
                 <div class="flex justify-between items-center h-8 mb-2">
                   <h4 class="font-medium">{t("myBattleDeck")}</h4>
                   <DeckDialog
@@ -356,31 +370,59 @@ export function RoomDialog(props: RoomDialogProps) {
                   when={props.joiningRoomInfo?.players[0]}
                   fallback={
                     <>
-                      <span class="mb-2 truncate text-sm text-muted-foreground">
-                        {t("myOpponent")}
-                      </span>
-                      <div class="mb-3 h-8 flex items-center gap-2">
-                        <div class="flex items-center gap-1">
-                          <Label for="room-allow-guest">
-                            {t("allowGuestJoin")}
-                          </Label>
-                          <Show when={editable() && allowGuest()}>
-                            <RoomSettingHint label={t("allowGuestJoin")}>
-                              {t("guestRecordWarning", {
-                                suggestion: !guestInfo()
-                                  ? t("disableGuestJoin")
-                                  : t("useGithubLogin"),
-                              })}
-                            </RoomSettingHint>
-                          </Show>
-                        </div>
-                        <Switch
-                          id="room-allow-guest"
-                          checked={allowGuest()}
-                          disabled={!!guestInfo()}
-                          onCheckedChange={setAllowGuest}
-                        />
+                      <div class="h-6 flex flex-wrap items-center justify-between gap-1 mb-2">
+                        <span class="text-sm text-muted-foreground">
+                          {t("myOpponent")}
+                        </span>
+                        <ButtonGroup aria-label={t("myOpponent")}>
+                          <For each={["everyone", "usersOnly", "bot"] as const}>
+                            {(option) => (
+                              <Button
+                                size="xs"
+                                variant={
+                                  opponent() === option ? "default" : "outline"
+                                }
+                                aria-pressed={
+                                  opponent() === option ? "true" : "false"
+                                }
+                                disabled={
+                                  option === "usersOnly" &&
+                                  status().type === "guest"
+                                }
+                                onClick={() => setOpponent(option)}
+                              >
+                                {option === "bot" ? "Bot" : t(option)}
+                              </Button>
+                            )}
+                          </For>
+                        </ButtonGroup>
                       </div>
+                      <Show
+                        when={
+                          opponent() === "bot" && !loadingDecks() && profileId()
+                        }
+                      >
+                        {(profile) => (
+                          <>
+                            <div class="h-6 flex items-center justify-between gap-2 h-8 mb-2">
+                              <h4 class="truncate font-medium">
+                                {bot()?.name ?? t("opponentDeck")}
+                              </h4>
+                              <BotDialog
+                                profileId={profile()}
+                                decks={availableDecks()}
+                                selected={bot()}
+                                onSelect={setBot}
+                              />
+                            </div>
+                            <Show when={bot()}>
+                              {(selection) => (
+                                <DeckPreview deck={selection().deck} />
+                              )}
+                            </Show>
+                          </>
+                        )}
+                      </Show>
                     </>
                   }
                 >
@@ -410,16 +452,22 @@ export function RoomDialog(props: RoomDialogProps) {
               type="submit"
               form="room-settings"
               disabled={
-                !selectedDeck() || entering() || loadingDecks() || !profileId()
+                needsBot() ||
+                !selectedDeck() ||
+                entering() ||
+                loadingDecks() ||
+                !profileId()
               }
             >
               {!selectedDeck()
                 ? t("selectDeckFirst")
-                : entering()
-                  ? t("joiningRoom")
-                  : editable()
-                    ? t("createRoomPlain")
-                    : t("joinRoomPlain")}
+                : needsBot()
+                  ? t("chooseBot")
+                  : entering()
+                    ? t("joiningRoom")
+                    : editable()
+                      ? t("createRoomPlain")
+                      : t("joinRoomPlain")}
             </Button>
           </DialogFooter>
         </div>
