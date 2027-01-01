@@ -59,6 +59,57 @@ export type CreateBotDto = typeof CreateBotDto.infer;
 export const UpdateBotDto = CreateBotDto.partial();
 export type UpdateBotDto = typeof UpdateBotDto.infer;
 
+export const QueryBotsDto = PaginationDto.merge({
+  scope: "'mine' | 'active'",
+  "profileId?": "string",
+});
+export type QueryBotsDto = typeof QueryBotsDto.infer;
+
+function uniqueIds(items: { id: string }[]) {
+  return new Set(items.map(({ id }) => id)).size === items.length;
+}
+
+export const BotVariantConfig = type({
+  "+": "reject",
+  id: "string",
+  name: "string",
+});
+export type BotVariantConfig = typeof BotVariantConfig.infer;
+
+export const BotPresetDeckConfig = type({
+  "+": "reject",
+  id: "string",
+  "name?": "string",
+  // A share code encodes exactly 51 bytes, without Base64 padding.
+  code: /^[A-Za-z0-9+/]{68}$/,
+});
+export type BotPresetDeckConfig = typeof BotPresetDeckConfig.infer;
+
+export const BotConfig = type({
+  "+": "reject",
+  profileIds: "string[] >= 1",
+  variants: BotVariantConfig.array().atLeastLength(1).narrow(uniqueIds),
+  presetDecks: BotPresetDeckConfig.array().narrow(uniqueIds),
+  acceptCustomDeck: "boolean = false",
+}).narrow(
+  (config, ctx) =>
+    config.acceptCustomDeck ||
+    config.presetDecks.length > 0 ||
+    ctx.reject("at least one preset deck when custom decks are disabled"),
+);
+export type BotConfig = typeof BotConfig.infer;
+
+export const PollBotDto = type({
+  "+": "reject",
+  "assignable?": "boolean",
+  config: BotConfig,
+}).or({
+  "+": "reject",
+  "assignable?": "boolean",
+  configHash: "string",
+});
+export type PollBotDto = typeof PollBotDto.infer;
+
 export const DeckDto = type({
   characters: "(number.integer > 0)[] == 3",
   cards: "(number.integer > 0)[] == 30",

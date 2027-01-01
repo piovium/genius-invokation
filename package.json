@@ -38,7 +38,6 @@
     "prettier": "^3.9.5",
     "tsdown": "^0.23.13",
     "tsup": "^8.3.0",
-    "type-fest": "^4.26.1",
     "typescript": "catalog:",
     "vitest": "^4.1.6"
   }

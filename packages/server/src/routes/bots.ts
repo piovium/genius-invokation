@@ -15,21 +15,50 @@
 
 import { type } from "arktype";
 import { Hono } from "hono";
-import { CreateBotDto, PaginationDto, UpdateBotDto } from "../dto.ts";
+import {
+  CreateBotDto,
+  PollBotDto,
+  QueryBotsDto,
+  UpdateBotDto,
+} from "../dto.ts";
+import { UnauthorizedException } from "../errors.ts";
 import { AuthService } from "../services/auth.ts";
+import { BotsService } from "../services/bots.ts";
 import { IntParam, sValidator } from "./validation.ts";
 
-const QueryBotsDto = PaginationDto.merge({ scope: "'mine'" });
-
 export const botsRoutes = new Hono()
+  .post(
+    "/:id/poll",
+    sValidator("param", type({ id: IntParam })),
+    BotsService.requireBot,
+    sValidator("json", PollBotDto),
+    async (c) => {
+      const { bots } = c.var;
+      return c.json(
+        await bots.poll(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+          c.req.raw.signal,
+        ),
+      );
+    },
+  )
+  .get("/", sValidator("query", QueryBotsDto), async (c) => {
+    const { bots, auth } = c.var;
+    const query = c.req.valid("query");
+    if (query.scope === "active") {
+      return c.json(await bots.listActiveBots(query.profileId));
+    }
+    const userId = await auth.getUserId(c);
+    if (userId === null) {
+      throw new UnauthorizedException();
+    }
+    return c.json(await bots.listOwnedBots(userId, query));
+  })
   .use(AuthService.requireUser)
   .post("/", sValidator("json", CreateBotDto), async (c) => {
     const { bots, userId } = c.var;
     return c.json(await bots.createBot(userId, c.req.valid("json")), 201);
-  })
-  .get("/", sValidator("query", QueryBotsDto), async (c) => {
-    const { bots, userId } = c.var;
-    return c.json(await bots.listOwnedBots(userId, c.req.valid("query")));
   })
   .patch(
     "/:id",
