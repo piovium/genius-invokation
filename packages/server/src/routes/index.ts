@@ -20,6 +20,7 @@ import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { appRoutes } from "./app.ts";
 import { authRoutes } from "./auth.ts";
+import { botsRoutes } from "./bots.ts";
 import { usersRoutes } from "./users.ts";
 import { gamesRoutes } from "./games.ts";
 import { decksRoutes } from "./decks.ts";
@@ -34,6 +35,7 @@ const api = new Hono()
   .route("/", appRoutes)
   .route("/auth", authRoutes)
   .route("/users", usersRoutes)
+  .route("/bots", botsRoutes)
   .route("/profiles", profilesRoutes)
   .route("/games", gamesRoutes)
   .route("/decks", decksRoutes)
