@@ -13,7 +13,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { sql } from "drizzle-orm";
 import {
+  check,
+  varchar,
   pgTable,
   integer,
   serial,
@@ -21,7 +24,6 @@ import {
   timestamp,
   jsonb,
   primaryKey,
-  foreignKey,
 } from "drizzle-orm/pg-core";
 import type { Profile } from "../profiles/types.ts";
 
@@ -35,6 +37,17 @@ export const users = pgTable("User", {
   ghToken: text(),
   createdAt: createdAt(),
 });
+export const bots = pgTable("Bot", {
+  id: serial().primaryKey(),
+  ownerId: integer()
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict", onUpdate: "cascade" }),
+  name: varchar({ length: 64 }).notNull(),
+  description: varchar({ length: 256 }).notNull(),
+  apiKey: text(),
+  createdAt: createdAt(),
+  revokedAt: timestamp({ precision: 3 }),
+});
 export const games = pgTable("Game", {
   id: serial().primaryKey(),
   coreVersion: text().notNull(),
@@ -42,59 +55,72 @@ export const games = pgTable("Game", {
   data: jsonb().notNull(),
   profile: jsonb().$type<Profile>(),
   winnerId: integer(),
+  winnerBotId: integer().references(() => bots.id, {
+    onDelete: "restrict",
+    onUpdate: "cascade",
+  }),
   createdAt: createdAt(),
 });
 export const playersOnGames = pgTable(
   "PlayerOnGames",
   {
-    playerId: integer().notNull(),
-    gameId: integer().notNull(),
+    playerId: integer()
+      .notNull()
+      .references(() => users.id, {
+        name: "PlayerOnGames_playerId_fkey",
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
+    gameId: integer()
+      .notNull()
+      .references(() => games.id, {
+        name: "PlayerOnGames_gameId_fkey",
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
+    who: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.playerId, table.gameId] })],
+);
+export const botsOnGames = pgTable(
+  "BotOnGames",
+  {
+    botId: integer()
+      .notNull()
+      .references(() => bots.id, { onDelete: "restrict", onUpdate: "cascade" }),
+    gameId: integer()
+      .notNull()
+      .references(() => games.id, {
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
     who: integer().notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.playerId, table.gameId] }),
-    foreignKey({
-      name: "PlayerOnGames_playerId_fkey",
-      columns: [table.playerId],
-      foreignColumns: [users.id],
-    })
-      .onDelete("restrict")
-      .onUpdate("cascade"),
-    foreignKey({
-      name: "PlayerOnGames_gameId_fkey",
-      columns: [table.gameId],
-      foreignColumns: [games.id],
-    })
-      .onDelete("restrict")
-      .onUpdate("cascade"),
+    primaryKey({ columns: [table.botId, table.gameId] }),
+    check("BotOnGames_who_check", sql`${table.who} in (0, 1)`),
   ],
 );
-export const decks = pgTable(
-  "Deck",
-  {
-    id: serial().primaryKey(),
-    name: text().notNull(),
-    characters: jsonb().$type<number[]>().notNull(),
-    cards: jsonb().$type<number[]>().notNull(),
-    requiredVersion: integer().notNull(),
-    ownerUserId: integer().notNull(),
-    createdAt: createdAt(),
-    // Application-side default/update, matching Prisma @updatedAt (no DB default).
-    updatedAt: timestamp("updatedAt", { precision: 3 })
-      .notNull()
-      .$defaultFn(() => new Date())
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    foreignKey({
+export const decks = pgTable("Deck", {
+  id: serial().primaryKey(),
+  name: text().notNull(),
+  characters: jsonb().$type<number[]>().notNull(),
+  cards: jsonb().$type<number[]>().notNull(),
+  requiredVersion: integer().notNull(),
+  ownerUserId: integer()
+    .notNull()
+    .references(() => users.id, {
       name: "Deck_ownerUserId_fkey",
-      columns: [table.ownerUserId],
-      foreignColumns: [users.id],
-    })
-      .onDelete("restrict")
-      .onUpdate("cascade"),
-  ],
-);
+      onDelete: "restrict",
+      onUpdate: "cascade",
+    }),
+  createdAt: createdAt(),
+  // Application-side default/update, matching Prisma @updatedAt (no DB default).
+  updatedAt: timestamp("updatedAt", { precision: 3 })
+    .notNull()
+    .$defaultFn(() => new Date())
+    .$onUpdate(() => new Date()),
+});
 export type Deck = typeof decks.$inferSelect;
 export type Game = typeof games.$inferSelect;
 export type PlayerOnGames = typeof playersOnGames.$inferSelect;

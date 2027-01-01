@@ -49,6 +49,16 @@ export const UpdateUserInfoDto = type({
 });
 export type UpdateUserInfoDto = typeof UpdateUserInfoDto.infer;
 
+export const CreateBotDto = type({
+  "+": "reject",
+  name: stringLength(1, 64),
+  description: stringLength(0, 256),
+});
+export type CreateBotDto = typeof CreateBotDto.infer;
+
+export const UpdateBotDto = CreateBotDto.partial();
+export type UpdateBotDto = typeof UpdateBotDto.infer;
+
 export const DeckDto = type({
   characters: "(number.integer > 0)[] == 3",
   cards: "(number.integer > 0)[] == 30",
