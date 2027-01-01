@@ -13,13 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { randomBytes, scryptSync } from "node:crypto";
+import { randomBytes, scrypt, type BinaryLike } from "node:crypto";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { bots } from "../db/schema.ts";
 import type { CreateBotDto, PaginationDto, UpdateBotDto } from "../dto.ts";
 import { NotFoundException } from "../errors.ts";
 import type { Database, DbService } from "./db.ts";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
+import { promisify } from "node:util";
 
 const BOT_PUBLIC_FIELDS = {
   id: bots.id,
@@ -27,11 +28,13 @@ const BOT_PUBLIC_FIELDS = {
   description: bots.description,
 };
 
-function generateKey() {
+const scryptAsync = promisify<BinaryLike, BinaryLike, number, Buffer>(scrypt);
+
+async function generateKey() {
   const apiKey = `sk-pio-${randomBytes(32).toString("base64url")}`;
   const salt = randomBytes(16).toString("hex");
-  const derived = scryptSync(apiKey, salt, 64).toString("hex");
-  return { apiKey, digest: `${salt}:${derived}` };
+  const derived = await scryptAsync(apiKey, salt, 64);
+  return { apiKey, digest: `${salt}:${derived.toString("hex")}` };
 }
 
 export class BotsService implements AsyncDisposable {
@@ -48,7 +51,7 @@ export class BotsService implements AsyncDisposable {
   async [Symbol.asyncDispose]() {}
 
   async createBot(ownerId: number, { name, description }: CreateBotDto) {
-    const { apiKey, digest } = generateKey();
+    const { apiKey, digest } = await generateKey();
     const [bot] = await this.#db
       .insert(bots)
       .values({ ownerId, name, description, apiKey: digest })
@@ -83,7 +86,7 @@ export class BotsService implements AsyncDisposable {
   }
 
   async rotateKey(ownerId: number, id: number) {
-    const { apiKey, digest } = generateKey();
+    const { apiKey, digest } = await generateKey();
     await this.updateOwnedBot(ownerId, id, { apiKey: digest });
     return { apiKey };
   }
