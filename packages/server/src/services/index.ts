@@ -33,8 +33,8 @@ export async function createServices(stack: AsyncDisposableStack) {
   const metrics = await register(MetricsService);
   const users = await register(UsersService, { db });
   const auth = await register(AuthService, { users });
-  const bots = await register(BotsService, { db });
   const decks = await register(DecksService, { db, profiles });
+  const bots = await register(BotsService, { db, profiles, decks });
   const games = await register(GamesService, { db, metrics });
   const s3 = await register(S3Service);
   const deployment = await register(DeploymentService);

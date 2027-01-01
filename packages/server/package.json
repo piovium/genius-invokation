@@ -51,11 +51,12 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",
-    "@gi-tcg/web-client": "workspace:*",
     "@gi-tcg/gts-content-mapper": "catalog:",
+    "@gi-tcg/web-client": "workspace:*",
     "@types/pg": "^8.15.6",
     "@types/semver": "^7.7.1",
     "drizzle-kit": "1.0.0-rc.4",
+    "type-fest": "^6.0.3",
     "typescript": "catalog:"
   },
   "files": [
