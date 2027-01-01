@@ -29,7 +29,8 @@ import type { AllUnionFields } from "type-fest";
 import { bots } from "../db/schema.ts";
 import {
   BotConfig,
-  PresetDeckConfig,
+  BotVariantConfig,
+  BotPresetDeckConfig,
   type CreateBotDto,
   type PollBotDto,
   type QueryBotsDto,
@@ -54,7 +55,7 @@ interface BotsDeps {
 interface ActiveBot {
   config: BotConfig;
   configHash: string;
-  presetsForProfile: (profileId: string) => Promise<PresetDeckConfig[]>;
+  presetsForProfile: (profileId: string) => Promise<BotPresetDeckConfig[]>;
   assignable: boolean;
   expiry: NodeJS.Timeout;
   finishPoll?: (error?: Error) => void;
@@ -86,10 +87,14 @@ async function generateKey() {
   return { apiKey, digest: `${salt}:${derived.toString("hex")}` };
 }
 
-const BOT_CONFIG_DEEP_PROPS = [
+const BOT_CONFIG_DEEP_PROPS = new Set([
   ...BotConfig.in.props,
-  ...PresetDeckConfig.props,
-].map((prop) => prop.key);
+  ...BotVariantConfig.in.props,
+  ...BotPresetDeckConfig.in.props,
+])
+  .values()
+  .map((prop) => prop.key)
+  .toArray();
 // 固定 property 顺序，避免影响 hash
 function computeConfigHash(config: BotConfig) {
   return createHash("sha256")
@@ -253,7 +258,7 @@ export class BotsService implements AsyncDisposable {
     );
   }
 
-  private preparePresets(presets: PresetDeckConfig[]) {
+  private preparePresets(presets: BotPresetDeckConfig[]) {
     const decks = presets.map((preset) => {
       try {
         return staticDecode(preset.code, { requireComplete: true });
@@ -261,7 +266,7 @@ export class BotsService implements AsyncDisposable {
         throw new BadRequestException(`Invalid preset deck: ${preset.id}`);
       }
     });
-    const cache = new Map<string, Promise<PresetDeckConfig[]>>();
+    const cache = new Map<string, Promise<BotPresetDeckConfig[]>>();
     return (profileId: string) => {
       const cached = cache.get(profileId);
       if (cached) {

@@ -69,23 +69,27 @@ function uniqueIds(items: { id: string }[]) {
   return new Set(items.map(({ id }) => id)).size === items.length;
 }
 
-export const PresetDeckConfig = type({
+export const BotVariantConfig = type({
+  "+": "reject",
+  id: "string",
+  name: "string",
+});
+export type BotVariantConfig = typeof BotVariantConfig.infer;
+
+export const BotPresetDeckConfig = type({
   "+": "reject",
   id: "string",
   "name?": "string",
   // A share code encodes exactly 51 bytes, without Base64 padding.
   code: /^[A-Za-z0-9+/]{68}$/,
 });
-export type PresetDeckConfig = typeof PresetDeckConfig.infer;
+export type BotPresetDeckConfig = typeof BotPresetDeckConfig.infer;
 
 export const BotConfig = type({
   "+": "reject",
   profileIds: "string[] >= 1",
-  variants: type({ "+": "reject", id: "string", name: "string" })
-    .array()
-    .atLeastLength(1)
-    .narrow(uniqueIds),
-  presetDecks: PresetDeckConfig.array().narrow(uniqueIds),
+  variants: BotVariantConfig.array().atLeastLength(1).narrow(uniqueIds),
+  presetDecks: BotPresetDeckConfig.array().narrow(uniqueIds),
   acceptCustomDeck: "boolean = false",
 }).narrow(
   (config, ctx) =>
