@@ -193,6 +193,11 @@ export class StateMutator {
       this.config.onNotify(notification);
     }
   }
+
+  get hasPendingMutations() {
+    return this.pendingNotificationMutations.length > 0 || this.pendingPauseMutations.length > 0;
+  }
+
   async notifyAndPause(options: NotifyOptions = {}) {
     this.notify(options);
     await this.config.onPause(this.takePauseUpdate(options));
