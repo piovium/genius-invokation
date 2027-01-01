@@ -16,14 +16,24 @@
 
 import { createId as createCuid, isCuid } from "@paralleldrive/cuid2";
 
-export function createGuestId() {
-  return `guest-${createCuid()}`;
+export type PlayerIdentity =
+  | { kind: "user"; id: number }
+  | { kind: "guest"; id: `guest-${string}`; avatarUrl?: string | null }
+  | { kind: "bot"; id: `bot-${string}`; botId: number };
+
+export type PlayerId = PlayerIdentity["id"];
+
+export function createPlayerId<K extends "guest" | "bot">(kind: K) {
+  return `${kind}-${createCuid()}` as const;
 }
 
-export function isGuestId(id: unknown): id is string {
-  if (typeof id !== "string") {
-    return false;
-  }
-  const [tag, cuid] = id.split("-");
-  return tag === "guest" && !!cuid && isCuid(cuid);
+export function matchesPlayerId<K extends "guest" | "bot">(
+  id: unknown,
+  kind: K,
+): id is `${K}-${string}` {
+  return (
+    typeof id === "string" &&
+    id.startsWith(`${kind}-`) &&
+    isCuid(id.slice(kind.length + 1))
+  );
 }

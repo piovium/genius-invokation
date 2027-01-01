@@ -64,6 +64,7 @@ export function GameInfo(props: GameInfoProps) {
       </div>
       <Show
         when={status()?.id === props.winnerId}
+        // 七圣召唤没有平局，只有“双方失败”
         fallback={<Badge variant="destructive">{t("defeat")}</Badge>}
       >
         <Badge variant="success">{t("victory")}</Badge>

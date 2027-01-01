@@ -31,13 +31,14 @@ export function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export interface PlayerInfo {
-  isGuest: boolean;
-  id: number | string;
+export type PlayerInfo = (
+  | { kind: "user"; id: number }
+  | { kind: "guest"; id: `guest-${string}`; avatarUrl?: string | null }
+  | { kind: "bot"; id: `bot-${string}`; botId: number }
+) & {
   name: string;
-  avatarUrl?: string | null;
   deck: Deck;
-}
+};
 
 export function getGithubAvatarUrl(userId: number) {
   return `https://avatars.githubusercontent.com/u/${userId}?v=4`;
@@ -66,10 +67,14 @@ export function getGuestAvatarUrl(name: string, avatarUrl?: string | null) {
 }
 
 export function getPlayerAvatarUrl(player: PlayerInfo): string {
-  if (!player.isGuest && typeof player.id === "number") {
-    return getGithubAvatarUrl(player.id);
+  switch (player.kind) {
+    case "user":
+      return getGithubAvatarUrl(player.id);
+    case "guest":
+      return getGuestAvatarUrl(player.name, player.avatarUrl);
+    case "bot":
+      return `${import.meta.env.BASE_URL}ineffa.png`;
   }
-  return getGuestAvatarUrl(player.name, player.avatarUrl);
 }
 
 export async function copyShareCode(content: string, t: Translator) {
