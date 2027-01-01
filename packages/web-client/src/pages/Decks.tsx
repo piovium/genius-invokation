@@ -13,6 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Button, buttonVariants } from "#solid-ui/components/ui/button";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+} from "#solid-ui/components/ui/pagination";
 import { paths } from "../router";
 import {
   action,
@@ -164,39 +170,47 @@ export default function Decks() {
               </h2>
               <div class="flex flex-wrap gap-2">
                 <Show when={pageCount() > 1}>
-                  <div class="flex items-center gap-2">
-                    <button
-                      class="btn btn-outline"
-                      aria-label={t("previousPage")}
-                      disabled={page() === 1}
-                      onClick={() => setPage(page() - 1)}
-                    >
-                      <i class="i-mdi-chevron-left" />
-                    </button>
-                    <span aria-live="polite">
-                      {page()} / {pageCount()}
-                    </span>
-                    <button
-                      class="btn btn-outline"
-                      aria-label={t("nextPage")}
-                      disabled={page() >= pageCount()}
-                      onClick={() => setPage(page() + 1)}
-                    >
-                      <i class="i-mdi-chevron-right" />
-                    </button>
-                  </div>
+                  <Pagination class="w-auto" aria-label={t("myDecks")}>
+                    <PaginationContent>
+                      <PaginationItem>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          aria-label={t("previousPage")}
+                          disabled={page() === 1}
+                          onClick={() => setPage(page() - 1)}
+                        >
+                          <i class="i-mdi-chevron-left" />
+                        </Button>
+                      </PaginationItem>
+                      <PaginationItem aria-live="polite">
+                        {page()} / {pageCount()}
+                      </PaginationItem>
+                      <PaginationItem>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          aria-label={t("nextPage")}
+                          disabled={page() >= pageCount()}
+                          onClick={() => setPage(page() + 1)}
+                        >
+                          <i class="i-mdi-chevron-right" />
+                        </Button>
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
                 </Show>
                 <Show
                   when={selected()}
                   fallback={
                     <>
                       <Show when={decks().count > 0}>
-                        <button
-                          class="btn btn-outline-blue"
+                        <Button
+                          variant="ghost"
                           onClick={() => setSelected(new Set())}
                         >
                           {t("selectDecks")}
-                        </button>
+                        </Button>
                       </Show>
                       <Show
                         when={!limited()}
@@ -206,10 +220,7 @@ export default function Decks() {
                           </span>
                         }
                       >
-                        <a
-                          class="btn btn-outline-green"
-                          href={paths.decks("new")}
-                        >
+                        <a class={buttonVariants({ variant: "success" })} href={paths.decks("new")}>
                           <i class="i-mdi-plus" /> {t("add")}
                         </a>
                       </Show>
@@ -218,27 +229,27 @@ export default function Decks() {
                 >
                   {(selection) => (
                     <>
-                      <button
-                        class="btn btn-outline-blue"
+                      <Button
+                        variant="secondary"
                         onClick={() => toggleSelection(pageIds())}
                       >
                         {pageIds().isSubsetOf(selection())
                           ? t("clearPage")
                           : t("selectPage")}
-                      </button>
-                      <button
-                        class="btn btn-solid-red"
+                      </Button>
+                      <Button
+                        variant="destructive"
                         disabled={!selection().size}
                         onClick={deleteSelected}
                       >
                         {t("deleteSelected", { count: selection().size })}
-                      </button>
-                      <button
-                        class="btn btn-outline"
+                      </Button>
+                      <Button
+                        variant="ghost"
                         onClick={() => setSelected(null)}
                       >
                         {t("cancel")}
-                      </button>
+                      </Button>
                     </>
                   )}
                 </Show>
@@ -251,7 +262,7 @@ export default function Decks() {
               <For
                 each={decks().data}
                 fallback={
-                  <li class="p-4 text-gray-5">{t("noDecksAddHint")}</li>
+                  <li class="p-4 text-gray-500">{t("noDecksAddHint")}</li>
                 }
               >
                 {(deckData) => (

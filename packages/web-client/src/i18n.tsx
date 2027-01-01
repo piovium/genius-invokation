@@ -34,10 +34,11 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue>();
 
+const [locale, setLocale] = makePersisted(createSignal<Locale>("zh-CN"), {
+  name: "locale",
+});
+
 export function I18nProvider(props: ParentProps) {
-  const [locale, setLocale] = makePersisted(createSignal<Locale>("zh-CN"), {
-    name: "locale",
-  });
   const assetsManagerCache = new Map<string, AssetsManager>();
 
   const assetsManager = (version: string | ProfileDetail = DEFAULT_VERSION) => {

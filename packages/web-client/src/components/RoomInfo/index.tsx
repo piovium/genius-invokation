@@ -13,15 +13,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { Avatar, AvatarImage } from "#solid-ui/components/ui/avatar";
+import { Button } from "#solid-ui/components/ui/button";
 import { createMemo, For, Show } from "solid-js";
-import { useAuth } from "../auth";
-import { useI18n } from "../i18n";
-import { paths } from "../router";
-import { getPlayerAvatarUrl, roomIdToCode, type PlayerInfo } from "../utils";
-import type { RoomDialogProps } from "./RoomDialog";
+import { useAuth } from "../../auth";
+import { useI18n } from "../../i18n";
+import { paths } from "../../router";
+import { getPlayerAvatarUrl, roomIdToCode, type PlayerInfo } from "../../utils";
+import type { RoomDialogProps } from "../RoomDialog";
 import Versus from "./Versus.svg";
-import "./RoomInfo.css";
-import { CharacterAvatar } from "./DeckBriefInfo";
+import "./style.css";
+import { CharacterAvatar } from "../DeckBriefInfo";
 
 export interface RoomInfo extends NonNullable<
   RoomDialogProps["joiningRoomInfo"]
@@ -55,19 +57,20 @@ export function RoomInfo(props: RoomInfoProps) {
         <Show
           when={!insideRoom() && props.onJoin}
           fallback={
-            <div class="room-side room-left">
-              <span class="room-team italic">{t("slotAvailable")}</span>
+            <div class="room-side room-left" aria-disabled="true">
+              <span class="room-team italic">{t("waitingForOpponent")}</span>
             </div>
           }
         >
-          <button
+          <Button
             type="button"
-            class="room-side room-left cursor-pointer"
+            variant="ghost"
+            class="room-side room-left h-full justify-start p-0"
             aria-label={t("joinRoomPlain")}
             onClick={() => props.onJoin?.(props)}
           >
-            <i class="ml-15% room-join-btn i-mdi-plus block h-16 w-16 text-gray-500" />
-          </button>
+            <i class="ml-15% room-join-icon i-mdi-plus block h-16 w-16 text-gray-500" />
+          </Button>
         </Show>
       </Show>
       <For each={props.players}>
@@ -84,11 +87,9 @@ export function RoomInfo(props: RoomInfoProps) {
             title={disabled() ? t("spectateUnavailable") : player.name}
           >
             <div class="room-player absolute flex items-center gap-2 font-semibold">
-              <img
-                class="h-8 w-8 shrink-0 rounded-full bg-white/80 room-avatar"
-                src={getPlayerAvatarUrl(player)}
-                alt=""
-              />
+              <Avatar class="room-avatar bg-background">
+                <AvatarImage src={getPlayerAvatarUrl(player)} alt="" />
+              </Avatar>
               <span class="truncate">{player.name}</span>
             </div>
             <div class="room-team">

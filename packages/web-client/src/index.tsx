@@ -18,10 +18,9 @@
 import { render } from "@solidjs/web";
 import { I18nProvider } from "./i18n";
 
+import "@unocss/reset/tailwind-v4.css";
 import "./style.css";
 import "virtual:uno.css";
-import "@una-ui/preset/una.css";
-import "@unocss/reset/tailwind-compat.css";
 
 import axios from "axios";
 import { BACKEND_BASE_URL } from "./config";
@@ -38,7 +37,7 @@ async function prepareServiceWorker() {
       type: "config",
       payload: {
         backendBaseUrl: BACKEND_BASE_URL,
-      }
+      },
     });
   });
 }

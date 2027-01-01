@@ -13,15 +13,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import {
-  defineConfig,
-  presetWind3,
-  transformerDirectives,
-  Variant,
-} from "unocss";
+import { defineConfig, transformerDirectives, type Variant } from "unocss";
+import { scopedWind4 } from "@gi-tcg/config/unocss";
 
 export default defineConfig({
-  presets: [presetWind3()],
+  presets: [scopedWind4(".gi-tcg-deck-builder")],
   variants: [
     ...Object.entries({
       DP: ".gi-tcg-deck-builder:has(.deck-page-control:checked)",
@@ -39,10 +35,5 @@ export default defineConfig({
       };
     }),
   ],
-  // https://github.com/unocss/unocss/discussions/3444
-  postprocess: (obj) => {
-    const scope = ".gi-tcg-deck-builder";
-    obj.selector += `:where(${scope},${scope} *)`;
-  },
   transformers: [transformerDirectives()],
 });

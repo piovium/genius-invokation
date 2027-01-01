@@ -13,6 +13,18 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "#solid-ui/components/ui/dialog";
+import { Button } from "#solid-ui/components/ui/button";
+import { ButtonGroup } from "#solid-ui/components/ui/button-group";
+import { Input } from "#solid-ui/components/ui/input";
+import { Separator } from "#solid-ui/components/ui/separator";
 import { createSignal } from "solid-js";
 import { GITHUB_AUTH_REDIRECT_URL } from "../config";
 import { useAuth } from "../auth";
@@ -24,17 +36,13 @@ export function Login() {
   const { loginGuest } = useAuth();
   const { t } = useI18n();
 
-  const showGuestHint = () => {
-    window.alert(t("guestModeHint"));
-  };
-
   const [guestNameValid, setGuestNameValid] = createSignal(false);
 
   const githubLogin = () => {
     const popup = window.open(
       `https://github.com/login/oauth/authorize?client_id=${CLIENT_ID}&redirect_uri=${REDIRECT_URL}`,
-      'githubOAuth',
-      'popup,width=600,height=700'
+      "githubOAuth",
+      "popup,width=600,height=700",
     );
     if (!popup) {
       window.alert(t("allowPopup"));
@@ -51,42 +59,51 @@ export function Login() {
   };
 
   return (
-    <div class="w-80 flex flex-col items-stretch text-xl my-8 gap-10">
-      <button
-        class="flex flex-row gap-2 btn btn-solid-black h-2.8em"
-        onClick={githubLogin}
-      >
+    <div class="w-full max-w-80 flex flex-col items-stretch text-xl my-8 gap-10">
+      <Button size="lg" class="bg-gray-900 hover:bg-gray-800" onClick={githubLogin}>
         <i class="block i-mdi-github" />
         <span>{t("recommendGithubLogin")}</span>
-      </button>
-      <hr />
+      </Button>
+      <Separator />
       <div class="flex flex-col gap-1">
         <p class="text-gray-500 text-sm">
           {t("continueAsGuest")}{" "}
-          <span class="text-blue-400 cursor-pointer" onClick={showGuestHint}>
-            {t("guestIdentity")}
-          </span>{" "}
+          <Dialog>
+            <DialogTrigger
+              render={(part) => (
+                <Button {...part} variant="link" class="h-auto p-0" />
+              )}
+            >
+              {t("guestIdentity")}
+            </DialogTrigger>
+            <DialogContent closeLabel={t("close")}>
+              <DialogHeader>
+                <DialogTitle>{t("guestIdentity")}</DialogTitle>
+                <DialogDescription class="whitespace-pre-line">
+                  {t("guestModeHint")}
+                </DialogDescription>
+              </DialogHeader>
+            </DialogContent>
+          </Dialog>{" "}
           {t("continueSuffix")}
         </p>
-        <form class="flex flex-row items-stretch" onSubmit={guestLogin}>
-          <input
-            type="text"
-            class="input input-solid rounded-r-0 b-r-0 h-9 text-4"
-            name="guestName"
-            maxlength={64}
-            placeholder={t("guestNamePlaceholder")}
-            pattern=".*[^\s].*"
-            onInput={(e) => setGuestNameValid(e.target.checkValidity())}
-            autofocus
-            required
-          />
-          <button
-            type="submit"
-            class="flex-shrink-0 btn btn-solid rounded-l-0 h-9 text-4"
-            disabled={!guestNameValid()}
-          >
-            <span>{t("confirm")}</span>
-          </button>
+        <form onSubmit={guestLogin}>
+          <ButtonGroup class="w-full" aria-label={t("guestIdentity")}>
+            <Input
+              type="text"
+              aria-label={t("nickname")}
+              name="guestName"
+              maxlength={64}
+              placeholder={t("guestNamePlaceholder")}
+              pattern=".*[^\s].*"
+              onInput={(e) => setGuestNameValid(e.target.checkValidity())}
+              autofocus
+              required
+            />
+            <Button type="submit" disabled={!guestNameValid()}>
+              <span>{t("confirm")}</span>
+            </Button>
+          </ButtonGroup>
         </form>
       </div>
     </div>

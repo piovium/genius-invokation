@@ -103,7 +103,7 @@ export function Entity(props: EntityProps) {
   return (
     <div
       class={`absolute left-0 top-0 w-16 aspect-ratio-[28/33] data-[hidden]:invisible
-        grid preserve-3d rounded isolate children:grid-area-[1/1] clickable-outline entity`}
+        grid transform-3d rounded isolate children:grid-area-[1/1] clickable-outline entity`}
       style={cssPropertyOfTransform(props.uiState.transform)}
       data-hidden={props.hidden}
       data-entering={props.animation === "entering"}

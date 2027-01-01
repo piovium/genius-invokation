@@ -206,7 +206,7 @@ export function Card(props: CardProps) {
     <div
       ref={el}
       class={`absolute top-0 left-0 h-36 w-21 grid rounded-md [&_*]:backface-hidden
-        preserve-3d transform-origin-tl pointer-events-auto children:grid-area-[1/1] card`}
+        transform-3d transform-origin-tl pointer-events-auto children:grid-area-[1/1] card`}
       style={style()}
       data-opp-hand={props.kind === "oppHand"}
       data-hidden={props.hidden}

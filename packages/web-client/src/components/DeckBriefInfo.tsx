@@ -13,13 +13,26 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "#solid-ui/components/ui/avatar";
+import { Button } from "#solid-ui/components/ui/button";
+import { Checkbox } from "#solid-ui/components/ui/checkbox";
 import { paths } from "../router";
-import { useNavigate } from "@solidjs/router";
-import { For, Show, createMemo } from "solid-js";
+import {
+  type Component,
+  createMemo,
+  Errored,
+  For,
+  Loading,
+  Show,
+} from "solid-js";
 import { DeckInfo } from "../pages/Decks";
 import { copyShareCode } from "../utils";
 import { useI18n } from "../i18n";
-import type { JSX } from "@solidjs/web";
+import { dynamic, type JSX, type ComponentProps } from "@solidjs/web";
 
 export interface DeckInfoProps extends DeckInfo {
   editable?: boolean;
@@ -29,48 +42,58 @@ export interface DeckInfoProps extends DeckInfo {
   selected?: boolean;
 }
 
-export function CharacterAvatar(props: { id: number; class?: JSX.ClassValue }) {
+type DeckImageInnerProps = Pick<
+  ComponentProps<"img">,
+  "src" | "alt" | "title"
+> & {
+  class?: string;
+};
+
+export function DeckImage(props: {
+  id: number;
+  icon?: boolean;
+  class?: JSX.ClassValue;
+  component?: Component<DeckImageInnerProps> | "img";
+}) {
   const { assetsManager } = useI18n();
-  const placeholder = `data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="100%" height="100%" fill="%23f0f0f0"/></svg>`;
-  const url = createMemo(
-    () =>
-      assetsManager()
-        .getImageUrl(props.id, {
-          type: "icon",
-          thumbnail: true,
-        })
-        .catch(() => placeholder),
-    { loadingValue: placeholder },
+  const name = () => assetsManager().getNameSync(props.id);
+  const url = createMemo(() =>
+    assetsManager().getImageUrl(props.id, {
+      type: props.icon ? "icon" : "unspecified",
+      thumbnail: true,
+    }),
   );
+  const placeholder = () => <span class={props.class} />;
+  const Component = dynamic(() => props.component ?? "img");
   return (
-    <img
-      class={[props.class, "b-gray-500 rounded-full"]}
-      src={url()}
-      alt={assetsManager().getNameSync(props.id)}
-    />
+    <Errored fallback={placeholder()}>
+      <Loading on={props.id} fallback={placeholder()}>
+        <Component
+          class={props.class}
+          src={url()}
+          alt={name()}
+          title={name()}
+        />
+      </Loading>
+    </Errored>
+  );
+}
+
+export function CharacterAvatar(props: { id: number; class?: string }) {
+  const { assetsManager } = useI18n();
+  return (
+    <Avatar class={props.class}>
+      <DeckImage component={AvatarImage} id={props.id} icon />
+      <AvatarFallback>
+        {assetsManager().getNameSync(props.id)?.slice(0, 1)}
+      </AvatarFallback>
+    </Avatar>
   );
 }
 
 export function DeckBriefInfo(props: DeckInfoProps) {
   const { t } = useI18n();
-  const navigate = useNavigate();
-
-  const handleClick = (e: MouseEvent) => {
-    e.stopPropagation();
-    if (props.onSelect) {
-      props.onSelect();
-      return;
-    }
-    navigate(paths.decks(props.id, { name: props.name }));
-  };
-
-  const copyCode = async (e: MouseEvent) => {
-    e.stopPropagation();
-    await copyShareCode(props.code, t);
-  };
-
-  const deleteDeck = (e: MouseEvent) => {
-    e.stopPropagation();
+  const deleteDeck = () => {
     if (confirm(t("deleteDeckConfirm", { name: props.name }))) {
       props.onDelete?.();
     }
@@ -78,65 +101,64 @@ export function DeckBriefInfo(props: DeckInfoProps) {
 
   return (
     <div
-      class="w-full deck-info-card transition-all flex flex-col p-1 md:p-2 rounded-xl select-none cursor-pointer data-[selected]:ring-2 data-[selected]:ring-inset data-[selected]:ring-blue-500"
+      class="relative w-full deck-info-card flex flex-col p-1 md:p-2 rounded-xl select-none data-[selected]:ring-2 data-[selected]:ring-inset data-[selected]:ring-primary"
       data-selected={props.selected || void 0}
-      onClick={handleClick}
     >
-      <div class="px-2 py-1 flex flex-row justify-between items-center">
-        <h5 class="font-bold text-blue-900 overflow-hidden whitespace-nowrap text-ellipsis">
-          {props.name}
+      <div class="px-2 py-1 flex gap-1 justify-between items-center">
+        <h5 class="font-bold text-blue-900 truncate">
+          <Show when={!props.onSelect} fallback={props.name}>
+            <a
+              class="after:absolute after:inset-0 after:content-['']"
+              href={paths.decks(props.id, { name: props.name })}
+            >
+              {props.name}
+            </a>
+          </Show>
         </h5>
         <Show
           when={props.onSelect}
           fallback={
-            <div class="flex-shrink-0 flex flex-row gap-2">
-              <button
-                class="btn color-blue-900 h-6 w-6 p-0 hover:color-blue-500"
+            <div class="relative flex shrink-0">
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 title={t("copyShareCode")}
-                onClick={copyCode}
+                onClick={() => copyShareCode(props.code, t)}
               >
-                <i class="i-mdi-file-export-outline h-5.5 w-5.5" />
-              </button>
+                <i class="i-mdi-file-export-outline" />
+              </Button>
               <Show when={props.editable}>
-                <button
-                  class="btn color-blue-900 h-6 w-6 p-0 hover:color-blue-500"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
                   title={t("pinDeck")}
-                  onClick={(e: MouseEvent) => {
-                    e.stopPropagation();
-                    props.onPin?.();
-                  }}
+                  onClick={() => props.onPin?.()}
                 >
-                  <i class="i-mdi-sort-descending h-6 w-6" />
-                </button>
-                <button
-                  class="btn color-red-800 h-6 w-6 p-0 hover:color-red-500"
+                  <i class="i-mdi-sort-descending" />
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="icon-xs"
                   title={t("deleteDeck")}
                   onClick={deleteDeck}
                 >
-                  <i class="i-mdi-delete-outline h-6 w-6" />
-                </button>
+                  <i class="i-mdi-delete-outline" />
+                </Button>
               </Show>
             </div>
           }
         >
-          <input
-            type="checkbox"
-            class="shrink-0 w-5 h-5 my-0.5 cursor-pointer accent-blue-600"
+          <Checkbox
+            class="static after:absolute after:inset-0 after:content-['']"
             aria-label={props.name}
             checked={props.selected}
-            onClick={(e) => e.stopPropagation()}
-            onChange={() => props.onSelect?.()}
+            onCheckedChange={() => props.onSelect?.()}
           />
         </Show>
       </div>
-      <div class="p-1 md:p-2 flex flex-row items-center justify-around">
+      <div class="pointer-events-none p-1 md:p-2 flex flex-row items-center justify-around">
         <For each={props.characters}>
-          {(id) => (
-            <CharacterAvatar
-              id={id}
-              class="h-10 w-10 b-2 md:h-14 md:w-14 md:b-3"
-            />
-          )}
+          {(id) => <CharacterAvatar id={id} class="size-10 md:size-14" />}
         </For>
       </div>
     </div>

@@ -489,6 +489,8 @@ export class Game {
           winner,
         });
       }
+    }
+    if (this.mutator.hasPendingMutations) {
       await this.mutator.notifyAndPause();
     }
     this.finishResolvers?.resolve(winner);

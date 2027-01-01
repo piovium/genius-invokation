@@ -38,7 +38,7 @@ export function Damage(props: DamageProps) {
   const damageValue = createMemo(() => props.info?.value ?? 0);
   return (
     <div
-      class={`self-center z-5 w-21 h-21 hidden data-[shown]:grid preserve-3d children:grid-area-[1/1] damage`}
+      class={`self-center z-5 w-21 h-21 hidden data-[shown]:grid transform-3d children:grid-area-[1/1] damage`}
       data-shown={props.shown}
       style={{
         color: `var(--c-${DAMAGE_COLOR[damageType() ?? 0]})`,
