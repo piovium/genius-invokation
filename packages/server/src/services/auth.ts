@@ -81,18 +81,15 @@ export class AuthService implements AsyncDisposable {
     return typeof id === "number" ? id : null;
   }
 
-  async getPlayerId(c: Context, roomId?: number) {
+  async getPlayerId(c: Context) {
     const payload = c.get("jwtPayload") ?? (await this.verifyBearer(c));
     if (payload?.user === 1 && typeof payload.sub === "number") {
       return payload.sub;
     }
-    if (matchesPlayerId(payload?.sub, "guest")) {
-      return payload.sub;
-    }
-    if (typeof roomId === "number" && matchesPlayerId(payload?.sub, "bot")) {
-      if (payload.roomId !== roomId) {
-        throw new UnauthorizedException("Bot token belongs to another room");
-      }
+    if (
+      matchesPlayerId(payload?.sub, "guest") ||
+      matchesPlayerId(payload?.sub, "bot")
+    ) {
       return payload.sub;
     }
     return null;
@@ -110,9 +107,7 @@ export class AuthService implements AsyncDisposable {
   }
 
   private sign(
-    payload:
-      | { user: number; sub: number | string }
-      | { sub: `bot-${string}`; roomId: number },
+    payload: { user: number; sub: number | `${"bot" | "guest"}-${string}` },
     lifetime = 42 * 24 * 60 * 60,
   ) {
     const iat = Math.floor(Date.now() / 1000);
@@ -177,8 +172,9 @@ export class AuthService implements AsyncDisposable {
     };
   }
 
-  async signBotPlayer(playerId: `bot-${string}`, roomId: number) {
-    return this.sign({ sub: playerId, roomId }, 6 * 60 * 60);
+  async signBotPlayer(playerId: `bot-${string}`) {
+    const payload = { user: 0, sub: playerId };
+    return await this.sign(payload, 6 * 60 * 60);
   }
 
   async signGuest(playerId: `guest-${string}`) {

@@ -192,7 +192,7 @@ export const roomsRoutes = new Hono()
     async (c) => {
       const { auth, rooms } = c.var;
       const { roomId, targetPlayerId } = c.req.valid("param");
-      const playerId = await auth.getPlayerId(c, roomId);
+      const playerId = await auth.getPlayerId(c);
       const source = rooms.playerNotification(roomId, playerId, targetPlayerId);
       return streamNotification(c, source);
     },
@@ -204,7 +204,7 @@ export const roomsRoutes = new Hono()
     async (c) => {
       const { auth, rooms } = c.var;
       const { roomId, targetPlayerId } = c.req.valid("param");
-      const playerId = await auth.getPlayerId(c, roomId);
+      const playerId = await auth.getPlayerId(c);
       if (playerId !== targetPlayerId) {
         throw new UnauthorizedException(
           "You can only post your own action responses",
@@ -220,7 +220,7 @@ export const roomsRoutes = new Hono()
     async (c) => {
       const { auth, rooms } = c.var;
       const { roomId, targetPlayerId } = c.req.valid("param");
-      const playerId = await auth.getPlayerId(c, roomId);
+      const playerId = await auth.getPlayerId(c);
       if (playerId !== targetPlayerId) {
         throw new UnauthorizedException("You can only give up your own game");
       }
