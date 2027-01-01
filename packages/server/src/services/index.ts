@@ -39,6 +39,7 @@ export async function createServices(stack: AsyncDisposableStack) {
   const s3 = await register(S3Service);
   const deployment = await register(DeploymentService);
   const rooms = await register(RoomsService, {
+    bots,
     profiles,
     users,
     decks,

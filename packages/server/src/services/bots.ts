@@ -25,12 +25,15 @@ import { staticDecode } from "@gi-tcg/assets-manager";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { createMiddleware } from "hono/factory";
+import { createId as createCuid } from "@paralleldrive/cuid2";
 import type { AllUnionFields } from "type-fest";
 import { bots } from "../db/schema.ts";
 import {
   BotConfig,
   BotVariantConfig,
   BotPresetDeckConfig,
+  type BotDeckRequest,
+  type CreateRoomBotRequest,
   type CreateBotDto,
   type PollBotDto,
   type QueryBotsDto,
@@ -42,6 +45,8 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from "../errors.ts";
+import type { CompiledProfile } from "../profiles/types.ts";
+import type { Deck } from "@gi-tcg/typings";
 import type { Database, DbService } from "./db.ts";
 import type { DecksService } from "./decks.ts";
 import type { ProfilesService } from "./profiles.ts";
@@ -53,23 +58,13 @@ interface BotsDeps {
 }
 
 interface ActiveBot {
+  id: number;
   config: BotConfig;
   configHash: string;
   presetsForProfile: (profileId: string) => Promise<BotPresetDeckConfig[]>;
   assignable: boolean;
   expiry: NodeJS.Timeout;
   finishPoll?: (error?: Error) => void;
-}
-
-export interface Assignment {
-  // cuid
-  id: string;
-  configHash: string;
-  roomId: number;
-  profileId: string;
-  variantId: string;
-  deck: { kind: "preset"; presetId: string } | { kind: "custom"; code: string };
-  expiresAt: string;
 }
 
 const BOT_PUBLIC_FIELDS = {
@@ -102,13 +97,142 @@ function computeConfigHash(config: BotConfig) {
     .digest("hex");
 }
 
+interface AssignmentInit {
+  readonly botName: string;
+  readonly variantId: string;
+  readonly profile: CompiledProfile;
+  readonly deckRequest: BotDeckRequest;
+}
+
+interface AssignmentResponse {
+  readonly id: string;
+  readonly configHash: string;
+  readonly roomId: number;
+  readonly profileId: string;
+  readonly variantId: string;
+  readonly deck: BotDeckRequest;
+  readonly expiresAt: string;
+}
+
+interface Assignment extends AssignmentInit {}
+
+class Assignment implements Disposable {
+  readonly id: string;
+
+  readonly botId: number;
+  readonly botConfig: BotConfig;
+  readonly botConfigHash: string;
+  readonly deck: Deck;
+  readonly expiresAt: string;
+  readonly expiresTimer: NodeJS.Timeout;
+
+  roomId: number | null = null;
+
+  private onSettleHandlers: ((assignment: Assignment) => void)[] = [];
+
+  #rejectReason: string | null = null;
+  get rejectReason() {
+    return this.#rejectReason;
+  }
+  #settled = false;
+
+  constructor(init: AssignmentInit, bot: ActiveBot) {
+    Object.assign(this, init);
+    this.id = createCuid();
+
+    this.botId = bot.id;
+    this.botConfig = bot.config;
+    this.botConfigHash = bot.configHash;
+
+    if (!this.botConfig.profileIds.includes(this.profile.summary.id)) {
+      throw new BadRequestException("Unsupported bot profile");
+    }
+    if (
+      !this.botConfig.variants.some((variant) => variant.id === this.variantId)
+    ) {
+      throw new BadRequestException("Unknown bot variant");
+    }
+
+    const { deckRequest } = this;
+    const code =
+      deckRequest.kind === "preset"
+        ? this.botConfig.presetDecks.find(
+            (preset) => preset.id === deckRequest.presetId,
+          )?.code
+        : this.botConfig.acceptCustomDeck && deckRequest.code;
+    if (!code) {
+      throw new BadRequestException("Unknown preset or custom decks disabled");
+    }
+    this.deck = decodeBotDeck(code);
+
+    this.expiresAt = new Date(Date.now() + INVITATION_TIMEOUT).toISOString();
+    this.expiresTimer = setTimeout(() => {
+      this.settle("Bot invitation timed out");
+    }, INVITATION_TIMEOUT);
+  }
+
+  verifyBotIntegrity(latest: ActiveBot) {
+    if (latest.id !== this.botId) {
+      throw new Error(
+        `Internal bot ID mismatch: expected ${this.botId}, got ${latest.id}`,
+      );
+    }
+    if (!latest?.assignable || latest.configHash !== this.botConfigHash) {
+      throw new ConflictException("Bot availability or configuration changed");
+    }
+  }
+
+  onSettle(onSettle: (assignment: Assignment) => void) {
+    this.onSettleHandlers.push(onSettle);
+  }
+
+  isPendingBy(botId: number): AssignmentResponse | null {
+    if (this.botId !== botId) {
+      return null;
+    }
+    if (this.roomId === null || this.rejectReason !== null) {
+      return null;
+    }
+    return {
+      id: this.id,
+      configHash: this.botConfigHash,
+      roomId: this.roomId,
+      profileId: this.profile.summary.id,
+      variantId: this.variantId,
+      deck: this.deckRequest,
+      expiresAt: this.expiresAt,
+    };
+  }
+
+  settle(rejectReason: string | null = null) {
+    if (this.#settled) {
+      return;
+    }
+    this.#settled = true;
+    this.#rejectReason = rejectReason;
+    clearTimeout(this.expiresTimer);
+    for (const handler of this.onSettleHandlers) {
+      handler(this);
+    }
+    Object.freeze(this);
+  }
+
+  [Symbol.dispose]() {
+    if (this.roomId === null) {
+      this.settle("Verification failed before assigning a room");
+    }
+  }
+}
+
+const INVITATION_TIMEOUT = 45_000;
+
 export class BotsService implements AsyncDisposable {
   readonly #db: Database;
   readonly #deps: BotsDeps;
 
   readonly #active = new Map<number, ActiveBot>();
   // Invitations outlive the configuration and the online session.
-  readonly #assignments = new Map<number, Map<string, Assignment>>();
+  readonly #assignments = new Map<string, Assignment>();
 
   private constructor(deps: BotsDeps) {
     this.#db = deps.db.db;
@@ -125,6 +249,9 @@ export class BotsService implements AsyncDisposable {
       clearTimeout(bot.expiry);
     }
     this.#active.clear();
+    for (const assignment of this.#assignments.values()) {
+      clearTimeout(assignment.expiresTimer);
+    }
     this.#assignments.clear();
   }
 
@@ -183,6 +310,7 @@ export class BotsService implements AsyncDisposable {
 
     previous?.finishPoll?.();
     const active: ActiveBot = {
+      id,
       config,
       configHash,
       presetsForProfile,
@@ -199,7 +327,7 @@ export class BotsService implements AsyncDisposable {
 
     const pending = Promise.withResolvers<{
       configHash: string;
-      assignments: Assignment[];
+      assignments: AssignmentResponse[];
     }>();
     const onAbort = () => finish(signal.reason);
     const finish = (error?: Error) => {
@@ -221,29 +349,77 @@ export class BotsService implements AsyncDisposable {
     return pending.promise;
   }
 
-  addAssignment(id: number, assignment: Assignment) {
-    const assignments =
-      this.#assignments.get(id) ?? new Map<string, Assignment>();
-    this.#assignments.set(id, assignments);
-    assignments.set(assignment.id, assignment);
-    const active = this.#active.get(id);
-    if (active?.assignable) {
-      active.finishPoll?.();
+  async createAssignment(
+    request: CreateRoomBotRequest | undefined,
+    profile: CompiledProfile,
+  ): Promise<Assignment | null> {
+    if (!request) {
+      return null;
     }
-  }
-
-  removeAssignment(id: number, assignmentId: string) {
-    const assignments = this.#assignments.get(id);
-    if (assignments?.delete(assignmentId) && !assignments.size) {
-      this.#assignments.delete(id);
+    const [bot] = await this.#db
+      .select({ name: bots.name })
+      .from(bots)
+      .where(and(eq(bots.id, request.id), isNull(bots.revokedAt)));
+    if (!bot) {
+      throw new NotFoundException("Bot not found");
     }
-  }
-
-  private pendingAssignments(id: number) {
-    const now = Date.now();
-    return [...(this.#assignments.get(id)?.values() ?? [])].filter(
-      (assignment) => Date.parse(assignment.expiresAt) > now,
+    const active = this.#active.get(request.id);
+    if (!active?.assignable) {
+      throw new ConflictException("Bot is unavailable");
+    }
+    const assignment = new Assignment(
+      {
+        botName: bot.name,
+        deckRequest: request.deck,
+        variantId: request.variantId,
+        profile,
+      },
+      active,
     );
+    this.#assignments.set(assignment.id, assignment);
+    assignment.onSettle((assignment) => {
+      this.#assignments.delete(assignment.id);
+    });
+    return assignment;
+  }
+
+  private getAssignment(botId: number, assignmentId: string) {
+    const assignment = this.#assignments.get(assignmentId);
+    if (!assignment?.isPendingBy(botId)) {
+      throw new NotFoundException("Invitation not found");
+    }
+    return assignment;
+  }
+
+  assign(assignment: Assignment, roomId: number) {
+    const active = this.#active.get(assignment.botId);
+    if (!active) {
+      throw new ConflictException("Bot is unavailable");
+    }
+    assignment.verifyBotIntegrity(active);
+    assignment.roomId = roomId;
+    active.finishPoll?.();
+  }
+
+  acceptAssignment(botId: number, assignmentId: string) {
+    const assignment = this.getAssignment(botId, assignmentId);
+    const active = this.#active.get(botId);
+    if (!active) {
+      throw new ConflictException("Bot is unavailable");
+    }
+    assignment.settle();
+    return assignment;
+  }
+  rejectAssignment(botId: number, assignmentId: string, reason?: string) {
+    const assignment = this.getAssignment(botId, assignmentId);
+    assignment.settle(reason ?? "No reason provided");
+  }
+
+  private pendingAssignments(id: number): AssignmentResponse[] {
+    return [...this.#assignments.values()].flatMap((assignment) => {
+      const response = assignment.isPendingBy(id);
+      return response ? [response] : [];
+    });
   }
 
   private activeBots(profileId?: string) {
@@ -259,13 +435,7 @@ export class BotsService implements AsyncDisposable {
   }
 
   private preparePresets(presets: BotPresetDeckConfig[]) {
-    const decks = presets.map((preset) => {
-      try {
-        return staticDecode(preset.code, { requireComplete: true });
-      } catch {
-        throw new BadRequestException(`Invalid preset deck: ${preset.id}`);
-      }
-    });
+    const decks = presets.map((preset) => decodeBotDeck(preset.code));
     const cache = new Map<string, Promise<BotPresetDeckConfig[]>>();
     return (profileId: string) => {
       const cached = cache.get(profileId);
@@ -364,7 +534,11 @@ export class BotsService implements AsyncDisposable {
     this.invalidatePoll(id);
     clearTimeout(this.#active.get(id)?.expiry);
     this.#active.delete(id);
-    this.#assignments.delete(id);
+    for (const assignment of this.#assignments.values()) {
+      if (assignment.isPendingBy(id)) {
+        assignment.settle("Bot has been revoked");
+      }
+    }
   }
 
   private async updateOwnedBot(
@@ -387,5 +561,13 @@ export class BotsService implements AsyncDisposable {
       return bot;
     }
     throw new NotFoundException();
+  }
+}
+
+function decodeBotDeck(code: string) {
+  try {
+    return staticDecode(code, { requireComplete: true });
+  } catch {
+    throw new BadRequestException("Invalid bot deck code");
   }
 }

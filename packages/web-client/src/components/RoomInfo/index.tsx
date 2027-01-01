@@ -28,6 +28,7 @@ import { CharacterAvatar } from "../DeckBriefInfo";
 export interface RoomInfo extends NonNullable<
   RoomDialogProps["joiningRoomInfo"]
 > {
+  status: string;
   watchable: boolean;
   players: PlayerInfo[];
 }
@@ -55,7 +56,7 @@ export function RoomInfo(props: RoomInfoProps) {
     <div class="room-info relative w-full h-32 overflow-hidden rounded-xl">
       <Show when={props.players.length === 1}>
         <Show
-          when={!insideRoom() && props.onJoin}
+          when={!insideRoom() && props.status === "waiting" && props.onJoin}
           fallback={
             <div class="room-side room-left" aria-disabled="true">
               <span class="room-team italic">{t("waitingForOpponent")}</span>
