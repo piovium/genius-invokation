@@ -854,12 +854,12 @@ export class RoomsService implements AsyncDisposable {
     };
 
     await this.deps.decks.verifyRoomDeck(playerInfo.deck, compiledProfile);
-    using botAssignment = await this.deps.bots.createAssignment(
+    using botInvitation = await this.deps.bots.createInvitation(
       params.requestBot,
       compiledProfile,
     );
-    if (botAssignment) {
-      await this.deps.decks.verifyRoomDeck(botAssignment.deck, compiledProfile);
+    if (botInvitation) {
+      await this.deps.decks.verifyRoomDeck(botInvitation.deck, compiledProfile);
     }
 
     const roomId = this.roomIdPool[0];
@@ -897,15 +897,15 @@ export class RoomsService implements AsyncDisposable {
     const host = new Player(playerInfo);
     room.setHost(host);
 
-    if (botAssignment) {
-      this.deps.bots.assign(botAssignment, room.id);
-      botAssignment.onSettle((x) => {
+    if (botInvitation) {
+      this.deps.bots.assignRoomForInvitation(botInvitation, room.id);
+      botInvitation.onSettle((x) => {
         if (x.rejectReason !== null) {
           host.onError(x.rejectReason);
           room.stop();
         }
       });
-      room.onStop(() => botAssignment.settle());
+      room.onStop(() => botInvitation.settle());
     } else {
       // 闲置五分钟后删除房间
       const idleTimeout = setTimeout(
@@ -991,12 +991,15 @@ export class RoomsService implements AsyncDisposable {
     return this.startRoom(room, playerInfo);
   }
 
-  async acceptAssignment(botId: number, assignmentId: string) {
-    const { roomId, botName, deck } = this.deps.bots.acceptAssignment(
+  async acceptInvitation(botId: number, invitationId: string) {
+    const { roomId, botName, deck } = this.deps.bots.acceptInvitation(
       botId,
-      assignmentId,
+      invitationId,
     );
-    const room = this.rooms.get(roomId!)!;
+    const room = this.rooms.get(roomId!);
+    if (!room) {
+      throw new NotFoundException(`Assigned room ${roomId} not found`);
+    }
     const playerId = createPlayerId("bot");
     await this.startRoom(room, {
       kind: "bot",

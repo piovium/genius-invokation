@@ -26,16 +26,16 @@ import { AuthService } from "../services/auth.ts";
 import { BotsService } from "../services/bots.ts";
 import { IntParam, sValidator } from "./validation.ts";
 
-const AssignmentParams = type({ id: IntParam, assignmentId: "string" });
+const InvitationParams = type({ id: IntParam, invitationId: "string" });
 
 export const botsRoutes = new Hono()
   .post(
-    "/:id/assignments/:assignmentId/accept",
-    sValidator("param", AssignmentParams),
+    "/:id/invitations/:invitationId/accept",
+    sValidator("param", InvitationParams),
     BotsService.requireBot,
     async (c) => {
-      const { id, assignmentId } = c.req.valid("param");
-      const { playerId } = await c.var.rooms.acceptAssignment(id, assignmentId);
+      const { id, invitationId } = c.req.valid("param");
+      const { playerId } = await c.var.rooms.acceptInvitation(id, invitationId);
       return c.json({
         playerId,
         accessToken: await c.var.auth.signBotPlayer(playerId),
@@ -43,14 +43,17 @@ export const botsRoutes = new Hono()
     },
   )
   .post(
-    "/:id/assignments/:assignmentId/reject",
-    sValidator("param", AssignmentParams),
+    "/:id/invitations/:invitationId/reject",
+    sValidator("param", InvitationParams),
     BotsService.requireBot,
-    sValidator("json", type({ "+": "reject", "reason?": "string" })),
+    sValidator(
+      "json",
+      type({ "+": "reject", "reason?": type.string.atMostLength(1024) }),
+    ),
     (c) => {
-      const { id, assignmentId } = c.req.valid("param");
+      const { id, invitationId } = c.req.valid("param");
       const { reason } = c.req.valid("json");
-      c.var.bots.rejectAssignment(id, assignmentId, reason);
+      c.var.bots.rejectInvitation(id, invitationId, reason);
       return c.body(null, 204);
     },
   )
