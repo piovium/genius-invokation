@@ -80,7 +80,11 @@ export const playersOnGames = pgTable(
       }),
     who: integer().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.playerId, table.gameId] })],
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.gameId] }),
+    // TODO
+    // index().on(table.gameId),
+  ],
 );
 export const botsOnGames = pgTable(
   "BotOnGames",
@@ -98,6 +102,8 @@ export const botsOnGames = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.botId, table.gameId] }),
+    // TODO
+    // index().on(table.gameId),
     check("BotOnGames_who_check", sql`${table.who} in (0, 1)`),
   ],
 );

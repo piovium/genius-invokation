@@ -29,7 +29,6 @@ export interface GameInfoProps {
   id: number;
   createdAt: string;
   winnerId: number | null;
-  winnerBotId: number | null;
 }
 
 export function GameInfo(props: GameInfoProps) {

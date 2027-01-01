@@ -16,7 +16,7 @@
 
 import type { Database, DbService } from "./db.ts";
 import type { MetricsService } from "./metrics.ts";
-import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
+import { count, desc, eq, getColumns, inArray, sql } from "drizzle-orm";
 import {
   botsOnGames,
   games,
@@ -105,62 +105,60 @@ export class GamesService implements AsyncDisposable {
     skip = 0,
     take = 10,
   }: PaginationDto): Promise<PaginationResult<SerializableGame>> {
-    return this.#db.transaction(async (tx) => {
-      const data = await tx
+    const [data, [total]] = await Promise.all([
+      this.#db
         .select(summaryColumns)
         .from(games)
         .offset(skip)
         .limit(take)
-        .orderBy(desc(games.createdAt));
-      const [total] = await tx.select({ count: count() }).from(games);
-      const players = await getGamePlayers(
-        tx,
-        data.map((game) => game.id),
-      );
-      return {
-        count: total!.count,
-        data: data.map((game) => ({
-          ...game,
-          players: players.get(game.id) ?? [],
-        })),
-      };
-    });
+        .orderBy(desc(games.createdAt))
+        .then(async (page) => {
+          const players = await getGamePlayers(
+            this.#db,
+            page.map((game) => game.id),
+          );
+          return page.map((game) => ({
+            ...game,
+            players: players.get(game.id) ?? [],
+          }));
+        }),
+      this.#db.select({ count: count() }).from(games),
+    ]);
+    return { data, count: total!.count };
   }
 
   async getGame(gameId: number) {
-    return this.#db.transaction(async (tx) => {
-      const [game] = await tx
-        .select()
-        .from(games)
-        .where(eq(games.id, gameId))
-        .limit(1);
-      if (!game) {
-        return null;
-      }
-      const players = await getGamePlayers(tx, [gameId]);
-      return { ...game, players: players.get(game.id) ?? [] };
-    });
+    const [game] = await this.#db
+      .select()
+      .from(games)
+      .where(eq(games.id, gameId))
+      .limit(1);
+    if (!game) {
+      return null;
+    }
+    const players = await getGamePlayers(this.#db, [gameId]);
+    return { ...game, players: players.get(game.id) ?? [] };
   }
 
   async gamesHasUser(
     userId: number,
     { skip = 0, take = 10 }: PaginationDto,
   ): Promise<PaginationResult<PlayerOnGames & { game: SerializableGame }>> {
-    return this.#db.transaction(async (tx) => {
-      const data = await tx
+    const [data, [total]] = await Promise.all([
+      this.#db
         .select({ ...getColumns(playersOnGames), game: summaryColumns })
         .from(playersOnGames)
         .innerJoin(games, eq(games.id, playersOnGames.gameId))
         .where(eq(playersOnGames.playerId, userId))
         .offset(skip)
         .limit(take)
-        .orderBy(desc(games.createdAt));
-      const [total] = await tx
+        .orderBy(desc(games.createdAt)),
+      this.#db
         .select({ count: count() })
         .from(playersOnGames)
-        .where(eq(playersOnGames.playerId, userId));
-      return { data, count: total!.count };
-    });
+        .where(eq(playersOnGames.playerId, userId)),
+    ]);
+    return { data, count: total!.count };
   }
 }
 
@@ -172,27 +170,30 @@ async function getGamePlayers(db: Database, ids: number[]) {
   if (!ids.length) {
     return result;
   }
-  const users = await db
-    .select()
+  const seats = await db
+    .select({
+      gameId: playersOnGames.gameId,
+      who: playersOnGames.who,
+      kind: sql<"user" | "bot">`'user'`.as("kind"),
+      id: playersOnGames.playerId,
+    })
     .from(playersOnGames)
-    .where(inArray(playersOnGames.gameId, ids));
-  const bots = await db
-    .select()
-    .from(botsOnGames)
-    .where(inArray(botsOnGames.gameId, ids));
-  const seats = [
-    ...users.map(({ playerId, ...seat }) => ({
-      ...seat,
-      player: { kind: "user" as const, id: playerId },
-    })),
-    ...bots.map(({ botId, ...seat }) => ({
-      ...seat,
-      player: { kind: "bot" as const, id: botId },
-    })),
-  ];
-  for (const { gameId, player, who } of seats.sort((a, b) => a.who - b.who)) {
+    .where(inArray(playersOnGames.gameId, ids))
+    .unionAll(
+      db
+        .select({
+          gameId: botsOnGames.gameId,
+          who: botsOnGames.who,
+          kind: sql<"user" | "bot">`'bot'`.as("kind"),
+          id: botsOnGames.botId,
+        })
+        .from(botsOnGames)
+        .where(inArray(botsOnGames.gameId, ids)),
+    )
+    .orderBy(playersOnGames.who);
+  for (const { gameId, kind, id, who } of seats) {
     const group = result.get(gameId) ?? [];
-    group.push({ player, who });
+    group.push({ player: { kind, id }, who });
     result.set(gameId, group);
   }
   return result;
