@@ -21,10 +21,11 @@ import {
 import { Button } from "#solid-ui/components/ui/button";
 import { Checkbox } from "#solid-ui/components/ui/checkbox";
 import { paths } from "../router";
-import { For, Show } from "solid-js";
+import { Component, createMemo, Errored, For, Loading, Show } from "solid-js";
 import { DeckInfo } from "../pages/Decks";
 import { copyShareCode } from "../utils";
 import { useI18n } from "../i18n";
+import { dynamic, type JSX, type ComponentProps } from "@solidjs/web";
 
 export interface DeckInfoProps extends DeckInfo {
   editable?: boolean;
@@ -34,19 +35,43 @@ export interface DeckInfoProps extends DeckInfo {
   selected?: boolean;
 }
 
-export function CharacterAvatar(props: { id: number; class?: string }) {
+type UsedImageProps = Pick<ComponentProps<"img">, "src" | "alt"> & {
+  class?: string;
+};
+
+export function DeckImage(props: {
+  id: number;
+  icon?: boolean;
+  class?: JSX.ClassValue;
+  component?: Component<UsedImageProps> | "img";
+}) {
   const { assetsManager } = useI18n();
   const name = () => assetsManager().getNameSync(props.id);
+  const url = createMemo(() =>
+    assetsManager().getImageUrl(props.id, {
+      type: props.icon ? "icon" : "unspecified",
+      thumbnail: true,
+    }),
+  );
+  const placeholder = () => <span class={props.class} />;
+  const Component = dynamic(() => props.component ?? "img");
+  return (
+    <Errored fallback={placeholder()}>
+      <Loading on={props.id} fallback={placeholder()}>
+        <Component class={props.class} src={url()} alt={name()} />
+      </Loading>
+    </Errored>
+  );
+}
+
+export function CharacterAvatar(props: { id: number; class?: string }) {
+  const { assetsManager } = useI18n();
   return (
     <Avatar class={props.class}>
-      <AvatarImage
-        src={assetsManager().getImageUrlSync(props.id, {
-          type: "icon",
-          thumbnail: true,
-        })}
-        alt={name()}
-      />
-      <AvatarFallback>{name()?.slice(0, 1)}</AvatarFallback>
+      <DeckImage component={AvatarImage} id={props.id} icon />
+      <AvatarFallback>
+        {assetsManager().getNameSync(props.id)?.slice(0, 1)}
+      </AvatarFallback>
     </Avatar>
   );
 }

@@ -16,7 +16,7 @@
 import type { Deck } from "@gi-tcg/typings";
 import { createSignal, For } from "solid-js";
 import { useI18n } from "../../i18n";
-import { CharacterAvatar } from "../DeckBriefInfo";
+import { CharacterAvatar, DeckImage } from "../DeckBriefInfo";
 
 interface DeckPreviewProps {
   deck: Deck & { name?: string };
@@ -24,7 +24,7 @@ interface DeckPreviewProps {
 }
 
 export function DeckPreview(props: DeckPreviewProps) {
-  const { t, assetsManager } = useI18n();
+  const { t } = useI18n();
   const [expanded, setExpanded] = createSignal(false);
   return (
     <div class="w-full">
@@ -59,13 +59,9 @@ export function DeckPreview(props: DeckPreviewProps) {
             <div class="grid grid-cols-15 gap-row-2px pt-1 pb-px pl-px pr-3%">
               <For each={props.deck.cards}>
                 {(id) => (
-                  <img
+                  <DeckImage
+                    id={id}
                     class="w-145% max-w-none aspect-ratio-7/12 rounded-[12%] shadow-[0_0_0_1px_white]"
-                    src={assetsManager().getImageUrlSync(id, {
-                      thumbnail: true,
-                    })}
-                    alt={assetsManager().getNameSync(id)}
-                    title={assetsManager().getNameSync(id)}
                   />
                 )}
               </For>
