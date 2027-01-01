@@ -21,7 +21,14 @@ import {
 import { Button } from "#solid-ui/components/ui/button";
 import { Checkbox } from "#solid-ui/components/ui/checkbox";
 import { paths } from "../router";
-import { Component, createMemo, Errored, For, Loading, Show } from "solid-js";
+import {
+  type Component,
+  createMemo,
+  Errored,
+  For,
+  Loading,
+  Show,
+} from "solid-js";
 import { DeckInfo } from "../pages/Decks";
 import { copyShareCode } from "../utils";
 import { useI18n } from "../i18n";
@@ -35,7 +42,10 @@ export interface DeckInfoProps extends DeckInfo {
   selected?: boolean;
 }
 
-type UsedImageProps = Pick<ComponentProps<"img">, "src" | "alt"> & {
+type DeckImageInnerProps = Pick<
+  ComponentProps<"img">,
+  "src" | "alt" | "title"
+> & {
   class?: string;
 };
 
@@ -43,7 +53,7 @@ export function DeckImage(props: {
   id: number;
   icon?: boolean;
   class?: JSX.ClassValue;
-  component?: Component<UsedImageProps> | "img";
+  component?: Component<DeckImageInnerProps> | "img";
 }) {
   const { assetsManager } = useI18n();
   const name = () => assetsManager().getNameSync(props.id);
@@ -58,7 +68,12 @@ export function DeckImage(props: {
   return (
     <Errored fallback={placeholder()}>
       <Loading on={props.id} fallback={placeholder()}>
-        <Component class={props.class} src={url()} alt={name()} />
+        <Component
+          class={props.class}
+          src={url()}
+          alt={name()}
+          title={name()}
+        />
       </Loading>
     </Errored>
   );
