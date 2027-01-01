@@ -42,6 +42,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  InternalServerErrorException,
   NotFoundException,
   UnauthorizedException,
 } from "../errors.ts";
@@ -97,14 +98,14 @@ function computeConfigHash(config: BotConfig) {
     .digest("hex");
 }
 
-interface AssignmentInit {
+interface InvitationInit {
   readonly botName: string;
   readonly variantId: string;
   readonly profile: CompiledProfile;
   readonly deckRequest: BotDeckRequest;
 }
 
-interface AssignmentResponse {
+interface InvitationResponse {
   readonly id: string;
   readonly configHash: string;
   readonly roomId: number;
@@ -114,9 +115,9 @@ interface AssignmentResponse {
   readonly expiresAt: string;
 }
 
-interface Assignment extends AssignmentInit {}
+interface Invitation extends InvitationInit {}
 
-class Assignment implements Disposable {
+class Invitation implements Disposable {
   readonly id: string;
 
   readonly botId: number;
@@ -128,7 +129,7 @@ class Assignment implements Disposable {
 
   roomId: number | null = null;
 
-  private onSettleHandlers: ((assignment: Assignment) => void)[] = [];
+  private onSettleHandlers: ((invitation: Invitation) => void)[] = [];
 
   #rejectReason: string | null = null;
   get rejectReason() {
@@ -136,7 +137,7 @@ class Assignment implements Disposable {
   }
   #settled = false;
 
-  constructor(init: AssignmentInit, bot: ActiveBot) {
+  constructor(init: InvitationInit, bot: ActiveBot) {
     Object.assign(this, init);
     this.id = createCuid();
 
@@ -172,25 +173,23 @@ class Assignment implements Disposable {
   }
 
   verifyBotIntegrity(latest: ActiveBot) {
-    if (latest.id !== this.botId) {
-      throw new Error(
-        `Internal bot ID mismatch: expected ${this.botId}, got ${latest.id}`,
-      );
+    if (this.#settled) {
+      throw new ConflictException("Invitation expired");
+    }
+    if (this.botId !== latest.id) {
+      throw new InternalServerErrorException("Bot ID mismatch (this should not happen)");
     }
     if (!latest?.assignable || latest.configHash !== this.botConfigHash) {
       throw new ConflictException("Bot availability or configuration changed");
     }
   }
 
-  onSettle(onSettle: (assignment: Assignment) => void) {
+  onSettle(onSettle: (invitation: Invitation) => void) {
     this.onSettleHandlers.push(onSettle);
   }
 
-  isPendingBy(botId: number): AssignmentResponse | null {
-    if (this.botId !== botId) {
-      return null;
-    }
-    if (this.roomId === null || this.rejectReason !== null) {
+  isPendingBy(botId: number): InvitationResponse | null {
+    if (this.botId !== botId || this.roomId === null || this.#settled) {
       return null;
     }
     return {
@@ -232,7 +231,7 @@ export class BotsService implements AsyncDisposable {
 
   readonly #active = new Map<number, ActiveBot>();
   // Invitations outlive the configuration and the online session.
-  readonly #assignments = new Map<string, Assignment>();
+  readonly #invitations = new Map<string, Invitation>();
 
   private constructor(deps: BotsDeps) {
     this.#db = deps.db.db;
@@ -249,10 +248,10 @@ export class BotsService implements AsyncDisposable {
       clearTimeout(bot.expiry);
     }
     this.#active.clear();
-    for (const assignment of this.#assignments.values()) {
-      clearTimeout(assignment.expiresTimer);
+    for (const inv of this.#invitations.values()) {
+      inv.settle("Server shutting down");
     }
-    this.#assignments.clear();
+    this.#invitations.clear();
   }
 
   static readonly requireBot = createMiddleware<
@@ -320,14 +319,14 @@ export class BotsService implements AsyncDisposable {
         setTimeout(() => this.#active.delete(id), 45_000).unref(),
     };
     this.#active.set(id, active);
-    const assignments = assignable ? this.pendingAssignments(id) : [];
-    if (!cached || assignments.length) {
-      return Promise.resolve({ configHash, assignments });
+    const invitations = assignable ? this.pendingInvitations(id) : [];
+    if (!cached || invitations.length) {
+      return Promise.resolve({ configHash, invitations });
     }
 
     const pending = Promise.withResolvers<{
       configHash: string;
-      assignments: AssignmentResponse[];
+      invitations: InvitationResponse[];
     }>();
     const onAbort = () => finish(signal.reason);
     const finish = (error?: Error) => {
@@ -339,7 +338,7 @@ export class BotsService implements AsyncDisposable {
       } else {
         pending.resolve({
           configHash,
-          assignments: assignable ? this.pendingAssignments(id) : [],
+          invitations: assignable ? this.pendingInvitations(id) : [],
         });
       }
     };
@@ -349,10 +348,10 @@ export class BotsService implements AsyncDisposable {
     return pending.promise;
   }
 
-  async createAssignment(
+  async createInvitation(
     request: CreateRoomBotRequest | undefined,
     profile: CompiledProfile,
-  ): Promise<Assignment | null> {
+  ): Promise<Invitation | null> {
     if (!request) {
       return null;
     }
@@ -367,7 +366,7 @@ export class BotsService implements AsyncDisposable {
     if (!active?.assignable) {
       throw new ConflictException("Bot is unavailable");
     }
-    const assignment = new Assignment(
+    const invitation = new Invitation(
       {
         botName: bot.name,
         deckRequest: request.deck,
@@ -376,48 +375,48 @@ export class BotsService implements AsyncDisposable {
       },
       active,
     );
-    this.#assignments.set(assignment.id, assignment);
-    assignment.onSettle((assignment) => {
-      this.#assignments.delete(assignment.id);
+    this.#invitations.set(invitation.id, invitation);
+    invitation.onSettle((inv) => {
+      this.#invitations.delete(inv.id);
     });
-    return assignment;
+    return invitation;
   }
 
-  private getAssignment(botId: number, assignmentId: string) {
-    const assignment = this.#assignments.get(assignmentId);
-    if (!assignment?.isPendingBy(botId)) {
+  private getInvitation(botId: number, invitationId: string) {
+    const inv = this.#invitations.get(invitationId);
+    if (!inv?.isPendingBy(botId)) {
       throw new NotFoundException("Invitation not found");
     }
-    return assignment;
+    return inv;
   }
 
-  assign(assignment: Assignment, roomId: number) {
-    const active = this.#active.get(assignment.botId);
+  assignRoomForInvitation(inv: Invitation, roomId: number) {
+    const active = this.#active.get(inv.botId);
     if (!active) {
       throw new ConflictException("Bot is unavailable");
     }
-    assignment.verifyBotIntegrity(active);
-    assignment.roomId = roomId;
+    inv.verifyBotIntegrity(active);
+    inv.roomId = roomId;
     active.finishPoll?.();
   }
 
-  acceptAssignment(botId: number, assignmentId: string) {
-    const assignment = this.getAssignment(botId, assignmentId);
+  acceptInvitation(botId: number, invitationId: string) {
+    const inv = this.getInvitation(botId, invitationId);
     const active = this.#active.get(botId);
     if (!active) {
       throw new ConflictException("Bot is unavailable");
     }
-    assignment.settle();
-    return assignment;
+    inv.settle();
+    return inv;
   }
-  rejectAssignment(botId: number, assignmentId: string, reason?: string) {
-    const assignment = this.getAssignment(botId, assignmentId);
-    assignment.settle(reason ?? "No reason provided");
+  rejectInvitation(botId: number, invitationId: string, reason?: string) {
+    const inv = this.getInvitation(botId, invitationId);
+    inv.settle(reason ?? "No reason provided");
   }
 
-  private pendingAssignments(id: number): AssignmentResponse[] {
-    return [...this.#assignments.values()].flatMap((assignment) => {
-      const response = assignment.isPendingBy(id);
+  private pendingInvitations(id: number): InvitationResponse[] {
+    return [...this.#invitations.values()].flatMap((inv) => {
+      const response = inv.isPendingBy(id);
       return response ? [response] : [];
     });
   }
@@ -534,9 +533,9 @@ export class BotsService implements AsyncDisposable {
     this.invalidatePoll(id);
     clearTimeout(this.#active.get(id)?.expiry);
     this.#active.delete(id);
-    for (const assignment of this.#assignments.values()) {
-      if (assignment.isPendingBy(id)) {
-        assignment.settle("Bot has been revoked");
+    for (const inv of this.#invitations.values()) {
+      if (inv.isPendingBy(id)) {
+        inv.settle("Bot has been revoked");
       }
     }
   }
