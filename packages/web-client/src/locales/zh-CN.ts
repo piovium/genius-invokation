@@ -148,7 +148,6 @@ export default {
   deleteDeckConfirm: "确定要删除牌组 {{name}} 吗？",
   pageNotFound: "页面未找到",
   downloadFailed: "下载失败：{{message}}",
-  draw: "平局",
   defeat: "失败",
   victory: "胜利",
   downloadLog: "下载日志",
