@@ -15,11 +15,11 @@
 
 import { type } from "arktype";
 import { Hono } from "hono";
-import { CreateBotDto, UpdateBotDto } from "../dto.ts";
+import { CreateBotDto, PaginationDto, UpdateBotDto } from "../dto.ts";
 import { AuthService } from "../services/auth.ts";
 import { IntParam, sValidator } from "./validation.ts";
 
-const QueryBotsDto = type({ scope: "'mine'" });
+const QueryBotsDto = PaginationDto.merge({ scope: "'mine'" });
 
 export const botsRoutes = new Hono()
   .use(AuthService.requireUser)
@@ -29,7 +29,7 @@ export const botsRoutes = new Hono()
   })
   .get("/", sValidator("query", QueryBotsDto), async (c) => {
     const { bots, userId } = c.var;
-    return c.json({ bots: await bots.listBots(userId) });
+    return c.json(await bots.listOwnedBots(userId, c.req.valid("query")));
   })
   .patch(
     "/:id",

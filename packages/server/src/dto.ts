@@ -51,7 +51,7 @@ export type UpdateUserInfoDto = typeof UpdateUserInfoDto.infer;
 
 export const CreateBotDto = type({
   "+": "reject",
-  name: stringLength(0, 64),
+  name: stringLength(1, 64),
   description: stringLength(0, 256),
 });
 export type CreateBotDto = typeof CreateBotDto.infer;

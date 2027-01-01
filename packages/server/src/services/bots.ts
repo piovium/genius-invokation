@@ -13,18 +13,25 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { randomBytes, scryptSync } from "node:crypto";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { bots } from "../db/schema.ts";
-import type { CreateBotDto, UpdateBotDto } from "../dto.ts";
-import { ForbiddenException, NotFoundException } from "../errors.ts";
+import type { CreateBotDto, PaginationDto, UpdateBotDto } from "../dto.ts";
+import { NotFoundException } from "../errors.ts";
 import type { Database, DbService } from "./db.ts";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
-const botInfo = { id: bots.id, name: bots.name, description: bots.description };
+const BOT_PUBLIC_FIELDS = {
+  id: bots.id,
+  name: bots.name,
+  description: bots.description,
+};
 
 function generateKey() {
   const apiKey = `sk-pio-${randomBytes(32).toString("base64url")}`;
-  return { apiKey, digest: createHash("sha256").update(apiKey).digest("hex") };
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(apiKey, salt, 64).toString("hex");
+  return { apiKey, digest: `${salt}:${derived}` };
 }
 
 export class BotsService implements AsyncDisposable {
@@ -45,16 +52,26 @@ export class BotsService implements AsyncDisposable {
     const [bot] = await this.#db
       .insert(bots)
       .values({ ownerId, name, description, apiKey: digest })
-      .returning(botInfo);
+      .returning(BOT_PUBLIC_FIELDS);
     return { ...bot, apiKey };
   }
 
-  async listBots(ownerId: number) {
-    return this.#db
-      .select(botInfo)
-      .from(bots)
-      .where(and(eq(bots.ownerId, ownerId), isNull(bots.revokedAt)))
-      .orderBy(bots.id);
+  async listOwnedBots(ownerId: number, { skip = 0, take = 10 }: PaginationDto) {
+    const where = and(eq(bots.ownerId, ownerId), isNull(bots.revokedAt));
+    return this.#db.transaction(async (tx) => {
+      const data = await tx
+        .select(BOT_PUBLIC_FIELDS)
+        .from(bots)
+        .where(where)
+        .orderBy(bots.id)
+        .offset(skip)
+        .limit(take);
+      const [total] = await tx
+        .select({ count: count() })
+        .from(bots)
+        .where(where);
+      return { count: total!.count, data };
+    });
   }
 
   async updateBot(
@@ -81,24 +98,21 @@ export class BotsService implements AsyncDisposable {
   private async updateOwnedBot(
     ownerId: number,
     id: number,
-    changes: UpdateBotDto & { apiKey?: string | null; revokedAt?: Date },
+    changes: PgUpdateSetSource<typeof bots>,
   ) {
     const active = and(eq(bots.id, id), isNull(bots.revokedAt));
     const owned = and(active, eq(bots.ownerId, ownerId));
     const [bot] = Object.values(changes).some(
       (value) => typeof value !== "undefined",
     )
-      ? await this.#db.update(bots).set(changes).where(owned).returning(botInfo)
-      : await this.#db.select(botInfo).from(bots).where(owned);
+      ? await this.#db
+          .update(bots)
+          .set(changes)
+          .where(owned)
+          .returning(BOT_PUBLIC_FIELDS)
+      : await this.#db.select(BOT_PUBLIC_FIELDS).from(bots).where(owned);
     if (bot) {
       return bot;
-    }
-    const [existing] = await this.#db
-      .select({ id: bots.id })
-      .from(bots)
-      .where(active);
-    if (existing) {
-      throw new ForbiddenException();
     }
     throw new NotFoundException();
   }
