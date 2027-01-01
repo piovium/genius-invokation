@@ -18,6 +18,7 @@ import type { Database, DbService } from "./db.ts";
 import type { MetricsService } from "./metrics.ts";
 import { count, desc, eq, getColumns, inArray } from "drizzle-orm";
 import {
+  botsOnGames,
   games,
   playersOnGames,
   type Game as GameModel,
@@ -25,14 +26,15 @@ import {
 } from "../db/schema.ts";
 import type { PaginationDto, PaginationResult } from "../dto.ts";
 import type { Profile } from "../profiles/types.ts";
+import type { PlayerIdentity } from "../player.ts";
 
 export interface AddGameOption {
-  playerIds: number[];
+  players: Exclude<PlayerIdentity, { kind: "guest" }>[];
   coreVersion: string;
   gameVersion: string;
   profile: Profile;
   data: string;
-  winnerId: number | null;
+  winnerWho: 0 | 1 | null;
 }
 type SerializableGame = Omit<GameModel, "data" | "profile">;
 const {
@@ -61,17 +63,37 @@ export class GamesService implements AsyncDisposable {
 
   async [Symbol.asyncDispose]() {}
 
-  async addGame({ playerIds, ...data }: AddGameOption): Promise<GameModel> {
+  async addGame({
+    players,
+    winnerWho,
+    ...data
+  }: AddGameOption): Promise<GameModel> {
+    const winner = winnerWho === null ? null : players[winnerWho];
     const game = await this.#db.transaction(async (tx) => {
-      const [game] = await tx.insert(games).values(data).returning();
-      if (playerIds.length) {
-        await tx.insert(playersOnGames).values(
-          playerIds.map((playerId, who) => ({
-            playerId,
-            who,
-            gameId: game!.id,
-          })),
-        );
+      const [game] = await tx
+        .insert(games)
+        .values({
+          ...data,
+          winnerId: winner?.kind === "user" ? winner.id : null,
+          winnerBotId: winner?.kind === "bot" ? winner.botId : null,
+        })
+        .returning();
+      const seats = players.map((player, who) => ({
+        player,
+        who,
+        gameId: game!.id,
+      }));
+      const users = seats.flatMap(({ player, ...seat }) =>
+        player.kind === "user" ? [{ ...seat, playerId: player.id }] : [],
+      );
+      const bots = seats.flatMap(({ player, ...seat }) =>
+        player.kind === "bot" ? [{ ...seat, botId: player.botId }] : [],
+      );
+      if (users.length) {
+        await tx.insert(playersOnGames).values(users);
+      }
+      if (bots.length) {
+        await tx.insert(botsOnGames).values(bots);
       }
       return game!;
     });
@@ -91,24 +113,15 @@ export class GamesService implements AsyncDisposable {
         .limit(take)
         .orderBy(desc(games.createdAt));
       const [total] = await tx.select({ count: count() }).from(games);
-      const players = data.length
-        ? await tx
-            .select()
-            .from(playersOnGames)
-            .where(
-              inArray(
-                playersOnGames.gameId,
-                data.map((g) => g.id),
-              ),
-            )
-        : [];
+      const players = await getGamePlayers(
+        tx,
+        data.map((game) => game.id),
+      );
       return {
         count: total!.count,
         data: data.map((game) => ({
           ...game,
-          players: players
-            .filter((p) => p.gameId === game.id)
-            .map((p) => ({ player: { id: p.playerId }, who: p.who })),
+          players: players.get(game.id) ?? [],
         })),
       };
     });
@@ -124,14 +137,8 @@ export class GamesService implements AsyncDisposable {
       if (!game) {
         return null;
       }
-      const players = await tx
-        .select({
-          player: { id: playersOnGames.playerId },
-          who: playersOnGames.who,
-        })
-        .from(playersOnGames)
-        .where(eq(playersOnGames.gameId, gameId));
-      return { ...game, players };
+      const players = await getGamePlayers(tx, [gameId]);
+      return { ...game, players: players.get(game.id) ?? [] };
     });
   }
 
@@ -155,4 +162,38 @@ export class GamesService implements AsyncDisposable {
       return { data, count: total!.count };
     });
   }
+}
+
+async function getGamePlayers(db: Database, ids: number[]) {
+  const result = new Map<
+    number,
+    { player: { kind: "user" | "bot"; id: number }; who: number }[]
+  >();
+  if (!ids.length) {
+    return result;
+  }
+  const users = await db
+    .select()
+    .from(playersOnGames)
+    .where(inArray(playersOnGames.gameId, ids));
+  const bots = await db
+    .select()
+    .from(botsOnGames)
+    .where(inArray(botsOnGames.gameId, ids));
+  const seats = [
+    ...users.map(({ playerId, ...seat }) => ({
+      ...seat,
+      player: { kind: "user" as const, id: playerId },
+    })),
+    ...bots.map(({ botId, ...seat }) => ({
+      ...seat,
+      player: { kind: "bot" as const, id: botId },
+    })),
+  ];
+  for (const { gameId, player, who } of seats.sort((a, b) => a.who - b.who)) {
+    const group = result.get(gameId) ?? [];
+    group.push({ player, who });
+    result.set(gameId, group);
+  }
+  return result;
 }

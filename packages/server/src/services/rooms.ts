@@ -68,7 +68,11 @@ import {
   mergeWith,
   takeUntil,
 } from "rxjs";
-import { createGuestId } from "../guest.ts";
+import {
+  createPlayerId,
+  type PlayerId,
+  type PlayerIdentity,
+} from "../player.ts";
 import type {
   CreateRoomDto,
   GuestCreateRoomDto,
@@ -101,22 +105,12 @@ interface PlayerIOWithError extends PlayerIO {
   onError: (e: GiTcgError) => void;
 }
 
-type PlayerInfo = (
-  | {
-      isGuest: true;
-      id: string;
-    }
-  | {
-      isGuest: false;
-      id: number;
-    }
-) & {
+export type { PlayerId } from "../player.ts";
+
+type PlayerInfo = PlayerIdentity & {
   name: string;
   deck: Deck;
-  avatarUrl?: string | null;
 };
-
-export type PlayerId = PlayerInfo["id"];
 
 export interface RpcTimer {
   current: number;
@@ -310,11 +304,16 @@ class Player implements PlayerIOWithError {
 
   private timeoutRpc(request: RpcRequest): Promise<RpcResponse> {
     this._contiguousTimeoutRpcExecuted++;
-    if (this.playerInfo.isGuest && this._contiguousTimeoutRpcExecuted >= 3) {
+    if (
+      this.playerInfo.kind !== "user" &&
+      this._contiguousTimeoutRpcExecuted >= 3
+    ) {
       if (this._game && this._who !== null) {
         this._game?.giveUp(this._who);
       }
-      throw new Error(`Give up actions due to too many timeout of guest`);
+      throw new Error(
+        `${this.playerInfo.kind} gave up after three consecutive RPC timeouts`,
+      );
     }
     return dispatchRpc({
       action: async ({ action }) => {
@@ -629,7 +628,15 @@ class Room {
   getStateLog() {
     const players = ([0, 1] as const).map((who) => {
       const player = this.getPlayer(who)?.playerInfo;
-      return player && { who, id: player.id, name: player.name };
+      return (
+        player && {
+          who,
+          kind: player.kind,
+          id: player.id,
+          name: player.name,
+          ...(player.kind === "bot" && { botId: player.botId }),
+        }
+      );
     });
     return {
       ...serializeGameStateLog(this.stateLog),
@@ -772,7 +779,7 @@ export class RoomsService implements AsyncDisposable {
       throw new NotFoundException(`Deck ${params.hostDeckId} not found`);
     }
     const playerInfo: PlayerInfo = {
-      isGuest: false,
+      kind: "user",
       id: userId,
       name: user.name ?? user.login,
       deck,
@@ -782,9 +789,9 @@ export class RoomsService implements AsyncDisposable {
   }
 
   async createRoomFromGuest(params: GuestCreateRoomDto) {
-    const playerId = createGuestId();
+    const playerId = createPlayerId("guest");
     const playerInfo: PlayerInfo = {
-      isGuest: true,
+      kind: "guest",
       id: playerId,
       name: params.name,
       deck: params.deck,
@@ -906,7 +913,7 @@ export class RoomsService implements AsyncDisposable {
       throw new NotFoundException(`Deck ${deckId} not found`);
     }
     const playerInfo: PlayerInfo = {
-      isGuest: false,
+      kind: "user",
       id: userId,
       name: user.name ?? user.login,
       deck,
@@ -915,9 +922,9 @@ export class RoomsService implements AsyncDisposable {
   }
 
   async joinRoomFromGuest(roomId: number, params: GuestJoinRoomDto) {
-    const playerId = createGuestId();
+    const playerId = createPlayerId("guest");
     const playerInfo: PlayerInfo = {
-      isGuest: true,
+      kind: "guest",
       id: playerId,
       name: params.name,
       deck: params.deck,
@@ -935,7 +942,7 @@ export class RoomsService implements AsyncDisposable {
     if (room.status !== "waiting") {
       throw new ConflictException(`Room ${roomId} is not waiting`);
     }
-    if (playerInfo.isGuest && !room.config.allowGuest) {
+    if (playerInfo.kind === "guest" && !room.config.allowGuest) {
       throw new UnauthorizedException(`Room ${roomId} does not allow guest`);
     }
     if (this.currentRoom(playerInfo.id) !== null) {
@@ -952,7 +959,7 @@ export class RoomsService implements AsyncDisposable {
       if (!game) {
         return;
       }
-      const players = room.getPlayers();
+      const players = room.getPlayers().map((p) => p.playerInfo);
       const gameData = JSON.stringify(room.getStateLog());
       if (this.#s3) {
         const now = new Date().toISOString();
@@ -972,22 +979,17 @@ export class RoomsService implements AsyncDisposable {
           );
         });
       }
-      if (players.some((p) => p.playerInfo.isGuest)) {
+      if (!players.every((player) => player.kind !== "guest")) {
         return;
       }
-      const playerIds = players.map(
-        (player) => player.playerInfo.id,
-      ) as number[];
-      const winnerWho = game.state.winner;
-      const winnerId = winnerWho === null ? null : playerIds[winnerWho]!;
       this.deps.games
         .addGame({
           coreVersion: Room.CORE_VERSION,
           gameVersion: room.compiledProfile.profile.id,
           profile: room.compiledProfile.profile,
           data: gameData,
-          winnerId,
-          playerIds,
+          winnerWho: game.state.winner,
+          players,
         })
         .catch((error) => {
           this.logger.error(`Failed to store room ${room.id} game: ${error}`);
@@ -1059,8 +1061,8 @@ export class RoomsService implements AsyncDisposable {
       throw new NotFoundException(`Room not found`);
     }
     const players = room.getPlayers();
-    const playerUserIds = players.map((player) => player.playerInfo.id);
-    if (!playerUserIds.includes(watchingPlayerId)) {
+    const playerIds = players.map((player) => player.playerInfo.id);
+    if (!playerIds.includes(watchingPlayerId)) {
       throw new NotFoundException(`Player ${watchingPlayerId} not in room`);
     }
     if (!room.config.watchable && visitorPlayerId !== watchingPlayerId) {
@@ -1069,7 +1071,8 @@ export class RoomsService implements AsyncDisposable {
       );
     }
     if (
-      (playerUserIds as (PlayerId | null)[]).includes(visitorPlayerId) &&
+      visitorPlayerId !== null &&
+      playerIds.includes(visitorPlayerId) &&
       visitorPlayerId !== watchingPlayerId
     ) {
       throw new UnauthorizedException(

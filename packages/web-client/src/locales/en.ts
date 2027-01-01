@@ -151,6 +151,7 @@ export default {
   deleteDeckConfirm: "Confirm to delete deck {{name}}?",
   pageNotFound: "Page not found",
   downloadFailed: "Download failed: {{message}}",
+  draw: "Draw",
   defeat: "Defeated",
   victory: "Victory",
   downloadLog: "Download log",

@@ -29,6 +29,7 @@ export interface GameInfoProps {
   id: number;
   createdAt: string;
   winnerId: number | null;
+  winnerBotId: number | null;
 }
 
 export function GameInfo(props: GameInfoProps) {
@@ -64,7 +65,14 @@ export function GameInfo(props: GameInfoProps) {
       </div>
       <Show
         when={status()?.id === props.winnerId}
-        fallback={<Badge variant="destructive">{t("defeat")}</Badge>}
+        fallback={
+          <Show
+            when={props.winnerId !== null || props.winnerBotId !== null}
+            fallback={<Badge>{t("draw")}</Badge>}
+          >
+            <Badge variant="destructive">{t("defeat")}</Badge>
+          </Show>
+        }
       >
         <Badge variant="success">{t("victory")}</Badge>
       </Show>

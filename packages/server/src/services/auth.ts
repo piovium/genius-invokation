@@ -17,7 +17,7 @@
 import console from "node:console";
 import type { UsersService } from "./users.ts";
 import { ForbiddenException, UnauthorizedException } from "../errors.ts";
-import { isGuestId } from "../guest.ts";
+import { matchesPlayerId } from "../player.ts";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { jwt, sign, verify } from "hono/jwt";
@@ -77,16 +77,25 @@ export class AuthService implements AsyncDisposable {
   });
 
   async getUserId(c: Context) {
-    const id = await this.getUserOrGuestId(c);
+    const id = await this.getPlayerId(c);
     return typeof id === "number" ? id : null;
   }
 
-  async getUserOrGuestId(c: Context) {
+  async getPlayerId(c: Context, roomId?: number) {
     const payload = c.get("jwtPayload") ?? (await this.verifyBearer(c));
     if (payload?.user === 1 && typeof payload.sub === "number") {
       return payload.sub;
     }
-    return isGuestId(payload?.sub) ? payload.sub : null;
+    if (matchesPlayerId(payload?.sub, "guest")) {
+      return payload.sub;
+    }
+    if (typeof roomId === "number" && matchesPlayerId(payload?.sub, "bot")) {
+      if (payload.roomId !== roomId) {
+        throw new UnauthorizedException("Bot token belongs to another room");
+      }
+      return payload.sub;
+    }
+    return null;
   }
 
   private async verifyBearer(c: Context) {
@@ -100,10 +109,15 @@ export class AuthService implements AsyncDisposable {
     }).catch(() => null);
   }
 
-  private sign(payload: { user: number; sub: number | string }) {
+  private sign(
+    payload:
+      | { user: number; sub: number | string }
+      | { sub: `bot-${string}`; roomId: number },
+    lifetime = 42 * 24 * 60 * 60,
+  ) {
     const iat = Math.floor(Date.now() / 1000);
     return sign(
-      { ...payload, iat, exp: iat + 42 * 24 * 60 * 60 },
+      { ...payload, iat, exp: iat + lifetime },
       this.#jwtSecret,
       JWT_ALG,
     );
@@ -163,7 +177,11 @@ export class AuthService implements AsyncDisposable {
     };
   }
 
-  async signGuest(playerId: string) {
+  async signBotPlayer(playerId: `bot-${string}`, roomId: number) {
+    return this.sign({ sub: playerId, roomId }, 6 * 60 * 60);
+  }
+
+  async signGuest(playerId: `guest-${string}`) {
     const payload = { user: 0, sub: playerId };
     return await this.sign(payload);
   }

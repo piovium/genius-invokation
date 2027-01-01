@@ -27,7 +27,7 @@ import {
   GuestJoinRoomDto,
   PlayerActionResponseDto,
 } from "../dto.ts";
-import { isGuestId } from "../guest.ts";
+import { matchesPlayerId } from "../player.ts";
 import { IntParam, sValidator, validate } from "./validation.ts";
 
 const PlayerIdParam = type("string").pipe((value, ctx) => {
@@ -37,7 +37,7 @@ const PlayerIdParam = type("string").pipe((value, ctx) => {
   const number = Number(value);
   if (Number.isInteger(number)) {
     return number;
-  } else if (isGuestId(value)) {
+  } else if (matchesPlayerId(value, "guest") || matchesPlayerId(value, "bot")) {
     return value;
   } else {
     return ctx.error({ expected: "a valid playerId", actual: value });
@@ -131,7 +131,7 @@ export const roomsRoutes = new Hono()
   })
   .get("/current", async (c) => {
     const { auth, rooms } = c.var;
-    const playerId = await auth.getUserOrGuestId(c);
+    const playerId = await auth.getPlayerId(c);
     return c.json(playerId === null ? null : rooms.currentRoom(playerId));
   })
   .get("/:roomId", sValidator("param", RoomParam), async (c) => {
@@ -145,7 +145,7 @@ export const roomsRoutes = new Hono()
   })
   .get("/:roomId/gameLog", sValidator("param", RoomParam), async (c) => {
     const { auth, rooms } = c.var;
-    const playerId = await auth.getUserOrGuestId(c);
+    const playerId = await auth.getPlayerId(c);
     if (playerId === null) {
       throw new UnauthorizedException();
     }
@@ -153,7 +153,7 @@ export const roomsRoutes = new Hono()
   })
   .delete("/:roomId", sValidator("param", RoomParam), async (c) => {
     const { auth, rooms } = c.var;
-    const playerId = await auth.getUserOrGuestId(c);
+    const playerId = await auth.getPlayerId(c);
     if (playerId === null) {
       throw new UnauthorizedException();
     }
@@ -192,7 +192,7 @@ export const roomsRoutes = new Hono()
     async (c) => {
       const { auth, rooms } = c.var;
       const { roomId, targetPlayerId } = c.req.valid("param");
-      const playerId = await auth.getUserOrGuestId(c);
+      const playerId = await auth.getPlayerId(c, roomId);
       const source = rooms.playerNotification(roomId, playerId, targetPlayerId);
       return streamNotification(c, source);
     },
@@ -203,8 +203,8 @@ export const roomsRoutes = new Hono()
     sValidator("json", PlayerActionResponseDto),
     async (c) => {
       const { auth, rooms } = c.var;
-      const playerId = await auth.getUserOrGuestId(c);
       const { roomId, targetPlayerId } = c.req.valid("param");
+      const playerId = await auth.getPlayerId(c, roomId);
       if (playerId !== targetPlayerId) {
         throw new UnauthorizedException(
           "You can only post your own action responses",
@@ -219,8 +219,8 @@ export const roomsRoutes = new Hono()
     sValidator("param", PlayerParam),
     async (c) => {
       const { auth, rooms } = c.var;
-      const playerId = await auth.getUserOrGuestId(c);
       const { roomId, targetPlayerId } = c.req.valid("param");
+      const playerId = await auth.getPlayerId(c, roomId);
       if (playerId !== targetPlayerId) {
         throw new UnauthorizedException("You can only give up your own game");
       }
