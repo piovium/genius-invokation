@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import console from "node:console";
+import type { BotsService } from "./bots.ts";
 import type { ProfilesService } from "./profiles.ts";
 import type { UsersService } from "./users.ts";
 import type { DecksService } from "./decks.ts";
@@ -97,6 +98,7 @@ interface RoomConfig extends Partial<GameConfig> {
 
 interface CreateRoomConfig extends RoomConfig {
   hostWho: 0 | 1;
+  waitingForBot: boolean;
 }
 
 interface PlayerIOWithError extends PlayerIO {
@@ -403,7 +405,7 @@ class Player implements PlayerIOWithError {
   }
 
   onError(e: unknown) {
-    const message = inspect(e);
+    const message = typeof e === "string" ? e : inspect(e);
     this.errorSseSource.next({
       type: "error",
       message,
@@ -430,7 +432,7 @@ class Player implements PlayerIOWithError {
 
 type GameStopHandler = (room: Room, game: InternalGame | null) => void;
 
-type RoomStatus = "waiting" | "playing" | "finished";
+type RoomStatus = "waiting" | "waitingForBot" | "playing" | "finished";
 
 interface RoomInfo {
   id: number;
@@ -460,7 +462,7 @@ function sendDebugLog(name: string, message: any) {
   }
 }
 
-class Room {
+class Room implements Disposable {
   public static readonly CORE_VERSION = CORE_VERSION;
   private game: InternalGame | null = null;
   private hostWho: 0 | 1;
@@ -475,6 +477,8 @@ class Room {
 
   public readonly id: number;
   public readonly compiledProfile: CompiledProfile;
+  private readonly waitingForBot: boolean;
+  #ready = false;
 
   constructor(
     id: number,
@@ -483,8 +487,9 @@ class Room {
   ) {
     this.id = id;
     this.compiledProfile = compiledProfile;
-    const { hostWho, ...config } = createRoomConfig;
+    const { hostWho, waitingForBot, ...config } = createRoomConfig;
     this.hostWho = hostWho;
+    this.waitingForBot = waitingForBot;
     this.config = config;
   }
   getHost() {
@@ -506,7 +511,7 @@ class Room {
   }
   get status(): RoomStatus {
     if (!this.game) {
-      return "waiting";
+      return this.waitingForBot ? "waitingForBot" : "waiting";
     }
     if (this.terminated) {
       return "finished";
@@ -651,6 +656,10 @@ class Room {
     };
   }
 
+  ready() {
+    this.#ready = true;
+  }
+
   getRoomInfo(): RoomInfo {
     return {
       id: this.id,
@@ -660,6 +669,12 @@ class Room {
       watchable: this.config.watchable,
       players: this.getPlayers().map((player) => player.playerInfo),
     };
+  }
+
+  [Symbol.dispose]() {
+    if (!this.#ready) {
+      this.stop();
+    }
   }
 }
 
@@ -675,6 +690,7 @@ function toShuffled<T>(array: readonly T[]): T[] {
 const BLOCKED_ROOM_IDS = new Set([8964]);
 
 interface RoomsDeps {
+  bots: BotsService;
   profiles: ProfilesService;
   users: UsersService;
   decks: DecksService;
@@ -743,6 +759,7 @@ export class RoomsService implements AsyncDisposable {
       roomPlayers: 0,
       roomsByStatus: {
         waiting: 0,
+        waitingForBot: 0,
         playing: 0,
         finished: 0,
       },
@@ -751,6 +768,7 @@ export class RoomsService implements AsyncDisposable {
     for (const room of this.rooms.values()) {
       switch (room.status) {
         case "waiting":
+        case "waitingForBot":
         case "playing": {
           snapshot.roomsByStatus[room.status]++;
           snapshot.activeRooms++;
@@ -832,15 +850,23 @@ export class RoomsService implements AsyncDisposable {
       watchable: params.watchable ?? false,
       private: params.private ?? false,
       allowGuest: params.allowGuest ?? true,
+      waitingForBot: !!params.requestBot,
     };
 
     await this.deps.decks.verifyRoomDeck(playerInfo.deck, compiledProfile);
+    using botAssignment = await this.deps.bots.createAssignment(
+      params.requestBot,
+      compiledProfile,
+    );
+    if (botAssignment) {
+      await this.deps.decks.verifyRoomDeck(botAssignment.deck, compiledProfile);
+    }
 
     const roomId = this.roomIdPool[0];
     if (typeof roomId === "undefined") {
       throw new InternalServerErrorException("no room available");
     }
-    const room = new Room(roomId, roomConfig, compiledProfile);
+    using room = new Room(roomId, roomConfig, compiledProfile);
     this.rooms.set(roomId, room);
     this.roomIdPool.shift();
     this.deps.metrics.incrementCreatedRooms();
@@ -849,22 +875,18 @@ export class RoomsService implements AsyncDisposable {
     room.onStop(async (room, game) => {
       if (game) {
         this.deps.metrics.incrementFinishedRooms();
-      }
-      const keepRoomDuration =
-        (this.shutdownResolvers || (await this.deps.deployment.isDeploying())
-          ? 1
-          : 5) *
-        60 *
-        1000;
-      this.logger.log(
-        `Room ${room.id} stopped, status ${room.status}, keep it for ${keepRoomDuration} ms`,
-      );
-      this.logger.log(`Room ${room.id} game phase: ${game?.state.phase}`);
-      if (room.status !== "waiting") {
+        const keepRoomDuration =
+          (this.shutdownResolvers || (await this.deps.deployment.isDeploying())
+            ? 1
+            : 5) * 60_000;
+        this.logger.log(
+          `Room ${room.id} stopped, status ${room.status}, keep it for ${keepRoomDuration} ms`,
+        );
+        this.logger.log(`Room ${room.id} game phase: ${game.state.phase}`);
         await new Promise((r) => setTimeout(r, keepRoomDuration));
+        await this.deps.deployment.untrackRoom(room.id);
       }
       this.logger.log(`Room ${room.id} removed`);
-      await this.deps.deployment.untrackRoom(room.id);
 
       this.rooms.delete(room.id);
       this.roomIdPool.push(room.id);
@@ -872,18 +894,31 @@ export class RoomsService implements AsyncDisposable {
         this.shutdownResolvers?.resolve();
       }
     });
+    const host = new Player(playerInfo);
+    room.setHost(host);
 
-    room.setHost(new Player(playerInfo));
-    // 闲置五分钟后删除房间
-    const idleTimeout = setTimeout(
-      () => {
-        if (room.status === "waiting") {
+    if (botAssignment) {
+      this.deps.bots.assign(botAssignment, room.id);
+      botAssignment.onSettle((x) => {
+        if (x.rejectReason !== null) {
+          host.onError(x.rejectReason);
           room.stop();
         }
-      },
-      5 * 60 * 1000,
-    );
-    room.onStop(() => clearTimeout(idleTimeout));
+      });
+      room.onStop(() => botAssignment.settle());
+    } else {
+      // 闲置五分钟后删除房间
+      const idleTimeout = setTimeout(
+        () => {
+          if (room.status === "waiting") {
+            room.stop();
+          }
+        },
+        5 * 60 * 1000,
+      );
+      room.onStop(() => clearTimeout(idleTimeout));
+    }
+    room.ready();
     return room.getRoomInfo();
   }
 
@@ -892,7 +927,7 @@ export class RoomsService implements AsyncDisposable {
     if (!room) {
       throw new NotFoundException(`Room ${roomId} not found`);
     }
-    if (room.status !== "waiting") {
+    if (room.status !== "waiting" && room.status !== "waitingForBot") {
       throw new ConflictException(
         `${roomId} has status ${room.status}, while only waiting room can be deleted`,
       );
@@ -953,6 +988,27 @@ export class RoomsService implements AsyncDisposable {
 
     await this.deps.decks.verifyRoomDeck(playerInfo.deck, room.compiledProfile);
 
+    return this.startRoom(room, playerInfo);
+  }
+
+  async acceptAssignment(botId: number, assignmentId: string) {
+    const { roomId, botName, deck } = this.deps.bots.acceptAssignment(
+      botId,
+      assignmentId,
+    );
+    const room = this.rooms.get(roomId!)!;
+    const playerId = createPlayerId("bot");
+    await this.startRoom(room, {
+      kind: "bot",
+      id: playerId,
+      botId,
+      name: botName,
+      deck,
+    });
+    return { playerId, roomId: room.id };
+  }
+
+  private async startRoom(room: Room, playerInfo: PlayerInfo) {
     room.setParticipant(new Player(playerInfo));
     // Add to game database when room stopped
     room.onStop((room, game) => {
@@ -997,7 +1053,7 @@ export class RoomsService implements AsyncDisposable {
     });
     room.start();
     try {
-      await this.deps.deployment.trackRoom(roomId, room.config);
+      await this.deps.deployment.trackRoom(room.id, room.config);
     } catch (e) {
       this.logger.warn(
         `Failed to update meta:active_rooms for room ${room.id}: ${e}`,

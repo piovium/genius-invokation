@@ -127,7 +127,27 @@ export const QueryDeckDto = PaginationDto.merge({
 });
 export type QueryDeckDto = typeof QueryDeckDto.infer;
 
+const BotDeckRequest = type({
+  "+": "reject",
+  kind: "'preset'",
+  presetId: "string",
+}).or({
+  "+": "reject",
+  kind: "'custom'",
+  code: BotPresetDeckConfig.get("code"),
+});
+export type BotDeckRequest = typeof BotDeckRequest.infer;
+
+const CreateRoomBotRequest = type({
+  "+": "reject",
+  id: "number.integer > 0",
+  variantId: "string",
+  deck: BotDeckRequest,
+});
+export type CreateRoomBotRequest = typeof CreateRoomBotRequest.infer;
+
 export const CreateRoomDto = type({
+  "requestBot?": CreateRoomBotRequest,
   "hostFirst?": "boolean",
   "profileId?": "string",
   "initTotalActionTime?": "0 <= number <= 300",

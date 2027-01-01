@@ -627,7 +627,12 @@ function RoomSession(props: {
                     {t("roomLoadFailed", { message: failed() ?? "" })}
                   </Alert>
                 </Match>
-                <Match when={!initialized() && roomInfo().status === "waiting"}>
+                <Match
+                  when={
+                    !initialized() &&
+                    ["waiting", "waitingForBot"].includes(roomInfo().status)
+                  }
+                >
                   <Alert class="mb-3" role="status">
                     {t("waitingForOpponent")}
                   </Alert>

@@ -20,6 +20,7 @@ export interface RoomMetricsSnapshot {
   roomPlayers: number;
   roomsByStatus: {
     waiting: number;
+    waitingForBot: number;
     playing: number;
     finished: number;
   };

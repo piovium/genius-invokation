@@ -26,7 +26,34 @@ import { AuthService } from "../services/auth.ts";
 import { BotsService } from "../services/bots.ts";
 import { IntParam, sValidator } from "./validation.ts";
 
+const AssignmentParams = type({ id: IntParam, assignmentId: "string" });
+
 export const botsRoutes = new Hono()
+  .post(
+    "/:id/assignments/:assignmentId/accept",
+    sValidator("param", AssignmentParams),
+    BotsService.requireBot,
+    async (c) => {
+      const { id, assignmentId } = c.req.valid("param");
+      const { playerId } = await c.var.rooms.acceptAssignment(id, assignmentId);
+      return c.json({
+        playerId,
+        accessToken: await c.var.auth.signBotPlayer(playerId),
+      });
+    },
+  )
+  .post(
+    "/:id/assignments/:assignmentId/reject",
+    sValidator("param", AssignmentParams),
+    BotsService.requireBot,
+    sValidator("json", type({ "+": "reject", "reason?": "string" })),
+    (c) => {
+      const { id, assignmentId } = c.req.valid("param");
+      const { reason } = c.req.valid("json");
+      c.var.bots.rejectAssignment(id, assignmentId, reason);
+      return c.body(null, 204);
+    },
+  )
   .post(
     "/:id/poll",
     sValidator("param", type({ id: IntParam })),
