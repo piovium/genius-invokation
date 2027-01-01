@@ -131,8 +131,8 @@ export const roomsRoutes = new Hono()
   })
   .get("/current", async (c) => {
     const { auth, rooms } = c.var;
-    const playerId = await auth.getPlayerId(c);
-    return c.json(playerId === null ? null : rooms.currentRoom(playerId));
+    const player = await auth.getPlayerId(c);
+    return c.json(player === null ? null : rooms.currentRoom(player.id));
   })
   .get("/:roomId", sValidator("param", RoomParam), async (c) => {
     const { auth, rooms } = c.var;
@@ -145,19 +145,19 @@ export const roomsRoutes = new Hono()
   })
   .get("/:roomId/gameLog", sValidator("param", RoomParam), async (c) => {
     const { auth, rooms } = c.var;
-    const playerId = await auth.getPlayerId(c);
-    if (playerId === null) {
+    const player = await auth.getPlayerId(c);
+    if (player === null) {
       throw new UnauthorizedException();
     }
-    return c.json(rooms.getRoomGameLog(playerId, c.req.valid("param").roomId));
+    return c.json(rooms.getRoomGameLog(player.id, c.req.valid("param").roomId));
   })
   .delete("/:roomId", sValidator("param", RoomParam), async (c) => {
     const { auth, rooms } = c.var;
-    const playerId = await auth.getPlayerId(c);
-    if (playerId === null) {
+    const player = await auth.getPlayerId(c);
+    if (player === null) {
       throw new UnauthorizedException();
     }
-    rooms.deleteRoom(playerId, c.req.valid("param").roomId);
+    rooms.deleteRoom(player.id, c.req.valid("param").roomId);
     return c.body(null, 200);
   })
   .post(
@@ -192,8 +192,18 @@ export const roomsRoutes = new Hono()
     async (c) => {
       const { auth, rooms } = c.var;
       const { roomId, targetPlayerId } = c.req.valid("param");
-      const playerId = await auth.getPlayerId(c);
-      const source = rooms.playerNotification(roomId, playerId, targetPlayerId);
+      const player = await auth.getPlayerId(c);
+      // 防一下 bot 通过多开另一个 player 身份获取对面信息的作弊行为
+      if (player?.kind === "bot" && player.id !== targetPlayerId) {
+        throw new UnauthorizedException(
+          "Bots can only subscribe to their own notifications",
+        );
+      }
+      const source = rooms.playerNotification(
+        roomId,
+        player?.id ?? null,
+        targetPlayerId,
+      );
       return streamNotification(c, source);
     },
   )
@@ -204,13 +214,13 @@ export const roomsRoutes = new Hono()
     async (c) => {
       const { auth, rooms } = c.var;
       const { roomId, targetPlayerId } = c.req.valid("param");
-      const playerId = await auth.getPlayerId(c);
-      if (playerId !== targetPlayerId) {
+      const player = await auth.getPlayerId(c);
+      if (player?.id !== targetPlayerId) {
         throw new UnauthorizedException(
           "You can only post your own action responses",
         );
       }
-      rooms.receivePlayerResponse(roomId, playerId, c.req.valid("json"));
+      rooms.receivePlayerResponse(roomId, player.id, c.req.valid("json"));
       return c.json({ message: "response received" }, 201);
     },
   )
@@ -220,11 +230,11 @@ export const roomsRoutes = new Hono()
     async (c) => {
       const { auth, rooms } = c.var;
       const { roomId, targetPlayerId } = c.req.valid("param");
-      const playerId = await auth.getPlayerId(c);
-      if (playerId !== targetPlayerId) {
+      const player = await auth.getPlayerId(c);
+      if (player?.id !== targetPlayerId) {
         throw new UnauthorizedException("You can only give up your own game");
       }
-      rooms.receivePlayerGiveUp(roomId, playerId);
+      rooms.receivePlayerGiveUp(roomId, player.id);
       return c.json({ message: "given up" }, 201);
     },
   );

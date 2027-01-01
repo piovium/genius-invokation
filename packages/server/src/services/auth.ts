@@ -77,20 +77,20 @@ export class AuthService implements AsyncDisposable {
   });
 
   async getUserId(c: Context) {
-    const id = await this.getPlayerId(c);
-    return typeof id === "number" ? id : null;
+    const player = await this.getPlayerId(c);
+    return player?.kind === "user" ? player.id : null;
   }
 
   async getPlayerId(c: Context) {
     const payload = c.get("jwtPayload") ?? (await this.verifyBearer(c));
     if (payload?.user === 1 && typeof payload.sub === "number") {
-      return payload.sub;
+      return { kind: "user", id: payload.sub } as const;
     }
-    if (
-      matchesPlayerId(payload?.sub, "guest") ||
-      matchesPlayerId(payload?.sub, "bot")
-    ) {
-      return payload.sub;
+    if (matchesPlayerId(payload?.sub, "guest")) {
+      return { kind: "guest", id: payload.sub } as const;
+    }
+    if (matchesPlayerId(payload?.sub, "bot")) {
+      return { kind: "bot", id: payload.sub } as const;
     }
     return null;
   }
