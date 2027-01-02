@@ -89,7 +89,7 @@ export const BotConfig = type({
   "+": "reject",
   profileIds: "string[] >= 1",
   variants: BotVariantConfig.array().atLeastLength(1).narrow(uniqueIds),
-  presetDecks: BotPresetDeckConfig.array().narrow(uniqueIds),
+  presetDecks: BotPresetDeckConfig.array().atMostLength(20).narrow(uniqueIds),
   acceptCustomDeck: "boolean = false",
 }).narrow(
   (config, ctx) =>
