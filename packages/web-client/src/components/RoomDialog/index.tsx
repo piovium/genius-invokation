@@ -13,7 +13,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { ButtonGroup } from "#solid-ui/components/ui/button-group";
 import { BotDialog, type BotSelection } from "./BotDialog";
 import { Button } from "#solid-ui/components/ui/button";
 import {
@@ -39,7 +38,6 @@ import {
   createMemo,
   createSignal,
   Errored,
-  For,
   Loading,
   Show,
 } from "solid-js";
@@ -57,6 +55,7 @@ import {
 } from "../../utils";
 import { DeckDialog } from "./DeckDialog";
 import { DeckPreview } from "./DeckPreview";
+import { OpponentSelect, type OpponentType } from "./OpponentSelect";
 import { ProfileSelect } from "./ProfileSelect";
 import { RoomSettingHint } from "./RoomSettingHint";
 import { ThinkingTimeSelect } from "./ThinkingTimeSelect";
@@ -79,11 +78,13 @@ export interface RoomDialogProps {
   onOpenChange: (open: boolean) => void;
   joiningRoomInfo?: {
     id: number;
+    status: string;
     players: PlayerInfo[];
     config: TimeSettings & {
       profile: ProfileSummary;
       private: boolean;
       watchable: boolean;
+      allowGuest: boolean;
     };
   };
 }
@@ -102,9 +103,7 @@ export function RoomDialog(props: RoomDialogProps) {
   const [timeConfig, setTimeConfig] = createSignal(TIME_CONFIGS[1]);
   const [isPublic, setIsPublic] = createSignal(true);
   const [watchable, setWatchable] = createSignal(true);
-  const [opponent, setOpponent] = createSignal<
-    "everyone" | "usersOnly" | "bot"
-  >("everyone");
+  const [opponent, setOpponent] = createSignal<OpponentType>("everyone");
   const [bot, setBot] = createSignal<BotSelection>();
   const needsBot = () => editable() && opponent() === "bot" && !bot();
   const [availableDecks, setAvailableDecks] = createSignal<DeckInfo[]>([]);
@@ -243,7 +242,7 @@ export function RoomDialog(props: RoomDialogProps) {
         initialFocus="content"
         class="room-dialog block max-w-none sm:max-w-none md:w-[40rem] p-0 overflow-hidden"
       >
-        <div class="room-panel md:h-[min(38rem,calc(100dvh-2rem))]">
+        <div class="room-panel md:h-[min(40.5rem,calc(100dvh-2rem))]">
           <DialogHeader>
             <DialogTitle class="text-lg font-bold">
               {t("roomConfig")}
@@ -328,6 +327,20 @@ export function RoomDialog(props: RoomDialogProps) {
                 <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                   {myName() || t("me")}
                 </div>
+                <Show when={props.joiningRoomInfo}>
+                  {(room) => (
+                    <OpponentSelect
+                      value={
+                        room().status === "waitingForBot"
+                          ? "bot"
+                          : room().config.allowGuest
+                            ? "everyone"
+                            : "usersOnly"
+                      }
+                      disabled
+                    />
+                  )}
+                </Show>
                 <div class="flex justify-between items-center h-8 mb-2">
                   <h4 class="font-medium">{t("myBattleDeck")}</h4>
                   <DeckDialog
@@ -373,41 +386,11 @@ export function RoomDialog(props: RoomDialogProps) {
                       <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                         {t("myOpponent")}
                       </div>
-                      <div class="flex flex-col items-start gap-2 mb-3">
-                        <div class="flex items-center gap-1">
-                          <h4 class="font-medium">{t("whoCanJoinRoom")}</h4>
-                          <RoomSettingHint label={t("whoCanJoinRoom")}>
-                            {t("whoCanJoinRoomHint")}
-                          </RoomSettingHint>
-                        </div>
-                        <ButtonGroup
-                          class="max-w-full flex-wrap"
-                          aria-label={t("whoCanJoinRoom")}
-                        >
-                          <For each={["everyone", "usersOnly", "bot"] as const}>
-                            {(option) => (
-                              <Button
-                                type="button"
-                                size="sm"
-                                class="px-2 lt-md:text-xs"
-                                variant={
-                                  opponent() === option ? "default" : "outline"
-                                }
-                                aria-pressed={
-                                  opponent() === option ? "true" : "false"
-                                }
-                                disabled={
-                                  option === "usersOnly" &&
-                                  status().type === "guest"
-                                }
-                                onClick={() => setOpponent(option)}
-                              >
-                                {option === "bot" ? "Bot" : t(option)}
-                              </Button>
-                            )}
-                          </For>
-                        </ButtonGroup>
-                      </div>
+                      <OpponentSelect
+                        value={opponent()}
+                        usersOnlyDisabled={status().type === "guest"}
+                        onSelect={setOpponent}
+                      />
                       <Show
                         when={
                           opponent() === "bot" && !loadingDecks() && profileId()
