@@ -151,7 +151,7 @@ export default {
   setBot: "Set up bot…",
   chooseBot: "Choose a bot",
   botBusy: "Busy",
-  botVariant: "Strategy",
+  botVariant: "Mode selection",
   botPresets: "Preset decks",
   botCustom: "…or use one of your decks",
   noActiveBots: "No active bots support these rules",

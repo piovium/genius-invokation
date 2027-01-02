@@ -23,6 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "#solid-ui/components/ui/dialog";
+import { Label } from "#solid-ui/components/ui/label";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -86,7 +87,7 @@ export function BotDialog(props: BotDialogProps) {
         initialFocus="content"
         class="room-dialog block max-w-none sm:max-w-none md:w-[36rem] p-0 overflow-hidden"
       >
-        <div class="room-panel md:max-h-[80dvh]">
+        <div class="room-panel md:h-[min(48rem,calc(80dvh))]">
           <DialogHeader>
             <DialogTitle>{t("chooseBot")}</DialogTitle>
           </DialogHeader>
@@ -149,7 +150,7 @@ function BotOptions(props: BotDialogProps) {
   });
   return (
     <>
-      <div class="flex flex-wrap gap-2 overflow-y-auto max-h-32 shrink-0">
+      <div class="flex flex-wrap gap-2 overflow-y-auto max-h-32 shrink-0 pb-1 scrollbar-thin-hover">
         <For each={bots()} fallback={<p>{t("noActiveBots")}</p>}>
           {(item) => (
             <Button
@@ -175,63 +176,73 @@ function BotOptions(props: BotDialogProps) {
       </div>
       <Show when={bot()}>
         {(current) => (
-          <div class="flex flex-col gap-3 overflow-y-auto overscroll-contain scrollbar-thin-hover p-1 text-sm">
-            <p class="break-all empty:hidden">{current().description}</p>
+          <div class="flex flex-1 min-h-0 flex-col gap-3 text-sm">
+            <p class="shrink-0 break-all px-1 empty:hidden">
+              {current().description}
+            </p>
             <Show when={variants().length > 1}>
-              <NativeSelect
-                aria-label={t("botVariant")}
-                value={strategy()?.id}
-                onChange={(e) => setVariant(e.currentTarget.value)}
-              >
-                <For each={variants()}>
-                  {(v) => (
-                    <NativeSelectOption value={v.id}>
-                      {v.name}
-                    </NativeSelectOption>
-                  )}
-                </For>
-              </NativeSelect>
+              <div class="flex shrink-0 items-center gap-3 px-1">
+                <Label for="bot-variant" class="shrink-0">
+                  {t("botVariant")}
+                </Label>
+                <NativeSelect
+                  id="bot-variant"
+                  class="min-w-0 flex-1"
+                  value={strategy()?.id}
+                  onChange={(e) => setVariant(e.currentTarget.value)}
+                >
+                  <For each={variants()}>
+                    {(v) => (
+                      <NativeSelectOption value={v.id}>
+                        {v.name}
+                      </NativeSelectOption>
+                    )}
+                  </For>
+                </NativeSelect>
+              </div>
             </Show>
-            <For
-              each={[
-                {
-                  label: t("botPresets"),
-                  decks: presets(),
-                  show: !!presets().length,
-                },
-                {
-                  label: presets().length ? t("botCustom") : t("myDecks"),
-                  decks: custom(),
-                  show: current().config.acceptCustomDeck,
-                },
-              ].filter((group) => group.show)}
-              fallback={<p>{t("noDeckForProfile")}</p>}
-            >
-              {(group) => (
-                <>
-                  <h4 class="font-medium">{group.label}</h4>
-                  <div class="grid grid-cols-2 gap-2">
-                    <For
-                      each={group.decks}
-                      fallback={
-                        <p class="col-span-full">{t("noDeckForProfile")}</p>
-                      }
-                    >
-                      {(deck) => (
-                        <Button
-                          variant="ghost"
-                          class="deck-info-card h-auto min-w-0 flex-col rounded-xl p-2 aria-pressed:ring-2 aria-pressed:ring-primary"
-                          aria-pressed={deck === selected() ? "true" : "false"}
-                          onClick={() => setChoice(deck.id)}
-                        >
-                          <DeckCardContent deck={deck} />
-                        </Button>
-                      )}
-                    </For>
-                  </div>
-                </>
-              )}
-            </For>
+            <div class="flex flex-1 min-h-0 flex-col gap-3 overflow-y-scroll overscroll-contain scrollbar-thin-hover p-1">
+              <For
+                each={[
+                  {
+                    label: t("botPresets"),
+                    decks: presets(),
+                    show: !!presets().length,
+                  },
+                  {
+                    label: presets().length ? t("botCustom") : t("myDecks"),
+                    decks: custom(),
+                    show: current().config.acceptCustomDeck,
+                  },
+                ].filter((group) => group.show)}
+                fallback={<p>{t("noDeckForProfile")}</p>}
+              >
+                {(group) => (
+                  <>
+                    <h4 class="font-medium">{group.label}</h4>
+                    <div class="grid grid-cols-2 gap-2">
+                      <For
+                        each={group.decks}
+                        fallback={
+                          <p class="col-span-full">{t("noDeckForProfile")}</p>
+                        }
+                      >
+                        {(deck) => (
+                          <Button
+                            variant="ghost"
+                            class="deck-info-card h-auto min-w-0 flex-col rounded-xl p-2 aria-pressed:ring-2 aria-pressed:ring-primary"
+                            aria-pressed={deck === selected() ? "true" : "false"}
+                            onClick={() => setChoice(deck.id)}
+                          >
+                            <DeckCardContent deck={deck} />
+                          </Button>
+                        )}
+                      </For>
+                    </div>
+                  </>
+                )}
+              </For>
+            </div>
           </div>
         )}
       </Show>

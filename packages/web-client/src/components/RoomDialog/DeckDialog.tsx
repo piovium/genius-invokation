@@ -47,7 +47,7 @@ export function DeckDialog(props: {
         initialFocus='[aria-pressed="true"]'
         class="room-dialog block max-w-none sm:max-w-none md:w-[36rem] p-0 overflow-hidden"
       >
-        <div class="room-panel md:max-h-[80dvh]">
+        <div class="room-panel md:h-[min(48rem,calc(80dvh))]">
           <DialogHeader>
             <DialogTitle class="text-lg font-bold">
               {t("chooseDeck")}

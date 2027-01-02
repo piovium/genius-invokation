@@ -148,7 +148,7 @@ export default {
   setBot: "设置 Bot…",
   chooseBot: "选择 Bot",
   botBusy: "忙碌",
-  botVariant: "策略",
+  botVariant: "模式选择",
   botPresets: "预设牌组",
   botCustom: "…或者使用你的牌组",
   noActiveBots: "暂无支持该规则的活跃 Bot",
