@@ -146,9 +146,13 @@ const CreateRoomBotRequest = type({
 });
 export type CreateRoomBotRequest = typeof CreateRoomBotRequest.infer;
 
+export const HostDeckVisibility = type("'visible' | 'hideCards' | 'hideAll'");
+export type HostDeckVisibility = typeof HostDeckVisibility.infer;
+
 export const CreateRoomDto = type({
   "requestBot?": CreateRoomBotRequest,
   "hostFirst?": "boolean",
+  "hostDeckVisibility?": HostDeckVisibility,
   "profileId?": "string",
   "initTotalActionTime?": "0 <= number <= 300",
   "rerollTime?": "25 <= number <= 300",

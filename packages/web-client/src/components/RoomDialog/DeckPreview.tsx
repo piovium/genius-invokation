@@ -14,34 +14,69 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { Deck } from "@gi-tcg/typings";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { useI18n } from "../../i18n";
-import { CharacterAvatar, DeckImage } from "../DeckBriefInfo";
+import type { HostDeckVisibility } from "../../utils";
+import {
+  CharacterAvatar,
+  CharacterAvatarPlaceholder,
+  DeckImage,
+} from "../DeckBriefInfo";
 
 interface DeckPreviewProps {
   deck: Deck & { name?: string };
   name?: string;
+  visibility?: HostDeckVisibility;
 }
 
 export function DeckPreview(props: DeckPreviewProps) {
   const { t } = useI18n();
   const [expanded, setExpanded] = createSignal(false);
+  const hideCards = () =>
+    props.visibility === "hideCards" || props.visibility === "hideAll";
+  const characterClass = "size-auto w-[min(24%,3rem)] aspect-square";
+  const cardClass =
+    "w-145% max-w-none aspect-ratio-7/12 rounded-[12%] shadow-[0_0_0_1px_white]";
   return (
     <div class="w-full">
       <button
+        type="button"
         class="bg-gray-500/20 h-auto w-full flex flex-col p-2 rounded-sm"
         aria-label={t("actionCards")}
         aria-expanded={expanded() ? "true" : "false"}
         onClick={() => setExpanded(!expanded())}
       >
-        <span class="mb-1">{props.name || props.deck.name || "\u00a0"}</span>
-        <div class="flex w-full justify-center relative gap-1">
-          <For each={props.deck.characters}>
-            {(id) => (
-              <CharacterAvatar
-                id={id}
-                class="size-auto w-[min(24%,3rem)] aspect-square"
+        <span class="mb-1 w-full">
+          <Show
+            when={!hideCards()}
+            fallback={
+              <span
+                role="img"
+                aria-label={t("hiddenDeckName")}
+                class="inline-block align-middle h-4 w-2/3 rounded-sm bg-gray-400"
               />
+            }
+          >
+            {props.name || props.deck.name || "\u00a0"}
+          </Show>
+        </span>
+        <div class="flex w-full justify-center relative gap-1">
+          <For
+            each={
+              props.visibility === "hideAll"
+                ? [null, null, null]
+                : props.deck.characters
+            }
+          >
+            {(id) => (
+              <Show
+                when={id}
+                fallback={
+                  <CharacterAvatarPlaceholder class={characterClass} />
+                }
+              >
+                {(id) => <CharacterAvatar id={id()} class={characterClass} />}
+              </Show>
             )}
           </For>
           <i
@@ -56,15 +91,36 @@ export function DeckPreview(props: DeckPreviewProps) {
           aria-hidden={expanded() ? "false" : "true"}
         >
           <div class="overflow-hidden">
-            <div class="grid grid-cols-15 gap-row-2px pt-1 pb-px pl-px pr-3%">
-              <For each={props.deck.cards}>
+            <div class="relative grid grid-cols-15 gap-row-2px pt-1 pb-px pl-px pr-3%">
+              {/* The same grid sizes the hidden deck at every viewport width. */}
+              <For
+                each={
+                  hideCards()
+                    ? Array.from({ length: 30 }, () => null)
+                    : props.deck.cards
+                }
+              >
                 {(id) => (
-                  <DeckImage
-                    id={id}
-                    class="w-145% max-w-none aspect-ratio-7/12 rounded-[12%] shadow-[0_0_0_1px_white]"
-                  />
+                  <Show
+                    when={id}
+                    fallback={
+                      <span
+                        aria-hidden="true"
+                        class={[cardClass, "invisible"]}
+                      />
+                    }
+                  >
+                    {(id) => <DeckImage id={id()} class={cardClass} />}
+                  </Show>
                 )}
               </For>
+              <Show when={hideCards()}>
+                <span
+                  role="img"
+                  aria-label={t("hiddenActionCards")}
+                  class="absolute inset-0 rounded-sm bg-gray-400"
+                />
+              </Show>
             </div>
           </div>
         </div>

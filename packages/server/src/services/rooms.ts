@@ -78,6 +78,7 @@ import type {
   CreateRoomDto,
   GuestCreateRoomDto,
   GuestJoinRoomDto,
+  HostDeckVisibility,
   PlayerActionResponseDto,
   UserCreateRoomDto,
 } from "../dto.ts";
@@ -93,6 +94,7 @@ interface RoomConfig extends Partial<GameConfig> {
   watchable: boolean; // defaults true
   private: boolean; // defaults false
   allowGuest: boolean; // defaults true
+  hostDeckVisibility: HostDeckVisibility; // defaults visible
   profile: ProfileSummary;
 }
 
@@ -660,14 +662,34 @@ class Room implements Disposable {
     this.#ready = true;
   }
 
-  getRoomInfo(): RoomInfo {
+  getRoomInfo(viewerId: PlayerId | null = null): RoomInfo {
     return {
       id: this.id,
       profile: this.config.profile,
       config: this.config,
       status: this.status,
       watchable: this.config.watchable,
-      players: this.getPlayers().map((player) => player.playerInfo),
+      players: this.getPlayers().map((player) => {
+        if (
+          (this.status !== "waiting" && this.status !== "waitingForBot") ||
+          player !== this.host ||
+          player.playerInfo.id === viewerId ||
+          this.config.hostDeckVisibility === "visible"
+        ) {
+          return player.playerInfo;
+        }
+        // Replace the whole deck: stored decks also contain a share code and name.
+        return {
+          ...player.playerInfo,
+          deck: {
+            characters:
+              this.config.hostDeckVisibility === "hideAll"
+                ? []
+                : player.playerInfo.deck.characters,
+            cards: [],
+          },
+        };
+      }),
     };
   }
 
@@ -747,7 +769,7 @@ export class RoomsService implements AsyncDisposable {
       if (
         room.getPlayers().some((player) => player.playerInfo.id === playerId)
       ) {
-        return room.getRoomInfo();
+        return room.getRoomInfo(playerId);
       }
     }
     return null;
@@ -851,6 +873,7 @@ export class RoomsService implements AsyncDisposable {
       private: params.private ?? false,
       allowGuest: params.allowGuest ?? true,
       waitingForBot: !!params.requestBot,
+      hostDeckVisibility: params.hostDeckVisibility ?? "visible",
     };
 
     await this.deps.decks.verifyRoomDeck(playerInfo.deck, compiledProfile);
@@ -919,7 +942,7 @@ export class RoomsService implements AsyncDisposable {
       room.onStop(() => clearTimeout(idleTimeout));
     }
     room.ready();
-    return room.getRoomInfo();
+    return room.getRoomInfo(playerInfo.id);
   }
 
   deleteRoom(playerId: PlayerId, roomId: number) {
@@ -1065,12 +1088,12 @@ export class RoomsService implements AsyncDisposable {
     this.deps.metrics.incrementStartedRooms();
   }
 
-  getRoom(roomId: number): RoomInfo {
+  getRoom(roomId: number, viewerId: PlayerId | null = null): RoomInfo {
     const room = this.rooms.get(roomId);
     if (!room) {
       throw new NotFoundException(`Room not found`);
     }
-    return room.getRoomInfo();
+    return room.getRoomInfo(viewerId);
   }
 
   getRoomGameLog(playerId: PlayerId, roomId: number) {

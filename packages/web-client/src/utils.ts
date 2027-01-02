@@ -31,6 +31,8 @@ export function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export type HostDeckVisibility = "visible" | "hideCards" | "hideAll";
+
 export type PlayerInfo = (
   | { kind: "user"; id: number }
   | { kind: "guest"; id: `guest-${string}`; avatarUrl?: string | null }

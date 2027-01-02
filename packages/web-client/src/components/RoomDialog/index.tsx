@@ -46,9 +46,15 @@ import { useI18n } from "../../i18n";
 import type { DeckInfo } from "../../pages/Decks";
 import type { ProfileSummary } from "../../profiles";
 import { paths } from "../../router";
-import { getErrorMessage, roomIdToCode, type PlayerInfo } from "../../utils";
+import {
+  getErrorMessage,
+  roomIdToCode,
+  type HostDeckVisibility,
+  type PlayerInfo,
+} from "../../utils";
 import { DeckDialog } from "./DeckDialog";
 import { DeckPreview } from "./DeckPreview";
+import { DeckVisibilitySelect } from "./DeckVisibilitySelect";
 import { ProfileSelect } from "./ProfileSelect";
 import { RoomSettingHint } from "./RoomSettingHint";
 import { ThinkingTimeSelect } from "./ThinkingTimeSelect";
@@ -71,11 +77,13 @@ export interface RoomDialogProps {
   onOpenChange: (open: boolean) => void;
   joiningRoomInfo?: {
     id: number;
+    status: "waiting" | "waitingForBot" | "playing" | "finished";
     players: PlayerInfo[];
     config: TimeSettings & {
       profile: ProfileSummary;
       private: boolean;
       watchable: boolean;
+      hostDeckVisibility: HostDeckVisibility;
     };
   };
 }
@@ -95,6 +103,8 @@ export function RoomDialog(props: RoomDialogProps) {
   const [isPublic, setIsPublic] = createSignal(true);
   const [watchable, setWatchable] = createSignal(true);
   const [allowGuest, setAllowGuest] = createSignal(true);
+  const [hostDeckVisibility, setHostDeckVisibility] =
+    createSignal<HostDeckVisibility>("hideCards");
   const [availableDecks, setAvailableDecks] = createSignal<DeckInfo[]>([]);
   const [loadingDecks, setLoadingDecks] = createSignal(true);
   const owner = () => {
@@ -185,6 +195,7 @@ export function RoomDialog(props: RoomDialogProps) {
           private: !isPublic(),
           watchable: watchable(),
           allowGuest: allowGuest(),
+          hostDeckVisibility: hostDeckVisibility(),
           ...(type === "guest"
             ? { name, deck: selectedDeck(), avatarUrl: guestInfo()?.avatarUrl }
             : { hostDeckId: selectedDeck()?.id }),
@@ -314,6 +325,12 @@ export function RoomDialog(props: RoomDialogProps) {
                 <span class="mb-2 truncate text-sm text-muted-foreground">
                   {myName() || t("me")}
                 </span>
+                <Show when={editable()}>
+                  <DeckVisibilitySelect
+                    value={hostDeckVisibility()}
+                    onSelect={setHostDeckVisibility}
+                  />
+                </Show>
                 <div class="flex justify-between items-center h-8 mb-2">
                   <h4 class="font-medium">{t("myBattleDeck")}</h4>
                   <DeckDialog
@@ -389,10 +406,24 @@ export function RoomDialog(props: RoomDialogProps) {
                       <span class="mb-2 truncate text-sm text-muted-foreground">
                         {player().name}
                       </span>
+                      <DeckVisibilitySelect
+                        value={
+                          props.joiningRoomInfo!.config.hostDeckVisibility
+                        }
+                        disabled
+                      />
                       <h4 class="font-medium mb-2 h-8 flex items-center h-8">
                         {t("opponentDeck")}
                       </h4>
-                      <DeckPreview deck={player().deck} />
+                      <DeckPreview
+                        deck={player().deck}
+                        visibility={
+                          props.joiningRoomInfo!.status === "waiting" ||
+                          props.joiningRoomInfo!.status === "waitingForBot"
+                            ? props.joiningRoomInfo!.config.hostDeckVisibility
+                            : "visible"
+                        }
+                      />
                     </>
                   )}
                 </Show>

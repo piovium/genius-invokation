@@ -91,6 +91,17 @@ export function CharacterAvatar(props: { id: number; class?: string }) {
   );
 }
 
+export function CharacterAvatarPlaceholder(props: { class?: string }) {
+  const { t } = useI18n();
+  return (
+    <span
+      role="img"
+      aria-label={t("hiddenCharacter")}
+      class={["inline-flex shrink-0 rounded-full bg-gray-400", props.class]}
+    />
+  );
+}
+
 export function DeckBriefInfo(props: DeckInfoProps) {
   const { t } = useI18n();
   const deleteDeck = () => {
