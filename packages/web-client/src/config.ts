@@ -15,6 +15,17 @@
 
 export const BACKEND_BASE_URL = `${import.meta.env.BASE_URL}api`;
 
+export interface ServerConfig {
+  turnstile?: {
+    origin: string;
+    siteKey: string;
+  };
+}
+
+export const serverConfig: ServerConfig = JSON.parse(
+  document.getElementById("server-config")?.textContent ?? "{}",
+);
+
 export const GITHUB_AUTH_REDIRECT_URL = new URL(
   `${BACKEND_BASE_URL}/auth/github/callback`,
   location.origin,

@@ -107,6 +107,8 @@ export default {
   allowPopup: "Please allow pop-ups to sign in with GitHub.",
   guestModeHint:
     "In guest mode:\n- Your decks are stored locally and never sync to the cloud.\n- Your match history will not be saved anywhere.\n\nIf you want to report bugs from a match, we strongly recommend you to sign in with GitHub so we can inspect the stored match record.",
+  captcha: "CAPTCHA",
+  reloadTurnstile: "Failed to load. Refresh the page",
   roomConfig: "Room Settings",
   thinkingTime: "Time control",
   usePresets: "Use presets",

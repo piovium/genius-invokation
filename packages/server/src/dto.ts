@@ -171,6 +171,7 @@ export const UserCreateRoomDto = CreateRoomDto.merge({
 export type UserCreateRoomDto = typeof UserCreateRoomDto.infer;
 
 export const GuestJoinRoomDto = type({
+  "turnstileToken?": stringLength(1, 2048),
   name: stringLength(1, 64),
   deck: DeckDto,
   "avatarUrl?": stringLength(1, 256).or("null"),
