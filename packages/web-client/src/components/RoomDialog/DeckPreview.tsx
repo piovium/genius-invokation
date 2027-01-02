@@ -25,7 +25,9 @@ interface DeckPreviewProps {
 
 export function DeckPreview(props: DeckPreviewProps) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = createSignal(false);
+  const [expanded, setExpanded] = createSignal(
+    window.matchMedia("(min-width: 48rem)").matches,
+  );
   return (
     <div class="w-full">
       <button
