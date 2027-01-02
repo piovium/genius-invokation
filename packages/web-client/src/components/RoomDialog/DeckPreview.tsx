@@ -42,7 +42,7 @@ export function DeckPreview(props: DeckPreviewProps) {
             {(id) => (
               <CharacterAvatar
                 id={id}
-                class="size-auto w-[min(24%,3rem)] aspect-square"
+                class="size-auto w-[min(24%,3rem)] aspect-square rounded-full b-gray-500 b-2"
               />
             )}
           </For>
@@ -58,12 +58,12 @@ export function DeckPreview(props: DeckPreviewProps) {
           aria-hidden={expanded() ? "false" : "true"}
         >
           <div class="overflow-hidden">
-            <div class="grid grid-cols-15 gap-row-2px pt-1 pb-px pl-px pr-3%">
+            <div class="grid grid-cols-15 gap-row-4px pt-1 pb-2px pl-2px pr-[calc(3%+4px)]">
               <For each={props.deck.cards}>
                 {(id) => (
                   <DeckImage
                     id={id}
-                    class="w-145% max-w-none aspect-ratio-7/12 rounded-[12%] shadow-[0_0_0_1px_white]"
+                    class="w-145% max-w-none aspect-ratio-7/12 rounded-[12%] b-gray-500 b-2 box-content"
                   />
                 )}
               </For>

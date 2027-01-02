@@ -242,7 +242,7 @@ export function RoomDialog(props: RoomDialogProps) {
         initialFocus="content"
         class="room-dialog block max-w-none sm:max-w-none md:w-[40rem] p-0 overflow-hidden"
       >
-        <div class="room-panel md:h-[min(40.5rem,calc(100dvh-2rem))]">
+        <div class="room-panel md:h-[min(41rem,calc(100dvh-2rem))]">
           <DialogHeader>
             <DialogTitle class="text-lg font-bold">
               {t("roomConfig")}
