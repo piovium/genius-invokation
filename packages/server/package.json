@@ -11,6 +11,7 @@
     "start": "NODE_ENV=production node --experimental-vm-modules --enable-source-maps src/main.ts",
     "check": "tsc --runExternalCode --noEmit",
     "debug": "node ./src/dev.ts --inspect",
+    "bot-example": "node scripts/bot-examples/random.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.ts",
     "generate:schemas": "node scripts/generate-schemas.ts",

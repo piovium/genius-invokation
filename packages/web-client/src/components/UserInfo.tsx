@@ -20,6 +20,7 @@ import { Separator } from "#solid-ui/components/ui/separator";
 import { paths } from "../router";
 import { createMemo, Loading, Errored, For, Show } from "solid-js";
 import axios from "axios";
+import { BotManager } from "./BotManager";
 import { GameInfo, type GameInfoProps } from "./GameInfo";
 import { ChessboardColor } from "./ChessboardColor";
 import { useI18n } from "../i18n";
@@ -93,7 +94,7 @@ export function UserInfo(props: UserInfoProps) {
           </Show>
         </div>
       </div>
-      <div class="flex-grow flex flex-col items-start">
+      <div class="min-w-0 flex-grow flex flex-col items-start">
         <h2 class="text-2xl font-bold">{t("profile")}</h2>
         <div class="flex items-end gap-2 mb-5">
           <span class="text-gray-400 text-sm font-300">{props.idText}</span>
@@ -119,6 +120,10 @@ export function UserInfo(props: UserInfoProps) {
             </dd>
           </dl>
           <Separator class="my-4" />
+          <Show when={props.type === "user"}>
+            <BotManager />
+            <Separator class="my-4" />
+          </Show>
           <dl class="flex flex-col gap-4">
             <dt class="font-bold">{t("gameRecords")}</dt>
             <dd class="flex flex-col gap-1">
