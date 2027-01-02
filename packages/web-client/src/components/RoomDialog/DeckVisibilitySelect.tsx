@@ -36,9 +36,6 @@ export function DeckVisibilitySelect(props: {
     <div class="flex flex-col items-start gap-2 mb-3">
       <div class="flex items-center gap-1">
         <h4 class="font-medium">{t("hostDeckVisibility")}</h4>
-        <RoomSettingHint label={t("hostDeckVisibility")}>
-          {t("hostDeckVisibilityHint")}
-        </RoomSettingHint>
       </div>
       <ButtonGroup
         class="max-w-full flex-wrap"

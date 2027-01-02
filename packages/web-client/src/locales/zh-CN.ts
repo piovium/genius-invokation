@@ -159,8 +159,6 @@ export default {
   opponentDeck: "对手出战牌组",
   actionCards: "行动牌",
   hostDeckVisibility: "等待对手时公开牌组",
-  hostDeckVisibilityHint:
-    "控制对手加入房间前可查看的房主牌组信息。开局后恢复显示，不影响对局。",
   deckVisibilityVisible: "全部",
   deckVisibilityHideCards: "仅角色",
   deckVisibilityHideAll: "隐藏",

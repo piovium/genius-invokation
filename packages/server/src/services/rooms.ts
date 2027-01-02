@@ -670,25 +670,30 @@ class Room implements Disposable {
       status: this.status,
       watchable: this.config.watchable,
       players: this.getPlayers().map((player) => {
+        // 房主等待中
         if (
-          (this.status !== "waiting" && this.status !== "waitingForBot") ||
-          player !== this.host ||
-          player.playerInfo.id === viewerId ||
-          this.config.hostDeckVisibility === "visible"
+          (this.status === "waiting" || this.status === "waitingForBot") &&
+          player === this.host
         ) {
-          return player.playerInfo;
+          // 非房主试图查看
+          if (viewerId !== this.host.playerInfo.id) {
+            const { playerInfo } = player;
+            const deck = { ...playerInfo.deck };
+            switch (this.config.hostDeckVisibility) {
+              case "hideAll":
+                deck.characters = [];
+              // fallthrough
+              case "hideCards":
+                deck.cards = [];
+                break;
+            }
+            return {
+              ...playerInfo,
+              deck,
+            };
+          }
         }
-        // Replace the whole deck: stored decks also contain a share code and name.
-        return {
-          ...player.playerInfo,
-          deck: {
-            characters:
-              this.config.hostDeckVisibility === "hideAll"
-                ? []
-                : player.playerInfo.deck.characters,
-            cards: [],
-          },
-        };
+        return player.playerInfo;
       }),
     };
   }
@@ -1088,7 +1093,7 @@ export class RoomsService implements AsyncDisposable {
     this.deps.metrics.incrementStartedRooms();
   }
 
-  getRoom(roomId: number, viewerId: PlayerId | null = null): RoomInfo {
+  getRoom(roomId: number, viewerId: PlayerId | null): RoomInfo {
     const room = this.rooms.get(roomId);
     if (!room) {
       throw new NotFoundException(`Room not found`);

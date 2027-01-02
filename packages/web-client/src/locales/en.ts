@@ -161,9 +161,7 @@ export default {
   myOpponent: "My opponent",
   opponentDeck: "Opponent’s deck",
   actionCards: "Action cards",
-  hostDeckVisibility: "Show deck while waiting for an opponent",
-  hostDeckVisibilityHint:
-    "Controls what opponents can see of the host’s deck before joining. The full deck is revealed when the match starts; gameplay is unaffected.",
+  hostDeckVisibility: "Show deck while waiting your opponent",
   deckVisibilityVisible: "All",
   deckVisibilityHideCards: "Characters only",
   deckVisibilityHideAll: "Hidden",

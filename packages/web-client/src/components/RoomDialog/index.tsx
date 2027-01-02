@@ -438,9 +438,7 @@ export function RoomDialog(props: RoomDialogProps) {
                         {player().name}
                       </div>
                       <DeckVisibilitySelect
-                        value={
-                          props.joiningRoomInfo!.config.hostDeckVisibility
-                        }
+                        value={props.joiningRoomInfo!.config.hostDeckVisibility}
                         disabled
                       />
                       <h4 class="font-medium mb-2 h-8 flex items-center">
@@ -449,8 +447,9 @@ export function RoomDialog(props: RoomDialogProps) {
                       <DeckPreview
                         deck={player().deck}
                         visibility={
-                          props.joiningRoomInfo!.status === "waiting" ||
-                          props.joiningRoomInfo!.status === "waitingForBot"
+                          ["waiting", "waitingForBot"].includes(
+                            props.joiningRoomInfo!.status,
+                          )
                             ? props.joiningRoomInfo!.config.hostDeckVisibility
                             : "visible"
                         }
