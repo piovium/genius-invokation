@@ -100,7 +100,7 @@ export function RoomDialog(props: RoomDialogProps) {
   const [watchable, setWatchable] = createSignal(true);
   const [opponent, setOpponent] = createSignal<OpponentType>("everyone");
   const [bot, setBot] = createSignal<BotSelection>();
-  const needsBot = () => editable() && opponent() === "bot" && !bot();
+  const botNotReady = () => editable() && opponent() === "bot" && !bot();
   const [availableDecks, setAvailableDecks] = createSignal<DeckInfo[]>([]);
   const [loadingDecks, setLoadingDecks] = createSignal(true);
   const owner = () => {
@@ -442,8 +442,8 @@ export function RoomDialog(props: RoomDialogProps) {
               type="submit"
               form="room-settings"
               disabled={
-                needsBot() ||
                 !selectedDeck() ||
+                botNotReady() ||
                 entering() ||
                 loadingDecks() ||
                 !profileId()
@@ -451,7 +451,7 @@ export function RoomDialog(props: RoomDialogProps) {
             >
               {!selectedDeck()
                 ? t("selectDeckFirst")
-                : needsBot()
+                : botNotReady()
                   ? t("chooseBot")
                   : entering()
                     ? t("joiningRoom")
