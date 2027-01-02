@@ -23,12 +23,11 @@ import { getPlayerAvatarUrl, roomIdToCode, type PlayerInfo } from "../../utils";
 import type { RoomDialogProps } from "../RoomDialog";
 import Versus from "./Versus.svg";
 import "./style.css";
-import { CharacterAvatar } from "../DeckBriefInfo";
+import { CharacterAvatar, CharacterAvatarPlaceholder } from "../DeckBriefInfo";
 
 export interface RoomInfo extends NonNullable<
   RoomDialogProps["joiningRoomInfo"]
 > {
-  status: string;
   watchable: boolean;
   players: PlayerInfo[];
 }
@@ -43,6 +42,7 @@ export function RoomInfo(props: RoomInfoProps) {
   const insideRoom = () => props.players.some((p) => p.id === status().id);
   const disabled = createMemo(() => !insideRoom() && !props.watchable);
   const code = () => roomIdToCode(props.id);
+  const characterClass = "h-12 w-12 mr--1 last:mr-0 room-character";
   const url = (player: PlayerInfo) => {
     if (insideRoom()) {
       return paths.rooms(code(), { player: status().id, action: 1 });
@@ -94,12 +94,24 @@ export function RoomInfo(props: RoomInfoProps) {
               <span class="truncate">{player.name}</span>
             </div>
             <div class="room-team">
-              <For each={player.deck.characters}>
+              <For
+                each={
+                  (props.status === "waiting" ||
+                    props.status === "waitingForBot") &&
+                  props.config.hostDeckVisibility === "hideAll"
+                    ? [null, null, null]
+                    : player.deck.characters
+                }
+              >
                 {(id) => (
-                  <CharacterAvatar
-                    id={id}
-                    class="h-12 w-12 mr--1 last:mr-0 room-character"
-                  />
+                  <Show
+                    when={id}
+                    fallback={
+                      <CharacterAvatarPlaceholder class={characterClass} />
+                    }
+                  >
+                    {(id) => <CharacterAvatar id={id()} class={characterClass} />}
+                  </Show>
                 )}
               </For>
             </div>

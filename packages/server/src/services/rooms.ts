@@ -18,7 +18,7 @@ import console from "node:console";
 import type { BotsService } from "./bots.ts";
 import type { ProfilesService } from "./profiles.ts";
 import type { UsersService } from "./users.ts";
-import type { DecksService } from "./decks.ts";
+import type { DecksService, DeckWithDeckModel } from "./decks.ts";
 import type { GamesService } from "./games.ts";
 import type { DeploymentService } from "./deployment.ts";
 import type { MetricsService, RoomMetricsSnapshot } from "./metrics.ts";
@@ -78,6 +78,7 @@ import type {
   CreateRoomDto,
   GuestCreateRoomDto,
   GuestJoinRoomDto,
+  HostDeckVisibility,
   PlayerActionResponseDto,
   UserCreateRoomDto,
 } from "../dto.ts";
@@ -93,6 +94,7 @@ interface RoomConfig extends Partial<GameConfig> {
   watchable: boolean; // defaults true
   private: boolean; // defaults false
   allowGuest: boolean; // defaults true
+  hostDeckVisibility: HostDeckVisibility; // defaults visible
   profile: ProfileSummary;
 }
 
@@ -660,14 +662,40 @@ class Room implements Disposable {
     this.#ready = true;
   }
 
-  getRoomInfo(): RoomInfo {
+  getRoomInfo(viewerId: PlayerId | null = null): RoomInfo {
     return {
       id: this.id,
       profile: this.config.profile,
       config: this.config,
       status: this.status,
       watchable: this.config.watchable,
-      players: this.getPlayers().map((player) => player.playerInfo),
+      players: this.getPlayers().map((player) => {
+        // 房主等待中
+        if (
+          (this.status === "waiting" || this.status === "waitingForBot") &&
+          player === this.host
+        ) {
+          // 非房主试图查看
+          if (viewerId !== this.host.playerInfo.id) {
+            const { playerInfo } = player;
+            const deck = { ...playerInfo.deck } as Deck & { code?: string };
+            switch (this.config.hostDeckVisibility) {
+              case "hideAll":
+                deck.characters = [];
+              // fallthrough
+              case "hideCards":
+                deck.cards = [];
+                delete deck.code;
+                break;
+            }
+            return {
+              ...playerInfo,
+              deck,
+            };
+          }
+        }
+        return player.playerInfo;
+      }),
     };
   }
 
@@ -747,7 +775,7 @@ export class RoomsService implements AsyncDisposable {
       if (
         room.getPlayers().some((player) => player.playerInfo.id === playerId)
       ) {
-        return room.getRoomInfo();
+        return room.getRoomInfo(playerId);
       }
     }
     return null;
@@ -851,6 +879,7 @@ export class RoomsService implements AsyncDisposable {
       private: params.private ?? false,
       allowGuest: params.allowGuest ?? true,
       waitingForBot: !!params.requestBot,
+      hostDeckVisibility: params.hostDeckVisibility ?? "visible",
     };
 
     await this.deps.decks.verifyRoomDeck(playerInfo.deck, compiledProfile);
@@ -919,7 +948,7 @@ export class RoomsService implements AsyncDisposable {
       room.onStop(() => clearTimeout(idleTimeout));
     }
     room.ready();
-    return room.getRoomInfo();
+    return room.getRoomInfo(playerInfo.id);
   }
 
   deleteRoom(playerId: PlayerId, roomId: number) {
@@ -1065,12 +1094,12 @@ export class RoomsService implements AsyncDisposable {
     this.deps.metrics.incrementStartedRooms();
   }
 
-  getRoom(roomId: number): RoomInfo {
+  getRoom(roomId: number, viewerId: PlayerId | null): RoomInfo {
     const room = this.rooms.get(roomId);
     if (!room) {
       throw new NotFoundException(`Room not found`);
     }
-    return room.getRoomInfo();
+    return room.getRoomInfo(viewerId);
   }
 
   getRoomGameLog(playerId: PlayerId, roomId: number) {
