@@ -173,9 +173,9 @@ export const roomsRoutes = new Hono()
   })
   .get("/:roomId", sValidator("param", RoomParam), async (c) => {
     const { auth, rooms } = c.var;
-    const userId = await auth.getUserId(c);
-    const room = rooms.getRoom(c.req.valid("param").roomId);
-    if (userId === null && !room.config.allowGuest) {
+    const player = await auth.getPlayerId(c);
+    const room = rooms.getRoom(c.req.valid("param").roomId, player?.id ?? null);
+    if (player?.kind !== "user" && !room.config.allowGuest) {
       throw new UnauthorizedException("This room does not allow guests");
     }
     return c.json(room);

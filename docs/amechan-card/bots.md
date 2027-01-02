@@ -28,8 +28,8 @@ Authorization: Bearer <apiKey>
 }
 ```
 
-- `profileIds` 和 `variants` 至少各有一项。房主可以选择策略，Bot 按 `variantId` 决定如何行动。
-- `presetDecks` 中每项为 `{ "id": "deck1", "name": "示例", "code": "<牌组分享码>" }`，名称可省略。策略和预设牌组的 ID 在各自列表内必须唯一。
+- `profileIds` 和 `variants` 至少各有一项。房主可以选择策略，Bot 按 `variantId` 决定如何行动。ID 不可重复
+- `presetDecks` 中每项为 `{ "id": "deck1", "name": "示例", "code": "<牌组分享码>" }`，名称可省略。ID 不可重复，最多 20 组
 - `acceptCustomDeck` 默认为 `false`，此时必须提供至少一套预设牌组。
 
 服务端返回 `{ "configHash": "...", "invitations": [] }`。保存 Hash 后，后续向同一接口带 API Key 发送 `{ "configHash": "...", "assignable": true }`。配置变更或轮询返回 HTTP 409 时，重新提交完整配置。
