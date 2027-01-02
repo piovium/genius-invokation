@@ -439,9 +439,9 @@ export function RoomDialog(props: RoomDialogProps) {
                 >
                   {(player) => (
                     <>
-                      <span class="mb-2 truncate text-sm text-muted-foreground">
+                      <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                         {player().name}
-                      </span>
+                      </div>
                       <h4 class="font-medium mb-2 h-8 flex items-center h-8">
                         {t("opponentDeck")}
                       </h4>

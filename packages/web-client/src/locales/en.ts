@@ -147,7 +147,7 @@ export default {
   whoCanJoinRoomHint:
     "Allow everyone (including guests), restrict access to signed-in users, or invite a bot you select.",
   everyone: "Everyone",
-  usersOnly: "Signed-in users only",
+  usersOnly: "Signed-in only",
   setBot: "Set up bot…",
   chooseBot: "Choose a bot",
   botBusy: "Busy",
