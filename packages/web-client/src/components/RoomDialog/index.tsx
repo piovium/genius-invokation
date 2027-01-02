@@ -370,15 +370,26 @@ export function RoomDialog(props: RoomDialogProps) {
                   when={props.joiningRoomInfo?.players[0]}
                   fallback={
                     <>
-                      <div class="h-6 flex flex-wrap items-center justify-between gap-1 mb-2">
-                        <span class="text-sm text-muted-foreground">
-                          {t("myOpponent")}
-                        </span>
-                        <ButtonGroup aria-label={t("myOpponent")}>
+                      <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
+                        {t("myOpponent")}
+                      </div>
+                      <div class="flex flex-col items-start gap-2 mb-3">
+                        <div class="flex items-center gap-1">
+                          <h4 class="font-medium">{t("whoCanJoinRoom")}</h4>
+                          <RoomSettingHint label={t("whoCanJoinRoom")}>
+                            {t("whoCanJoinRoomHint")}
+                          </RoomSettingHint>
+                        </div>
+                        <ButtonGroup
+                          class="max-w-full flex-wrap"
+                          aria-label={t("whoCanJoinRoom")}
+                        >
                           <For each={["everyone", "usersOnly", "bot"] as const}>
                             {(option) => (
                               <Button
-                                size="xs"
+                                type="button"
+                                size="sm"
+                                class="px-2 lt-md:text-xs"
                                 variant={
                                   opponent() === option ? "default" : "outline"
                                 }

@@ -140,8 +140,11 @@ export default {
   botKeyHint: "请立即复制并妥善保存密钥，关闭后将无法再次查看。",
   copyKey: "复制密钥",
   keyCopied: "已复制",
+  whoCanJoinRoom: "谁能加入房间",
+  whoCanJoinRoomHint:
+    "可允许所有人（含游客）加入、仅允许登录用户加入，或邀请选定的 Bot 对战。",
   everyone: "所有人",
-  usersOnly: "仅用户",
+  usersOnly: "仅登录用户",
   setBot: "设置 Bot…",
   chooseBot: "选择 Bot",
   botBusy: "忙碌",

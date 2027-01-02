@@ -143,8 +143,11 @@ export default {
   botKeyHint: "Copy and store this key securely. You won’t be able to view it again.",
   copyKey: "Copy key",
   keyCopied: "Copied",
+  whoCanJoinRoom: "Who can join the room",
+  whoCanJoinRoomHint:
+    "Allow everyone (including guests), restrict access to signed-in users, or invite a bot you select.",
   everyone: "Everyone",
-  usersOnly: "Users only",
+  usersOnly: "Signed-in users only",
   setBot: "Set up bot…",
   chooseBot: "Choose a bot",
   botBusy: "Busy",
