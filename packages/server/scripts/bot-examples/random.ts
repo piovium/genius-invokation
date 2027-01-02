@@ -22,7 +22,7 @@ const {
   BOT_API_URL = "http://localhost:3000/api",
 } = process.env;
 if (!BOT_ID || !BOT_API_KEY) {
-  throw new Error("Set BOT_ID and BOT_API_KEY before running pnpm bot:random");
+  throw new Error("Set BOT_ID and BOT_API_KEY before running this bot");
 }
 const api = BOT_API_URL.replace(/\/$/, "");
 const bot = `${api}/bots/${BOT_ID}`;

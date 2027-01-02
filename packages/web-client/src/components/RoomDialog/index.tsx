@@ -394,7 +394,7 @@ export function RoomDialog(props: RoomDialogProps) {
                       <Show when={opponent() === "bot" && profileId()}>
                         {(profile) => (
                           <>
-                            <div class="h-6 flex items-center justify-between gap-2 h-8 mb-2">
+                            <div class="flex items-center justify-between gap-2 h-8 mb-2">
                               <h4 class="truncate font-medium">
                                 {bot()?.name ?? t("opponentDeck")}
                               </h4>
@@ -421,7 +421,7 @@ export function RoomDialog(props: RoomDialogProps) {
                       <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                         {player().name}
                       </div>
-                      <h4 class="font-medium mb-2 h-8 flex items-center h-8">
+                      <h4 class="font-medium mb-2 h-8 flex items-center">
                         {t("opponentDeck")}
                       </h4>
                       <DeckPreview deck={player().deck} />
