@@ -23,6 +23,7 @@ import {
   type Accessor,
 } from "solid-js";
 import { useAuth } from "./auth";
+import { preloadTurnstile } from "./components/RoomDialog/Turnstile";
 import { GITHUB_AUTH_REDIRECT_URL } from "./config";
 
 const MobileContext = createContext<Accessor<boolean>>();
@@ -51,6 +52,7 @@ function App() {
   };
 
   onSettled(() => {
+    preloadTurnstile();
     mobileMediaQuery.addEventListener("change", handleMobileChange);
     window.addEventListener("message", onReceiveToken);
     return () => {

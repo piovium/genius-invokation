@@ -104,6 +104,8 @@ export default {
   allowPopup: "请允许弹出窗口以使用 GitHub 登录。",
   guestModeHint:
     "在游客模式下：\n- 您的牌组将保存在本地，不会在云端同步；\n- 您的对局记录将不会在任何地方保存。\n\n如果您希望将对局中的 bug 反馈给开发者，那么强烈建议您使用 GitHub 登录以便我们在数据库中查询对局记录。",
+  captcha: "人机验证",
+  reloadTurnstile: "加载失败，请刷新页面",
   roomConfig: "房间配置",
   thinkingTime: "思考时间",
   usePresets: "使用预设",

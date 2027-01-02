@@ -52,6 +52,7 @@ import { DeckPreview } from "./DeckPreview";
 import { ProfileSelect } from "./ProfileSelect";
 import { RoomSettingHint } from "./RoomSettingHint";
 import { ThinkingTimeSelect } from "./ThinkingTimeSelect";
+import { Turnstile } from "./Turnstile";
 import { TIME_CONFIGS, TIME_FIELDS, type TimeSettings } from "./timeConfig";
 
 import "./style.css";
@@ -110,6 +111,9 @@ export function RoomDialog(props: RoomDialogProps) {
     return availableDecks().find((deck) => deck.id === id);
   });
   const [entering, setEntering] = createSignal(false);
+  const [verification, setVerification] = createSignal<string>();
+  const requiresVerification = () => status().type === "guest";
+  const pendingVerification = () => requiresVerification() && !verification();
 
   const updateAvailableDecks = async (
     profileId: string,
@@ -166,8 +170,17 @@ export function RoomDialog(props: RoomDialogProps) {
   );
 
   const enterRoom = async (settings: FormData) => {
+    if (pendingVerification()) {
+      return;
+    }
     setEntering(true);
     const { type, name, id } = status();
+    const guestPayload = {
+      name,
+      deck: selectedDeck(),
+      avatarUrl: guestInfo()?.avatarUrl,
+      turnstileToken: verification(),
+    };
     try {
       let roomId = props.joiningRoomInfo?.id;
       let playerId = id ?? null;
@@ -185,26 +198,14 @@ export function RoomDialog(props: RoomDialogProps) {
           private: !isPublic(),
           watchable: watchable(),
           allowGuest: allowGuest(),
-          ...(type === "guest"
-            ? { name, deck: selectedDeck(), avatarUrl: guestInfo()?.avatarUrl }
-            : { hostDeckId: selectedDeck()?.id }),
+          ...(type === "guest" ? guestPayload : { hostDeckId: selectedDeck()?.id }),
         };
         const { data } = await axios.post("rooms", payload);
         response = data;
         roomId = response.room.id as number;
       } else {
-        let payload;
-        if (type === "guest") {
-          payload = {
-            deck: selectedDeck(),
-            name,
-            avatarUrl: guestInfo()?.avatarUrl,
-          };
-        } else if (type === "user") {
-          payload = {
-            deckId: selectedDeck()?.id,
-          };
-        }
+        const payload =
+          type === "guest" ? guestPayload : { deckId: selectedDeck()?.id };
         const { data } = await axios.post(`rooms/${roomId}/players`, payload);
         response = data;
       }
@@ -218,6 +219,9 @@ export function RoomDialog(props: RoomDialogProps) {
       const roomCode = roomIdToCode(roomId);
       navigate(paths.rooms(roomCode, { player: playerId, action: 1 }));
     } catch (e) {
+      if (type === "guest" && guestPayload.turnstileToken) {
+        setVerification();
+      }
       if (e instanceof Error) {
         alert(getErrorMessage(e));
       }
@@ -308,6 +312,10 @@ export function RoomDialog(props: RoomDialogProps) {
                   disabled={!editable()}
                 />
               </div>
+              <Show when={props.open && requiresVerification()}>
+                <Label>{t("captcha")}</Label>
+                <Turnstile onChange={setVerification} />
+              </Show>
             </form>
             <div class="grid sm:grid-cols-2 sm:grow gap-3">
               <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-r from-#ffcd5a80 to-transparent">
@@ -410,7 +418,11 @@ export function RoomDialog(props: RoomDialogProps) {
               type="submit"
               form="room-settings"
               disabled={
-                !selectedDeck() || entering() || loadingDecks() || !profileId()
+                pendingVerification() ||
+                !selectedDeck() ||
+                entering() ||
+                loadingDecks() ||
+                !profileId()
               }
             >
               {!selectedDeck()

@@ -20,6 +20,7 @@ import mime from "mime";
 import { Hono, type Handler } from "hono";
 import { etag } from "hono/etag";
 import { IS_BETA } from "@gi-tcg/config";
+import { CF_TURNSTILE_ORIGIN } from "../constant.ts";
 
 const HTML_INJECTION_PLACEHOLDERS = {
   head: "<!-- server:head -->",
@@ -85,8 +86,23 @@ if (process.env.NODE_ENV === "production") {
     });
   }
 
+  const config = JSON.stringify({
+    turnstile: {
+      origin: CF_TURNSTILE_ORIGIN,
+      siteKey: process.env.CF_TURNSTILE_SITE_KEY ?? "",
+    }
+  }).replaceAll("<", "\\u003c");
+  const bodyReplacement = `<script id="server-config" type="application/json">${config}</script>`;
+  let headReplacement = `
+  <link rel="preconnect" href="${CF_TURNSTILE_ORIGIN}" crossorigin>
+  <link rel="dns-prefetch" href="${CF_TURNSTILE_ORIGIN}" crossorigin>
+`;
+  if (IS_BETA) {
+    headReplacement += '<meta name="robots" content="noindex">';
+  }
   const indexHtmlContent = injectHtml(indexHtml, {
-    head: IS_BETA ? '<meta name="robots" content="noindex">' : "",
+    body: bodyReplacement,
+    head: headReplacement,
   });
   const indexHtmlBuffer = new TextEncoder().encode(indexHtmlContent);
   const indexHtmlHandler: Handler = (c) => {

@@ -24,6 +24,9 @@ if (process.env.NODE_ENV === "production") {
 }
 
 process.env.NODE_USE_ENV_PROXY = "1";
+// Cloudflare's always-pass test keys for the development server.
+process.env.CF_TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
+process.env.CF_TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA";
 process.env.PGLITE_DATA_DIR ??= path.resolve(import.meta.dirname, "../.pglite");
 
 await $({ stdio: "inherit" })`pnpm db:migrate`;

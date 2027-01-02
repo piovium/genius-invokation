@@ -15,7 +15,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { Hono, type Context } from "hono";
-import { UnauthorizedException } from "../errors.ts";
+import {
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "../errors.ts";
 import { streamSSE } from "hono/streaming";
 import { type } from "arktype";
 import { type Observable, Subscription } from "rxjs";
@@ -29,6 +33,7 @@ import {
 } from "../dto.ts";
 import { matchesPlayerId } from "../player.ts";
 import { IntParam, sValidator, validate } from "./validation.ts";
+import { CF_TURNSTILE_ORIGIN } from "../constant.ts";
 
 const PlayerIdParam = type("string").pipe((value, ctx) => {
   if (value.trim() === "") {
@@ -46,6 +51,34 @@ const PlayerIdParam = type("string").pipe((value, ctx) => {
 
 const RoomParam = type({ roomId: IntParam });
 const PlayerParam = RoomParam.merge({ targetPlayerId: PlayerIdParam });
+
+const TurnstileSuccess = type({ success: "true" });
+
+async function verifyGuest(token?: string) {
+  const secret = process.env.CF_TURNSTILE_SECRET_KEY;
+  if (!secret) {
+    throw new ServiceUnavailableException("Incomplete Turnstile configuration");
+  }
+  if (!token) {
+    throw new ForbiddenException("Turnstile verification required");
+  }
+  const result = await fetch(
+    `${CF_TURNSTILE_ORIGIN}/turnstile/v0/siteverify`,
+    {
+      method: "POST",
+      body: new URLSearchParams({ secret, response: token }),
+      signal: AbortSignal.timeout(10000),
+    },
+  )
+    .then((response) => response.ok && response.json())
+    .catch(() => null);
+  if (!result) {
+    throw new ServiceUnavailableException("Turnstile unavailable");
+  }
+  if (!TurnstileSuccess.allows(result)) {
+    throw new ForbiddenException("Turnstile verification failed");
+  }
+}
 
 function streamNotification(
   c: Context,
@@ -117,7 +150,11 @@ export const roomsRoutes = new Hono()
       const dto = await validate(UserCreateRoomDto, payload);
       return c.json(await rooms.createRoomFromUser(userId, dto), 201);
     } else {
-      const dto = await validate(GuestCreateRoomDto, payload);
+      const { turnstileToken, ...dto } = await validate(
+        GuestCreateRoomDto,
+        payload,
+      );
+      await verifyGuest(turnstileToken);
       const { playerId, room } = await rooms.createRoomFromGuest(dto);
       return c.json(
         {
@@ -174,7 +211,11 @@ export const roomsRoutes = new Hono()
         await rooms.joinRoomFromUser(userId, roomId, dto.deckId);
         return c.body(null, 201);
       } else {
-        const dto = await validate(GuestJoinRoomDto, payload);
+        const { turnstileToken, ...dto } = await validate(
+          GuestJoinRoomDto,
+          payload,
+        );
+        await verifyGuest(turnstileToken);
         const { playerId } = await rooms.joinRoomFromGuest(roomId, dto);
         return c.json(
           {

@@ -42,6 +42,7 @@
     "@iconify-json/mdi": "^1.2.3",
     "@rollup/plugin-babel": "^6.0.4",
     "@solidjs/vite-plugin": "catalog:",
+    "@types/cloudflare-turnstile": "^0.2.2",
     "@types/core-js": "^2.5.8",
     "@unocss/preset-icons": "catalog:",
     "dotenv": "^17.4.2",
