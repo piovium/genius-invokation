@@ -59,7 +59,7 @@ function MessageBox(props: MessageBoxProps) {
   return (
     <dialog
       ref={props.ref}
-      class="bg-#ebdab7 pt-8 rounded-xl w-96 h-48 border-#735a3f border-2 select-none"
+      class="m-auto bg-#ebdab7 pt-8 rounded-xl w-96 h-48 border-#735a3f border-2 select-none"
     >
       <p class="h-24 text-6 font-bold text-center">
         {props.question}
