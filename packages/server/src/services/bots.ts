@@ -27,7 +27,7 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { createMiddleware } from "hono/factory";
 import { createId as createCuid } from "@paralleldrive/cuid2";
 import type { AllUnionFields } from "type-fest";
-import { bots } from "../db/schema.ts";
+import { bots, users } from "../db/schema.ts";
 import {
   BotConfig,
   BotVariantConfig,
@@ -72,6 +72,12 @@ const BOT_PUBLIC_FIELDS = {
   id: bots.id,
   name: bots.name,
   description: bots.description,
+};
+
+const BOT_LIST_FIELDS = {
+  ...BOT_PUBLIC_FIELDS,
+  ownerId: bots.ownerId,
+  ownerName: users.name,
 };
 
 const scryptAsync = promisify<BinaryLike, BinaryLike, number, Buffer>(scrypt);
@@ -177,7 +183,9 @@ class Invitation implements Disposable {
       throw new ConflictException("Invitation expired");
     }
     if (this.botId !== latest.id) {
-      throw new InternalServerErrorException("Bot ID mismatch (this should not happen)");
+      throw new InternalServerErrorException(
+        "Bot ID mismatch (this should not happen)",
+      );
     }
     if (!latest?.assignable || latest.configHash !== this.botConfigHash) {
       throw new ConflictException("Bot availability or configuration changed");
@@ -453,8 +461,9 @@ export class BotsService implements AsyncDisposable {
   async listActiveBots(profileId?: string) {
     const active = this.activeBots(profileId);
     const rows = await this.#db
-      .select(BOT_PUBLIC_FIELDS)
+      .select(BOT_LIST_FIELDS)
       .from(bots)
+      .innerJoin(users, eq(bots.ownerId, users.id))
       .where(and(isNull(bots.revokedAt), inArray(bots.id, [...active.keys()])))
       .orderBy(bots.id);
     const results = await Promise.all(
@@ -494,20 +503,25 @@ export class BotsService implements AsyncDisposable {
         ? void 0
         : inArray(bots.id, [...this.activeBots(profileId).keys()]),
     );
-    return this.#db.transaction(async (tx) => {
-      const data = await tx
-        .select(BOT_PUBLIC_FIELDS)
+    const [data, [total]] = await Promise.all([
+      this.#db
+        .select(BOT_LIST_FIELDS)
         .from(bots)
+        .innerJoin(users, eq(bots.ownerId, users.id))
         .where(where)
         .orderBy(bots.id)
         .offset(skip)
-        .limit(take);
-      const [total] = await tx
-        .select({ count: count() })
-        .from(bots)
-        .where(where);
-      return { count: total!.count, data };
-    });
+        .limit(take),
+      this.#db.select({ count: count() }).from(bots).where(where),
+    ]);
+    return {
+      count: total!.count,
+      data: data.map((bot) => {
+        const { config = null, assignable = false } =
+          this.#active.get(bot.id) ?? {};
+        return { ...bot, config, assignable };
+      }),
+    };
   }
 
   async updateBot(

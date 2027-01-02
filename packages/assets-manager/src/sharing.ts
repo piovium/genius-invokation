@@ -340,7 +340,7 @@ export function staticDecode(src: string, options?: DecodeOptions) {
       "Incomplete deck: expected 3 characters and 30 action cards",
     );
   }
-  const characters = new Array(3); // 保留空位
+  const characters = new Array<number>(3); // 保留空位
   for (let i = 0; i < 3; i++) {
     if (raw[i]) {
       characters[i] = shareIdToId(raw[i]!);

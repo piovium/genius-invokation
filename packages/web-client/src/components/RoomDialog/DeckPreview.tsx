@@ -31,12 +31,15 @@ interface DeckPreviewProps {
 
 export function DeckPreview(props: DeckPreviewProps) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = createSignal(false);
+  const [expanded, setExpanded] = createSignal(
+    window.matchMedia("(min-width: 48rem)").matches,
+  );
   const hideCards = () =>
     props.visibility === "hideCards" || props.visibility === "hideAll";
-  const characterClass = "size-auto w-[min(24%,3rem)] aspect-square";
+  const characterClass =
+    "size-auto w-[min(24%,3rem)] aspect-square rounded-full b-gray-500 b-2";
   const cardClass =
-    "w-145% max-w-none aspect-ratio-7/12 rounded-[12%] shadow-[0_0_0_1px_white]";
+    "w-145% max-w-none aspect-ratio-7/12 rounded-[12%] b-gray-500 b-2 box-content";
   return (
     <div class="w-full">
       <button
@@ -91,7 +94,7 @@ export function DeckPreview(props: DeckPreviewProps) {
           aria-hidden={expanded() ? "false" : "true"}
         >
           <div class="overflow-hidden">
-            <div class="relative grid grid-cols-15 gap-row-2px pt-1 pb-px pl-px pr-3%">
+            <div class="relative grid grid-cols-15 gap-row-4px pt-1 pb-2px pl-2px pr-[calc(3%+4px)]">
               {/* The same grid sizes the hidden deck at every viewport width. */}
               <For
                 each={

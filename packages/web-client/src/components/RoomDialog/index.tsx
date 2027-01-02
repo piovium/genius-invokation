@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { BotDialog, type BotSelection } from "./BotDialog";
 import { Button } from "#solid-ui/components/ui/button";
 import {
   Dialog,
@@ -55,6 +56,7 @@ import {
 import { DeckDialog } from "./DeckDialog";
 import { DeckPreview } from "./DeckPreview";
 import { DeckVisibilitySelect } from "./DeckVisibilitySelect";
+import { OpponentSelect, type OpponentType } from "./OpponentSelect";
 import { ProfileSelect } from "./ProfileSelect";
 import { RoomSettingHint } from "./RoomSettingHint";
 import { ThinkingTimeSelect } from "./ThinkingTimeSelect";
@@ -84,6 +86,7 @@ export interface RoomDialogProps {
       private: boolean;
       watchable: boolean;
       hostDeckVisibility: HostDeckVisibility;
+      allowGuest: boolean;
     };
   };
 }
@@ -102,9 +105,11 @@ export function RoomDialog(props: RoomDialogProps) {
   const [timeConfig, setTimeConfig] = createSignal(TIME_CONFIGS[1]);
   const [isPublic, setIsPublic] = createSignal(true);
   const [watchable, setWatchable] = createSignal(true);
-  const [allowGuest, setAllowGuest] = createSignal(true);
   const [hostDeckVisibility, setHostDeckVisibility] =
     createSignal<HostDeckVisibility>("hideCards");
+  const [opponent, setOpponent] = createSignal<OpponentType>("everyone");
+  const [bot, setBot] = createSignal<BotSelection>();
+  const botNotReady = () => editable() && opponent() === "bot" && !bot();
   const [availableDecks, setAvailableDecks] = createSignal<DeckInfo[]>([]);
   const [loadingDecks, setLoadingDecks] = createSignal(true);
   const owner = () => {
@@ -131,8 +136,9 @@ export function RoomDialog(props: RoomDialogProps) {
     try {
       let decks: DeckInfo[] = [];
       if (type === "user") {
+        // TODO paging
         const { data } = await axios.get("decks", {
-          params: { profileId },
+          params: { profileId, take: 100 },
           signal,
         });
         decks = data.data;
@@ -194,8 +200,9 @@ export function RoomDialog(props: RoomDialogProps) {
           ),
           private: !isPublic(),
           watchable: watchable(),
-          allowGuest: allowGuest(),
           hostDeckVisibility: hostDeckVisibility(),
+          allowGuest: opponent() !== "usersOnly",
+          requestBot: opponent() === "bot" ? bot()?.requestBot : void 0,
           ...(type === "guest"
             ? { name, deck: selectedDeck(), avatarUrl: guestInfo()?.avatarUrl }
             : { hostDeckId: selectedDeck()?.id }),
@@ -245,7 +252,7 @@ export function RoomDialog(props: RoomDialogProps) {
         initialFocus="content"
         class="room-dialog block max-w-none sm:max-w-none md:w-[40rem] p-0 overflow-hidden"
       >
-        <div class="room-panel md:h-[min(40rem,calc(100dvh-2rem))]">
+        <div class="room-panel md:h-[min(41rem,calc(100dvh-2rem))]">
           <DialogHeader>
             <DialogTitle class="text-lg font-bold">
               {t("roomConfig")}
@@ -273,7 +280,12 @@ export function RoomDialog(props: RoomDialogProps) {
                       <ProfileSelect
                         savedId={lastProfile()}
                         selected={selectedProfile()}
-                        onSelect={setSelectedProfile}
+                        onSelect={(profile) => {
+                          if (profile.id !== profileId()) {
+                            setBot();
+                          }
+                          setSelectedProfile(profile);
+                        }}
                       />
                     </Loading>
                   </Errored>
@@ -322,14 +334,28 @@ export function RoomDialog(props: RoomDialogProps) {
             </form>
             <div class="grid sm:grid-cols-2 sm:grow gap-3">
               <div class="min-w-0 p-3 rounded-l-xl bg-linear-to-r from-#ffcd5a80 to-transparent">
-                <span class="mb-2 truncate text-sm text-muted-foreground">
+                <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                   {myName() || t("me")}
-                </span>
+                </div>
                 <Show when={editable()}>
                   <DeckVisibilitySelect
                     value={hostDeckVisibility()}
                     onSelect={setHostDeckVisibility}
                   />
+                </Show>
+                <Show when={props.joiningRoomInfo}>
+                  {(room) => (
+                    <OpponentSelect
+                      value={
+                        room().status === "waitingForBot"
+                          ? "bot"
+                          : room().config.allowGuest
+                            ? "everyone"
+                            : "usersOnly"
+                      }
+                      disabled
+                    />
+                  )}
                 </Show>
                 <div class="flex justify-between items-center h-8 mb-2">
                   <h4 class="font-medium">{t("myBattleDeck")}</h4>
@@ -373,46 +399,51 @@ export function RoomDialog(props: RoomDialogProps) {
                   when={props.joiningRoomInfo?.players[0]}
                   fallback={
                     <>
-                      <span class="mb-2 truncate text-sm text-muted-foreground">
+                      <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                         {t("myOpponent")}
-                      </span>
-                      <div class="mb-3 h-8 flex items-center gap-2">
-                        <div class="flex items-center gap-1">
-                          <Label for="room-allow-guest">
-                            {t("allowGuestJoin")}
-                          </Label>
-                          <Show when={editable() && allowGuest()}>
-                            <RoomSettingHint label={t("allowGuestJoin")}>
-                              {t("guestRecordWarning", {
-                                suggestion: !guestInfo()
-                                  ? t("disableGuestJoin")
-                                  : t("useGithubLogin"),
-                              })}
-                            </RoomSettingHint>
-                          </Show>
-                        </div>
-                        <Switch
-                          id="room-allow-guest"
-                          checked={allowGuest()}
-                          disabled={!!guestInfo()}
-                          onCheckedChange={setAllowGuest}
-                        />
                       </div>
+                      <OpponentSelect
+                        value={opponent()}
+                        usersOnlyDisabled={status().type === "guest"}
+                        onSelect={setOpponent}
+                      />
+                      <Show when={opponent() === "bot" && profileId()}>
+                        {(profile) => (
+                          <>
+                            <div class="flex items-center justify-between gap-2 h-8 mb-2">
+                              <h4 class="truncate font-medium">
+                                {bot()?.name ?? t("opponentDeck")}
+                              </h4>
+                              <BotDialog
+                                profileId={profile()}
+                                decks={availableDecks()}
+                                selected={bot()}
+                                onSelect={setBot}
+                              />
+                            </div>
+                            <Show when={bot()?.deck}>
+                              {(selectedDeck) => (
+                                <DeckPreview deck={selectedDeck()} />
+                              )}
+                            </Show>
+                          </>
+                        )}
+                      </Show>
                     </>
                   }
                 >
                   {(player) => (
                     <>
-                      <span class="mb-2 truncate text-sm text-muted-foreground">
+                      <div class="h-6 mb-2 truncate text-sm text-muted-foreground">
                         {player().name}
-                      </span>
+                      </div>
                       <DeckVisibilitySelect
                         value={
                           props.joiningRoomInfo!.config.hostDeckVisibility
                         }
                         disabled
                       />
-                      <h4 class="font-medium mb-2 h-8 flex items-center h-8">
+                      <h4 class="font-medium mb-2 h-8 flex items-center">
                         {t("opponentDeck")}
                       </h4>
                       <DeckPreview
@@ -441,16 +472,22 @@ export function RoomDialog(props: RoomDialogProps) {
               type="submit"
               form="room-settings"
               disabled={
-                !selectedDeck() || entering() || loadingDecks() || !profileId()
+                !selectedDeck() ||
+                botNotReady() ||
+                entering() ||
+                loadingDecks() ||
+                !profileId()
               }
             >
               {!selectedDeck()
                 ? t("selectDeckFirst")
-                : entering()
-                  ? t("joiningRoom")
-                  : editable()
-                    ? t("createRoomPlain")
-                    : t("joinRoomPlain")}
+                : botNotReady()
+                  ? t("chooseBot")
+                  : entering()
+                    ? t("joiningRoom")
+                    : editable()
+                      ? t("createRoomPlain")
+                      : t("joinRoomPlain")}
             </Button>
           </DialogFooter>
         </div>
