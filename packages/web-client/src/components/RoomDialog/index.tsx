@@ -52,7 +52,7 @@ import { DeckPreview } from "./DeckPreview";
 import { ProfileSelect } from "./ProfileSelect";
 import { RoomSettingHint } from "./RoomSettingHint";
 import { ThinkingTimeSelect } from "./ThinkingTimeSelect";
-import { Turnstile } from "./Turnstile";
+import { Turnstile, type TurnstileVerification } from "./Turnstile";
 import { TIME_CONFIGS, TIME_FIELDS, type TimeSettings } from "./timeConfig";
 
 import "./style.css";
@@ -111,7 +111,7 @@ export function RoomDialog(props: RoomDialogProps) {
     return availableDecks().find((deck) => deck.id === id);
   });
   const [entering, setEntering] = createSignal(false);
-  const [verification, setVerification] = createSignal<string>();
+  const [verification, setVerification] = createSignal<TurnstileVerification>();
   const requiresVerification = () => status().type === "guest";
   const pendingVerification = () => requiresVerification() && !verification();
 
@@ -179,7 +179,7 @@ export function RoomDialog(props: RoomDialogProps) {
       name,
       deck: selectedDeck(),
       avatarUrl: guestInfo()?.avatarUrl,
-      turnstileToken: verification(),
+      turnstileToken: verification()?.token,
     };
     try {
       let roomId = props.joiningRoomInfo?.id;
@@ -219,8 +219,8 @@ export function RoomDialog(props: RoomDialogProps) {
       const roomCode = roomIdToCode(roomId);
       navigate(paths.rooms(roomCode, { player: playerId, action: 1 }));
     } catch (e) {
-      if (type === "guest" && guestPayload.turnstileToken) {
-        setVerification();
+      if (type === "guest") {
+        verification()?.reset();
       }
       if (e instanceof Error) {
         alert(getErrorMessage(e));

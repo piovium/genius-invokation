@@ -42,7 +42,7 @@ async function loadTurnstile() {
   return turnstile;
 }
 
-let turnstilePromise: Promise<typeof turnstile> | null= null;
+let turnstilePromise: Promise<typeof turnstile> | null = null;
 
 function getTurnstile() {
   return (turnstilePromise ??= loadTurnstile());
@@ -57,7 +57,16 @@ export function preloadTurnstile() {
   }
 }
 
-export function Turnstile(props: { onChange: (token: string) => void }) {
+export interface TurnstileVerification {
+  token: string;
+  reset: () => void;
+}
+
+interface TurnstileProps {
+  onChange: (verification?: TurnstileVerification) => void;
+}
+
+export function Turnstile(props: TurnstileProps) {
   const { t } = useI18n();
   const turnstileSdk = createMemo(getTurnstile);
 
@@ -80,21 +89,32 @@ export function Turnstile(props: { onChange: (token: string) => void }) {
   );
 }
 
-function TurnstileWidget(props: {
-  sdk: typeof turnstile;
-  onChange: (token: string) => void;
-}) {
+function TurnstileWidget(props: TurnstileProps & { sdk: typeof turnstile }) {
   let container!: HTMLDivElement;
   onSettled(() => {
-    const id = props.sdk.render(container, {
+    const sdk = props.sdk;
+    const reset = () => {
+      props.onChange();
+      sdk.reset(container);
+    };
+    const id = sdk.render(container, {
       sitekey: TURNSTILE_SITE_KEY,
       size: "normal",
-      callback: (token) => props.onChange(token),
+      callback: (token) => props.onChange({ token, reset }),
+      retry: "never",
+      "refresh-expired": "never",
+      "refresh-timeout": "never",
+      "error-callback": reset,
+      "expired-callback": reset,
+      "timeout-callback": reset,
     });
     if (!id) {
       throw new Error("Failed to render Turnstile widget");
     }
-    return () => props.sdk.remove(id);
+    return () => {
+      props.onChange();
+      sdk.remove(id);
+    };
   });
   return <div ref={container} class="empty:hidden" />;
 }
