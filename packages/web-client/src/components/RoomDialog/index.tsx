@@ -47,12 +47,7 @@ import { useI18n } from "../../i18n";
 import type { DeckInfo } from "../../pages/Decks";
 import type { ProfileSummary } from "../../profiles";
 import { paths } from "../../router";
-import {
-  getAllPages,
-  getErrorMessage,
-  roomIdToCode,
-  type PlayerInfo,
-} from "../../utils";
+import { getErrorMessage, roomIdToCode, type PlayerInfo } from "../../utils";
 import { DeckDialog } from "./DeckDialog";
 import { DeckPreview } from "./DeckPreview";
 import { OpponentSelect, type OpponentType } from "./OpponentSelect";
@@ -132,7 +127,12 @@ export function RoomDialog(props: RoomDialogProps) {
     try {
       let decks: DeckInfo[] = [];
       if (type === "user") {
-        decks = await getAllPages<DeckInfo>("decks", { profileId }, signal);
+        // TODO paging
+        const { data } = await axios.get("decks", {
+          params: { profileId, take: 100 },
+          signal,
+        });
+        decks = data.data;
       } else if (type === "guest") {
         const { data } = await axios.post<{ matches: boolean[] }>(
           "decks/filter",
@@ -272,7 +272,7 @@ export function RoomDialog(props: RoomDialogProps) {
                         selected={selectedProfile()}
                         onSelect={(profile) => {
                           if (profile.id !== profileId()) {
-                            setBot(undefined);
+                            setBot();
                           }
                           setSelectedProfile(profile);
                         }}
@@ -391,11 +391,7 @@ export function RoomDialog(props: RoomDialogProps) {
                         usersOnlyDisabled={status().type === "guest"}
                         onSelect={setOpponent}
                       />
-                      <Show
-                        when={
-                          opponent() === "bot" && !loadingDecks() && profileId()
-                        }
-                      >
+                      <Show when={opponent() === "bot" && profileId()}>
                         {(profile) => (
                           <>
                             <div class="h-6 flex items-center justify-between gap-2 h-8 mb-2">
@@ -409,9 +405,9 @@ export function RoomDialog(props: RoomDialogProps) {
                                 onSelect={setBot}
                               />
                             </div>
-                            <Show when={bot()}>
-                              {(selection) => (
-                                <DeckPreview deck={selection().deck} />
+                            <Show when={bot()?.deck}>
+                              {(selectedDeck) => (
+                                <DeckPreview deck={selectedDeck()} />
                               )}
                             </Show>
                           </>

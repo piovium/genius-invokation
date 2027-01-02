@@ -35,7 +35,7 @@ import {
 } from "solid-js";
 import axios from "axios";
 import { useI18n } from "../i18n";
-import { getErrorMessage, getAllPages } from "../utils";
+import { getErrorMessage } from "../utils";
 
 interface OwnedBot {
   id: number;
@@ -47,7 +47,10 @@ interface OwnedBot {
 export function BotManager() {
   const { t } = useI18n();
   const bots = createMemo(() =>
-    getAllPages<OwnedBot>("bots", { scope: "mine" }),
+    // TODO: paging
+    axios
+      .get<{ data: OwnedBot[] }>("bots", { params: { scope: "mine", take: 100 } })
+      .then((res) => res.data.data),
   );
   const [editing, setEditing] = createSignal<OwnedBot | "new">();
   const [key, setKey] = createSignal<string>();
@@ -67,7 +70,7 @@ export function BotManager() {
     setBusy(true);
     try {
       await operation();
-      setEditing(undefined);
+      setEditing();
       void refresh(bots);
     } catch (error) {
       alert(getErrorMessage(error));
@@ -169,7 +172,7 @@ export function BotManager() {
         open={!!editing()}
         onOpenChange={(open) => {
           if (!open && !busy()) {
-            setEditing(undefined);
+            setEditing();
           }
         }}
       >
@@ -235,7 +238,7 @@ export function BotManager() {
         open={!!key()}
         onOpenChange={(open) => {
           if (!open) {
-            setKey(undefined);
+            setKey();
             setCopied(false);
           }
         }}

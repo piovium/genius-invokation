@@ -42,11 +42,10 @@ import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { getErrorMessage } from "../utils";
 
-export interface DeckInfo extends Deck {
-  id: number;
+export interface DeckInfo<Id = number> extends Deck {
+  id: Id;
   name: string;
   code: string;
-  requiredVersion: number;
 }
 
 interface DecksResponse {

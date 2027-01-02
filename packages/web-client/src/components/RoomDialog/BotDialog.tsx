@@ -58,7 +58,8 @@ interface ActiveBot {
 
 export interface BotSelection {
   name: string;
-  deck: Deck & { id: string | number; name: string };
+  // hack here: string 代表 preset id，number 代表用户的 custom deck id
+  deck: DeckInfo<number | string>;
   requestBot: {
     id: number;
     variantId: string;
@@ -123,6 +124,7 @@ function BotOptions(props: BotDialogProps) {
       (b) => b.assignable && b.id === (id() ?? props.selected?.requestBot.id),
     ),
   );
+  // 外层之前 selected 的值，仅当该 bot 依然可用时给出 
   const previous = createMemo(() =>
     props.selected?.requestBot.id === bot()?.id ? props.selected : void 0,
   );
@@ -133,16 +135,17 @@ function BotOptions(props: BotDialogProps) {
     variants().find(
       (v) => v.id === (variant() ?? previous()?.requestBot.variantId),
     ) ?? variants()[0];
-  const presets = createMemo(
+  const presets = createMemo<DeckInfo<string>[]>(
     () =>
       bot()?.config.presetDecks.map((p) => ({
-        ...staticDecode(p.code),
+        code: p.code,
         id: p.id,
         name: p.name || p.id,
+        ...staticDecode(p.code),
       })) ?? [],
   );
   const custom = () => (bot()?.config.acceptCustomDeck ? props.decks : []);
-  const selected = createMemo(() => {
+  const selectedDeck = createMemo(() => {
     const deckId = choice() ?? previous()?.deck.id;
     return typeof deckId === "string"
       ? presets().find((p) => p.id === deckId)
@@ -164,8 +167,8 @@ function BotOptions(props: BotDialogProps) {
                   return;
                 }
                 setId(item.id);
-                setChoice(undefined);
-                setVariant(undefined);
+                setChoice();
+                setVariant();
               }}
             >
               <span class="truncate">{item.name}</span>
@@ -231,7 +234,9 @@ function BotOptions(props: BotDialogProps) {
                           <Button
                             variant="ghost"
                             class="deck-info-card h-auto min-w-0 flex-col rounded-xl p-2 aria-pressed:ring-2 aria-pressed:ring-primary"
-                            aria-pressed={deck === selected() ? "true" : "false"}
+                            aria-pressed={
+                              deck === selectedDeck() ? "true" : "false"
+                            }
                             onClick={() => setChoice(deck.id)}
                           >
                             <DeckCardContent deck={deck} />
@@ -253,9 +258,9 @@ function BotOptions(props: BotDialogProps) {
           {t("cancel")}
         </DialogClose>
         <DialogClose
-          disabled={!selected()}
+          disabled={!selectedDeck()}
           action={() => {
-            const deck = selected()!;
+            const deck = selectedDeck()!;
             const current = bot()!;
             props.onSelect({
               name: current.name,
@@ -264,9 +269,9 @@ function BotOptions(props: BotDialogProps) {
                 id: current.id,
                 variantId: strategy()!.id,
                 deck:
-                  "code" in deck
-                    ? { kind: "custom", code: deck.code }
-                    : { kind: "preset", presetId: deck.id },
+                  typeof deck.id === "string"
+                    ? { kind: "preset", presetId: deck.id }
+                    : { kind: "custom", code: deck.code },
               },
             });
           }}
