@@ -18,7 +18,7 @@ import console from "node:console";
 import type { BotsService } from "./bots.ts";
 import type { ProfilesService } from "./profiles.ts";
 import type { UsersService } from "./users.ts";
-import type { DecksService } from "./decks.ts";
+import type { DecksService, DeckWithDeckModel } from "./decks.ts";
 import type { GamesService } from "./games.ts";
 import type { DeploymentService } from "./deployment.ts";
 import type { MetricsService, RoomMetricsSnapshot } from "./metrics.ts";
@@ -678,13 +678,14 @@ class Room implements Disposable {
           // 非房主试图查看
           if (viewerId !== this.host.playerInfo.id) {
             const { playerInfo } = player;
-            const deck = { ...playerInfo.deck };
+            const deck = { ...playerInfo.deck } as Deck & { code?: string };
             switch (this.config.hostDeckVisibility) {
               case "hideAll":
                 deck.characters = [];
               // fallthrough
               case "hideCards":
                 deck.cards = [];
+                delete deck.code;
                 break;
             }
             return {
