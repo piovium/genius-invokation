@@ -27,7 +27,7 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { createMiddleware } from "hono/factory";
 import { createId as createCuid } from "@paralleldrive/cuid2";
 import type { AllUnionFields } from "type-fest";
-import { bots } from "../db/schema.ts";
+import { bots, users } from "../db/schema.ts";
 import {
   BotConfig,
   BotVariantConfig,
@@ -72,6 +72,12 @@ const BOT_PUBLIC_FIELDS = {
   id: bots.id,
   name: bots.name,
   description: bots.description,
+};
+
+const BOT_LIST_FIELDS = {
+  ...BOT_PUBLIC_FIELDS,
+  ownerId: bots.ownerId,
+  ownerName: users.name,
 };
 
 const scryptAsync = promisify<BinaryLike, BinaryLike, number, Buffer>(scrypt);
@@ -455,8 +461,9 @@ export class BotsService implements AsyncDisposable {
   async listActiveBots(profileId?: string) {
     const active = this.activeBots(profileId);
     const rows = await this.#db
-      .select(BOT_PUBLIC_FIELDS)
+      .select(BOT_LIST_FIELDS)
       .from(bots)
+      .innerJoin(users, eq(bots.ownerId, users.id))
       .where(and(isNull(bots.revokedAt), inArray(bots.id, [...active.keys()])))
       .orderBy(bots.id);
     const results = await Promise.all(
@@ -498,8 +505,9 @@ export class BotsService implements AsyncDisposable {
     );
     const [data, [total]] = await Promise.all([
       this.#db
-        .select(BOT_PUBLIC_FIELDS)
+        .select(BOT_LIST_FIELDS)
         .from(bots)
+        .innerJoin(users, eq(bots.ownerId, users.id))
         .where(where)
         .orderBy(bots.id)
         .offset(skip)
